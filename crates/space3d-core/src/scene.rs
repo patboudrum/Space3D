@@ -1,0 +1,322 @@
+//! The scene graph: a tree of named nodes stored in an arena keyed by stable ids.
+//!
+//! Reading is public; mutation is `pub(crate)` so that every edit goes through an undo-able
+//! [`Command`](crate::Command). Iteration order is deterministic (`BTreeMap`, ordered child lists).
+
+use std::collections::BTreeMap;
+
+use glam::{DMat4, DQuat, DVec3};
+use thiserror::Error;
+
+/// Stable identifier of a node. Ids are never reused within a scene, so a command that
+/// refers to a node stays valid across undo / redo.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct NodeId(u64);
+
+impl NodeId {
+    /// The raw numeric value (for serialisation and display).
+    pub fn raw(self) -> u64 {
+        self.0
+    }
+}
+
+/// What a node is. Placeholder set until meshes and lights land (Step 2+).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum NodeKind {
+    /// Pure container (an "empty").
+    Group,
+    /// Unit cube primitive.
+    Cube,
+}
+
+/// Local transform of a node relative to its parent (f64 on the CPU, see CLAUDE.md).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Transform {
+    /// Position in the parent's space.
+    pub translation: DVec3,
+    /// Orientation.
+    pub rotation: DQuat,
+    /// Non-uniform scale.
+    pub scale: DVec3,
+}
+
+impl Transform {
+    /// No translation, no rotation, unit scale.
+    pub const IDENTITY: Transform = Transform {
+        translation: DVec3::ZERO,
+        rotation: DQuat::IDENTITY,
+        scale: DVec3::ONE,
+    };
+
+    /// The identity transform moved to `translation`.
+    pub fn from_translation(translation: DVec3) -> Self {
+        Self {
+            translation,
+            ..Self::IDENTITY
+        }
+    }
+
+    /// The equivalent 4x4 matrix.
+    pub fn matrix(&self) -> DMat4 {
+        DMat4::from_scale_rotation_translation(self.scale, self.rotation, self.translation)
+    }
+}
+
+impl Default for Transform {
+    fn default() -> Self {
+        Self::IDENTITY
+    }
+}
+
+/// One node of the scene graph.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Node {
+    /// Stable identifier.
+    pub id: NodeId,
+    /// Display name (not required to be unique).
+    pub name: String,
+    /// What the node is.
+    pub kind: NodeKind,
+    /// Local transform.
+    pub transform: Transform,
+    /// Parent node, `None` for a root.
+    pub parent: Option<NodeId>,
+    /// Children, in display order.
+    pub children: Vec<NodeId>,
+}
+
+impl Node {
+    /// A detached node without children.
+    pub fn new(id: NodeId, name: impl Into<String>, kind: NodeKind) -> Self {
+        Self {
+            id,
+            name: name.into(),
+            kind,
+            transform: Transform::IDENTITY,
+            parent: None,
+            children: Vec::new(),
+        }
+    }
+}
+
+/// Why a scene edit failed. Edits are atomic: on error the scene is unchanged.
+#[derive(Debug, Error, Clone, PartialEq, Eq)]
+pub enum SceneError {
+    /// The node does not exist (any more).
+    #[error("node {} not found", .0.raw())]
+    NotFound(NodeId),
+    /// A node with this id already exists.
+    #[error("node {} already exists", .0.raw())]
+    DuplicateId(NodeId),
+    /// The move would make a node its own ancestor.
+    #[error("cannot move node {} below itself", .0.raw())]
+    Cycle(NodeId),
+    /// The command was undone before it was applied.
+    #[error("command was not applied")]
+    NotApplied,
+    /// The parent / child links disagree (a bug, reported instead of panicking).
+    #[error("scene links around node {} are inconsistent", .0.raw())]
+    Inconsistent(NodeId),
+}
+
+/// A node together with all its descendants, detached from the scene (parent-first order).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Subtree {
+    nodes: Vec<Node>,
+    parent: Option<NodeId>,
+    index: usize,
+}
+
+/// The scene graph.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Scene {
+    nodes: BTreeMap<NodeId, Node>,
+    roots: Vec<NodeId>,
+    next_id: u64,
+}
+
+impl Scene {
+    /// An empty scene.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Number of nodes.
+    pub fn len(&self) -> usize {
+        self.nodes.len()
+    }
+
+    /// `true` if the scene has no node.
+    pub fn is_empty(&self) -> bool {
+        self.nodes.is_empty()
+    }
+
+    /// `true` if `id` is in the scene.
+    pub fn contains(&self, id: NodeId) -> bool {
+        self.nodes.contains_key(&id)
+    }
+
+    /// The node with this id.
+    pub fn node(&self, id: NodeId) -> Option<&Node> {
+        self.nodes.get(&id)
+    }
+
+    /// Children of `parent` in order; `None` gives the roots. Unknown parent gives nothing.
+    pub fn children(&self, parent: Option<NodeId>) -> &[NodeId] {
+        match parent {
+            None => &self.roots,
+            Some(p) => self.nodes.get(&p).map_or(&[], |n| &n.children),
+        }
+    }
+
+    /// `true` if `ancestor` is `node` itself or one of its ancestors.
+    pub fn is_ancestor_or_self(&self, ancestor: NodeId, node: NodeId) -> bool {
+        let mut current = Some(node);
+        while let Some(id) = current {
+            if id == ancestor {
+                return true;
+            }
+            current = self.nodes.get(&id).and_then(|n| n.parent);
+        }
+        false
+    }
+
+    /// All nodes in depth-first pre-order with their depth (roots are depth 0).
+    pub fn walk(&self) -> Vec<(NodeId, usize)> {
+        let mut out = Vec::with_capacity(self.nodes.len());
+        let mut stack: Vec<(NodeId, usize)> = self.roots.iter().rev().map(|&r| (r, 0)).collect();
+        while let Some((id, depth)) = stack.pop() {
+            out.push((id, depth));
+            if let Some(node) = self.nodes.get(&id) {
+                stack.extend(node.children.iter().rev().map(|&c| (c, depth + 1)));
+            }
+        }
+        out
+    }
+
+    /// Local-to-world matrix of a node (product of the transforms from the root).
+    pub fn world_matrix(&self, id: NodeId) -> Option<DMat4> {
+        let node = self.nodes.get(&id)?;
+        let local = node.transform.matrix();
+        match node.parent {
+            Some(p) => Some(self.world_matrix(p)? * local),
+            None => Some(local),
+        }
+    }
+
+    /// Reserves a fresh id. Ids are never reused, so calling this without using the id is harmless.
+    pub fn allocate_id(&mut self) -> NodeId {
+        let id = NodeId(self.next_id);
+        self.next_id += 1;
+        id
+    }
+
+    pub(crate) fn node_mut(&mut self, id: NodeId) -> Result<&mut Node, SceneError> {
+        self.nodes.get_mut(&id).ok_or(SceneError::NotFound(id))
+    }
+
+    fn siblings_mut(&mut self, parent: Option<NodeId>) -> Result<&mut Vec<NodeId>, SceneError> {
+        match parent {
+            None => Ok(&mut self.roots),
+            Some(p) => self
+                .nodes
+                .get_mut(&p)
+                .map(|n| &mut n.children)
+                .ok_or(SceneError::NotFound(p)),
+        }
+    }
+
+    /// Inserts a detached subtree under `parent` at `index` (clamped to the child count).
+    pub(crate) fn insert_subtree(
+        &mut self,
+        parent: Option<NodeId>,
+        index: usize,
+        mut nodes: Vec<Node>,
+    ) -> Result<(), SceneError> {
+        if let Some(dup) = nodes.iter().find(|n| self.nodes.contains_key(&n.id)) {
+            return Err(SceneError::DuplicateId(dup.id));
+        }
+        let Some(top) = nodes.first_mut() else {
+            return Ok(());
+        };
+        top.parent = parent;
+        let top_id = top.id;
+        let siblings = self.siblings_mut(parent)?;
+        siblings.insert(index.min(siblings.len()), top_id);
+        for node in nodes {
+            self.next_id = self.next_id.max(node.id.0 + 1);
+            self.nodes.insert(node.id, node);
+        }
+        Ok(())
+    }
+
+    /// Detaches a node and its descendants, remembering where it was.
+    pub(crate) fn remove_subtree(&mut self, id: NodeId) -> Result<Subtree, SceneError> {
+        let parent = self.nodes.get(&id).ok_or(SceneError::NotFound(id))?.parent;
+        let siblings = self.siblings_mut(parent)?;
+        let index = siblings
+            .iter()
+            .position(|&c| c == id)
+            .ok_or(SceneError::Inconsistent(id))?;
+        siblings.remove(index);
+
+        let mut ids = Vec::new();
+        let mut stack = vec![id];
+        while let Some(current) = stack.pop() {
+            ids.push(current);
+            if let Some(node) = self.nodes.get(&current) {
+                stack.extend(node.children.iter().rev());
+            }
+        }
+        let nodes = ids
+            .into_iter()
+            .filter_map(|i| self.nodes.remove(&i))
+            .collect();
+        Ok(Subtree {
+            nodes,
+            parent,
+            index,
+        })
+    }
+
+    /// Puts a subtree back where [`Scene::remove_subtree`] took it from.
+    pub(crate) fn restore_subtree(&mut self, subtree: &Subtree) -> Result<(), SceneError> {
+        self.insert_subtree(subtree.parent, subtree.index, subtree.nodes.clone())
+    }
+
+    /// Moves a node under `new_parent` at `index`; returns its previous `(parent, index)`.
+    pub(crate) fn move_node(
+        &mut self,
+        id: NodeId,
+        new_parent: Option<NodeId>,
+        index: usize,
+    ) -> Result<(Option<NodeId>, usize), SceneError> {
+        let old_parent = self.nodes.get(&id).ok_or(SceneError::NotFound(id))?.parent;
+        if let Some(p) = new_parent {
+            if !self.contains(p) {
+                return Err(SceneError::NotFound(p));
+            }
+            if self.is_ancestor_or_self(id, p) {
+                return Err(SceneError::Cycle(id));
+            }
+        }
+        let old_siblings = self.siblings_mut(old_parent)?;
+        let old_index = old_siblings
+            .iter()
+            .position(|&c| c == id)
+            .ok_or(SceneError::Inconsistent(id))?;
+        old_siblings.remove(old_index);
+        let siblings = self.siblings_mut(new_parent)?;
+        siblings.insert(index.min(siblings.len()), id);
+        self.node_mut(id)?.parent = new_parent;
+        Ok((old_parent, old_index))
+    }
+}
+
+impl Subtree {
+    /// Id of the top node of the subtree.
+    pub fn top(&self) -> Option<NodeId> {
+        self.nodes.first().map(|n| n.id)
+    }
+}

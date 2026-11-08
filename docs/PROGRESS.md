@@ -2,11 +2,19 @@
 
 Une session neuve doit pouvoir reprendre avec `CLAUDE.md` + ce fichier. Ajouter une entrée après chaque phase.
 
+## P1.4 — Scene graph + undo/redo (2026-11-08) — branche `step-1-foundation`
+- **Fait** : `space3d-core` : `Scene` (arène, ids stables, transforms f64, `world_matrix`), trait `Command` + `History` (piles, profondeur 500), commandes `AddNode/RemoveNode/RenameNode/SetTransform/ReparentNode` ; cf. ADR-0006. UI : panneau Hiérarchie (arbre, sélection, double-clic = renommer, menu contextuel, + Cube / + Groupe / Supprimer), boutons Annuler/Rétablir dans la barre du haut, Ctrl+Z, Ctrl+Y / Ctrl+Maj+Z (ignorés pendant la saisie de texte), erreurs d'édition loguées + affichées dans la barre d'état. La scène démarre avec un « Cube » (état initial, non annulable). Capture : `docs/screenshots/p1.4-outliner.png`.
+- **Vérifié (Linux)** : `./scripts/check.sh` OK ; 12 tests d'intégration core (aller-retour add/remove/rename/transform/reparent, ordre et ids restaurés, cycle refusé sans trace dans l'historique, redo purgé, profondeur bornée, déterminisme) ; 4 tests UI (raccourcis Ctrl+Z/Y/Maj+Z via événements egui, édition → undo → redo, erreur signalée) ; app lancée sous Wayland/RADV, workspace Scène, capture contrôlée.
+- **Non vérifié** : Windows/CI ; clics souris réels dans la Hiérarchie (menu contextuel, double-clic, saisie du nom : non automatisable ici) ; focus clavier pendant le renommage (le garde `egui_wants_keyboard_input` n'est pas testé).
+- **Suite** : P1.5 — sauvegarde/chargement projet (format versionné + migrations) : la `Scene` devra devenir sérialisable (ids, `next_id`).
+- **Problèmes connus** : le cube du viewport est toujours le cube de démo, non lié aux nœuds de la scène (Step 2) ; pas de glisser-déposer pour re-parenter (commande `ReparentNode` testée, UI = « Placer à la racine » seulement) ; pas de fusion de commandes ; textes FR en dur dans `strings.rs` jusqu'à P1.6.
+- **Reprendre** : `cd /data/Devel/PROJETS_VIBE/Space3D && git switch step-1-foundation && ./scripts/check.sh && cargo run -p space3d-app`
+
 ## P1.3 — Viewport 3D (2026-11-08) — branche `step-1-foundation`
 - **Fait** : viewport rendu hors-écran par `space3d-render` (grille infinie à 3 niveaux, axes X rouge / Z bleu, cube éclairé posé sur le plan, caméra orbite f64 relative à l'œil, reversed-Z, shaders dans `shaders/`), affiché dans le panneau « Vue 3D » ; gestes : clic milieu / Alt+clic = orbite, Maj = déplacement, molette = zoom, Début = reset ; `space3d_platform::GpuCapabilities` loguées au démarrage ; cf. ADR-0005. Captures : `docs/screenshots/p1.3-viewport-{radv,llvmpipe}.png`.
 - **Vérifié (Linux)** : `./scripts/check.sh` OK (fmt, clippy, tests, build, deny) ; tests : caméra (pôles, zoom, pan, reversed-Z, précision à 1e9 unités), géométrie du cube, rendu hors-écran réel avec relecture de pixels (cube éclairé, axe rouge, positions de caméra extrêmes), gestes souris simulés dans egui, capacités GPU ; app lancée sous Wayland/RADV, X11 (XWayland) et `llvmpipe` forcé (rendu identique, avertissement « rasteriseur logiciel » loggé).
 - **Non vérifié** : Windows/CI (DX12) ; gestes à la **vraie souris/pavé tactile** (non automatisable ici : couvert par tests egui simulés, pas le geste réel) ; comportement HiDPI ; redimensionnement interactif de la fenêtre.
-- **Suite** : P1.4 — scene graph + commandes undo/redo (le cube de test deviendra un nœud de scène).
+- **Suite** : P1.4 — scene graph + commandes undo/redo *(fait, voir ci-dessus)*.
 - **Problèmes connus** : pas de MSAA (arêtes du cube crénelées) ; une seule caméra partagée entre workspaces ; le cube est du code de démonstration (`cube.rs`, `globals.rs`) à remplacer par les maillages de scène ; aide des gestes affichée en dur (i18n en P1.6).
 - **Reprendre** : `cd /data/Devel/PROJETS_VIBE/Space3D && git switch step-1-foundation && ./scripts/check.sh && cargo run -p space3d-app` (forcer le GPU logiciel : `SPACE3D_ADAPTER=llvmpipe`).
 

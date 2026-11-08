@@ -11,6 +11,7 @@ license.workspace = true
 workspace = true
 
 [dependencies]
+space3d-core = { path = "../space3d-core" }
 egui.workspace = true
 egui_dock.workspace = true
 serde.workspace = true

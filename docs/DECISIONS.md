@@ -113,3 +113,21 @@ On n'utilise pas `eframe` : fenêtre winit + `egui_wgpu::winit::Painter` gérés
 - Un seul viewport partagé par les workspaces (une seule caméra) ; plusieurs vues indépendantes = phase ultérieure si besoin.
 - Les shaders vivent dans `shaders/` et sont inclus par `include_str!` ; `viewport_common.wgsl` est préfixé à chaque shader du viewport.
 
+## ADR-0006 — Scene graph en arène et commandes annulables (trait + pile Undo/Redo)
+
+- **Date** : 2026-11-08
+- **Statut** : Accepté (décision technique, P1.4)
+
+### Décision
+- `space3d-core::Scene` : arène `BTreeMap<NodeId, Node>` + liste ordonnée des racines ; chaque nœud porte `parent` et `children` ordonnés. **Ids jamais réutilisés** (compteur monotone, non décrémenté par l'undo) : une commande qui référence un nœud reste valide après undo/redo. Itération déterministe (pas de `HashMap`). Transformations locales en **f64** (`glam::DVec3/DQuat`).
+- **Lecture publique, écriture `pub(crate)`** : seules des `Command` exécutées par `History` modifient la scène (règle « toute édition passe par une commande »). L'id d'un nouveau nœud est réservé avant la commande (`Scene::allocate_id`), ce qui permet à l'appelant de le sélectionner et à redo de recréer le même id.
+- `trait Command { label_key, apply, undo }` (objet-trait, extensible par les futures crates mesh/gen) ; `History` = deux piles, profondeur bornée (500). Contrat : une commande en échec ne modifie pas la scène et n'est pas enregistrée ; un `undo`/`redo` en échec laisse la commande sur sa pile. La commande expose une **clé** (`scene.add_node`…) ; l'UI la traduit (pas de texte utilisateur dans `core`).
+- Commandes initiales : `AddNode`, `RemoveNode` (mémorise le sous-arbre), `RenameNode`, `SetTransform`, `ReparentNode` (refuse les cycles).
+- Sélection = état d'UI (dans `Shell`), non annulable ; elle est purgée si le nœud disparaît.
+- `space3d-ui` dépend désormais de `space3d-core` (déjà prévu par ARCHITECTURE.md). Dépendances ajoutées à `core` : `glam` (déjà gelée, ADR-0005), `thiserror`.
+
+### Conséquences
+- Pas de fusion de commandes (glisser un curseur = une commande par valeur finale) : à ajouter avec les panneaux de propriétés si l'historique devient trop verbeux.
+- Le scene graph n'est pas encore sérialisable : le modèle de projet versionné arrive en P1.5.
+- Le cube du viewport reste du code de démonstration : le rendu des nœuds de la scène arrive avec les maillages (Step 2).
+

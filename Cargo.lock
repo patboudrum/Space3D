@@ -2475,6 +2475,10 @@ version = "0.0.1"
 [[package]]
 name = "space3d-core"
 version = "0.0.1"
+dependencies = [
+ "glam",
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "space3d-gen"
@@ -2528,6 +2532,7 @@ dependencies = [
  "egui_dock",
  "serde",
  "serde_json",
+ "space3d-core",
  "thiserror 2.0.21",
  "tracing",
 ]

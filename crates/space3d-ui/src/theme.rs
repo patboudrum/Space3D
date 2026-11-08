@@ -18,6 +18,8 @@ pub const TEXT: Color32 = Color32::from_rgb(0xd9, 0xdd, 0xe6);
 pub const TEXT_DIM: Color32 = Color32::from_rgb(0x8a, 0x91, 0xa0);
 /// Accent colour (selection, active workspace, focus).
 pub const ACCENT: Color32 = Color32::from_rgb(0x5b, 0x8c, 0xff);
+/// Error messages.
+pub const ERROR: Color32 = Color32::from_rgb(0xff, 0x6b, 0x6b);
 
 /// Applies the Space3D visual style to an egui context.
 pub fn apply_theme(ctx: &egui::Context) {

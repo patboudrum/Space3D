@@ -3,6 +3,7 @@
 //! This crate is the only one (besides the app wiring) that knows about egui widgets.
 
 mod layout;
+mod outliner;
 mod shell;
 mod strings;
 mod theme;

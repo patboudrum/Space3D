@@ -2,9 +2,13 @@
 
 use egui::{Align, Button, Frame, Id, Key, Layout, Margin, Modifiers, RichText};
 use egui_dock::{DockArea, TabViewer};
+use space3d_core::{
+    AddNode, History, NodeId, NodeKind, RemoveNode, RenameNode, ReparentNode, Scene, SceneError,
+};
 
 use crate::GpuSummary;
 use crate::layout::Layouts;
+use crate::outliner::{EditRequest, OutlinerPanel};
 use crate::strings;
 use crate::theme;
 use crate::viewport::{ViewportFrame, ViewportPanel};
@@ -15,15 +19,96 @@ pub struct Shell {
     layouts: Layouts,
     gpu: GpuSummary,
     viewport: ViewportPanel,
+    outliner: OutlinerPanel,
+    scene: Scene,
+    history: History,
+    selection: Option<NodeId>,
+    /// Message of the last failed edit, shown in the status bar until the next successful one.
+    edit_error: Option<String>,
 }
 
 impl Shell {
     /// Creates the shell with previously saved (or default) layouts.
     pub fn new(layouts: Layouts, gpu: GpuSummary) -> Self {
+        let mut scene = Scene::new();
+        let mut history = History::default();
+        // Starting scene: one cube, like the demo cube drawn by the viewport. It is initial
+        // state, not a user edit, so it must not be undo-able.
+        let id = scene.allocate_id();
+        let initial = AddNode::new(id, strings::NEW_CUBE_NAME, NodeKind::Cube);
+        if let Err(err) = history.execute(&mut scene, initial) {
+            tracing::error!("cannot create the initial scene: {err}");
+        }
+        history.clear();
         Self {
             layouts,
             gpu,
             viewport: ViewportPanel::default(),
+            outliner: OutlinerPanel::default(),
+            scene,
+            history,
+            selection: Some(id),
+            edit_error: None,
+        }
+    }
+
+    /// The scene being edited.
+    pub fn scene(&self) -> &Scene {
+        &self.scene
+    }
+
+    /// Undoes the last edit (no-op if there is none).
+    pub fn undo(&mut self) {
+        let result = self.history.undo(&mut self.scene);
+        self.finish_edit(result.map(drop));
+    }
+
+    /// Redoes the last undone edit (no-op if there is none).
+    pub fn redo(&mut self) {
+        let result = self.history.redo(&mut self.scene);
+        self.finish_edit(result.map(drop));
+    }
+
+    /// Applies one request from the UI through the command system.
+    fn apply(&mut self, request: EditRequest) {
+        let scene = &mut self.scene;
+        let result = match request {
+            EditRequest::Select(selection) => {
+                self.selection = selection;
+                return;
+            }
+            EditRequest::Add { kind, parent } => {
+                let name = match kind {
+                    NodeKind::Cube => strings::NEW_CUBE_NAME,
+                    _ => strings::NEW_GROUP_NAME,
+                };
+                let id = scene.allocate_id();
+                let result = self
+                    .history
+                    .execute(scene, AddNode::new(id, name, kind).under(parent));
+                if result.is_ok() {
+                    self.selection = Some(id);
+                }
+                result
+            }
+            EditRequest::Remove(id) => self.history.execute(scene, RemoveNode::new(id)),
+            EditRequest::Rename(id, name) => self.history.execute(scene, RenameNode::new(id, name)),
+            EditRequest::MoveToRoot(id) => self.history.execute(scene, ReparentNode::new(id, None)),
+        };
+        self.finish_edit(result);
+    }
+
+    /// Reports a failed edit (log + status bar) and drops a selection that no longer exists.
+    fn finish_edit(&mut self, result: Result<(), SceneError>) {
+        match result {
+            Ok(()) => self.edit_error = None,
+            Err(err) => {
+                tracing::error!("scene edit failed: {err}");
+                self.edit_error = Some(strings::edit_failed(&err));
+            }
+        }
+        if self.selection.is_some_and(|id| !self.scene.contains(id)) {
+            self.selection = None;
         }
     }
 
@@ -53,10 +138,23 @@ impl Shell {
         self.handle_shortcuts(root);
         self.top_bar(root);
         self.status_bar(root);
-        self.docks(root);
+        let requests = self.docks(root);
+        for request in requests {
+            self.apply(request);
+        }
     }
 
     fn handle_shortcuts(&mut self, ui: &egui::Ui) {
+        // Leave Ctrl+Z / Ctrl+Y to a focused text field (e.g. renaming a node).
+        if !ui.ctx().egui_wants_keyboard_input() {
+            let redo_shift =
+                ui.input_mut(|i| i.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::Z));
+            if redo_shift || ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::Y)) {
+                self.redo();
+            } else if ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::Z)) {
+                self.undo();
+            }
+        }
         let keys = [Key::Num1, Key::Num2, Key::Num3, Key::Num4];
         for (ws, key) in Workspace::ALL.into_iter().zip(keys) {
             if ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, key)) {
@@ -101,6 +199,21 @@ impl Shell {
                     if ui.button(strings::RESET_LAYOUT).clicked() {
                         self.layouts.reset(self.layouts.active);
                     }
+                    ui.add_space(8.0);
+                    let hint =
+                        strings::history_hint(strings::REDO, self.history.redo_label(), "Ctrl+Y");
+                    let redo =
+                        ui.add_enabled(self.history.redo_len() > 0, Button::new(strings::REDO));
+                    if redo.on_hover_text(hint).clicked() {
+                        self.redo();
+                    }
+                    let hint =
+                        strings::history_hint(strings::UNDO, self.history.undo_label(), "Ctrl+Z");
+                    let undo =
+                        ui.add_enabled(self.history.undo_len() > 0, Button::new(strings::UNDO));
+                    if undo.on_hover_text(hint).clicked() {
+                        self.undo();
+                    }
                 });
             });
         });
@@ -124,6 +237,9 @@ impl Shell {
                         .size(12.0)
                         .color(theme::TEXT_DIM),
                     );
+                    if let Some(error) = &self.edit_error {
+                        ui.label(RichText::new(error).size(12.0).color(theme::ERROR));
+                    }
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         ui.label(
                             RichText::new(env!("CARGO_PKG_VERSION"))
@@ -136,7 +252,9 @@ impl Shell {
             });
     }
 
-    fn docks(&mut self, root: &mut egui::Ui) {
+    /// Draws the docked panels; returns what the user asked for in them.
+    fn docks(&mut self, root: &mut egui::Ui) -> Vec<EditRequest> {
+        let mut requests = Vec::new();
         let ws = self.layouts.active;
         let frame = Frame::new().fill(theme::BG_DEEP);
         egui::CentralPanel::default().frame(frame).show(root, |ui| {
@@ -151,15 +269,24 @@ impl Shell {
                     ui,
                     &mut PanelViewer {
                         viewport: &mut self.viewport,
+                        outliner: &mut self.outliner,
+                        scene: &self.scene,
+                        selection: self.selection,
+                        requests: &mut requests,
                     },
                 );
         });
+        requests
     }
 }
 
 /// Renders the content of each panel (placeholders until the matching phase lands).
 struct PanelViewer<'a> {
     viewport: &'a mut ViewportPanel,
+    outliner: &'a mut OutlinerPanel,
+    scene: &'a Scene,
+    selection: Option<NodeId>,
+    requests: &'a mut Vec<EditRequest>,
 }
 
 impl TabViewer for PanelViewer<'_> {
@@ -182,6 +309,11 @@ impl TabViewer for PanelViewer<'_> {
             self.viewport.show(ui);
             return;
         }
+        if *tab == Panel::Outliner {
+            self.outliner
+                .show(ui, self.scene, self.selection, self.requests);
+            return;
+        }
         ui.vertical_centered(|ui| {
             ui.add_space((ui.available_height() * 0.4).max(0.0));
             ui.label(
@@ -192,3 +324,6 @@ impl TabViewer for PanelViewer<'_> {
         });
     }
 }
+
+#[cfg(test)]
+mod tests;
