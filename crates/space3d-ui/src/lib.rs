@@ -11,7 +11,7 @@ mod viewport;
 mod workspace;
 
 pub use layout::{LAYOUT_FORMAT_VERSION, LayoutError, Layouts};
-pub use shell::Shell;
+pub use shell::{FileOp, FileRequest, Shell};
 pub use theme::apply_theme;
 pub use viewport::ViewportFrame;
 pub use workspace::{Panel, Workspace};

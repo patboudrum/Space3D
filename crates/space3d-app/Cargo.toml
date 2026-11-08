@@ -15,6 +15,7 @@ name = "space3d"
 path = "src/main.rs"
 
 [dependencies]
+space3d-io = { path = "../space3d-io" }
 space3d-platform = { path = "../space3d-platform" }
 space3d-render = { path = "../space3d-render" }
 space3d-ui = { path = "../space3d-ui" }

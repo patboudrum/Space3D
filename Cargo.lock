@@ -2459,6 +2459,7 @@ dependencies = [
  "egui-winit",
  "png",
  "pollster",
+ "space3d-io",
  "space3d-platform",
  "space3d-render",
  "space3d-ui",
@@ -2477,6 +2478,8 @@ name = "space3d-core"
 version = "0.0.1"
 dependencies = [
  "glam",
+ "serde",
+ "serde_json",
  "thiserror 2.0.21",
 ]
 
@@ -2491,6 +2494,11 @@ version = "0.0.1"
 [[package]]
 name = "space3d-io"
 version = "0.0.1"
+dependencies = [
+ "glam",
+ "space3d-core",
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "space3d-mesh"
@@ -2533,6 +2541,7 @@ dependencies = [
  "serde",
  "serde_json",
  "space3d-core",
+ "space3d-io",
  "thiserror 2.0.21",
  "tracing",
 ]

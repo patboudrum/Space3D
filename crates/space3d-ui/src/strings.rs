@@ -102,3 +102,60 @@ pub fn history_hint(action: &str, key: Option<&str>, shortcut: &str) -> String {
 pub fn edit_failed(err: &dyn std::fmt::Display) -> String {
     format!("Échec de la modification : {err}")
 }
+
+/// Top bar menu: file operations.
+pub const MENU_FILE: &str = "Fichier";
+/// File menu: start a new project.
+pub const FILE_NEW: &str = "Nouveau";
+/// File menu: open a project.
+pub const FILE_OPEN: &str = "Ouvrir…";
+/// File menu: save the project.
+pub const FILE_SAVE: &str = "Enregistrer";
+/// File menu: save the project under another name.
+pub const FILE_SAVE_AS: &str = "Enregistrer sous…";
+/// Title of the "open project" dialog.
+pub const OPEN_TITLE: &str = "Ouvrir un projet";
+/// Title of the "save project as" dialog.
+pub const SAVE_AS_TITLE: &str = "Enregistrer le projet sous";
+/// Label above the path field.
+pub const PATH_LABEL: &str = "Chemin du fichier :";
+/// Heading of the list of projects found in the projects folder.
+pub const PROJECTS_FOUND: &str = "Projets du dossier :";
+/// Dialog button: confirm opening.
+pub const BUTTON_OPEN: &str = "Ouvrir";
+/// Dialog button: confirm saving.
+pub const BUTTON_SAVE: &str = "Enregistrer";
+/// Dialog button: confirm saving over an existing file.
+pub const BUTTON_REPLACE: &str = "Remplacer";
+/// Dialog button: cancel.
+pub const BUTTON_CANCEL: &str = "Annuler";
+/// Dialog button: discard unsaved changes.
+pub const BUTTON_DISCARD: &str = "Abandonner les modifications";
+/// Warning in the save dialog when the target exists.
+pub const FILE_EXISTS: &str = "Ce fichier existe déjà : il sera remplacé.";
+/// Title of the unsaved-changes dialog.
+pub const UNSAVED_TITLE: &str = "Modifications non enregistrées";
+/// Body of the unsaved-changes dialog.
+pub const UNSAVED_BODY: &str =
+    "Le projet contient des modifications non enregistrées. Les abandonner ?";
+/// Name shown for a project that has no file yet.
+pub const UNTITLED: &str = "Sans titre";
+
+/// Window title: project name (marked when it has unsaved changes) and application name.
+pub fn window_title(name: &str, dirty: bool) -> String {
+    let mark = if dirty { "*" } else { "" };
+    format!("{name}{mark} — Space3D")
+}
+
+/// Status bar message when opening a project fails.
+pub fn open_failed(err: &dyn std::fmt::Display) -> String {
+    format!("Échec de l'ouverture : {err}")
+}
+
+/// Status bar message when saving a project fails.
+pub fn save_failed(err: &dyn std::fmt::Display) -> String {
+    format!("Échec de l'enregistrement : {err}")
+}
+
+/// File name (without extension) proposed when saving a project for the first time.
+pub const DEFAULT_FILE_STEM: &str = "sans-titre";

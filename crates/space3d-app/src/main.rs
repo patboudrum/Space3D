@@ -3,6 +3,7 @@
 mod app;
 mod gpu;
 mod layout_store;
+mod project_file;
 mod screenshot;
 mod viewport;
 

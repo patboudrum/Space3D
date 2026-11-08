@@ -6,6 +6,8 @@ use space3d_core::{
     AddNode, History, NodeId, NodeKind, RemoveNode, RenameNode, ReparentNode, Scene, SceneError,
 };
 
+pub use files::{FileOp, FileRequest};
+
 use crate::GpuSummary;
 use crate::layout::Layouts;
 use crate::outliner::{EditRequest, OutlinerPanel};
@@ -23,31 +25,25 @@ pub struct Shell {
     scene: Scene,
     history: History,
     selection: Option<NodeId>,
-    /// Message of the last failed edit, shown in the status bar until the next successful one.
+    files: files::FileState,
+    /// Message of the last failed edit or file operation, shown in the status bar until the next success.
     edit_error: Option<String>,
 }
 
 impl Shell {
     /// Creates the shell with previously saved (or default) layouts.
     pub fn new(layouts: Layouts, gpu: GpuSummary) -> Self {
-        let mut scene = Scene::new();
-        let mut history = History::default();
-        // Starting scene: one cube, like the demo cube drawn by the viewport. It is initial
-        // state, not a user edit, so it must not be undo-able.
-        let id = scene.allocate_id();
-        let initial = AddNode::new(id, strings::NEW_CUBE_NAME, NodeKind::Cube);
-        if let Err(err) = history.execute(&mut scene, initial) {
-            tracing::error!("cannot create the initial scene: {err}");
-        }
-        history.clear();
+        let scene = files::starting_scene();
+        let selection = scene.children(None).first().copied();
         Self {
             layouts,
             gpu,
             viewport: ViewportPanel::default(),
             outliner: OutlinerPanel::default(),
             scene,
-            history,
-            selection: Some(id),
+            history: History::default(),
+            selection,
+            files: files::FileState::default(),
             edit_error: None,
         }
     }
@@ -60,12 +56,20 @@ impl Shell {
     /// Undoes the last edit (no-op if there is none).
     pub fn undo(&mut self) {
         let result = self.history.undo(&mut self.scene);
-        self.finish_edit(result.map(drop));
+        self.finish_history_step(result);
     }
 
     /// Redoes the last undone edit (no-op if there is none).
     pub fn redo(&mut self) {
         let result = self.history.redo(&mut self.scene);
+        self.finish_history_step(result);
+    }
+
+    /// Like [`Shell::finish_edit`] for undo / redo, which only dirty the project if they did something.
+    fn finish_history_step(&mut self, result: Result<Option<&'static str>, SceneError>) {
+        if matches!(result, Ok(Some(_))) {
+            self.files.mark_dirty();
+        }
         self.finish_edit(result.map(drop));
     }
 
@@ -95,6 +99,9 @@ impl Shell {
             EditRequest::Rename(id, name) => self.history.execute(scene, RenameNode::new(id, name)),
             EditRequest::MoveToRoot(id) => self.history.execute(scene, ReparentNode::new(id, None)),
         };
+        if result.is_ok() {
+            self.files.mark_dirty();
+        }
         self.finish_edit(result);
     }
 
@@ -142,6 +149,7 @@ impl Shell {
         for request in requests {
             self.apply(request);
         }
+        self.show_dialogs(&root.ctx().clone());
     }
 
     fn handle_shortcuts(&mut self, ui: &egui::Ui) {
@@ -155,6 +163,7 @@ impl Shell {
                 self.undo();
             }
         }
+        self.file_shortcuts(ui);
         let keys = [Key::Num1, Key::Num2, Key::Num3, Key::Num4];
         for (ws, key) in Workspace::ALL.into_iter().zip(keys) {
             if ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, key)) {
@@ -175,7 +184,9 @@ impl Shell {
                         .size(16.0)
                         .color(theme::ACCENT),
                 );
-                ui.add_space(14.0);
+                ui.add_space(10.0);
+                ui.menu_button(strings::MENU_FILE, |ui| self.file_menu(ui));
+                ui.add_space(4.0);
                 for (index, ws) in Workspace::ALL.into_iter().enumerate() {
                     let selected = self.layouts.active == ws;
                     let text = RichText::new(strings::workspace_label(ws));
@@ -324,6 +335,8 @@ impl TabViewer for PanelViewer<'_> {
         });
     }
 }
+
+mod files;
 
 #[cfg(test)]
 mod tests;

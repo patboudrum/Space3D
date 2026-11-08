@@ -131,3 +131,20 @@ On n'utilise pas `eframe` : fenêtre winit + `egui_wgpu::winit::Painter` gérés
 - Le scene graph n'est pas encore sérialisable : le modèle de projet versionné arrive en P1.5.
 - Le cube du viewport reste du code de démonstration : le rendu des nœuds de la scène arrive avec les maillages (Step 2).
 
+
+## ADR-0007 — Format de projet : JSON versionné, migrations en chaîne, sauvegarde atomique
+
+- **Date** : 2026-11-08
+- **Statut** : Accepté (décision technique, P1.5)
+
+### Décision
+- Fichier `.space3d` = JSON UTF-8 indenté : `{ "format": "space3d-project", "version": N, "app_version": "…", "scene": {…} }`. Lisible, diffable, sans dépendance nouvelle (`serde`/`serde_json` déjà gelés).
+- Le format disque est **découplé** de la `Scene` : structures dédiées (`SceneV1`, `NodeV1`) dans `space3d-core/project.rs`. Nœuds écrits parent d'abord dans l'ordre d'affichage (l'ordre des enfants est conservé) ; `next_id` est sauvegardé pour que les ids ne soient jamais réutilisés après rechargement. Nombres f64 écrits à l'aller-retour exact ; NaN/∞ refusés à l'écriture et à la lecture.
+- Lecture : `texte → Value → contrôle format/version → migrations N→N+1 (tableau `MIGRATIONS`, une fonction par changement de format) → structures courantes → Scene`. Rejets typés (`ProjectError`) : JSON invalide, autre format, version absente, **trop ancienne** (`< MIN_SUPPORTED_VERSION`), **trop récente** (écrite par un Space3D plus neuf), contenu incohérent (id dupliqué, parent absent, type de nœud inconnu, rotation nulle). Aucune scène partiellement chargée. Règle pour la suite : tout changement du format incrémente `PROJECT_VERSION` et ajoute sa migration ; abandonner une vieille version = relever `MIN_SUPPORTED_VERSION`.
+- Écriture (`space3d-io`) : fichier temporaire voisin, `sync_all`, puis `rename` ; en cas d'échec l'ancien fichier reste intact et le temporaire est supprimé.
+- UI : le `Shell` ne touche pas au disque ; il émet des `FileRequest` (ouvrir/enregistrer) que l'app exécute via `space3d-io` puis acquitte (`project_loaded` / `project_saved` / `file_failed`). Menu Fichier (Nouveau, Ouvrir, Enregistrer, Enregistrer sous ; Ctrl+N/O/S/Maj+S), indicateur de modifications non enregistrées (`*` dans le titre de la fenêtre), confirmation avant d'abandonner des modifications. Dossier proposé : `Documents/Space3D` (`$SPACE3D_PROJECTS_DIR` pour surcharger).
+- **Pas de sélecteur de fichiers natif** (`rfd` tire GTK3 ou zbus/ashpd : dépendance lourde) : dialogue egui avec champ de chemin et liste des projets du dossier. À reconsidérer (Step 9, polish UX) ; le reste du code n'en dépend pas.
+
+### Conséquences
+- Pas encore d'historique undo sauvegardé (volontaire), ni de compression, ni de sauvegarde automatique (P1.6).
+- Les futures données de scène (maillages, matériaux, lumières) s'ajouteront en nouvelle version du format avec migration.

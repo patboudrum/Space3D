@@ -13,7 +13,7 @@ use winit::{
     window::{Window, WindowId},
 };
 
-use crate::{gpu, layout_store, screenshot::Screenshot, viewport::ViewportBridge};
+use crate::{gpu, layout_store, project_file, screenshot::Screenshot, viewport::ViewportBridge};
 
 /// Everything that exists once the window is created.
 struct Running {
@@ -24,6 +24,8 @@ struct Running {
     viewport: ViewportBridge,
     /// JSON of the layouts last written to disk (skip redundant saves).
     saved_layouts: String,
+    /// Window title last sent to the OS (project name changes are mirrored there).
+    title: String,
 }
 
 impl Running {
@@ -86,13 +88,19 @@ impl App {
         let render_state = painter
             .render_state()
             .ok_or_else(|| anyhow::anyhow!("wgpu render state missing"))?;
+        let mut shell = Shell::new(layouts, gpu);
+        shell.set_projects_dir(space3d_platform::projects_dir());
+        project_file::open_from_env(&mut shell);
+        let title = shell.title();
+        window.set_title(&title);
         Ok(Running {
             window,
             painter,
             egui_state,
-            shell: Shell::new(layouts, gpu),
+            shell,
             viewport: ViewportBridge::new(render_state),
             saved_layouts,
+            title,
         })
     }
 
@@ -116,6 +124,14 @@ impl App {
         }
         let shell = &mut run.shell;
         let output = self.ctx.run_ui(input, |ui| shell.show(ui));
+        if project_file::handle_requests(shell) {
+            self.ctx.request_repaint(); // the dialogs / scene changed after the frame was drawn
+        }
+        let title = shell.title();
+        if title != run.title {
+            run.window.set_title(&title);
+            run.title = title;
+        }
         // Render the 3D view before egui paints, so this frame already shows the fresh image.
         if let Some(frame) = shell.take_viewport_frame() {
             let first_render = !run.viewport.has_texture();

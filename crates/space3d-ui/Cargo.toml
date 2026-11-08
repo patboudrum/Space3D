@@ -12,6 +12,7 @@ workspace = true
 
 [dependencies]
 space3d-core = { path = "../space3d-core" }
+space3d-io = { path = "../space3d-io" }
 egui.workspace = true
 egui_dock.workspace = true
 serde.workspace = true

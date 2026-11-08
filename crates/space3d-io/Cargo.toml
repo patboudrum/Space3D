@@ -9,3 +9,10 @@ license.workspace = true
 
 [lints]
 workspace = true
+
+[dependencies]
+space3d-core = { path = "../space3d-core" }
+thiserror.workspace = true
+
+[dev-dependencies]
+glam.workspace = true

@@ -18,6 +18,11 @@ impl NodeId {
     pub fn raw(self) -> u64 {
         self.0
     }
+
+    /// Rebuilds an id read from a project file.
+    pub(crate) fn from_raw(raw: u64) -> Self {
+        Self(raw)
+    }
 }
 
 /// What a node is. Placeholder set until meshes and lights land (Step 2+).
@@ -210,6 +215,16 @@ impl Scene {
         let id = NodeId(self.next_id);
         self.next_id += 1;
         id
+    }
+
+    /// The next id that [`Scene::allocate_id`] will hand out (saved so ids stay unique after a reload).
+    pub(crate) fn next_id(&self) -> u64 {
+        self.next_id
+    }
+
+    /// Makes sure future ids are at least `next_id` (restoring the counter of a saved scene).
+    pub(crate) fn raise_next_id(&mut self, next_id: u64) {
+        self.next_id = self.next_id.max(next_id);
     }
 
     pub(crate) fn node_mut(&mut self, id: NodeId) -> Result<&mut Node, SceneError> {

@@ -1,0 +1,242 @@
+//! File menu behaviour: dirty tracking, dialogs, requests handed to the application.
+
+use std::path::PathBuf;
+
+use egui::{Event, Key, Modifiers, RawInput};
+use space3d_core::{AddNode, History, NodeKind, Scene};
+
+use super::*;
+use crate::{GpuSummary, Layouts, outliner::EditRequest};
+
+fn shell() -> (egui::Context, Shell) {
+    let ctx = egui::Context::default();
+    crate::apply_theme(&ctx);
+    let gpu = GpuSummary {
+        name: "test".into(),
+        backend: "Vulkan".into(),
+        device_type: "Cpu".into(),
+    };
+    (ctx, Shell::new(Layouts::default(), gpu))
+}
+
+fn frame(ctx: &egui::Context, shell: &mut Shell, key: Option<(Key, Modifiers)>) {
+    let mut input = RawInput::default();
+    if let Some((key, modifiers)) = key {
+        input.events.push(Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers,
+        });
+    }
+    let mut output = ctx.run_ui(input, |ui| shell.show(ui));
+    output.textures_delta.clear();
+}
+
+fn ctrl() -> Modifiers {
+    Modifiers {
+        ctrl: true,
+        command: true,
+        ..Modifiers::default()
+    }
+}
+
+fn edit(shell: &mut Shell) {
+    shell.apply(EditRequest::Add {
+        kind: NodeKind::Cube,
+        parent: None,
+    });
+}
+
+fn temp_dir(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("space3d-ui-{}-{name}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+fn dialog_text(shell: &Shell) -> String {
+    match &shell.files.dialog {
+        Some(Dialog::Path(d)) => d.text.clone(),
+        other => panic!("expected a path dialog, got {other:?}"),
+    }
+}
+
+#[test]
+fn fresh_project_is_untitled_and_clean() {
+    let (_, mut shell) = shell();
+    assert_eq!(shell.title(), "Sans titre — Space3D");
+    assert!(!shell.has_unsaved_changes());
+    shell.undo(); // nothing to undo: must not dirty the project
+    shell.redo();
+    assert!(!shell.has_unsaved_changes());
+}
+
+#[test]
+fn edits_undo_and_redo_mark_the_project_dirty() {
+    let (_, mut shell) = shell();
+    edit(&mut shell);
+    assert!(shell.has_unsaved_changes());
+    assert_eq!(shell.title(), "Sans titre* — Space3D");
+    shell.project_saved(PathBuf::from("/x/ship.space3d"));
+    assert_eq!(shell.title(), "ship — Space3D");
+    shell.undo();
+    assert!(shell.has_unsaved_changes(), "undo is a change too");
+    shell.project_saved(PathBuf::from("/x/ship.space3d"));
+    shell.apply(EditRequest::Select(None));
+    assert!(!shell.has_unsaved_changes(), "selection is not a change");
+}
+
+#[test]
+fn failed_edit_does_not_dirty() {
+    let (_, mut shell) = shell();
+    let ghost = shell.scene.allocate_id();
+    shell.apply(EditRequest::Remove(ghost));
+    assert!(!shell.has_unsaved_changes());
+}
+
+#[test]
+fn ctrl_s_on_an_untitled_project_asks_for_a_path() {
+    let (ctx, mut shell) = shell();
+    shell.set_projects_dir(Some(PathBuf::from("/proj")));
+    frame(&ctx, &mut shell, Some((Key::S, ctrl())));
+    assert!(shell.take_file_request().is_none());
+    assert_eq!(dialog_text(&shell), "/proj/sans-titre.space3d");
+}
+
+#[test]
+fn ctrl_s_on_a_known_project_saves_directly() {
+    let (ctx, mut shell) = shell();
+    shell.project_saved(PathBuf::from("/x/ship.space3d"));
+    frame(&ctx, &mut shell, Some((Key::S, ctrl())));
+    assert_eq!(
+        shell.take_file_request(),
+        Some(FileRequest::Save(PathBuf::from("/x/ship.space3d")))
+    );
+    assert!(shell.files.dialog.is_none());
+    let shift = Modifiers {
+        shift: true,
+        ..ctrl()
+    };
+    frame(&ctx, &mut shell, Some((Key::S, shift)));
+    assert_eq!(
+        dialog_text(&shell),
+        "/x/ship.space3d",
+        "Save As starts from the current file"
+    );
+}
+
+#[test]
+fn enter_in_the_dialog_requests_the_save() {
+    let (ctx, mut shell) = shell();
+    shell.set_projects_dir(Some(temp_dir("enter")));
+    shell.save();
+    if let Some(Dialog::Path(d)) = &mut shell.files.dialog {
+        d.text = "ship".into(); // relative, no extension
+    }
+    frame(&ctx, &mut shell, None); // focus the text field
+    frame(&ctx, &mut shell, None);
+    frame(&ctx, &mut shell, Some((Key::Enter, Modifiers::NONE)));
+    let dir = shell.files.projects_dir.clone().unwrap();
+    assert_eq!(
+        shell.take_file_request(),
+        Some(FileRequest::Save(dir.join("ship.space3d")))
+    );
+    assert!(shell.files.dialog.is_none());
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn escape_cancels_a_dialog() {
+    let (ctx, mut shell) = shell();
+    shell.save();
+    frame(&ctx, &mut shell, None);
+    frame(&ctx, &mut shell, Some((Key::Escape, Modifiers::NONE)));
+    assert!(shell.files.dialog.is_none());
+    assert!(shell.take_file_request().is_none());
+}
+
+#[test]
+fn open_dialog_lists_the_projects_of_the_folder() {
+    let dir = temp_dir("list");
+    for name in ["b.space3d", "a.space3d", "notes.txt"] {
+        std::fs::write(dir.join(name), "").unwrap();
+    }
+    let (_, mut shell) = shell();
+    shell.set_projects_dir(Some(dir.clone()));
+    shell.begin(Guarded::Open);
+    let Some(Dialog::Path(d)) = &shell.files.dialog else {
+        panic!("no dialog");
+    };
+    let names: Vec<_> = d.found.iter().map(|p| p.file_name().unwrap()).collect();
+    assert_eq!(names, ["a.space3d", "b.space3d"]);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn new_and_open_ask_before_discarding_changes() {
+    let (ctx, mut shell) = shell();
+    edit(&mut shell);
+    shell.begin(Guarded::New);
+    assert!(matches!(
+        shell.files.dialog,
+        Some(Dialog::Confirm(Guarded::New))
+    ));
+    frame(&ctx, &mut shell, None);
+    frame(&ctx, &mut shell, Some((Key::Escape, Modifiers::NONE)));
+    assert!(shell.files.dialog.is_none());
+    assert_eq!(shell.scene().len(), 2, "cancel keeps the work");
+    assert!(shell.has_unsaved_changes());
+
+    shell.run(Guarded::New); // what "Discard" does
+    assert_eq!(shell.scene().len(), 1);
+    assert!(!shell.has_unsaved_changes());
+    assert_eq!(shell.history.undo_len(), 0);
+
+    edit(&mut shell);
+    shell.begin(Guarded::Open);
+    assert!(matches!(
+        shell.files.dialog,
+        Some(Dialog::Confirm(Guarded::Open))
+    ));
+    shell.files.dialog = None;
+    shell.run(Guarded::Open); // Discard, then the file picker
+    assert!(matches!(shell.files.dialog, Some(Dialog::Path(_))));
+}
+
+#[test]
+fn clean_project_is_replaced_without_asking() {
+    let (_, mut shell) = shell();
+    shell.begin(Guarded::New);
+    assert!(shell.files.dialog.is_none());
+}
+
+#[test]
+fn loading_a_project_resets_history_and_selection() {
+    let (_, mut shell) = shell();
+    edit(&mut shell);
+    let mut scene = Scene::new();
+    let id = scene.allocate_id();
+    History::default()
+        .execute(&mut scene, AddNode::new(id, "Loaded", NodeKind::Group))
+        .unwrap();
+    shell.project_loaded(scene, PathBuf::from("/x/loaded.space3d"));
+    assert_eq!(shell.scene().len(), 1);
+    assert_eq!(shell.selection, Some(id));
+    assert_eq!(shell.history.undo_len(), 0);
+    assert!(!shell.has_unsaved_changes());
+    assert_eq!(shell.title(), "loaded — Space3D");
+}
+
+#[test]
+fn file_errors_are_shown_and_keep_the_project() {
+    let (_, mut shell) = shell();
+    edit(&mut shell);
+    shell.file_failed(FileOp::Open, &"boom");
+    assert!(shell.edit_error.as_deref().unwrap().contains("boom"));
+    assert_eq!(shell.scene().len(), 2);
+    assert!(shell.has_unsaved_changes());
+    shell.project_saved(PathBuf::from("/x/a.space3d"));
+    assert!(shell.edit_error.is_none());
+}
