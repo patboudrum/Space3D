@@ -184,3 +184,21 @@ On n'utilise pas `eframe` : fenêtre winit + `egui_wgpu::winit::Painter` gérés
 - **Déterminisme** : la topologie est strictement identique partout ; les positions utilisent `f64::sin/cos` de la libm de l'OS, qui peut différer d'un ulp entre plates-formes. Les tests comparent donc à tolérance, jamais bit à bit entre OS. Si une génération exige l'identité binaire (hash de scène), basculer sur la crate `libm` (MIT).
 - Subdivision en quads/ngones uniquement : la triangulation (`triangulate`, éventail) est exacte pour les faces convexes ; une triangulation robuste des faces concaves sera à ajouter avec les booléens (P2.5).
 - Pas d'attributs (normales lissées, UV, matériaux par face) : ajoutés en P2.7.
+
+
+## ADR-0010 — Primitives paramétriques dans la scène, picking CPU, gizmos 2D
+
+- **Date** : 2026-11-08
+- **Statut** : Accepté (décision technique, P2.2)
+
+### Décision
+- **Un nœud de maillage ne stocke que sa primitive** : `NodeKind::Mesh(PrimitiveKind)` (plan, cube, cylindre, cône, sphère, tore). Le maillage est reconstruit depuis des paramètres par défaut fixes (cube d'arête 2, sphère de rayon 1…), construit une fois et partagé (`OnceLock`). Le fichier projet reste en version 1 : l'identifiant de la primitive (`"cube"`, `"plane"`…) est la valeur de `kind`, `"cube"` étant déjà celle des projets existants. Les paramètres éditables et les maillages modifiés (opérateurs P2.3+) viendront avec leur propre format et une migration.
+- **Picking CPU en f64** (`space3d_core::pick`) : le rayon est ramené dans l'espace local de chaque nœud par l'inverse de sa matrice monde, intersection Möller–Trumbore double face contre les faces triangulées en éventail (`HalfEdgeMesh::raycast`). Pas de picking GPU (buffer d'identifiants) : plus simple, indépendant du pilote, déterministe et testable sans GPU ; à reconsidérer au-delà de quelques centaines de milliers de triangles (il faudra alors un BVH, prévu pour le path tracer).
+- **Rendu des objets** : `space3d-render` dépend de `space3d-mesh` (pas de `core`) ; la liste d'objets `DrawObject` (clé de maillage, matrice monde f64, sélection, face) est construite par l'app. Matrice relative à l'œil calculée en f64 puis envoyée en f32, un bloc uniforme par objet (offset dynamique). Ombrage plat (un sommet par coin de face), identifiant de face par sommet pour surligner une face. **Contour de sélection** : coque gonflée de 2,5 px le long d'une direction lissée par sommet (moyenne des normales de faces), faces arrière seules sur les maillages fermés ; sur les maillages ouverts (plan), toutes les faces avec un léger recul en profondeur. Pas de `POLYGON_MODE_LINE` (fonctionnalité non universelle).
+- **Gizmos dessinés par egui** (lignes 2D projetées), pas par le renderer : l'UI reçoit la caméra (`ViewportView`, f64) pour projeter et construire les rayons. Déplacer/Tourner utilisent les axes monde, Échelle les axes locaux (Maj = uniforme). Les transformations sont calculées dans l'espace du parent. **Pendant le glisser, la scène n'est pas modifiée** : l'aperçu (`Shell::preview`) est appliqué seulement au dessin ; au relâchement une seule `SetTransform::from_to` est exécutée, donc un seul pas d'annulation (Échap annule sans trace). Le gizmo n'a pas de poignée de plan ni de pas magnétique (ajoutables).
+- **Sélection de face** : état d'UI (non annulable), surlignage de la face ; la transformation d'une face (et non de l'objet) viendra avec les opérateurs de P2.3.
+
+### Conséquences
+- Les maillages sont uploadés une fois par primitive, partagés par toutes ses instances ; un objet à transformation singulière n'est pas sélectionnable (ignoré par le picking).
+- Les anneaux de rotation vus exactement de profil ne peuvent pas être saisis (le plan est rasant) : on change l'angle de vue.
+- Un miroir par échelle négative inverserait l'orientation des faces (non géré avant le Mirror de P2.4).

@@ -8,6 +8,8 @@ use std::collections::BTreeMap;
 use glam::{DMat4, DQuat, DVec3};
 use thiserror::Error;
 
+use crate::primitive::PrimitiveKind;
+
 /// Stable identifier of a node. Ids are never reused within a scene, so a command that
 /// refers to a node stays valid across undo / redo.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -25,14 +27,14 @@ impl NodeId {
     }
 }
 
-/// What a node is. Placeholder set until meshes and lights land (Step 2+).
+/// What a node is. Lights and cameras join later.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum NodeKind {
     /// Pure container (an "empty").
     Group,
-    /// Unit cube primitive.
-    Cube,
+    /// A primitive mesh.
+    Mesh(PrimitiveKind),
 }
 
 /// Local transform of a node relative to its parent (f64 on the CPU, see CLAUDE.md).

@@ -2534,6 +2534,7 @@ dependencies = [
  "glam",
  "serde",
  "serde_json",
+ "space3d-mesh",
  "thiserror 2.0.21",
 ]
 
@@ -2588,6 +2589,7 @@ version = "0.0.1"
 dependencies = [
  "glam",
  "pollster",
+ "space3d-mesh",
  "tracing",
  "wgpu",
 ]
@@ -2602,6 +2604,7 @@ version = "0.0.1"
 dependencies = [
  "egui",
  "egui_dock",
+ "glam",
  "serde",
  "serde_json",
  "space3d-core",

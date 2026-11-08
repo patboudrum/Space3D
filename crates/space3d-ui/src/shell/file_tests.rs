@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 
 use egui::{Event, Key, Modifiers, RawInput};
-use space3d_core::{AddNode, History, NodeKind, Scene};
+use space3d_core::{AddNode, History, NodeKind, PrimitiveKind, Scene};
 
 use super::*;
 use crate::{GpuSummary, Layouts, outliner::EditRequest};
@@ -44,7 +44,7 @@ fn ctrl() -> Modifiers {
 
 fn edit(shell: &mut Shell) {
     shell.apply(EditRequest::Add {
-        kind: NodeKind::Cube,
+        kind: NodeKind::Mesh(PrimitiveKind::Cube),
         parent: None,
     });
 }

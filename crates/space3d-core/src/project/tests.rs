@@ -9,7 +9,10 @@ use crate::{AddNode, History, RenameNode, SetTransform};
 fn add(scene: &mut Scene, history: &mut History, name: &str, parent: Option<NodeId>) -> NodeId {
     let id = scene.allocate_id();
     history
-        .execute(scene, AddNode::new(id, name, NodeKind::Cube).under(parent))
+        .execute(
+            scene,
+            AddNode::new(id, name, NodeKind::Mesh(PrimitiveKind::Cube)).under(parent),
+        )
         .unwrap();
     id
 }

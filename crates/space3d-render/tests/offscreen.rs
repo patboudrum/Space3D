@@ -1,7 +1,9 @@
 //! Headless GPU test: renders the viewport offscreen and inspects pixels.
 //! Prefers a software adapter (`llvmpipe`), skips when the machine has no adapter at all.
 
-use space3d_render::{Camera, ViewportRenderer};
+use glam::{DMat4, DVec3};
+use space3d_mesh::primitives;
+use space3d_render::{Camera, DrawObject, ViewportRenderer};
 
 const W: u32 = 128;
 const H: u32 = 96;
@@ -59,6 +61,46 @@ fn pixel(img: &[u8], x: u32, y: u32) -> [u8; 4] {
     [img[i], img[i + 1], img[i + 2], img[i + 3]]
 }
 
+const CUBE: u64 = 1;
+
+/// A renderer with a cube mesh uploaded under [`CUBE`].
+fn renderer_with_cube(device: &wgpu::Device, queue: &wgpu::Queue) -> ViewportRenderer {
+    let mut renderer = ViewportRenderer::new(device, queue);
+    renderer.resize([W, H]);
+    renderer.upload_mesh(CUBE, &primitives::cube(2.0).unwrap().flat_mesh());
+    renderer
+}
+
+fn cube_at(y: f64, selected: bool, face: Option<u32>) -> DrawObject {
+    DrawObject {
+        mesh: CUBE,
+        world: DMat4::from_translation(DVec3::new(0.0, y, 0.0)),
+        selected,
+        face,
+    }
+}
+
+fn luma(p: [u8; 4]) -> u32 {
+    u32::from(p[0]) + u32::from(p[1]) + u32::from(p[2])
+}
+
+/// Number of pixels that differ between two renders.
+fn changed_pixels(a: &[u8], b: &[u8]) -> usize {
+    a.chunks(4).zip(b.chunks(4)).filter(|(p, q)| p != q).count()
+}
+
+fn is_orange(p: [u8; 4]) -> bool {
+    // Linear (1.0, 0.62, 0.18) shows as about (255, 207, 118) in the sRGB target; the red X axis
+    // has g close to b, which the last test excludes.
+    p[0] > 200 && p[1] > 110 && p[2] < 140 && p[1] > p[2].saturating_add(30)
+}
+
+fn count_orange(img: &[u8]) -> usize {
+    (0..W * H)
+        .filter(|&i| is_orange(pixel(img, i % W, i / W)))
+        .count()
+}
+
 #[test]
 fn renders_lit_cube_and_grid_axes() {
     let Some((device, queue)) = device() else {
@@ -68,12 +110,13 @@ fn renders_lit_cube_and_grid_axes() {
     let mut renderer = ViewportRenderer::new(&device, &queue);
     assert!(renderer.resize([W, H]), "first resize allocates");
     assert!(!renderer.resize([W, H]), "same size is a no-op");
-    renderer.render(&Camera::default());
+    renderer.upload_mesh(CUBE, &primitives::cube(2.0).unwrap().flat_mesh());
+    assert!(renderer.has_mesh(CUBE));
+    renderer.render(&Camera::default(), &[cube_at(1.0, false, None)]);
     let img = read_rgba(&device, &queue, renderer.color_texture().expect("target"));
 
     // The cube sits at the centre of the default view and is clearly lit.
     let centre = pixel(&img, W / 2, H / 2);
-    let luma = |p: [u8; 4]| u32::from(p[0]) + u32::from(p[1]) + u32::from(p[2]);
     assert!(luma(centre) > 150, "cube not lit: {centre:?}");
     assert_eq!(centre[3], 255);
 
@@ -97,17 +140,115 @@ fn survives_extreme_camera_positions() {
     let Some((device, queue)) = device() else {
         return;
     };
-    let mut renderer = ViewportRenderer::new(&device, &queue);
-    renderer.resize([W, H]);
+    let mut renderer = renderer_with_cube(&device, &queue);
     for (target_x, distance) in [(1.0e9, 5.0), (0.0, 1e-3), (0.0, 1e11)] {
         let camera = Camera {
             target: glam::DVec3::new(target_x, 0.0, target_x),
             distance,
             ..Camera::default()
         };
-        renderer.render(&camera);
+        renderer.render(&camera, &[cube_at(0.0, true, Some(0))]);
     }
     device
         .poll(wgpu::PollType::wait_indefinitely())
         .expect("poll");
+}
+
+/// Renders `objects` from the default camera and reads the image back.
+fn shot(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    renderer: &mut ViewportRenderer,
+    objects: &[DrawObject],
+) -> Vec<u8> {
+    renderer.render(&Camera::default(), objects);
+    read_rgba(device, queue, renderer.color_texture().expect("target"))
+}
+
+#[test]
+fn objects_appear_move_away_and_unknown_meshes_are_skipped() {
+    let Some((device, queue)) = device() else {
+        return;
+    };
+    let mut renderer = renderer_with_cube(&device, &queue);
+    let empty = shot(&device, &queue, &mut renderer, &[]);
+    let with_cube = shot(&device, &queue, &mut renderer, &[cube_at(1.0, false, None)]);
+    assert!(
+        changed_pixels(&empty, &with_cube) > 800,
+        "the cube should cover a large part of the view"
+    );
+
+    // Same cube 300 units to the side (far outside the view), plus an object whose mesh was
+    // never uploaded: nothing changes compared to the empty scene.
+    let ghost = DrawObject {
+        mesh: 99,
+        ..cube_at(1.0, true, None)
+    };
+    let far = DrawObject {
+        world: DMat4::from_translation(DVec3::new(300.0, 1.0, 0.0)),
+        ..cube_at(1.0, false, None)
+    };
+    let img = shot(&device, &queue, &mut renderer, &[ghost, far]);
+    assert_eq!(changed_pixels(&empty, &img), 0);
+}
+
+#[test]
+fn selection_draws_an_outline_and_a_highlighted_face() {
+    let Some((device, queue)) = device() else {
+        return;
+    };
+    let mut renderer = renderer_with_cube(&device, &queue);
+    let read = |renderer: &ViewportRenderer| {
+        read_rgba(&device, &queue, renderer.color_texture().expect("target"))
+    };
+    renderer.render(&Camera::default(), &[cube_at(1.0, false, None)]);
+    assert_eq!(count_orange(&read(&renderer)), 0, "nothing selected");
+
+    renderer.render(&Camera::default(), &[cube_at(1.0, true, None)]);
+    let outlined = count_orange(&read(&renderer));
+    assert!(outlined > 40, "selection outline missing ({outlined} px)");
+
+    // Highlighting a face adds a large orange area on top of the outline.
+    renderer.render(&Camera::default(), &[cube_at(1.0, true, Some(2))]);
+    let highlighted = count_orange(&read(&renderer));
+    assert!(
+        highlighted > outlined + 100,
+        "face highlight missing ({highlighted} vs {outlined})"
+    );
+}
+
+#[test]
+fn many_objects_grow_the_per_object_buffer() {
+    let Some((device, queue)) = device() else {
+        return;
+    };
+    let mut renderer = renderer_with_cube(&device, &queue);
+    let objects: Vec<DrawObject> = (0..100)
+        .map(|i| DrawObject {
+            world: DMat4::from_translation(DVec3::new(f64::from(i) * 3.0 - 150.0, 1.0, -20.0)),
+            ..cube_at(1.0, i % 2 == 0, None)
+        })
+        .collect();
+    renderer.render(&Camera::default(), &objects);
+    device
+        .poll(wgpu::PollType::wait_indefinitely())
+        .expect("poll");
+}
+
+#[test]
+fn open_surfaces_get_an_outline_too() {
+    let Some((device, queue)) = device() else {
+        return;
+    };
+    let mut renderer = renderer_with_cube(&device, &queue);
+    renderer.upload_mesh(7, &primitives::plane(4.0, 4.0, 2, 2).unwrap().flat_mesh());
+    let plane = DrawObject {
+        mesh: 7,
+        world: DMat4::IDENTITY,
+        selected: true,
+        face: None,
+    };
+    renderer.render(&Camera::default(), &[plane]);
+    let img = read_rgba(&device, &queue, renderer.color_texture().expect("target"));
+    assert!(count_orange(&img) > 40, "plane outline missing");
 }

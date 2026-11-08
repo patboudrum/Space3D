@@ -1,0 +1,133 @@
+//! Flat-shaded triangle soup for rendering, and ray casting against a mesh.
+
+use glam::{DVec3, Vec3};
+
+use crate::halfedge::{FaceId, HalfEdgeMesh};
+
+/// Triangles ready for the GPU: every corner is emitted separately so each face keeps its own
+/// flat normal. All arrays have one entry per corner, except `indices`.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct FlatMesh {
+    /// Corner positions.
+    pub positions: Vec<[f32; 3]>,
+    /// Flat normal of the face the corner belongs to.
+    pub normals: Vec<[f32; 3]>,
+    /// Smooth direction of the underlying mesh vertex (average of its face normals), used to
+    /// inflate the silhouette outline without tearing it open at hard edges.
+    pub hull_dirs: Vec<[f32; 3]>,
+    /// Index of the half-edge mesh face the corner belongs to (for face highlighting).
+    pub face_ids: Vec<u32>,
+    /// Triangle list indexing the corner arrays.
+    pub indices: Vec<u32>,
+    /// `true` when the surface has no boundary (outlines can then hide the front faces).
+    pub closed: bool,
+}
+
+/// Nearest intersection of a ray with a mesh.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RayHit {
+    /// The face that was hit.
+    pub face: FaceId,
+    /// Ray parameter of the hit (`origin + dir * t`).
+    pub t: f64,
+}
+
+fn arr(v: DVec3) -> [f32; 3] {
+    v.as_vec3().to_array()
+}
+
+impl HalfEdgeMesh {
+    /// Flat-shaded triangles of the whole mesh (fan triangulation, winding kept).
+    pub fn flat_mesh(&self) -> FlatMesh {
+        let vertex_dirs: Vec<DVec3> = self
+            .vertices()
+            .map(|v| {
+                let sum: DVec3 = self
+                    .vertex_faces(v)
+                    .into_iter()
+                    .map(|f| self.face_area_vector(f))
+                    .sum();
+                sum.normalize_or_zero()
+            })
+            .collect();
+        let mut out = FlatMesh {
+            closed: self.is_closed(),
+            ..FlatMesh::default()
+        };
+        for f in self.faces() {
+            let normal = arr(self.face_normal(f));
+            let corners = self.face_vertices(f);
+            let base = u32::try_from(out.positions.len()).expect("mesh fits u32 indices");
+            for &v in &corners {
+                out.positions.push(arr(self.position(v)));
+                out.normals.push(normal);
+                out.hull_dirs.push(arr(vertex_dirs[v.index()]));
+                out.face_ids.push(f.index() as u32);
+            }
+            for k in 1..corners.len() as u32 - 1 {
+                out.indices.extend([base, base + k, base + k + 1]);
+            }
+        }
+        out
+    }
+
+    /// Nearest face hit by the ray `origin + t * dir` (`t > 0`), both sides of a face count.
+    pub fn raycast(&self, origin: DVec3, dir: DVec3) -> Option<RayHit> {
+        let mut best: Option<RayHit> = None;
+        for f in self.faces() {
+            let vs = self.face_vertices(f);
+            let p0 = self.position(vs[0]);
+            for pair in vs[1..].windows(2) {
+                let hit = ray_triangle(
+                    origin,
+                    dir,
+                    p0,
+                    self.position(pair[0]),
+                    self.position(pair[1]),
+                );
+                if let Some(t) = hit
+                    && best.is_none_or(|b| t < b.t)
+                {
+                    best = Some(RayHit { face: f, t });
+                }
+            }
+        }
+        best
+    }
+}
+
+/// Möller–Trumbore ray / triangle intersection, double sided. Returns the ray parameter.
+fn ray_triangle(origin: DVec3, dir: DVec3, a: DVec3, b: DVec3, c: DVec3) -> Option<f64> {
+    const EPS: f64 = 1e-12;
+    let (e1, e2) = (b - a, c - a);
+    let p = dir.cross(e2);
+    let det = e1.dot(p);
+    if det.abs() < EPS {
+        return None;
+    }
+    let inv = 1.0 / det;
+    let s = origin - a;
+    let u = s.dot(p) * inv;
+    if !(0.0..=1.0).contains(&u) {
+        return None;
+    }
+    let q = s.cross(e1);
+    let v = dir.dot(q) * inv;
+    if v < 0.0 || u + v > 1.0 {
+        return None;
+    }
+    let t = e2.dot(q) * inv;
+    (t > EPS).then_some(t)
+}
+
+impl FlatMesh {
+    /// Number of triangles.
+    pub fn triangle_count(&self) -> usize {
+        self.indices.len() / 3
+    }
+
+    /// Position of corner `i` as a glam vector.
+    pub fn position(&self, i: usize) -> Vec3 {
+        Vec3::from(self.positions[i])
+    }
+}

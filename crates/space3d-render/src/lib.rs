@@ -3,9 +3,11 @@
 //! No UI toolkit here: the renderer draws into a texture that the UI layer displays.
 
 mod camera;
-mod cube;
 mod globals;
+mod mesh;
+mod pipelines;
 mod viewport;
 
 pub use camera::Camera;
+pub use mesh::{DrawObject, MeshKey};
 pub use viewport::{COLOR_FORMAT, DEPTH_FORMAT, DISPLAY_FORMAT, ViewportRenderer};

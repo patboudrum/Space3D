@@ -2,19 +2,18 @@
 
 use egui::{Align, Button, Frame, Id, Key, Layout, Margin, Modifiers, RichText};
 use egui_dock::{DockArea, TabViewer};
-use space3d_core::{
-    AddNode, History, NodeId, NodeKind, RemoveNode, RenameNode, ReparentNode, Scene, SceneError,
-};
+use space3d_core::{History, NodeId, Scene};
 
 pub use files::{FileOp, FileRequest};
 
 use crate::GpuSummary;
 use crate::layout::Layouts;
-use crate::outliner::{EditRequest, OutlinerPanel};
+use crate::outliner::{EditRequest, OutlinerPanel, add_menu};
+use crate::scene_objects::Preview;
 use crate::settings::Settings;
 use crate::strings;
 use crate::theme;
-use crate::viewport::{ViewportFrame, ViewportPanel};
+use crate::viewport::{ViewportContext, ViewportFrame, ViewportPanel, ViewportView};
 use crate::workspace::{Panel, Workspace};
 
 /// UI state of the whole window: layouts of every workspace plus what the status bar shows.
@@ -26,6 +25,12 @@ pub struct Shell {
     scene: Scene,
     history: History,
     selection: Option<NodeId>,
+    /// Face of the selected mesh highlighted in face mode.
+    face: Option<u32>,
+    /// Gizmo drag in progress: shown live, committed to the history on release.
+    preview: Preview,
+    /// Camera of the last rendered 3D frame.
+    view: Option<ViewportView>,
     files: files::FileState,
     settings: Settings,
     settings_open: bool,
@@ -49,6 +54,9 @@ impl Shell {
             scene,
             history: History::default(),
             selection,
+            face: None,
+            preview: None,
+            view: None,
             files: files::FileState::default(),
             settings: Settings::default(),
             settings_open: false,
@@ -61,72 +69,6 @@ impl Shell {
     /// The scene being edited.
     pub fn scene(&self) -> &Scene {
         &self.scene
-    }
-
-    /// Undoes the last edit (no-op if there is none).
-    pub fn undo(&mut self) {
-        let result = self.history.undo(&mut self.scene);
-        self.finish_history_step(result);
-    }
-
-    /// Redoes the last undone edit (no-op if there is none).
-    pub fn redo(&mut self) {
-        let result = self.history.redo(&mut self.scene);
-        self.finish_history_step(result);
-    }
-
-    /// Like [`Shell::finish_edit`] for undo / redo, which only dirty the project if they did something.
-    fn finish_history_step(&mut self, result: Result<Option<&'static str>, SceneError>) {
-        if matches!(result, Ok(Some(_))) {
-            self.files.mark_dirty();
-        }
-        self.finish_edit(result.map(drop));
-    }
-
-    /// Applies one request from the UI through the command system.
-    fn apply(&mut self, request: EditRequest) {
-        let scene = &mut self.scene;
-        let result = match request {
-            EditRequest::Select(selection) => {
-                self.selection = selection;
-                return;
-            }
-            EditRequest::Add { kind, parent } => {
-                let name = match kind {
-                    NodeKind::Cube => strings::new_cube_name(),
-                    _ => strings::new_group_name(),
-                };
-                let id = scene.allocate_id();
-                let result = self
-                    .history
-                    .execute(scene, AddNode::new(id, name, kind).under(parent));
-                if result.is_ok() {
-                    self.selection = Some(id);
-                }
-                result
-            }
-            EditRequest::Remove(id) => self.history.execute(scene, RemoveNode::new(id)),
-            EditRequest::Rename(id, name) => self.history.execute(scene, RenameNode::new(id, name)),
-            EditRequest::MoveToRoot(id) => self.history.execute(scene, ReparentNode::new(id, None)),
-        };
-        if result.is_ok() {
-            self.files.mark_dirty();
-        }
-        self.finish_edit(result);
-    }
-
-    /// Reports a failed edit (log + status bar) and drops a selection that no longer exists.
-    fn finish_edit(&mut self, result: Result<(), SceneError>) {
-        match result {
-            Ok(()) => self.edit_error = None,
-            Err(err) => {
-                tracing::error!("scene edit failed: {err}");
-                self.edit_error = Some(strings::edit_failed(&err));
-            }
-        }
-        if self.selection.is_some_and(|id| !self.scene.contains(id)) {
-            self.selection = None;
-        }
     }
 
     /// Switches the displayed workspace.
@@ -199,6 +141,13 @@ impl Shell {
                 );
                 ui.add_space(10.0);
                 ui.menu_button(strings::menu_file(), |ui| self.file_menu(ui));
+                let mut add_requests = Vec::new();
+                ui.menu_button(strings::menu_add(), |ui| {
+                    add_menu(ui, self.selection, &mut add_requests);
+                });
+                for request in add_requests {
+                    self.apply(request);
+                }
                 if ui.button(strings::settings_button()).clicked() {
                     self.settings_open = true;
                 }
@@ -307,6 +256,9 @@ impl Shell {
                         outliner: &mut self.outliner,
                         scene: &self.scene,
                         selection: self.selection,
+                        face: self.face,
+                        preview: self.preview,
+                        view: self.view,
                         log_path: self.log_path.as_deref(),
                         requests: &mut requests,
                     },
@@ -322,6 +274,9 @@ struct PanelViewer<'a> {
     outliner: &'a mut OutlinerPanel,
     scene: &'a Scene,
     selection: Option<NodeId>,
+    face: Option<u32>,
+    preview: Preview,
+    view: Option<ViewportView>,
     log_path: Option<&'a std::path::Path>,
     requests: &'a mut Vec<EditRequest>,
 }
@@ -343,7 +298,14 @@ impl TabViewer for PanelViewer<'_> {
 
     fn ui(&mut self, ui: &mut egui::Ui, tab: &mut Panel) {
         if *tab == Panel::Viewport {
-            self.viewport.show(ui);
+            let context = ViewportContext {
+                scene: self.scene,
+                selection: self.selection,
+                face: self.face,
+                preview: self.preview,
+                view: self.view,
+            };
+            self.viewport.show(ui, &context, self.requests);
             return;
         }
         if *tab == Panel::Outliner {
@@ -362,6 +324,7 @@ impl TabViewer for PanelViewer<'_> {
     }
 }
 
+mod edit;
 mod files;
 mod session;
 

@@ -1,0 +1,130 @@
+//! Applying the editor's requests to the scene through undo-able commands.
+
+use glam::DVec3;
+use space3d_core::{
+    AddNode, NodeKind, RemoveNode, RenameNode, ReparentNode, SceneError, SetTransform, Transform,
+};
+
+use super::Shell;
+use crate::outliner::EditRequest;
+use crate::scene_objects::{self, SceneObject};
+use crate::strings;
+use crate::viewport::ViewportView;
+
+impl Shell {
+    /// Undoes the last edit (no-op if there is none).
+    pub fn undo(&mut self) {
+        self.preview = None;
+        let result = self.history.undo(&mut self.scene);
+        self.finish_history_step(result);
+    }
+
+    /// Redoes the last undone edit (no-op if there is none).
+    pub fn redo(&mut self) {
+        self.preview = None;
+        let result = self.history.redo(&mut self.scene);
+        self.finish_history_step(result);
+    }
+
+    /// Like [`Shell::finish_edit`] for undo / redo, which only dirty the project if they did something.
+    fn finish_history_step(&mut self, result: Result<Option<&'static str>, SceneError>) {
+        if matches!(result, Ok(Some(_))) {
+            self.files.mark_dirty();
+        }
+        self.finish_edit(result.map(drop));
+    }
+
+    /// Applies one request from the UI through the command system.
+    pub(super) fn apply(&mut self, request: EditRequest) {
+        let scene = &mut self.scene;
+        let result = match request {
+            EditRequest::Select(selection) => {
+                self.selection = selection;
+                self.face = None;
+                return;
+            }
+            EditRequest::SelectFace(node, face) => {
+                self.selection = Some(node);
+                self.face = Some(face);
+                return;
+            }
+            EditRequest::Preview(node, transform) => {
+                self.preview = Some((node, transform));
+                return;
+            }
+            EditRequest::CancelPreview => {
+                self.preview = None;
+                return;
+            }
+            EditRequest::Commit { node, from, to } => {
+                self.preview = None;
+                self.history
+                    .execute(scene, SetTransform::from_to(node, from, to))
+            }
+            EditRequest::Add { kind, parent } => {
+                let id = scene.allocate_id();
+                let command = AddNode::new(id, strings::node_kind_name(kind), kind)
+                    .under(parent)
+                    .with_transform(initial_transform(kind, parent.is_none()));
+                let result = self.history.execute(scene, command);
+                if result.is_ok() {
+                    self.selection = Some(id);
+                    self.face = None;
+                }
+                result
+            }
+            EditRequest::Remove(id) => self.history.execute(scene, RemoveNode::new(id)),
+            EditRequest::Rename(id, name) => self.history.execute(scene, RenameNode::new(id, name)),
+            EditRequest::MoveToRoot(id) => self.history.execute(scene, ReparentNode::new(id, None)),
+        };
+        if result.is_ok() {
+            self.files.mark_dirty();
+        }
+        self.finish_edit(result);
+    }
+
+    /// Reports a failed edit (log + status bar) and drops a selection that no longer exists.
+    fn finish_edit(&mut self, result: Result<(), SceneError>) {
+        match result {
+            Ok(()) => self.edit_error = None,
+            Err(err) => {
+                tracing::error!("scene edit failed: {err}");
+                self.edit_error = Some(strings::edit_failed(&err));
+            }
+        }
+        if self.selection.is_some_and(|id| !self.scene.contains(id)) {
+            self.selection = None;
+        }
+        if self.selection.is_none() {
+            self.face = None;
+        }
+    }
+
+    /// Selected node, if any.
+    pub fn selection(&self) -> Option<space3d_core::NodeId> {
+        self.selection
+    }
+
+    /// Mesh nodes to draw in the 3D viewport (with the live gizmo preview applied).
+    pub fn scene_objects(&self) -> Vec<SceneObject> {
+        scene_objects::collect(&self.scene, self.selection, self.face, self.preview)
+    }
+
+    /// Tells the shell where the 3D camera is (needed for picking and gizmos).
+    /// Returns `true` if it moved, so the caller can schedule a redraw of the overlays.
+    pub fn set_viewport_view(&mut self, view: ViewportView) -> bool {
+        let changed = self.view != Some(view);
+        self.view = Some(view);
+        changed
+    }
+}
+
+/// Where a new node starts: meshes rest on the ground plane when added at the top level.
+fn initial_transform(kind: NodeKind, at_top_level: bool) -> Transform {
+    match kind {
+        NodeKind::Mesh(primitive) if at_top_level => {
+            Transform::from_translation(DVec3::new(0.0, -primitive.min_y(), 0.0))
+        }
+        _ => Transform::IDENTITY,
+    }
+}

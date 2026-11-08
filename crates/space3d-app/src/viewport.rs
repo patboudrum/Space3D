@@ -2,8 +2,8 @@
 //! resizes the target, renders, and exposes the image to egui as a native texture.
 
 use egui_wgpu::RenderState;
-use space3d_render::{Camera, ViewportRenderer};
-use space3d_ui::{TextureId, ViewportFrame};
+use space3d_render::{Camera, DrawObject, MeshKey, ViewportRenderer};
+use space3d_ui::{PrimitiveKind, SceneObject, TextureId, ViewportFrame, ViewportView};
 
 /// Owns the camera and the offscreen renderer of the (single, shared) 3D viewport.
 pub struct ViewportBridge {
@@ -30,8 +30,28 @@ impl ViewportBridge {
         self.texture.is_some()
     }
 
-    /// Applies this frame's gestures, renders, and returns the texture to display.
-    pub fn update(&mut self, frame: &ViewportFrame) -> Option<TextureId> {
+    /// The camera as the UI needs it for picking and gizmos.
+    pub fn view(&self) -> ViewportView {
+        let (right, up, forward) = self.camera.basis_f64();
+        ViewportView {
+            eye: self.camera.eye(),
+            right,
+            up,
+            forward,
+            tan_half_fov: (self.camera.fov_y * 0.5).tan(),
+        }
+    }
+
+    /// Key under which a primitive's mesh is stored in the renderer.
+    fn mesh_key(primitive: PrimitiveKind) -> MeshKey {
+        PrimitiveKind::ALL
+            .iter()
+            .position(|&p| p == primitive)
+            .unwrap_or(0) as MeshKey
+    }
+
+    /// Applies this frame's gestures, renders the scene objects, and returns the texture to display.
+    pub fn update(&mut self, frame: &ViewportFrame, objects: &[SceneObject]) -> Option<TextureId> {
         if frame.reset {
             self.camera.reset();
         }
@@ -44,7 +64,23 @@ impl ViewportBridge {
         if self.renderer.resize(frame.size_px) {
             self.bind_texture();
         }
-        self.renderer.render(&self.camera);
+        let draw: Vec<DrawObject> = objects
+            .iter()
+            .map(|object| {
+                let key = Self::mesh_key(object.primitive);
+                if !self.renderer.has_mesh(key) {
+                    self.renderer
+                        .upload_mesh(key, &object.primitive.mesh().flat_mesh());
+                }
+                DrawObject {
+                    mesh: key,
+                    world: object.world,
+                    selected: object.selected,
+                    face: object.face,
+                }
+            })
+            .collect();
+        self.renderer.render(&self.camera, &draw);
         self.texture
     }
 

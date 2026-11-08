@@ -7,7 +7,8 @@
 use std::path::PathBuf;
 
 use egui::{Align2, Button, Key, Modifiers, RichText, ScrollArea, TextEdit};
-use space3d_core::{AddNode, History, NodeKind, Scene};
+use glam::DVec3;
+use space3d_core::{AddNode, History, NodeKind, PrimitiveKind, Scene, Transform};
 use space3d_io::PROJECT_EXTENSION;
 
 use super::Shell;
@@ -81,13 +82,15 @@ impl FileState {
     }
 }
 
-/// The scene of a new project: one cube, like the demo cube drawn by the viewport. It is
+/// The scene of a new project: one cube resting on the ground. It is
 /// initial state, not a user edit, so it is not undo-able.
 pub(super) fn starting_scene() -> Scene {
     let mut scene = Scene::new();
     let mut history = History::default();
     let id = scene.allocate_id();
-    let initial = AddNode::new(id, strings::new_cube_name(), NodeKind::Cube);
+    let cube = NodeKind::Mesh(PrimitiveKind::Cube);
+    let initial = AddNode::new(id, strings::node_kind_name(cube), cube)
+        .with_transform(Transform::from_translation(DVec3::new(0.0, 1.0, 0.0)));
     if let Err(err) = history.execute(&mut scene, initial) {
         tracing::error!("cannot create the initial scene: {err}");
     }
@@ -147,6 +150,8 @@ impl Shell {
 
     pub(super) fn install(&mut self, scene: Scene, path: Option<PathBuf>) {
         self.selection = scene.children(None).first().copied();
+        self.face = None;
+        self.preview = None;
         self.scene = scene;
         self.history.clear();
         self.files.path = path;

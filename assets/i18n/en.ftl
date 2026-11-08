@@ -26,7 +26,7 @@ hint-log = The log is written to: { $path }
 hint-log-none = No log file (folder not accessible): messages go to standard error.
 
 reset-layout = Reset layout
-viewport-hint = Orbit: middle click / Alt+click · Pan: Shift+middle click · Zoom: wheel · Origin: Home
+viewport-hint = Orbit: middle click / Alt+click · Pan: Shift+middle click · Zoom: wheel · Select: click · Tools: W / E / R · Object/Face: 1 / 2 · Origin: Home
 
 dock-close-tab = Close tab
 dock-eject-tab = Move tab to a new window
@@ -34,16 +34,25 @@ dock-hide-tab-bar = Hide tab bar
 dock-show-tab-bar = Show tab bar
 
 ## Outliner and editing
-add-cube = + Cube
-add-group = + Group
+menu-add = Add
+add-child-menu = Add child
+prim-group = Group
+prim-plane = Plane
+prim-cube = Cube
+prim-cylinder = Cylinder
+prim-cone = Cone
+prim-sphere = Sphere
+prim-torus = Torus
+mode-object = Object
+mode-face = Face
+tool-move = Move
+tool-rotate = Rotate
+tool-scale = Scale
+viewport-face-info = { $name } · face { $face }
 delete = Delete
 rename = Rename
 move-to-root = Move to top level
-add-cube-child = Add child cube
-add-group-child = Add child group
-empty-scene = Empty scene: add a node with the buttons above.
-new-cube-name = Cube
-new-group-name = Group
+empty-scene = Empty scene: add an object with the "Add" menu.
 undo = Undo
 redo = Redo
 

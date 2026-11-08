@@ -3,6 +3,7 @@
 //! Every function returns the text in the language currently selected on this thread, so a
 //! language switch shows up on the next frame. Keys live in `assets/i18n/{fr,en}.ftl`.
 
+use space3d_core::{NodeKind, PrimitiveKind};
 use space3d_i18n::{t, t_args};
 
 use crate::workspace::{Panel, Workspace};
@@ -53,6 +54,27 @@ pub fn log_hint(path: Option<&std::path::Path>) -> String {
     }
 }
 
+/// Name of an added node (also its menu entry): a primitive, or a group when `None`.
+pub fn node_kind_name(kind: NodeKind) -> String {
+    t(match kind {
+        NodeKind::Mesh(PrimitiveKind::Plane) => "prim-plane",
+        NodeKind::Mesh(PrimitiveKind::Cube) => "prim-cube",
+        NodeKind::Mesh(PrimitiveKind::Cylinder) => "prim-cylinder",
+        NodeKind::Mesh(PrimitiveKind::Cone) => "prim-cone",
+        NodeKind::Mesh(PrimitiveKind::Sphere) => "prim-sphere",
+        NodeKind::Mesh(PrimitiveKind::Torus) => "prim-torus",
+        _ => "prim-group",
+    })
+}
+
+/// Viewport overlay naming the selected face.
+pub fn face_info(name: &str, face: u32) -> String {
+    t_args(
+        "viewport-face-info",
+        &[("name", name), ("face", &face.to_string())],
+    )
+}
+
 /// Tooltip of the workspace switch shortcut.
 pub fn workspace_shortcut_hint(index: usize) -> String {
     format!("Ctrl+{}", index + 1)
@@ -80,26 +102,28 @@ texts! {
     reset_layout => "reset-layout";
     /// Gesture cheat-sheet overlaid on the 3D viewport.
     viewport_hint => "viewport-hint";
-    /// Outliner toolbar: add a cube node.
-    add_cube => "add-cube";
-    /// Outliner toolbar: add an empty group node.
-    add_group => "add-group";
+    /// "Add" menu title (top bar and outliner).
+    menu_add => "menu-add";
+    /// Context menu entry: sub-menu to add a child node.
+    add_child_menu => "add-child-menu";
+    /// Viewport toolbar: object selection mode.
+    mode_object => "mode-object";
+    /// Viewport toolbar: face selection mode.
+    mode_face => "mode-face";
+    /// Viewport toolbar: move gizmo.
+    tool_move => "tool-move";
+    /// Viewport toolbar: rotate gizmo.
+    tool_rotate => "tool-rotate";
+    /// Viewport toolbar: scale gizmo.
+    tool_scale => "tool-scale";
     /// Delete the selected node.
     delete => "delete";
     /// Rename a node (context menu).
     rename => "rename";
     /// Move a node to the top level of the hierarchy (context menu).
     move_to_root => "move-to-root";
-    /// Context menu: add a cube below this node.
-    add_cube_child => "add-cube-child";
-    /// Context menu: add a group below this node.
-    add_group_child => "add-group-child";
     /// Shown in the outliner when the scene has no node.
     empty_scene => "empty-scene";
-    /// Default name of a new cube node.
-    new_cube_name => "new-cube-name";
-    /// Default name of a new group node.
-    new_group_name => "new-group-name";
     /// Top bar: undo button.
     undo => "undo";
     /// Top bar: redo button.

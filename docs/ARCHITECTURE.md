@@ -32,7 +32,9 @@ Générateurs (seed+params) ─► Mesh ─► Scene (core, undo/redo) ─► Re
 `space3d-ui` pilote la scène uniquement par **commandes** (undo/redo partout). Les tâches longues (génération, path tracing, export) tournent hors du thread UI avec progression + annulation.
 
 ## Dépendances autorisées (sens unique)
-`app → ui → {core, render, pathtracer, compositor, gen, spacekit, io, i18n, platform}` ; `gen/spacekit → mesh, core` ; `render/pathtracer → core, mesh, platform` ; `compositor → render (passes)` ; aucune crate du cœur ne dépend de `ui` ni de `app`.
+`app → ui → {core, render, pathtracer, compositor, gen, spacekit, io, i18n, platform}` ; `core → mesh` (nœuds de maillage, picking) ; `gen/spacekit → mesh, core` ; `render → mesh, platform` ; `pathtracer → core, mesh, platform` ; `compositor → render (passes)` ; aucune crate du cœur ne dépend de `ui` ni de `app`.
+
+**Scène 3D et édition (ADR-0010)** : l'app construit la liste d'objets (`SceneObject` fournie par le shell) puis la donne au renderer (`DrawObject`) ; l'UI reçoit la caméra (`ViewportView`) pour le picking (`space3d_core::pick`) et dessiner les gizmos. Un glisser n'est qu'un aperçu : une seule commande est enregistrée au relâchement.
 
 **Viewport 3D (ADR-0005)** : `space3d-ui` ne dépend pas de `space3d-render`. L'UI renvoie des gestes (`ViewportFrame`) ; `space3d-app` les applique à la caméra de `space3d-render`, rend dans une texture hors-écran et la donne à egui. `space3d-render` et `space3d-platform` dépendent de `wgpu` (pas d'egui).
 

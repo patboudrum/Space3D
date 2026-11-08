@@ -166,9 +166,11 @@ impl App {
         // Render the 3D view before egui paints, so this frame already shows the fresh image.
         if let Some(frame) = shell.take_viewport_frame() {
             let first_render = !run.viewport.has_texture();
-            shell.set_viewport_texture(run.viewport.update(&frame));
-            if first_render {
-                self.ctx.request_repaint(); // the panel only learns the texture id after this frame
+            let objects = shell.scene_objects();
+            shell.set_viewport_texture(run.viewport.update(&frame, &objects));
+            // The panel learns the texture id and the camera (picking, gizmos) after this frame.
+            if shell.set_viewport_view(run.viewport.view()) || first_render {
+                self.ctx.request_repaint();
             }
         }
         run.persist_settings(); // a language / autosave change takes effect immediately

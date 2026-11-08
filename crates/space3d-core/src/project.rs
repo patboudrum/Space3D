@@ -19,6 +19,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use thiserror::Error;
 
+use crate::primitive::PrimitiveKind;
 use crate::scene::{Node, NodeId, NodeKind, Scene, Transform};
 
 /// Value of the `format` field of every project file.
@@ -109,18 +110,17 @@ struct NodeV1 {
 fn kind_name(kind: NodeKind) -> &'static str {
     match kind {
         NodeKind::Group => "group",
-        NodeKind::Cube => "cube",
+        NodeKind::Mesh(primitive) => primitive.id(),
     }
 }
 
 fn parse_kind(name: &str) -> Result<NodeKind, ProjectError> {
-    match name {
-        "group" => Ok(NodeKind::Group),
-        "cube" => Ok(NodeKind::Cube),
-        other => Err(ProjectError::Invalid(format!(
-            "unknown node kind `{other}`"
-        ))),
+    if name == "group" {
+        return Ok(NodeKind::Group);
     }
+    PrimitiveKind::from_id(name)
+        .map(NodeKind::Mesh)
+        .ok_or_else(|| ProjectError::Invalid(format!("unknown node kind `{name}`")))
 }
 
 /// Serialises a scene to the current project format.

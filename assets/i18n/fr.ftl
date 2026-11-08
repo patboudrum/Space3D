@@ -26,7 +26,7 @@ hint-log = Le journal est écrit dans : { $path }
 hint-log-none = Aucun fichier de journal (dossier inaccessible) : les messages vont sur la sortie d'erreur.
 
 reset-layout = Réinitialiser la disposition
-viewport-hint = Orbite : clic milieu / Alt+clic · Déplacement : Maj+clic milieu · Zoom : molette · Origine : Début
+viewport-hint = Orbite : clic milieu / Alt+clic · Déplacement : Maj+clic milieu · Zoom : molette · Sélection : clic · Outils : W / E / R · Objet/Face : 1 / 2 · Origine : Début
 
 dock-close-tab = Fermer l'onglet
 dock-eject-tab = Détacher l'onglet dans une nouvelle fenêtre
@@ -34,16 +34,25 @@ dock-hide-tab-bar = Masquer la barre d'onglets
 dock-show-tab-bar = Afficher la barre d'onglets
 
 ## Hiérarchie et édition
-add-cube = + Cube
-add-group = + Groupe
+menu-add = Ajouter
+add-child-menu = Ajouter un enfant
+prim-group = Groupe
+prim-plane = Plan
+prim-cube = Cube
+prim-cylinder = Cylindre
+prim-cone = Cône
+prim-sphere = Sphère
+prim-torus = Tore
+mode-object = Objet
+mode-face = Face
+tool-move = Déplacer
+tool-rotate = Tourner
+tool-scale = Échelle
+viewport-face-info = { $name } · face { $face }
 delete = Supprimer
 rename = Renommer
 move-to-root = Placer à la racine
-add-cube-child = Ajouter un cube enfant
-add-group-child = Ajouter un groupe enfant
-empty-scene = Scène vide : ajoutez un nœud avec les boutons ci-dessus.
-new-cube-name = Cube
-new-group-name = Groupe
+empty-scene = Scène vide : ajoutez un objet avec le menu « Ajouter ».
 undo = Annuler
 redo = Rétablir
 

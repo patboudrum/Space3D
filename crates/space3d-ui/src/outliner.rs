@@ -4,12 +4,12 @@
 //! applied by the shell through undo-able commands.
 
 use egui::{Key, RichText, Sense, TextEdit, Ui, collapsing_header::CollapsingState};
-use space3d_core::{NodeId, NodeKind, Scene};
+use space3d_core::{NodeId, NodeKind, PrimitiveKind, Scene, Transform};
 
 use crate::{strings, theme};
 
 /// Something the user asked for in the outliner.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) enum EditRequest {
     /// Change the selection (selection is UI state, not undo-able).
     Select(Option<NodeId>),
@@ -24,6 +24,21 @@ pub(crate) enum EditRequest {
     Rename(NodeId, String),
     /// Move a node to the top level.
     MoveToRoot(NodeId),
+    /// Select a face of a mesh node (and that node).
+    SelectFace(NodeId, u32),
+    /// Show `Transform` on a node while a gizmo is dragged (nothing is recorded).
+    Preview(NodeId, Transform),
+    /// The drag ended: record one undo-able transform change.
+    Commit {
+        /// The edited node.
+        node: NodeId,
+        /// Transform when the drag started.
+        from: Transform,
+        /// Transform when it ended.
+        to: Transform,
+    },
+    /// Forget the live preview without changing anything.
+    CancelPreview,
 }
 
 /// State of the outliner between frames.
@@ -43,18 +58,7 @@ impl OutlinerPanel {
         out: &mut Vec<EditRequest>,
     ) {
         ui.horizontal_wrapped(|ui| {
-            if ui.button(strings::add_cube()).clicked() {
-                out.push(EditRequest::Add {
-                    kind: NodeKind::Cube,
-                    parent: selected,
-                });
-            }
-            if ui.button(strings::add_group()).clicked() {
-                out.push(EditRequest::Add {
-                    kind: NodeKind::Group,
-                    parent: selected,
-                });
-            }
+            ui.menu_button(strings::menu_add(), |ui| add_menu(ui, selected, out));
             let delete = ui.add_enabled(selected.is_some(), egui::Button::new(strings::delete()));
             if delete.clicked()
                 && let Some(id) = selected
@@ -158,20 +162,7 @@ impl OutlinerPanel {
                 self.renaming = Some((id, node.name.clone()));
                 ui.close();
             }
-            if ui.button(strings::add_cube_child()).clicked() {
-                out.push(EditRequest::Add {
-                    kind: NodeKind::Cube,
-                    parent: Some(id),
-                });
-                ui.close();
-            }
-            if ui.button(strings::add_group_child()).clicked() {
-                out.push(EditRequest::Add {
-                    kind: NodeKind::Group,
-                    parent: Some(id),
-                });
-                ui.close();
-            }
+            ui.menu_button(strings::add_child_menu(), |ui| add_menu(ui, Some(id), out));
             if node.parent.is_some() && ui.button(strings::move_to_root()).clicked() {
                 out.push(EditRequest::MoveToRoot(id));
                 ui.close();
@@ -181,5 +172,20 @@ impl OutlinerPanel {
                 ui.close();
             }
         });
+    }
+}
+
+/// Entries of the "Add" menu: every primitive, then an empty group. New nodes go under `parent`
+/// (`None` = top level). Shared by the top bar and the outliner.
+pub(crate) fn add_menu(ui: &mut Ui, parent: Option<NodeId>, out: &mut Vec<EditRequest>) {
+    let kinds = PrimitiveKind::ALL
+        .into_iter()
+        .map(NodeKind::Mesh)
+        .chain([NodeKind::Group]);
+    for kind in kinds {
+        if ui.button(strings::node_kind_name(kind)).clicked() {
+            out.push(EditRequest::Add { kind, parent });
+            ui.close();
+        }
     }
 }

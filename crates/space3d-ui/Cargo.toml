@@ -14,6 +14,7 @@ workspace = true
 space3d-core = { path = "../space3d-core" }
 space3d-io = { path = "../space3d-io" }
 space3d-i18n = { path = "../space3d-i18n" }
+glam.workspace = true
 egui.workspace = true
 egui_dock.workspace = true
 serde.workspace = true

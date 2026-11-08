@@ -2,8 +2,8 @@
 
 use glam::{DQuat, DVec3};
 use space3d_core::{
-    AddNode, Command, History, NodeId, NodeKind, RemoveNode, RenameNode, ReparentNode, Scene,
-    SceneError, SetTransform, Transform,
+    AddNode, Command, History, NodeId, NodeKind, PrimitiveKind, RemoveNode, RenameNode,
+    ReparentNode, Scene, SceneError, SetTransform, Transform,
 };
 
 fn add(scene: &mut Scene, history: &mut History, name: &str, parent: Option<NodeId>) -> NodeId {
@@ -208,7 +208,7 @@ fn world_matrix_composes_parent_transforms() {
     history
         .execute(
             &mut scene,
-            AddNode::new(child, "c", NodeKind::Cube)
+            AddNode::new(child, "c", NodeKind::Mesh(PrimitiveKind::Cube))
                 .under(Some(parent))
                 .with_transform(at(5.0)),
         )

@@ -4,6 +4,7 @@
 
 mod layout;
 mod outliner;
+mod scene_objects;
 mod settings;
 mod shell;
 mod strings;
@@ -12,10 +13,12 @@ mod viewport;
 mod workspace;
 
 pub use layout::{LAYOUT_FORMAT_VERSION, LayoutError, Layouts};
+pub use scene_objects::SceneObject;
 pub use settings::{AUTOSAVE_MINUTES, SETTINGS_FORMAT_VERSION, Settings, SettingsError};
 pub use shell::{FileOp, FileRequest, Shell};
+pub use space3d_core::PrimitiveKind;
 pub use theme::apply_theme;
-pub use viewport::ViewportFrame;
+pub use viewport::{ViewportFrame, ViewportView};
 pub use workspace::{Panel, Workspace};
 
 /// Short description of the GPU the application renders with, shown in the shell.

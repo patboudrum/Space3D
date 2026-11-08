@@ -1,0 +1,164 @@
+//! Render pipelines of the viewport: grid, lit meshes, selection outline.
+
+use wgpu::{
+    BindGroupLayout, BlendState, BufferBindingType, ColorTargetState, ColorWrites, CompareFunction,
+    DepthBiasState, DepthStencilState, Device, Face, FragmentState, FrontFace, MultisampleState,
+    PrimitiveState, RenderPipeline, RenderPipelineDescriptor, ShaderModuleDescriptor, ShaderSource,
+    ShaderStages, StencilState, VertexState,
+};
+
+use crate::mesh::{OBJECT_SIZE, VERTEX_LAYOUT};
+use crate::viewport::{COLOR_FORMAT, DEPTH_FORMAT};
+
+/// All pipelines plus the bind group layouts they share.
+pub(crate) struct Pipelines {
+    pub globals_layout: BindGroupLayout,
+    pub object_layout: BindGroupLayout,
+    pub grid: RenderPipeline,
+    pub mesh: RenderPipeline,
+    pub outline: RenderPipeline,
+}
+
+fn uniform_layout(device: &Device, label: &str, dynamic: bool) -> BindGroupLayout {
+    device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some(label),
+        entries: &[wgpu::BindGroupLayoutEntry {
+            binding: 0,
+            visibility: ShaderStages::VERTEX_FRAGMENT,
+            ty: wgpu::BindingType::Buffer {
+                ty: BufferBindingType::Uniform,
+                has_dynamic_offset: dynamic,
+                min_binding_size: dynamic
+                    .then(|| wgpu::BufferSize::new(OBJECT_SIZE))
+                    .flatten(),
+            },
+            count: None,
+        }],
+    })
+}
+
+struct Spec<'a> {
+    label: &'a str,
+    module: &'a wgpu::ShaderModule,
+    entries: (&'a str, &'a str),
+    layout: &'a wgpu::PipelineLayout,
+    vertex_buffers: &'a [Option<wgpu::VertexBufferLayout<'static>>],
+    depth_write: bool,
+    blend: Option<BlendState>,
+    cull: Option<Face>,
+}
+
+fn build(device: &Device, spec: Spec) -> RenderPipeline {
+    device.create_render_pipeline(&RenderPipelineDescriptor {
+        label: Some(spec.label),
+        layout: Some(spec.layout),
+        vertex: VertexState {
+            module: spec.module,
+            entry_point: Some(spec.entries.0),
+            compilation_options: Default::default(),
+            buffers: spec.vertex_buffers,
+        },
+        primitive: PrimitiveState {
+            front_face: FrontFace::Ccw,
+            cull_mode: spec.cull,
+            ..Default::default()
+        },
+        depth_stencil: Some(DepthStencilState {
+            format: DEPTH_FORMAT,
+            depth_write_enabled: Some(spec.depth_write),
+            depth_compare: Some(CompareFunction::Greater),
+            stencil: StencilState::default(),
+            bias: DepthBiasState::default(),
+        }),
+        multisample: MultisampleState::default(),
+        fragment: Some(FragmentState {
+            module: spec.module,
+            entry_point: Some(spec.entries.1),
+            compilation_options: Default::default(),
+            targets: &[Some(ColorTargetState {
+                format: COLOR_FORMAT,
+                blend: spec.blend,
+                write_mask: ColorWrites::ALL,
+            })],
+        }),
+        multiview_mask: None,
+        cache: None,
+    })
+}
+
+impl Pipelines {
+    pub fn new(device: &Device) -> Self {
+        let common = include_str!("../../../shaders/viewport_common.wgsl");
+        let module = |label, body: &str| {
+            device.create_shader_module(ShaderModuleDescriptor {
+                label: Some(label),
+                source: ShaderSource::Wgsl(format!("{common}\n{body}").into()),
+            })
+        };
+        let grid_module = module("grid", include_str!("../../../shaders/grid.wgsl"));
+        let mesh_module = module("mesh_lit", include_str!("../../../shaders/mesh_lit.wgsl"));
+
+        let globals_layout = uniform_layout(device, "viewport_globals_layout", false);
+        let object_layout = uniform_layout(device, "viewport_object_layout", true);
+        let layout = |label, groups: &[Option<&BindGroupLayout>]| {
+            device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some(label),
+                bind_group_layouts: groups,
+                immediate_size: 0,
+            })
+        };
+        let grid_layout = layout("grid_layout", &[Some(&globals_layout)]);
+        let mesh_layout = layout(
+            "mesh_layout",
+            &[Some(&globals_layout), Some(&object_layout)],
+        );
+
+        let grid = build(
+            device,
+            Spec {
+                label: "grid",
+                module: &grid_module,
+                entries: ("vs_main", "fs_main"),
+                layout: &grid_layout,
+                vertex_buffers: &[],
+                depth_write: false,
+                blend: Some(BlendState::ALPHA_BLENDING),
+                cull: None,
+            },
+        );
+        // No culling: planes are visible from both sides (the shader lights the facing side).
+        let mesh = build(
+            device,
+            Spec {
+                label: "mesh_lit",
+                module: &mesh_module,
+                entries: ("vs_main", "fs_main"),
+                layout: &mesh_layout,
+                vertex_buffers: &[Some(VERTEX_LAYOUT)],
+                depth_write: true,
+                blend: None,
+                cull: None,
+            },
+        );
+        let outline = build(
+            device,
+            Spec {
+                label: "mesh_outline",
+                module: &mesh_module,
+                entries: ("vs_outline", "fs_outline"),
+                layout: &mesh_layout,
+                vertex_buffers: &[Some(VERTEX_LAYOUT)],
+                depth_write: true,
+                blend: None,
+                cull: None,
+            },
+        );
+        Self {
+            globals_layout,
+            object_layout,
+            grid,
+            mesh,
+            outline,
+        }
+    }
+}

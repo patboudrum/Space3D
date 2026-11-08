@@ -18,6 +18,14 @@ pub const TEXT: Color32 = Color32::from_rgb(0xd9, 0xdd, 0xe6);
 pub const TEXT_DIM: Color32 = Color32::from_rgb(0x8a, 0x91, 0xa0);
 /// Accent colour (selection, active workspace, focus).
 pub const ACCENT: Color32 = Color32::from_rgb(0x5b, 0x8c, 0xff);
+/// Gizmo handle of the X axis.
+pub const AXIS_X: Color32 = Color32::from_rgb(0xe5, 0x48, 0x4d);
+/// Gizmo handle of the Y axis.
+pub const AXIS_Y: Color32 = Color32::from_rgb(0x4c, 0xc3, 0x6a);
+/// Gizmo handle of the Z axis.
+pub const AXIS_Z: Color32 = Color32::from_rgb(0x4f, 0x8c, 0xff);
+/// Gizmo handle under the pointer or being dragged.
+pub const GIZMO_ACTIVE: Color32 = Color32::from_rgb(0xff, 0xd8, 0x4d);
 /// Error messages.
 pub const ERROR: Color32 = Color32::from_rgb(0xff, 0x6b, 0x6b);
 

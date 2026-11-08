@@ -77,7 +77,8 @@ impl Camera {
         (self.distance * 0.01).max(1e-6)
     }
 
-    fn basis_f64(&self) -> (DVec3, DVec3, DVec3) {
+    /// `(right, up, forward)` unit vectors of the view in `f64` (picking and gizmos use these).
+    pub fn basis_f64(&self) -> (DVec3, DVec3, DVec3) {
         let forward = (self.target - self.eye()).normalize();
         let right = forward.cross(DVec3::Y).normalize();
         (right, right.cross(forward), forward)

@@ -138,6 +138,16 @@ impl SetTransform {
             old: None,
         }
     }
+
+    /// Records a change that was already previewed: undo restores `previous` rather than the
+    /// transform found when the command is applied (used by interactive drags).
+    pub fn from_to(id: NodeId, previous: Transform, new: Transform) -> Self {
+        Self {
+            id,
+            new,
+            old: Some(previous),
+        }
+    }
 }
 
 impl Command for SetTransform {
@@ -147,7 +157,8 @@ impl Command for SetTransform {
 
     fn apply(&mut self, scene: &mut Scene) -> Result<(), SceneError> {
         let node = scene.node_mut(self.id)?;
-        self.old = Some(std::mem::replace(&mut node.transform, self.new));
+        let current = std::mem::replace(&mut node.transform, self.new);
+        self.old.get_or_insert(current);
         Ok(())
     }
 

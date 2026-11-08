@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use space3d_core::{AddNode, History, NodeKind, ProjectError, Scene};
+use space3d_core::{AddNode, History, NodeKind, PrimitiveKind, ProjectError, Scene};
 use space3d_io::{ProjectIoError, load_project, save_project};
 
 /// A fresh empty directory under the system temp dir, removed on drop.
@@ -36,7 +36,7 @@ fn scene() -> Scene {
         history
             .execute(
                 &mut scene,
-                AddNode::new(id, name, NodeKind::Cube).under(parent),
+                AddNode::new(id, name, NodeKind::Mesh(PrimitiveKind::Cube)).under(parent),
             )
             .unwrap();
         parent = Some(id);

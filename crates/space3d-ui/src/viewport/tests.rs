@@ -1,0 +1,320 @@
+//! Viewport panel: camera gestures, picking, mode / tool shortcuts and gizmo drags, driven by
+//! simulated egui events (no GPU, no window).
+
+use egui::{Event, Modifiers, PointerButton, RawInput, Rect, Vec2, pos2};
+use glam::DVec3;
+use space3d_core::{AddNode, History, NodeId, NodeKind, PrimitiveKind, Scene, Transform};
+
+use super::view::test_view;
+use super::*;
+
+const SCREEN: Vec2 = Vec2::new(400.0, 300.0);
+
+struct Harness {
+    egui: egui::Context,
+    panel: ViewportPanel,
+    scene: Scene,
+    cube: NodeId,
+    selection: Option<NodeId>,
+    face: Option<u32>,
+}
+
+impl Harness {
+    /// A cube of edge 2 at the origin, seen from (0, 0, 10): about 36 px per unit on screen.
+    fn new() -> Self {
+        let mut scene = Scene::new();
+        let cube = scene.allocate_id();
+        History::default()
+            .execute(
+                &mut scene,
+                AddNode::new(cube, "Cube", NodeKind::Mesh(PrimitiveKind::Cube)),
+            )
+            .unwrap();
+        Self {
+            egui: egui::Context::default(),
+            panel: ViewportPanel::default(),
+            scene,
+            cube,
+            selection: None,
+            face: None,
+        }
+    }
+
+    fn rect() -> Rect {
+        Rect::from_min_size(pos2(0.0, 0.0), SCREEN)
+    }
+
+    /// One frame with `events`; returns the camera frame and the requests made.
+    fn frame(&mut self, events: Vec<Event>, mods: Modifiers) -> (ViewportFrame, Vec<EditRequest>) {
+        let mut events = events;
+        events.insert(0, Event::ModifiersChanged(mods));
+        let input = RawInput {
+            screen_rect: Some(Self::rect()),
+            events,
+            ..Default::default()
+        };
+        let context = ViewportContext {
+            scene: &self.scene,
+            selection: self.selection,
+            face: self.face,
+            preview: None,
+            view: Some(test_view()),
+        };
+        let mut out = Vec::new();
+        self.panel.begin_frame();
+        let panel = &mut self.panel;
+        let mut output = self
+            .egui
+            .run_ui(input, |ui| panel.show(ui, &context, &mut out));
+        output.textures_delta.clear(); // no GPU in tests
+        (self.panel.take_frame().expect("viewport drew"), out)
+    }
+
+    /// Parks the pointer over the viewport (egui knows what is hovered one frame later).
+    fn hover(&mut self) {
+        self.frame(
+            vec![Event::PointerMoved(pos2(300.0, 250.0))],
+            Modifiers::NONE,
+        );
+    }
+
+    fn click(&mut self, at: egui::Pos2) -> Vec<EditRequest> {
+        let mods = Modifiers::NONE;
+        let mut all = Vec::new();
+        for events in [
+            vec![Event::PointerMoved(at)],
+            vec![button(at, PointerButton::Primary, true, mods)],
+            vec![button(at, PointerButton::Primary, false, mods)],
+        ] {
+            all.extend(self.frame(events, mods).1);
+        }
+        all
+    }
+
+    /// Press at `from`, move through `path`, release at the last point.
+    fn drag(&mut self, from: egui::Pos2, path: &[egui::Pos2], mods: Modifiers) -> Vec<EditRequest> {
+        let mut all = self.frame(vec![Event::PointerMoved(from)], mods).1;
+        all.extend(
+            self.frame(vec![button(from, PointerButton::Primary, true, mods)], mods)
+                .1,
+        );
+        for &p in path {
+            all.extend(self.frame(vec![Event::PointerMoved(p)], mods).1);
+        }
+        let last = *path.last().unwrap();
+        all.extend(
+            self.frame(
+                vec![button(last, PointerButton::Primary, false, mods)],
+                mods,
+            )
+            .1,
+        );
+        all
+    }
+}
+
+fn button(pos: egui::Pos2, button: PointerButton, pressed: bool, modifiers: Modifiers) -> Event {
+    Event::PointerButton {
+        pos,
+        button,
+        pressed,
+        modifiers,
+    }
+}
+
+fn key(key: Key) -> Event {
+    Event::Key {
+        key,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Modifiers::NONE,
+    }
+}
+
+fn middle_drag(mods: Modifiers) -> ViewportFrame {
+    let mut h = Harness::new();
+    let at = pos2(100.0, 100.0);
+    h.frame(vec![Event::PointerMoved(at)], mods);
+    h.frame(vec![button(at, PointerButton::Middle, true, mods)], mods);
+    h.frame(vec![Event::PointerMoved(pos2(110.0, 90.0))], mods);
+    h.frame(vec![Event::PointerMoved(pos2(130.0, 80.0))], mods)
+        .0
+}
+
+#[test]
+fn reports_size_in_pixels() {
+    let mut h = Harness::new();
+    assert_eq!(h.frame(vec![], Modifiers::NONE).0.size_px, [400, 300]);
+}
+
+#[test]
+fn middle_drag_orbits_and_shift_middle_drag_pans() {
+    let orbit = middle_drag(Modifiers::NONE);
+    assert!(orbit.orbit[0] > 0.0 && orbit.orbit[1] < 0.0, "{orbit:?}");
+    assert_eq!(orbit.pan, [0.0, 0.0]);
+    let pan = middle_drag(Modifiers::SHIFT);
+    assert!(pan.pan[0] > 0.0 && pan.pan[1] < 0.0, "{pan:?}");
+    assert_eq!(pan.orbit, [0.0, 0.0]);
+}
+
+#[test]
+fn hidden_viewport_reports_nothing() {
+    let mut panel = ViewportPanel::default();
+    panel.begin_frame();
+    assert!(panel.take_frame().is_none());
+}
+
+#[test]
+fn clicking_an_object_selects_it_and_clicking_the_void_clears() {
+    let mut h = Harness::new();
+    let cube = h.cube;
+    assert_eq!(
+        h.click(pos2(230.0, 180.0)),
+        vec![EditRequest::Select(Some(cube))]
+    );
+    assert_eq!(h.click(pos2(20.0, 20.0)), vec![EditRequest::Select(None)]);
+}
+
+#[test]
+fn face_mode_selects_the_face_under_the_pointer() {
+    let mut h = Harness::new();
+    h.hover();
+    h.frame(vec![key(Key::Num2)], Modifiers::NONE);
+    assert_eq!(h.panel.select_mode(), SelectMode::Face);
+    let requests = h.click(pos2(230.0, 180.0));
+    let [EditRequest::SelectFace(node, face)] = requests.as_slice() else {
+        panic!("expected one face selection, got {requests:?}");
+    };
+    assert_eq!(*node, h.cube);
+    // The camera looks down -Z, so the face hit is the cube's +Z face.
+    let mesh = PrimitiveKind::Cube.mesh();
+    let hit = mesh.faces().nth(*face as usize).unwrap();
+    assert!(mesh.face_normal(hit).dot(DVec3::Z) > 0.99);
+}
+
+#[test]
+fn leaving_face_mode_drops_the_face_but_keeps_the_object() {
+    let mut h = Harness::new();
+    h.selection = Some(h.cube);
+    h.face = Some(3);
+    h.hover();
+    h.frame(vec![key(Key::Num2)], Modifiers::NONE);
+    let (_, requests) = h.frame(vec![key(Key::Num1)], Modifiers::NONE);
+    assert_eq!(h.panel.select_mode(), SelectMode::Object);
+    assert_eq!(requests, vec![EditRequest::Select(Some(h.cube))]);
+}
+
+#[test]
+fn delete_key_removes_the_selection_while_hovering_the_viewport() {
+    let mut h = Harness::new();
+    h.selection = Some(h.cube);
+    h.frame(
+        vec![Event::PointerMoved(pos2(300.0, 250.0))],
+        Modifiers::NONE,
+    );
+    let (_, requests) = h.frame(vec![key(Key::Delete)], Modifiers::NONE);
+    assert_eq!(requests, vec![EditRequest::Remove(h.cube)]);
+}
+
+#[test]
+fn tool_shortcuts_switch_the_gizmo() {
+    let mut h = Harness::new();
+    h.frame(
+        vec![Event::PointerMoved(pos2(300.0, 250.0))],
+        Modifiers::NONE,
+    );
+    for (k, tool) in [
+        (Key::E, GizmoMode::Rotate),
+        (Key::R, GizmoMode::Scale),
+        (Key::W, GizmoMode::Move),
+    ] {
+        h.frame(vec![key(k)], Modifiers::NONE);
+        assert_eq!(h.panel.tool, tool);
+    }
+}
+
+#[test]
+fn dragging_the_x_handle_previews_then_commits_one_move() {
+    let mut h = Harness::new();
+    h.selection = Some(h.cube);
+    // The X handle runs from the cube centre (200, 150) about 90 px to the right.
+    let requests = h.drag(
+        pos2(245.0, 150.0),
+        &[pos2(255.0, 150.0), pos2(285.0, 150.0)],
+        Modifiers::NONE,
+    );
+    assert!(
+        !requests.iter().any(|r| matches!(r, EditRequest::Select(_))),
+        "a gizmo drag must not change the selection: {requests:?}"
+    );
+    let previews: Vec<_> = requests
+        .iter()
+        .filter_map(|r| match r {
+            EditRequest::Preview(_, t) => Some(*t),
+            _ => None,
+        })
+        .collect();
+    assert!(!previews.is_empty(), "no preview: {requests:?}");
+    let [.., EditRequest::Commit { node, from, to }] = requests.as_slice() else {
+        panic!("the drag must end with one commit: {requests:?}");
+    };
+    assert_eq!(*node, h.cube);
+    assert_eq!(*from, Transform::IDENTITY);
+    assert!(to.translation.x > 0.5, "moved right: {:?}", to.translation);
+    assert!(to.translation.y.abs() < 1e-6 && to.translation.z.abs() < 1e-6);
+    assert_eq!(previews.last(), Some(to), "the commit is the last preview");
+}
+
+#[test]
+fn escape_cancels_a_drag_without_committing() {
+    let mut h = Harness::new();
+    h.selection = Some(h.cube);
+    let from = pos2(245.0, 150.0);
+    h.frame(vec![Event::PointerMoved(from)], Modifiers::NONE);
+    h.frame(
+        vec![button(from, PointerButton::Primary, true, Modifiers::NONE)],
+        Modifiers::NONE,
+    );
+    h.frame(
+        vec![Event::PointerMoved(pos2(275.0, 150.0))],
+        Modifiers::NONE,
+    );
+    let (_, escape) = h.frame(vec![key(Key::Escape)], Modifiers::NONE);
+    assert!(escape.contains(&EditRequest::CancelPreview), "{escape:?}");
+    let (_, release) = h.frame(
+        vec![button(
+            pos2(275.0, 150.0),
+            PointerButton::Primary,
+            false,
+            Modifiers::NONE,
+        )],
+        Modifiers::NONE,
+    );
+    assert!(
+        !release
+            .iter()
+            .any(|r| matches!(r, EditRequest::Commit { .. })),
+        "{release:?}"
+    );
+}
+
+#[test]
+fn clicking_a_handle_without_dragging_neither_selects_nor_moves() {
+    let mut h = Harness::new();
+    h.selection = Some(h.cube);
+    assert!(h.click(pos2(245.0, 150.0)).is_empty());
+}
+
+#[test]
+fn alt_drag_orbits_instead_of_using_the_gizmo() {
+    let mut h = Harness::new();
+    h.selection = Some(h.cube);
+    let mods = Modifiers::ALT;
+    let requests = h.drag(
+        pos2(245.0, 150.0),
+        &[pos2(255.0, 150.0), pos2(285.0, 150.0)],
+        mods,
+    );
+    assert!(requests.is_empty(), "{requests:?}");
+}

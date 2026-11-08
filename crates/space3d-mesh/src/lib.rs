@@ -5,10 +5,12 @@
 //! operators that rebuild it. [`primitives`] provides the base shapes.
 
 mod error;
+mod flat;
 mod geometry;
 mod halfedge;
 pub mod primitives;
 mod validate;
 
 pub use error::MeshError;
+pub use flat::{FlatMesh, RayHit};
 pub use halfedge::{FaceId, HalfEdgeId, HalfEdgeMesh, VertexId};

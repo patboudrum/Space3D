@@ -8,7 +8,7 @@ struct Globals {
     forward: vec4<f32>,     // xyz = camera forward, w = near plane
     grid: vec4<f32>,        // x = spacing, yz = eye xz modulo 100 * spacing, w = LOD blend
     plane: vec4<f32>,       // x = grid plane height rel. to eye, yz = world axes xz rel. to eye, w = fade distance
-    cube: vec4<f32>,        // xyz = cube center rel. to eye, w = half size
+    screen: vec4<f32>,      // xy = NDC units per pixel (2 / size), z = outline width in pixels
     light: vec4<f32>,       // xyz = direction towards the light
     spare: vec4<f32>,
 }

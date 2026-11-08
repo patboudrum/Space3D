@@ -1,7 +1,7 @@
 //! Shell-level tests: edits go through commands and Ctrl+Z / Ctrl+Y drive undo / redo.
 
 use egui::{Event, Key, Modifiers, RawInput};
-use space3d_core::NodeKind;
+use space3d_core::{NodeKind, PrimitiveKind};
 
 use super::*;
 
@@ -42,7 +42,7 @@ fn ctrl() -> Modifiers {
 
 fn add_cube(shell: &mut Shell) {
     shell.apply(EditRequest::Add {
-        kind: NodeKind::Cube,
+        kind: NodeKind::Mesh(PrimitiveKind::Cube),
         parent: None,
     });
 }
@@ -119,5 +119,106 @@ fn failed_edit_is_reported_not_swallowed() {
     assert!(
         shell.edit_error.is_none(),
         "a successful edit clears the message"
+    );
+}
+
+#[test]
+fn every_primitive_is_added_selected_and_resting_on_the_ground() {
+    let (_, mut shell) = shell();
+    for primitive in PrimitiveKind::ALL {
+        shell.apply(EditRequest::Add {
+            kind: NodeKind::Mesh(primitive),
+            parent: None,
+        });
+        let id = shell.selection().expect("the new node is selected");
+        let node = shell.scene().node(id).unwrap();
+        assert_eq!(node.kind, NodeKind::Mesh(primitive));
+        let (lowest, _) = primitive.mesh().bounds().expect("primitives are not empty");
+        let bottom = node.transform.translation.y + lowest.y;
+        assert!(bottom.abs() < 1e-9, "{primitive:?} floats at {bottom}");
+    }
+    assert_eq!(shell.scene_objects().len(), 1 + PrimitiveKind::ALL.len());
+    for _ in PrimitiveKind::ALL {
+        shell.undo();
+    }
+    assert_eq!(shell.scene().len(), 1, "each add is one undo step");
+}
+
+#[test]
+fn a_child_primitive_starts_at_its_parents_origin() {
+    let (_, mut shell) = shell();
+    let parent = shell.selection().unwrap();
+    shell.apply(EditRequest::Add {
+        kind: NodeKind::Mesh(PrimitiveKind::Sphere),
+        parent: Some(parent),
+    });
+    let child = shell.selection().unwrap();
+    let transform = shell.scene().node(child).unwrap().transform;
+    assert_eq!(transform, space3d_core::Transform::IDENTITY);
+}
+
+#[test]
+fn a_gizmo_drag_previews_live_and_commits_a_single_undo_step() {
+    let (_, mut shell) = shell();
+    let id = shell.selection().unwrap();
+    let original = shell.scene().node(id).unwrap().transform;
+    let moved = space3d_core::Transform::from_translation(glam::DVec3::new(5.0, 1.0, 0.0));
+
+    shell.apply(EditRequest::Preview(id, moved));
+    let live = shell.scene_objects()[0].world.w_axis.x;
+    assert_eq!(live, 5.0, "the viewport shows the preview");
+    assert_eq!(shell.scene().node(id).unwrap().transform, original);
+    shell.undo(); // nothing recorded yet
+    assert_eq!(shell.scene().len(), 1);
+
+    shell.apply(EditRequest::Preview(id, moved));
+    shell.apply(EditRequest::Commit {
+        node: id,
+        from: original,
+        to: moved,
+    });
+    assert_eq!(shell.scene().node(id).unwrap().transform, moved);
+    assert!(shell.has_unsaved_changes());
+    shell.undo();
+    assert_eq!(shell.scene().node(id).unwrap().transform, original);
+    shell.redo();
+    assert_eq!(shell.scene().node(id).unwrap().transform, moved);
+    assert_eq!(shell.scene_objects()[0].world.w_axis.x, 5.0);
+}
+
+#[test]
+fn cancelled_preview_leaves_no_trace() {
+    let (_, mut shell) = shell();
+    let id = shell.selection().unwrap();
+    let before = shell.scene_objects();
+    shell.apply(EditRequest::Preview(
+        id,
+        space3d_core::Transform::from_translation(glam::DVec3::splat(9.0)),
+    ));
+    shell.apply(EditRequest::CancelPreview);
+    assert_eq!(shell.scene_objects(), before);
+    assert!(!shell.has_unsaved_changes());
+}
+
+#[test]
+fn face_selection_follows_the_node_and_dies_with_it() {
+    let (_, mut shell) = shell();
+    let id = shell.selection().unwrap();
+    shell.apply(EditRequest::SelectFace(id, 2));
+    assert_eq!(shell.scene_objects()[0].face, Some(2));
+    shell.apply(EditRequest::Select(Some(id)));
+    assert_eq!(
+        shell.scene_objects()[0].face,
+        None,
+        "plain selection drops the face"
+    );
+    shell.apply(EditRequest::SelectFace(id, 2));
+    shell.apply(EditRequest::Remove(id));
+    assert!(shell.selection().is_none());
+    shell.undo();
+    assert_eq!(
+        shell.scene_objects()[0].face,
+        None,
+        "no stale face after undo"
     );
 }

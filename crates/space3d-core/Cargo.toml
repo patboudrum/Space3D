@@ -11,6 +11,7 @@ license.workspace = true
 workspace = true
 
 [dependencies]
+space3d-mesh = { path = "../space3d-mesh" }
 glam.workspace = true
 thiserror.workspace = true
 serde.workspace = true
