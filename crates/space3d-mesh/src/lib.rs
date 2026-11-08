@@ -1,1 +1,14 @@
 //! Half-edge mesh, primitives and mesh operators (extrude, inset, bevel, mirror, array, boolean).
+//!
+//! Headless and deterministic. [`HalfEdgeMesh`] is built from polygons (always manifold, see
+//! [`MeshError`]), queried through handles ([`VertexId`], [`HalfEdgeId`], [`FaceId`]) and edited by
+//! operators that rebuild it. [`primitives`] provides the base shapes.
+
+mod error;
+mod geometry;
+mod halfedge;
+pub mod primitives;
+mod validate;
+
+pub use error::MeshError;
+pub use halfedge::{FaceId, HalfEdgeId, HalfEdgeMesh, VertexId};

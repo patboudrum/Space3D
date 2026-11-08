@@ -2563,6 +2563,10 @@ dependencies = [
 [[package]]
 name = "space3d-mesh"
 version = "0.0.1"
+dependencies = [
+ "glam",
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "space3d-pathtracer"

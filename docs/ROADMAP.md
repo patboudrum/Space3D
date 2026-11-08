@@ -18,7 +18,7 @@ Phases marquées *(ajoutée)* : détail non précisé dans le prompt initial, à
 - [x] **P1.6** Réglages + i18n FR/EN + logs (+ autosave de base). DoD : langue OS par défaut, bascule à chaud ; fichier de log.
 
 ## Step 2 — Cœur du modeleur (`step-2-modeler`)
-- [ ] **P2.1** Structure de maillage half-edge + primitives. DoD : primitives valides (manifold) testées.
+- [x] **P2.1** Structure de maillage half-edge + primitives. DoD : primitives valides (manifold) testées.
 - [ ] **P2.2** Sélection (objet/face) + gizmos de transformation. DoD : picking + gizmo avec undo.
 - [ ] **P2.3** Extrude / inset / bevel. DoD : opérateurs testés (topologie valide).
 - [ ] **P2.4** Mirror / array. DoD : symétrie et répétition non destructives.

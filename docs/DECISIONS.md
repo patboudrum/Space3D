@@ -167,3 +167,20 @@ On n'utilise pas `eframe` : fenêtre winit + `egui_wgpu::winit::Painter` gérés
 - Un seul fichier de récupération : deux instances de l'application en parallèle se le disputeraient (une seule fenêtre est prévue).
 - Les textes FR/EN des futures phases passent obligatoirement par les `.ftl` ; ajouter une langue = un `.ftl` + une variante de `Language`.
 
+
+## ADR-0009 — Maillage half-edge immuable, reconstruit par les opérateurs
+
+- **Date** : 2026-11-08
+- **Statut** : Accepté (décision technique, P2.1)
+
+### Décision
+- `space3d-mesh::HalfEdgeMesh` : arènes d'indices `u32` (`VertexId`, `HalfEdgeId`, `FaceId`), positions `DVec3` (f64, cf. grandes échelles), faces de taille ≥ 3, `twin: Option` (les bords sont des demi-arêtes sans jumelle : les maillages ouverts, comme le plan, sont supportés sans « faces de bord »).
+- **Construction unique** : `from_polygons(positions, faces)` (faces en sens anti-horaire vu de l'extérieur). Elle refuse tout ce qui n'est pas manifold : indice hors bornes, face < 3 sommets, sommet répété dans une face, **arête orientée utilisée deux fois** (arête partagée par > 2 faces ou faces mal orientées), sommet « en nœud papillon », sommet inutilisé, position non finie. Un maillage obtenu est donc toujours manifold.
+- **Pas de mutation locale** : le maillage est immuable après construction. Les opérateurs (extrude, inset, bevel, mirror, array, booléens : P2.3+) lisent `to_polygons()`, éditent la soupe de polygones et reconstruisent, ce qui revalide chaque résultat. Raison : éviter les opérations d'édition de half-edge (suppression, fusion d'arêtes) sources de bugs de topologie ; coût O(n) par opération, acceptable pour des maillages de modélisation. À reconsidérer si un profil le montre.
+- `validate()` vérifie tous les invariants internes (symétrie `next`/`prev`/`twin`, boucles de faces fermées, un seul éventail par sommet, faces non dégénérées) — filet de sécurité pour les opérateurs ; des tests corrompent volontairement un maillage pour prouver la détection. Invariants topologiques exposés : caractéristique d'Euler, genre, composantes connexes, volume signé.
+- Primitives (`primitives::*`, Y-haut, centrées, normales vers l'extérieur) : plan (grille), cuboïde/cube, cylindre, cône, sphère UV, tore. Paramètres validés (`MeshError::InvalidParameter`, bornes `1..=1024` segments). Pas de dépendance ajoutée (`glam`, `thiserror` déjà gelées).
+
+### Conséquences
+- **Déterminisme** : la topologie est strictement identique partout ; les positions utilisent `f64::sin/cos` de la libm de l'OS, qui peut différer d'un ulp entre plates-formes. Les tests comparent donc à tolérance, jamais bit à bit entre OS. Si une génération exige l'identité binaire (hash de scène), basculer sur la crate `libm` (MIT).
+- Subdivision en quads/ngones uniquement : la triangulation (`triangulate`, éventail) est exacte pour les faces convexes ; une triangulation robuste des faces concaves sera à ajouter avec les booléens (P2.5).
+- Pas d'attributs (normales lissées, UV, matériaux par face) : ajoutés en P2.7.

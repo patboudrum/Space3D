@@ -1,0 +1,79 @@
+//! Error type shared by mesh construction, validation and primitives.
+
+use thiserror::Error;
+
+/// Why a mesh (or a primitive's parameters) was rejected.
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+pub enum MeshError {
+    /// A face references a vertex index that does not exist.
+    #[error("face {face} references vertex {vertex} but the mesh has only {count} vertices")]
+    VertexOutOfRange {
+        /// Face index.
+        face: usize,
+        /// Offending vertex index.
+        vertex: u32,
+        /// Number of vertices in the mesh.
+        count: usize,
+    },
+    /// A face has fewer than three vertices.
+    #[error("face {face} has {len} vertices (at least 3 are required)")]
+    FaceTooSmall {
+        /// Face index.
+        face: usize,
+        /// Number of vertices given.
+        len: usize,
+    },
+    /// A face lists the same vertex twice.
+    #[error("face {face} uses vertex {vertex} more than once")]
+    RepeatedVertex {
+        /// Face index.
+        face: usize,
+        /// Repeated vertex index.
+        vertex: u32,
+    },
+    /// Two faces use the same directed edge: non-manifold edge or inconsistent orientation.
+    #[error(
+        "directed edge {from}->{to} is used by more than one face (non-manifold edge or \
+         inconsistent orientation, seen again in face {face})"
+    )]
+    DuplicateEdge {
+        /// Edge start vertex.
+        from: u32,
+        /// Edge end vertex.
+        to: u32,
+        /// Face that repeats the edge.
+        face: usize,
+    },
+    /// The faces around a vertex do not form a single fan (bow-tie vertex).
+    #[error("vertex {vertex} is pinched: its faces do not form a single fan")]
+    PinchedVertex {
+        /// Vertex index.
+        vertex: u32,
+    },
+    /// A vertex belongs to no face.
+    #[error("vertex {vertex} is not used by any face")]
+    UnusedVertex {
+        /// Vertex index.
+        vertex: u32,
+    },
+    /// A position contains NaN or an infinity.
+    #[error("vertex {vertex} has a non-finite position")]
+    NonFinitePosition {
+        /// Vertex index.
+        vertex: u32,
+    },
+    /// The mesh has more elements than 32-bit indices can address.
+    #[error("mesh too large for 32-bit indices")]
+    TooLarge,
+    /// A primitive parameter is out of its valid range.
+    #[error("invalid parameter `{name}`: {reason}")]
+    InvalidParameter {
+        /// Parameter name.
+        name: &'static str,
+        /// Why it is invalid.
+        reason: &'static str,
+    },
+    /// An internal invariant is broken (found by [`crate::HalfEdgeMesh::validate`]).
+    #[error("corrupt mesh: {0}")]
+    Corrupt(String),
+}
