@@ -13,3 +13,15 @@ workspace = true
 [[bin]]
 name = "space3d"
 path = "src/main.rs"
+
+[dependencies]
+space3d-ui = { path = "../space3d-ui" }
+anyhow.workspace = true
+egui.workspace = true
+egui-wgpu.workspace = true
+egui-winit.workspace = true
+pollster.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+wgpu.workspace = true
+winit.workspace = true

@@ -54,3 +54,24 @@ L'utilisateur veut un projet « open source non commercial ». Au sens strict, c
 - Les contributions externes seront acceptées sous la même licence (à formaliser si le dépôt devient public).
 - `NOTICE` utilise « Space3D contributors » par défaut ; à remplacer par le nom du titulaire du copyright.
 - **Point à trancher plus tard** : statut des *images produites* avec l'application. La licence encadre l'usage du logiciel ; si tu veux autoriser explicitement l'usage commercial des images générées, il faudra l'écrire dans une note dédiée (ADR futur).
+
+---
+
+## ADR-0003 — Versions gelées de wgpu / egui / egui_dock / winit
+
+- **Date** : 2026-11-08
+- **Statut** : Accepté (décision technique, P1.1)
+
+### Contexte
+`TECH_PROPOSAL` visait egui 0.37, mais `egui_dock` 0.21.1 (dernière version, indispensable au docking de P1.2) dépend de `egui ^0.36`. Deux versions d'egui dans le même binaire sont impossibles (types incompatibles).
+
+### Décision
+Geler, avec versions exactes (`=`) dans `[workspace.dependencies]` : **egui / egui-wgpu / egui-winit 0.36.0**, **egui_dock 0.21.1**, **wgpu 30.0.1** (imposé par egui-wgpu 0.36), **winit 0.30.13** (imposé par egui-winit 0.36). Toutes MIT ou Apache-2.0.
+On n'utilise pas `eframe` : fenêtre winit + `egui_wgpu::winit::Painter` gérés par `space3d-app`, pour garder la main sur le device wgpu partagé avec le viewport 3D et le path tracer.
+
+### Conséquences
+- Montée vers egui 0.37+ : seulement quand `egui_dock` la suit ; à re-tester ensemble (fenêtre + docking) dans une phase dédiée.
+- winit 0.31 (beta) ignoré tant que egui-winit ne le supporte pas.
+- Surcharges de développement : `SPACE3D_ADAPTER=<sous-chaîne du nom>` (ex. `llvmpipe`), `SPACE3D_POWER=low|high`, `SPACE3D_EXIT_AFTER_FRAMES=N` (tests de fumée).
+- Piège connu (Wayland) : l'état egui-winit (thread presse-papiers smithay) et le painter doivent être détruits dans `ApplicationHandler::exiting`, sinon segfault à la sortie.
+- `cargo deny` (installé en P1.1) : ajout de `Ubuntu-font-1.0` (polices par défaut d'egui, déjà tolérée sous `LicenseRef-UFL-1.0` ; concerne les données de police, pas le code) et `allow-wildcard-paths` (dépendances de chemin du workspace) ; avis RUSTSEC-2026-0192 (`ttf-parser` non maintenu, via winit → sctk-adwaita, barre de titre Wayland) ignoré avec justification dans `deny.toml`.

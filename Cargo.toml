@@ -25,3 +25,16 @@ opt-level = 3
 [profile.release]
 lto = "thin"
 codegen-units = 1
+
+[workspace.dependencies]
+# Versions frozen together in ADR-0003 (egui_dock 0.21 requires egui 0.36; egui-wgpu 0.36 uses wgpu 30 + winit 0.30).
+wgpu = "=30.0.1"
+winit = "=0.30.13"
+egui = "=0.36.0"
+egui-wgpu = { version = "=0.36.0", default-features = false, features = ["winit", "wayland", "x11"] }
+egui-winit = { version = "=0.36.0", default-features = false, features = ["clipboard", "links", "wayland", "x11"] }
+egui_dock = "=0.21.1"
+pollster = "=0.4.0"
+anyhow = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "env-filter", "ansi"] }

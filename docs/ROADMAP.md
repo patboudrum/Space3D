@@ -10,7 +10,7 @@ Phases marquées *(ajoutée)* : détail non précisé dans le prompt initial, à
 - [x] **P0.3** Scaffold dépôt, `CLAUDE.md`, docs, scripts build/CI Linux + Windows. DoD : `scripts/check.sh` passe sous Linux ; workflow CI écrit.
 
 ## Step 1 — Fondation & shell UI (`step-1-foundation`)
-- [ ] **P1.1** Fenêtre vide Linux + Windows. Figer les versions wgpu/egui/egui_dock/winit compatibles (ADR si écart). DoD : fenêtre egui+wgpu s'ouvre sous Wayland et X11 ; CI verte ; capture d'écran.
+- [x] **P1.1** Fenêtre vide Linux + Windows. Figer les versions wgpu/egui/egui_dock/winit compatibles (ADR si écart). DoD : fenêtre egui+wgpu s'ouvre sous Wayland et X11 ; CI verte ; capture d'écran.
 - [ ] **P1.2** Thème moderne, docking, 4 workspaces (Model → Scene → Render → Composite). **Jalon de validation visuelle de l'UI.** DoD : layouts sauvegardés par workspace ; capture validée par l'utilisateur.
 - [ ] **P1.3** Viewport 3D (grille, caméra orbite/pan/zoom, détection des capacités GPU). DoD : cube éclairé navigable ; log des capacités ; démarrage OK avec `llvmpipe`.
 - [ ] **P1.4** Scene graph + système de commandes undo/redo. DoD : tests unitaires undo/redo ; Ctrl+Z/Y dans l'UI.
