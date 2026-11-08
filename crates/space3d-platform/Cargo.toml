@@ -1,0 +1,10 @@
+[package]
+name = "space3d-platform"
+description = "Only place for OS-specific code: GPU capability detection, paths, windowing glue."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

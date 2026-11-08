@@ -1,0 +1,10 @@
+[package]
+name = "space3d-core"
+description = "Scene graph, command system (undo/redo), versioned project model."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

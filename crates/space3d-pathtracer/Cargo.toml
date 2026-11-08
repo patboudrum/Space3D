@@ -1,0 +1,10 @@
+[package]
+name = "space3d-pathtracer"
+description = "BVH, GPU (WGSL) path tracer, CPU fallback, denoising."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

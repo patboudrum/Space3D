@@ -1,0 +1,101 @@
+# Roadmap Space3D
+
+Légende : `[ ]` à faire · `[x]` terminé. Une phase = une session (≲ 8 fichiers, ≲ 500 lignes). **DoD** = definition of done.
+Stack : Rust + wgpu + egui (ADR-0001). Une branche par Step (`step-N-nom`), un commit par phase.
+Phases marquées *(ajoutée)* : détail non précisé dans le prompt initial, à valider si tu veux les modifier.
+
+## Step 0 — Découverte & décision (branche `step-0-discovery`)
+- [x] **P0.1** Recherche + `TECH_PROPOSAL.md`. DoD : comparatif, recommandation, risques.
+- [x] **P0.2** Décision utilisateur + ADR-0001. DoD : `DECISIONS.md` à jour.
+- [x] **P0.3** Scaffold dépôt, `CLAUDE.md`, docs, scripts build/CI Linux + Windows. DoD : `scripts/check.sh` passe sous Linux ; workflow CI écrit.
+
+## Step 1 — Fondation & shell UI (`step-1-foundation`)
+- [ ] **P1.1** Fenêtre vide Linux + Windows. Figer les versions wgpu/egui/egui_dock/winit compatibles (ADR si écart). DoD : fenêtre egui+wgpu s'ouvre sous Wayland et X11 ; CI verte ; capture d'écran.
+- [ ] **P1.2** Thème moderne, docking, 4 workspaces (Model → Scene → Render → Composite). **Jalon de validation visuelle de l'UI.** DoD : layouts sauvegardés par workspace ; capture validée par l'utilisateur.
+- [ ] **P1.3** Viewport 3D (grille, caméra orbite/pan/zoom, détection des capacités GPU). DoD : cube éclairé navigable ; log des capacités ; démarrage OK avec `llvmpipe`.
+- [ ] **P1.4** Scene graph + système de commandes undo/redo. DoD : tests unitaires undo/redo ; Ctrl+Z/Y dans l'UI.
+- [ ] **P1.5** Sauvegarde/chargement projet (format versionné + migrations). DoD : round-trip testé ; ancien format rejeté proprement.
+- [ ] **P1.6** Réglages + i18n FR/EN + logs (+ autosave de base). DoD : langue OS par défaut, bascule à chaud ; fichier de log.
+
+## Step 2 — Cœur du modeleur (`step-2-modeler`)
+- [ ] **P2.1** Structure de maillage half-edge + primitives. DoD : primitives valides (manifold) testées.
+- [ ] **P2.2** Sélection (objet/face) + gizmos de transformation. DoD : picking + gizmo avec undo.
+- [ ] **P2.3** Extrude / inset / bevel. DoD : opérateurs testés (topologie valide).
+- [ ] **P2.4** Mirror / array. DoD : symétrie et répétition non destructives.
+- [ ] **P2.5** Booléens (ADR sur la bibliothèque avant la phase). DoD : union/différence/intersection robustes sur cas tests.
+- [ ] **P2.6** Import/export glTF 2.0 + OBJ. DoD : round-trip testé.
+- [ ] **P2.7** Matériaux de base + UV triplanaires. DoD : matériau assignable par objet/face, visible dans le viewport.
+
+## Step 3 — Générateurs procéduraux (`step-3-generators`)
+- [ ] **P3.1** Framework de générateurs (seed, schéma de paramètres → UI auto, re-roll/lock). DoD : déterminisme par seed testé.
+- [ ] **P3.2** Greebles / kitbash + bibliothèque de pièces. DoD : scatter sur faces sélectionnées (densité, échelle, style, seed).
+- [ ] **P3.3** Vaisseau v1 (blockout de coque). DoD : formes variées, symétrie G/D.
+- [ ] **P3.4** Vaisseau v2 (panneaux, détails, moteurs, lumières). DoD : rendu convaincant en un clic.
+- [ ] **P3.5** Presets de style (militaire, cargo, élégant/rétro, alien). DoD : 4 presets reconnaissables.
+- [ ] **P3.6** Bâtiments / mégastructures. DoD : tours, arches, ponts, blocs modulaires.
+- [ ] **P3.7** Ville par instanciation + LOD. DoD : 100k+ instances fluides.
+- [ ] **P3.8** Générateur de robots. DoD : humanoïde/mécha/drone depuis bibliothèque de pièces.
+
+## Step 4 — Space kit (`step-4-spacekit`)
+- [ ] **P4.1** Champ d'étoiles + nébuleuse procédurale (shader monde). DoD : palette/seed/densité/glow éditables ; sert d'éclairage.
+- [ ] **P4.2** Planètes (surface). DoD : terrestre/gazeuse/glace.
+- [ ] **P4.3** Atmosphères + nuages (+ lumières de ville côté nuit). DoD : halo atmosphérique correct.
+- [ ] **P4.4** Anneaux + lunes. DoD : anneaux type Saturne avec ombres.
+- [ ] **P4.5** Champs d'astéroïdes / ceintures. DoD : instanciation fluide.
+- [ ] **P4.6** Soleils/étoiles + lueurs d'objectif. DoD : flares réglables.
+- [ ] **P4.7** Grandes échelles (vaisseau ↔ planète : rendu relatif caméra, f64, reversed-Z). DoD : zoom continu sans jitter. Objectif : 20+ assets au total.
+
+## Step 5 — Matériaux & éclairage (`step-5-materials`)
+- [ ] **P5.1** Système PBR + bibliothèque de presets. DoD : métal/rugosité/émissif.
+- [ ] **P5.2** Shaders de coque procéduraux (plaques, panel lines, usure, saleté). DoD : coque « hard-surface » en un clic.
+- [ ] **P5.3** Workflow émissif (lumières, cartes d'émission). DoD : bandes de fenêtres orange.
+- [ ] **P5.4** Lumières, caméra, profondeur de champ. DoD : soleil/area/point ; focale + DOF.
+- [ ] **P5.5** Brouillard / atmosphère / volumétrie. DoD : haze visible dans le viewport.
+
+## Step 6 — Qualité temps réel (`step-6-realtime`) *(phases ajoutées)*
+- [ ] **P6.1** Ombres. DoD : ombres stables sur grandes scènes.
+- [ ] **P6.2** AO. DoD : SSAO/GTAO activable.
+- [ ] **P6.3** Bloom + TAA. DoD : pas de scintillement ; bloom réglable.
+- [ ] **P6.4** Export haute résolution hors-écran (jusqu'à 8K, tuilé). DoD : PNG 8K sans crash mémoire.
+- [ ] **P6.5** Passes de rendu (beauty, depth, normal, emission, ID, AO). DoD : passes exportables.
+
+## Step 7 — Path tracer (`step-7-pathtracer`)
+- [ ] **P7.1** Tracer progressif minimal (BVH, PBR). DoD : image de référence converge ; tuiles (pas de TDR).
+- [ ] **P7.2** Émissifs + éclairage environnement. DoD : nébuleuse éclaire la scène.
+- [ ] **P7.3** Volumétrie / atmosphère. DoD : haze/brouillard physiquement plausibles.
+- [ ] **P7.4** Débruitage (OIDN + filtre à-trous de secours). DoD : bruit réduit, albedo/normal utilisés.
+- [ ] **P7.5** Passes (depth/normal/ID/emission). DoD : cohérentes avec le temps réel.
+- [ ] **P7.6** Repli CPU (rayon) / GPU faible. DoD : image CPU ≈ image GPU (test de cohérence).
+- [ ] **P7.7** Rendu en arrière-plan, annulation, progression. DoD : UI jamais gelée.
+
+## Step 8 — Compositeur (`step-8-compositor`)
+- [ ] **P8.1** Moteur de graphe de compositing + aperçu live. DoD : graphe sérialisable, évaluation GPU.
+- [ ] **P8.2** Glare/bloom/streaks directionnels. DoD : traînées orange type Berkey.
+- [ ] **P8.3** Colorimétrie (courbes, LUT, split-toning). DoD : éditeur de courbes.
+- [ ] **P8.4** DOF, brouillard de profondeur, vignette, aberration chromatique, grain, sharpen. DoD : nœuds testés vs images de référence.
+- [ ] **P8.5** Masques depuis passes ID + modes de fusion + dégradés. DoD : masque par objet.
+- [ ] **P8.6** Filtre picturalisant (stylize). DoD : rendu « peinture ».
+- [ ] **P8.7** Looks presets (Retro Berkey, Cinematic hard-surface, Sunset megacity). DoD : applicables en un clic.
+- [ ] **P8.8** Export EXR 16/32 + PNG/JPEG. DoD : EXR relu sans perte ; 8K.
+
+## Step 9 — Polish UX (`step-9-ux`) *(phases ajoutées)*
+- [ ] **P9.1** Mode Easy (scène réussie en ≤ 3 clics) + mode Avancé.
+- [ ] **P9.2** Templates et bibliothèque à vignettes.
+- [ ] **P9.3** Onboarding, infobulles.
+- [ ] **P9.4** Raccourcis clavier configurables + palette de commandes.
+- [ ] **P9.5** Passe de performance (profilage, LOD, mémoire).
+- [ ] **P9.6** Bases d'accessibilité (contraste, taille de police, AccessKit).
+
+## Step 10 — Packaging & release (`step-10-release`) *(phases ajoutées)*
+- [ ] **P10.1** Installeur Windows 11.
+- [ ] **P10.2** Linux : Flatpak/AppImage et/ou RPM Fedora.
+- [ ] **P10.3** CI de release (artefacts).
+- [ ] **P10.4** Documentation utilisateur.
+
+## Scènes d'acceptation (reproductibles à la fin)
+- [ ] (1) Méga-vaisseau sur désert avec deux lunes. · [ ] (2) Vaisseau rétro pictural avec traînées orange. · [ ] (3) Mégapole au coucher du soleil avec vaisseau en vol stationnaire.
+
+## Questions ouvertes
+- Licence du projet (non décidée).
+- Bibliothèque de booléens (ADR avant P2.5).
+- `ray_query` wgpu comme accélération optionnelle (Step 7, ADR si retenu).

@@ -1,0 +1,9 @@
+/target
+*.log
+*.swp
+.idea/
+# Local outputs
+/out/
+/renders/
+# Claude Code local settings
+.claude/settings.local.json

@@ -1,0 +1,10 @@
+[package]
+name = "space3d-i18n"
+description = "Fluent-based localization (FR/EN) and OS language detection."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

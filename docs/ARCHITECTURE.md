@@ -1,0 +1,38 @@
+# Architecture (vue brève)
+
+État : **squelette** (P0.3). Les crates existent mais sont vides ; ce document sera mis à jour à chaque phase qui change une frontière.
+
+## Principe
+Workspace Cargo de crates découplées. Le **cœur** (mesh, gen, spacekit, core, io, compositor) ne dépend ni d'egui ni de winit : il est testable en ligne de commande, de façon déterministe. Seuls `space3d-ui` et `space3d-app` connaissent egui/winit. Tout code spécifique à l'OS vit dans `space3d-platform`.
+
+## Modules (une ligne chacun)
+| Crate | Rôle |
+|---|---|
+| `space3d-app` | Binaire `space3d` : fenêtre, boucle principale, câblage. |
+| `space3d-ui` | Thème egui, docking, workspaces, panneaux, palette de commandes. |
+| `space3d-core` | Scene graph, commandes + undo/redo, modèle de projet versionné. |
+| `space3d-mesh` | Maillage half-edge, primitives, opérateurs (extrude, inset, bevel, mirror, array, boolean). |
+| `space3d-gen` | Générateurs seedés : framework, greebles, vaisseaux, bâtiments, villes, robots. |
+| `space3d-spacekit` | Planètes, anneaux, nébuleuses, astéroïdes, étoiles. |
+| `space3d-render` | Rendu temps réel wgpu, passes, export hors-écran. |
+| `space3d-pathtracer` | BVH, path tracer GPU (WGSL) + repli CPU, débruitage. |
+| `space3d-compositor` | Graphe de nœuds de compositing, effets, looks. |
+| `space3d-io` | glTF/OBJ, PNG/JPEG/EXR, fichiers projet. |
+| `space3d-i18n` | Localisation Fluent FR/EN. |
+| `space3d-platform` | Détection des capacités GPU, chemins, code OS. |
+
+## Flux de données (cible)
+```
+Générateurs (seed+params) ─► Mesh ─► Scene (core, undo/redo) ─► Render (temps réel)
+                                          │                         │
+                                          └──► PathTracer ──► passes (beauty/depth/normal/emission/ID/AO)
+                                                                    │
+                                                          Compositor ─► Export (io)
+```
+`space3d-ui` pilote la scène uniquement par **commandes** (undo/redo partout). Les tâches longues (génération, path tracing, export) tournent hors du thread UI avec progression + annulation.
+
+## Dépendances autorisées (sens unique)
+`app → ui → {core, render, pathtracer, compositor, gen, spacekit, io, i18n, platform}` ; `gen/spacekit → mesh, core` ; `render/pathtracer → core, mesh, platform` ; `compositor → render (passes)` ; aucune crate du cœur ne dépend de `ui` ni de `app`.
+
+## Shaders
+`shaders/` : WGSL partagés entre rendu, path tracer et compositeur.

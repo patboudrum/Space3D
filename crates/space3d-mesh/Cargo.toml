@@ -1,0 +1,10 @@
+[package]
+name = "space3d-mesh"
+description = "Half-edge mesh, primitives and mesh operators (extrude, inset, bevel, mirror, array, boolean)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
