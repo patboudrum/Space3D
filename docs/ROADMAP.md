@@ -19,7 +19,7 @@ Phases marquées *(ajoutée)* : détail non précisé dans le prompt initial, à
 
 ## Step 2 — Cœur du modeleur (`step-2-modeler`)
 - [x] **P2.1** Structure de maillage half-edge + primitives. DoD : primitives valides (manifold) testées.
-- [ ] **P2.2** Sélection (objet/face) + gizmos de transformation. DoD : picking + gizmo avec undo.
+- [ ] **P2.2** Maillages dans la scène (nœud portant un maillage, menu « Ajouter » avec toutes les primitives, rendu des maillages de la scène à la place du cube de démo) + sélection (objet/face) + gizmos de transformation. DoD : primitives ajoutables et visibles dans le viewport, picking + gizmo avec undo. *(plafond de fichiers/lignes volontairement relâché, validé par l'utilisateur)*
 - [ ] **P2.3** Extrude / inset / bevel. DoD : opérateurs testés (topologie valide).
 - [ ] **P2.4** Mirror / array. DoD : symétrie et répétition non destructives.
 - [ ] **P2.5** Booléens (ADR sur la bibliothèque avant la phase). DoD : union/différence/intersection robustes sur cas tests.
