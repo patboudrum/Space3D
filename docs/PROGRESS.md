@@ -2,6 +2,15 @@
 
 Une session neuve doit pouvoir reprendre avec `CLAUDE.md` + ce fichier. Ajouter une entrée après chaque phase.
 
+## P1.2 — Thème, docking, 4 workspaces (2026-11-08) — branche `step-1-foundation`
+- **Fait** : thème sombre (`theme.rs`), barre de workspaces Modélisation/Scène/Rendu/Composition + Ctrl+1..4, un `DockState` egui_dock par workspace (8 panneaux placeholder), bouton « Réinitialiser la disposition », barre d'état GPU. Layouts sauvegardés dans `layouts.json` (versionné, écriture atomique, repli sur défauts si fichier invalide), cf. ADR-0004. Outil dev `SPACE3D_SCREENSHOT=out.png`. Captures : `docs/screenshots/p1.2-{model,scene,render,composite}.png`.
+- **Vérifié (Linux)** : `./scripts/check.sh` OK (dont `cargo deny`) ; 6 tests UI (layouts par défaut, aller-retour, reset, version/JSON invalides, shell headless dans les 4 workspaces) ; app lancée sous Wayland/RADV : layout sauvegardé à la sortie puis restauré (workspace actif inclus), fichier corrompu → défauts + warning, `llvmpipe` OK.
+- **Non vérifié** : Windows/CI ; glisser-déposer d'onglets à la souris (non automatisable ici — la sérialisation après modification est couverte par test, pas le geste) ; ligne de bas d'écran 4K/HiDPI.
+- **À valider par l'utilisateur** : jalon visuel de l'UI (captures ci-dessus ; ou `cargo run -p space3d-app`).
+- **Suite** : P1.3 — viewport 3D (grille, caméra, capacités GPU).
+- **Problèmes connus** : textes FR en dur dans `strings.rs` jusqu'à P1.6 ; menus contextuels d'egui_dock en anglais (traductions à brancher en P1.6) ; panneaux non fermables, pas de menu « Panneaux » (ajouté au besoin).
+- **Reprendre** : `cd /data/Devel/PROJETS_VIBE/Space3D && git switch step-1-foundation && ./scripts/check.sh && cargo run -p space3d-app` (config isolée : `SPACE3D_CONFIG_DIR=/tmp/x`).
+
 ## P1.1 — Fenêtre egui + wgpu (2026-11-08) — branche `step-1-foundation`
 - **Fait** : fenêtre winit 0.30 + wgpu 30 + egui 0.36 (`space3d-app` : `main.rs`, `app.rs`, `gpu.rs` ; `space3d-ui` : thème sombre + panneau placeholder) ; versions gelées dans `[workspace.dependencies]` (ADR-0003, egui 0.36 car egui_dock 0.21 l'exige) ; logs `tracing` ; test UI headless ; capture `docs/screenshots/p1.1-wayland.png`.
 - **Vérifié (Linux)** : `./scripts/check.sh` OK ; app lancée sous **Wayland** (RADV) et **X11** (XWayland), plus `llvmpipe` forcé ; sortie propre (5 lancements Wayland sans crash).

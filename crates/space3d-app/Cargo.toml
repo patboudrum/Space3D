@@ -15,6 +15,7 @@ name = "space3d"
 path = "src/main.rs"
 
 [dependencies]
+space3d-platform = { path = "../space3d-platform" }
 space3d-ui = { path = "../space3d-ui" }
 anyhow.workspace = true
 egui.workspace = true
@@ -25,3 +26,4 @@ tracing.workspace = true
 tracing-subscriber.workspace = true
 wgpu.workspace = true
 winit.workspace = true
+png.workspace = true

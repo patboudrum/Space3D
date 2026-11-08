@@ -75,3 +75,19 @@ On n'utilise pas `eframe` : fenêtre winit + `egui_wgpu::winit::Painter` gérés
 - Surcharges de développement : `SPACE3D_ADAPTER=<sous-chaîne du nom>` (ex. `llvmpipe`), `SPACE3D_POWER=low|high`, `SPACE3D_EXIT_AFTER_FRAMES=N` (tests de fumée).
 - Piège connu (Wayland) : l'état egui-winit (thread presse-papiers smithay) et le painter doivent être détruits dans `ApplicationHandler::exiting`, sinon segfault à la sortie.
 - `cargo deny` (installé en P1.1) : ajout de `Ubuntu-font-1.0` (polices par défaut d'egui, déjà tolérée sous `LicenseRef-UFL-1.0` ; concerne les données de police, pas le code) et `allow-wildcard-paths` (dépendances de chemin du workspace) ; avis RUSTSEC-2026-0192 (`ttf-parser` non maintenu, via winit → sctk-adwaita, barre de titre Wayland) ignoré avec justification dans `deny.toml`.
+
+---
+
+## ADR-0004 — Shell UI : docking, workspaces et persistance des layouts
+
+- **Date** : 2026-11-08
+- **Statut** : Accepté (décision technique, P1.2)
+
+### Décision
+- Un `DockState<Panel>` (egui_dock) **par workspace** (Modélisation, Scène, Rendu, Composition), layout par défaut en code (`space3d-ui/workspace.rs`). Panneaux non fermables dans P1.2 (pas de risque de perdre le viewport) ; « Réinitialiser la disposition » restaure le workspace courant ; Ctrl+1..4 change de workspace.
+- Persistance : `layouts.json` versionné (`LAYOUT_FORMAT_VERSION`) dans le dossier de config (`$SPACE3D_CONFIG_DIR`, sinon `~/.config/space3d` / `%APPDATA%\Space3D`, résolu dans `space3d-platform`). Écriture atomique (fichier temp + rename) à chaque fin de clic/glisser si changé, et à la sortie. Fichier illisible ou d'une autre version → layouts par défaut + `warn` dans le log, jamais de crash.
+- Piège : un workspace jamais affiché contient des `Rect::NOTHING` (infinis) qui deviennent `null` en JSON et ne se relisent pas ; ils sont remplacés par 0 à l'écriture (egui_dock les recalcule à chaque frame).
+- Textes de l'UI centralisés dans `space3d-ui/strings.rs` (FR) en attendant l'i18n Fluent de P1.6.
+- Dépendances ajoutées (toutes MIT/Apache-2.0) : `serde`, `serde_json`, `thiserror`, `directories` (chemins de config), `png` (capture d'écran de dev). Feature `serde` d'egui_dock activée.
+- `cargo deny` : avis RUSTSEC-2024-0436 (`paste` non maintenu, macro de compilation, via egui_dock) ignoré avec justification.
+- Outil de dev : `SPACE3D_SCREENSHOT=out.png` enregistre une capture de la seule fenêtre (relecture GPU, indépendante du compositeur) puis quitte.

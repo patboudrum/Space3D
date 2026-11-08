@@ -4,7 +4,7 @@ use std::{num::NonZeroU32, sync::Arc, time::Instant};
 
 use egui::ViewportId;
 use egui_wgpu::winit::Painter;
-use space3d_ui::GpuSummary;
+use space3d_ui::Shell;
 use winit::{
     application::ApplicationHandler,
     dpi::LogicalSize,
@@ -13,14 +13,26 @@ use winit::{
     window::{Window, WindowId},
 };
 
-use crate::gpu;
+use crate::{gpu, layout_store, screenshot::Screenshot};
 
 /// Everything that exists once the window is created.
 struct Running {
     window: Arc<Window>,
     painter: Painter,
     egui_state: egui_winit::State,
-    gpu: GpuSummary,
+    shell: Shell,
+    /// JSON of the layouts last written to disk (skip redundant saves).
+    saved_layouts: String,
+}
+
+impl Running {
+    /// Writes the dock layouts to disk if they changed since the last save.
+    fn persist_layouts(&mut self) {
+        let json = self.shell.layouts().to_json();
+        if json != self.saved_layouts && layout_store::save(&json) {
+            self.saved_layouts = json;
+        }
+    }
 }
 
 /// The Space3D application; owns the egui context and, once resumed, the window and GPU state.
@@ -29,6 +41,8 @@ pub struct App {
     running: Option<Running>,
     /// Stop after this many frames (smoke tests): `SPACE3D_EXIT_AFTER_FRAMES`.
     exit_after_frames: Option<u64>,
+    /// Dev screenshot request: `SPACE3D_SCREENSHOT`.
+    screenshot: Option<Screenshot>,
     frames: u64,
     /// First fatal error, reported by `main` after the event loop ends.
     pub error: Option<anyhow::Error>,
@@ -45,6 +59,7 @@ impl App {
             exit_after_frames: std::env::var("SPACE3D_EXIT_AFTER_FRAMES")
                 .ok()
                 .and_then(|v| v.parse().ok()),
+            screenshot: Screenshot::from_env(),
             frames: 0,
             error: None,
         }
@@ -65,11 +80,14 @@ impl App {
             window.theme(),
             painter.max_texture_side(),
         );
+        let layouts = layout_store::load();
+        let saved_layouts = layouts.to_json();
         Ok(Running {
             window,
             painter,
             egui_state,
-            gpu,
+            shell: Shell::new(layouts, gpu),
+            saved_layouts,
         })
     }
 
@@ -83,9 +101,16 @@ impl App {
         let Some(run) = self.running.as_mut() else {
             return;
         };
-        let input = run.egui_state.take_egui_input(&run.window);
-        let gpu = &run.gpu;
-        let output = self.ctx.run_ui(input, |ui| space3d_ui::show_shell(ui, gpu));
+        let mut input = run.egui_state.take_egui_input(&run.window);
+        run.painter.handle_screenshots(&mut input.events);
+        if let Some(shot) = &self.screenshot
+            && shot.save_if_received(&input.events)
+        {
+            event_loop.exit();
+            return;
+        }
+        let shell = &mut run.shell;
+        let output = self.ctx.run_ui(input, |ui| shell.show(ui));
         run.egui_state
             .handle_platform_output(&run.window, output.platform_output);
 
@@ -97,11 +122,21 @@ impl App {
             [0.0, 0.0, 0.0, 1.0],
             &primitives,
             &mut textures_delta,
-            Vec::new(),
+            self.screenshot
+                .as_mut()
+                .map_or_else(Vec::new, |s| s.capture_request(self.frames)),
             &run.window,
         );
 
+        // Save layouts once a drag / click finishes (cheap: skipped when unchanged).
+        if self.ctx.input(|i| i.pointer.any_released()) {
+            run.persist_layouts();
+        }
+
         self.frames += 1;
+        if self.screenshot.is_some() {
+            self.ctx.request_repaint(); // keep rendering until the capture arrives
+        }
         if self.exit_after_frames.is_some_and(|n| self.frames >= n) {
             event_loop.exit();
             return;
@@ -160,6 +195,9 @@ impl ApplicationHandler for App {
     fn exiting(&mut self, _event_loop: &ActiveEventLoop) {
         // Tear down egui-winit (Wayland clipboard thread) and the GPU surface while the
         // display connection is still alive; dropping them after the event loop segfaults.
+        if let Some(run) = self.running.as_mut() {
+            run.persist_layouts();
+        }
         self.running = None;
     }
 

@@ -27,4 +27,6 @@ ignore = [
   # ttf-parser is unmaintained; pulled by winit -> sctk-adwaita (Wayland client-side title bar only,
   # fed with a bundled font). No safe upgrade exists; revisit when winit/sctk-adwaita move on.
   { id = "RUSTSEC-2026-0192", reason = "transitive via winit/sctk-adwaita, bundled font only" },
+  # paste is unmaintained (proc-macro, compile time only); pulled by egui_dock 0.21 (ADR-0004).
+  { id = "RUSTSEC-2024-0436", reason = "compile-time macro, transitive via egui_dock; no runtime impact" },
 ]

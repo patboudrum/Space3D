@@ -1,0 +1,110 @@
+//! Space3D visual style: dark, low-contrast surfaces with a single blue accent.
+
+use egui::{Color32, CornerRadius, FontFamily, FontId, Margin, Stroke, TextStyle, Visuals};
+
+/// Window / viewport background (darkest layer).
+pub const BG_DEEP: Color32 = Color32::from_rgb(0x0f, 0x11, 0x16);
+/// Panels and tab bodies.
+pub const BG_PANEL: Color32 = Color32::from_rgb(0x17, 0x1a, 0x21);
+/// Raised surfaces (tab bars, top bar, inputs).
+pub const BG_RAISED: Color32 = Color32::from_rgb(0x1f, 0x23, 0x2c);
+/// Hovered widgets.
+pub const BG_HOVER: Color32 = Color32::from_rgb(0x2a, 0x2f, 0x3a);
+/// Thin separators and outlines.
+pub const BORDER: Color32 = Color32::from_rgb(0x2b, 0x30, 0x3b);
+/// Primary text.
+pub const TEXT: Color32 = Color32::from_rgb(0xd9, 0xdd, 0xe6);
+/// Secondary / disabled text.
+pub const TEXT_DIM: Color32 = Color32::from_rgb(0x8a, 0x91, 0xa0);
+/// Accent colour (selection, active workspace, focus).
+pub const ACCENT: Color32 = Color32::from_rgb(0x5b, 0x8c, 0xff);
+
+/// Applies the Space3D visual style to an egui context.
+pub fn apply_theme(ctx: &egui::Context) {
+    let mut v = Visuals::dark();
+    v.override_text_color = Some(TEXT);
+    v.panel_fill = BG_PANEL;
+    v.window_fill = BG_PANEL;
+    v.extreme_bg_color = BG_DEEP;
+    v.faint_bg_color = BG_RAISED;
+    v.window_stroke = Stroke::new(1.0, BORDER);
+    v.window_corner_radius = CornerRadius::same(8);
+    v.menu_corner_radius = CornerRadius::same(6);
+    v.selection.bg_fill = ACCENT.gamma_multiply(0.35);
+    v.selection.stroke = Stroke::new(1.0, ACCENT);
+    v.hyperlink_color = ACCENT;
+
+    let radius = CornerRadius::same(5);
+    let widgets = &mut v.widgets;
+    widgets.noninteractive.bg_stroke = Stroke::new(1.0, BORDER);
+    widgets.noninteractive.fg_stroke = Stroke::new(1.0, TEXT);
+    for (w, fill) in [
+        (&mut widgets.inactive, BG_RAISED),
+        (&mut widgets.hovered, BG_HOVER),
+        (&mut widgets.active, ACCENT.gamma_multiply(0.5)),
+        (&mut widgets.open, BG_HOVER),
+    ] {
+        w.bg_fill = fill;
+        w.weak_bg_fill = fill;
+        w.corner_radius = radius;
+        w.fg_stroke = Stroke::new(1.0, TEXT);
+    }
+    widgets.inactive.bg_stroke = Stroke::new(1.0, BORDER);
+    widgets.hovered.bg_stroke = Stroke::new(1.0, ACCENT.gamma_multiply(0.6));
+    widgets.active.bg_stroke = Stroke::new(1.0, ACCENT);
+    ctx.set_visuals(v);
+
+    ctx.all_styles_mut(|style| {
+        style.spacing.item_spacing = egui::vec2(8.0, 6.0);
+        style.spacing.button_padding = egui::vec2(10.0, 4.0);
+        style.spacing.window_margin = Margin::same(10);
+        style.text_styles.insert(
+            TextStyle::Heading,
+            FontId::new(20.0, FontFamily::Proportional),
+        );
+        style
+            .text_styles
+            .insert(TextStyle::Body, FontId::new(14.0, FontFamily::Proportional));
+        style.text_styles.insert(
+            TextStyle::Button,
+            FontId::new(14.0, FontFamily::Proportional),
+        );
+        style.text_styles.insert(
+            TextStyle::Monospace,
+            FontId::new(13.0, FontFamily::Monospace),
+        );
+    });
+}
+
+/// Docking style matching the Space3D theme.
+pub fn dock_style(egui_style: &egui::Style) -> egui_dock::Style {
+    let mut s = egui_dock::Style::from_egui(egui_style);
+    s.main_surface_border_stroke = Stroke::NONE;
+    s.separator.width = 2.0;
+    s.separator.color_idle = BG_DEEP;
+    s.separator.color_hovered = ACCENT.gamma_multiply(0.7);
+    s.separator.color_dragged = ACCENT;
+    s.tab_bar.bg_fill = BG_RAISED;
+    s.tab_bar.hline_color = BORDER;
+    s.tab_bar.height = 30.0;
+    s.tab_bar.corner_radius = CornerRadius::ZERO;
+    s.tab.tab_body.bg_fill = BG_PANEL;
+    s.tab.tab_body.stroke = Stroke::NONE;
+    s.tab.tab_body.inner_margin = Margin::same(10);
+    s.tab.tab_body.corner_radius = CornerRadius::ZERO;
+    s.tab.hline_below_active_tab_name = false;
+    for (t, bg, text) in [
+        (&mut s.tab.inactive, BG_RAISED, TEXT_DIM),
+        (&mut s.tab.hovered, BG_HOVER, TEXT),
+        (&mut s.tab.active, BG_PANEL, TEXT),
+        (&mut s.tab.focused, BG_PANEL, ACCENT),
+    ] {
+        t.bg_fill = bg;
+        t.text_color = text;
+        t.outline_color = Color32::TRANSPARENT;
+        t.corner_radius = CornerRadius::ZERO;
+    }
+    s.tab.active.outline_color = BORDER;
+    s.tab.focused.outline_color = BORDER;
+    s
+}

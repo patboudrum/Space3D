@@ -2,6 +2,17 @@
 //!
 //! This crate is the only one (besides the app wiring) that knows about egui widgets.
 
+mod layout;
+mod shell;
+mod strings;
+mod theme;
+mod workspace;
+
+pub use layout::{LAYOUT_FORMAT_VERSION, LayoutError, Layouts};
+pub use shell::Shell;
+pub use theme::apply_theme;
+pub use workspace::{Panel, Workspace};
+
 /// Short description of the GPU the application renders with, shown in the shell.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GpuSummary {
@@ -13,34 +24,12 @@ pub struct GpuSummary {
     pub device_type: String,
 }
 
-/// Applies the Space3D visual style to an egui context.
-pub fn apply_theme(ctx: &egui::Context) {
-    ctx.set_visuals(egui::Visuals::dark());
-}
-
-/// Draws the whole application shell for one frame.
-///
-/// P1.1 only shows a placeholder panel; docking and workspaces arrive in P1.2.
-pub fn show_shell(root: &mut egui::Ui, gpu: &GpuSummary) {
-    egui::CentralPanel::default().show(root, |ui| {
-        ui.vertical_centered(|ui| {
-            ui.add_space(ui.available_height() * 0.35);
-            ui.heading(format!("Space3D {}", env!("CARGO_PKG_VERSION")));
-            ui.add_space(8.0);
-            ui.monospace(format!(
-                "{} · {} · {}",
-                gpu.name, gpu.backend, gpu.device_type
-            ));
-        });
-    });
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn shell_runs_headless_and_emits_shapes() {
+    fn shell_runs_headless_in_every_workspace() {
         let ctx = egui::Context::default();
         apply_theme(&ctx);
         let gpu = GpuSummary {
@@ -48,8 +37,12 @@ mod tests {
             backend: "Vulkan".into(),
             device_type: "Cpu".into(),
         };
-        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| show_shell(ui, &gpu));
-        output.textures_delta.clear(); // no GPU here; intentionally discard font uploads
-        assert!(!output.shapes.is_empty());
+        let mut shell = Shell::new(Layouts::default(), gpu);
+        for ws in Workspace::ALL {
+            shell.set_active(ws);
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| shell.show(ui));
+            output.textures_delta.clear(); // no GPU here; intentionally discard font uploads
+            assert!(!output.shapes.is_empty(), "{ws:?} drew nothing");
+        }
     }
 }

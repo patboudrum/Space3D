@@ -2,6 +2,8 @@
 
 mod app;
 mod gpu;
+mod layout_store;
+mod screenshot;
 
 use tracing_subscriber::EnvFilter;
 use winit::event_loop::EventLoop;
