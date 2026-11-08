@@ -240,3 +240,19 @@ fn file_errors_are_shown_and_keep_the_project() {
     shell.project_saved(PathBuf::from("/x/a.space3d"));
     assert!(shell.edit_error.is_none());
 }
+
+#[test]
+fn quitting_a_clean_project_is_immediate_and_a_dirty_one_asks() {
+    let (_, mut shell) = shell();
+    assert!(shell.request_quit());
+    shell.apply(EditRequest::Add {
+        kind: NodeKind::Group,
+        parent: None,
+    });
+    assert!(!shell.request_quit());
+    assert!(shell.files.dialog.is_some());
+    assert!(!shell.take_quit(), "nothing is confirmed yet");
+    shell.run(Guarded::Quit); // what "Discard" does
+    assert!(shell.take_quit());
+    assert!(!shell.take_quit(), "reported once");
+}

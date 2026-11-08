@@ -44,14 +44,7 @@ pub fn save(json: &str) -> bool {
     let Some(path) = path() else {
         return false;
     };
-    let result = (|| {
-        if let Some(dir) = path.parent() {
-            std::fs::create_dir_all(dir)?;
-        }
-        let tmp = path.with_extension("json.tmp");
-        std::fs::write(&tmp, json)?;
-        std::fs::rename(&tmp, &path)
-    })();
+    let result = crate::fsutil::atomic_write(&path, json);
     match result {
         Ok(()) => true,
         Err(err) => {

@@ -1,0 +1,96 @@
+# Space3D — textes de l'interface (français). Mêmes clés que en.ftl (test de parité).
+
+## Espaces de travail et panneaux
+workspace-model = Modélisation
+workspace-scene = Scène
+workspace-render = Rendu
+workspace-composite = Composition
+
+panel-viewport = Vue 3D
+panel-outliner = Hiérarchie
+panel-properties = Propriétés
+panel-library = Bibliothèque
+panel-render-settings = Réglages de rendu
+panel-render-preview = Aperçu du rendu
+panel-node-graph = Graphe de nœuds
+panel-log = Journal
+
+hint-viewport = Vue 3D
+hint-outliner = Hiérarchie de la scène.
+hint-properties = Propriétés de la sélection : arrivent avec le modeleur (Step 2).
+hint-library = Presets et bibliothèques : arrivent en Step 3.
+hint-render-settings = Réglages du rendu temps réel et path tracing : Step 6-7.
+hint-render-preview = Image rendue : arrive en Step 7.
+hint-node-graph = Compositeur par nœuds : arrive en Step 8.
+hint-log = Le journal est écrit dans : { $path }
+hint-log-none = Aucun fichier de journal (dossier inaccessible) : les messages vont sur la sortie d'erreur.
+
+reset-layout = Réinitialiser la disposition
+viewport-hint = Orbite : clic milieu / Alt+clic · Déplacement : Maj+clic milieu · Zoom : molette · Origine : Début
+
+dock-close-tab = Fermer l'onglet
+dock-eject-tab = Détacher l'onglet dans une nouvelle fenêtre
+dock-hide-tab-bar = Masquer la barre d'onglets
+dock-show-tab-bar = Afficher la barre d'onglets
+
+## Hiérarchie et édition
+add-cube = + Cube
+add-group = + Groupe
+delete = Supprimer
+rename = Renommer
+move-to-root = Placer à la racine
+add-cube-child = Ajouter un cube enfant
+add-group-child = Ajouter un groupe enfant
+empty-scene = Scène vide : ajoutez un nœud avec les boutons ci-dessus.
+new-cube-name = Cube
+new-group-name = Groupe
+undo = Annuler
+redo = Rétablir
+
+cmd-scene-add-node = Ajout d'un nœud
+cmd-scene-remove-node = Suppression d'un nœud
+cmd-scene-rename-node = Renommage d'un nœud
+cmd-scene-set-transform = Modification de transformation
+cmd-scene-reparent-node = Déplacement dans la hiérarchie
+cmd-other = Modification de la scène
+
+history-hint = { $action } : { $edit } ({ $shortcut })
+history-nothing = { $action } : rien à faire
+edit-failed = Échec de la modification : { $error }
+
+## Fichiers
+menu-file = Fichier
+file-new = Nouveau
+file-open = Ouvrir…
+file-save = Enregistrer
+file-save-as = Enregistrer sous…
+open-title = Ouvrir un projet
+save-as-title = Enregistrer le projet sous
+path-label = Chemin du fichier :
+projects-found = Projets du dossier :
+button-open = Ouvrir
+button-save = Enregistrer
+button-replace = Remplacer
+button-cancel = Annuler
+button-discard = Abandonner les modifications
+file-exists = Ce fichier existe déjà : il sera remplacé.
+unsaved-title = Modifications non enregistrées
+unsaved-body = Le projet contient des modifications non enregistrées. Les abandonner ?
+untitled = Sans titre
+window-title = { $name }{ $mark } — Space3D
+open-failed = Échec de l'ouverture : { $error }
+save-failed = Échec de l'enregistrement : { $error }
+default-file-stem = sans-titre
+
+## Réglages et récupération
+settings-button = Réglages
+settings-title = Réglages
+settings-language = Langue
+language-auto = Langue du système
+settings-autosave = Sauvegarde automatique
+settings-autosave-minutes = Intervalle (minutes)
+button-close = Fermer
+recovery-title = Projet à récupérer
+recovery-body = Space3D s'est arrêté avec des modifications non enregistrées. Les récupérer ?
+recovery-restore = Récupérer
+recovery-ignore = Ignorer

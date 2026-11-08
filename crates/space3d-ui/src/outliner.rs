@@ -42,20 +42,20 @@ impl OutlinerPanel {
         selected: Option<NodeId>,
         out: &mut Vec<EditRequest>,
     ) {
-        ui.horizontal(|ui| {
-            if ui.button(strings::ADD_CUBE).clicked() {
+        ui.horizontal_wrapped(|ui| {
+            if ui.button(strings::add_cube()).clicked() {
                 out.push(EditRequest::Add {
                     kind: NodeKind::Cube,
                     parent: selected,
                 });
             }
-            if ui.button(strings::ADD_GROUP).clicked() {
+            if ui.button(strings::add_group()).clicked() {
                 out.push(EditRequest::Add {
                     kind: NodeKind::Group,
                     parent: selected,
                 });
             }
-            let delete = ui.add_enabled(selected.is_some(), egui::Button::new(strings::DELETE));
+            let delete = ui.add_enabled(selected.is_some(), egui::Button::new(strings::delete()));
             if delete.clicked()
                 && let Some(id) = selected
             {
@@ -66,7 +66,7 @@ impl OutlinerPanel {
 
         if scene.is_empty() {
             ui.label(
-                RichText::new(strings::EMPTY_SCENE)
+                RichText::new(strings::empty_scene())
                     .color(theme::TEXT_DIM)
                     .italics(),
             );
@@ -154,29 +154,29 @@ impl OutlinerPanel {
             self.renaming = Some((id, node.name.clone()));
         }
         response.context_menu(|ui| {
-            if ui.button(strings::RENAME).clicked() {
+            if ui.button(strings::rename()).clicked() {
                 self.renaming = Some((id, node.name.clone()));
                 ui.close();
             }
-            if ui.button(strings::ADD_CUBE_CHILD).clicked() {
+            if ui.button(strings::add_cube_child()).clicked() {
                 out.push(EditRequest::Add {
                     kind: NodeKind::Cube,
                     parent: Some(id),
                 });
                 ui.close();
             }
-            if ui.button(strings::ADD_GROUP_CHILD).clicked() {
+            if ui.button(strings::add_group_child()).clicked() {
                 out.push(EditRequest::Add {
                     kind: NodeKind::Group,
                     parent: Some(id),
                 });
                 ui.close();
             }
-            if node.parent.is_some() && ui.button(strings::MOVE_TO_ROOT).clicked() {
+            if node.parent.is_some() && ui.button(strings::move_to_root()).clicked() {
                 out.push(EditRequest::MoveToRoot(id));
                 ui.close();
             }
-            if ui.button(strings::DELETE).clicked() {
+            if ui.button(strings::delete()).clicked() {
                 out.push(EditRequest::Remove(id));
                 ui.close();
             }

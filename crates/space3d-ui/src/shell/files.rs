@@ -36,6 +36,7 @@ pub enum FileOp {
 enum Guarded {
     New,
     Open,
+    Quit,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -70,6 +71,8 @@ pub(super) struct FileState {
     dialog: Option<Dialog>,
     request: Option<FileRequest>,
     projects_dir: Option<PathBuf>,
+    /// The user agreed to discard their changes and close the window.
+    pub(super) quit: bool,
 }
 
 impl FileState {
@@ -84,7 +87,7 @@ pub(super) fn starting_scene() -> Scene {
     let mut scene = Scene::new();
     let mut history = History::default();
     let id = scene.allocate_id();
-    let initial = AddNode::new(id, strings::NEW_CUBE_NAME, NodeKind::Cube);
+    let initial = AddNode::new(id, strings::new_cube_name(), NodeKind::Cube);
     if let Err(err) = history.execute(&mut scene, initial) {
         tracing::error!("cannot create the initial scene: {err}");
     }
@@ -111,7 +114,7 @@ impl Shell {
             .and_then(|p| p.file_stem())
             .map(|s| s.to_string_lossy().into_owned());
         strings::window_title(
-            name.as_deref().unwrap_or(strings::UNTITLED),
+            name.as_deref().unwrap_or(&strings::untitled()),
             self.files.dirty,
         )
     }
@@ -142,7 +145,7 @@ impl Shell {
         });
     }
 
-    fn install(&mut self, scene: Scene, path: Option<PathBuf>) {
+    pub(super) fn install(&mut self, scene: Scene, path: Option<PathBuf>) {
         self.selection = scene.children(None).first().copied();
         self.scene = scene;
         self.history.clear();
@@ -163,7 +166,17 @@ impl Shell {
         match action {
             Guarded::New => self.install(starting_scene(), None),
             Guarded::Open => self.open_path_dialog(PathMode::Open),
+            Guarded::Quit => self.files.quit = true,
         }
+    }
+
+    /// Starts closing the window: `true` if nothing needs confirming.
+    pub(super) fn begin_quit(&mut self) -> bool {
+        if !self.files.dirty {
+            return true;
+        }
+        self.files.dialog = Some(Dialog::Confirm(Guarded::Quit));
+        false
     }
 
     fn save(&mut self) {
@@ -179,7 +192,7 @@ impl Shell {
             (Some(path), _, PathMode::SaveAs) => path.clone(),
             (_, Some(dir), PathMode::SaveAs) => dir.join(format!(
                 "{}.{PROJECT_EXTENSION}",
-                strings::DEFAULT_FILE_STEM
+                strings::default_file_stem()
             )),
             (_, Some(dir), PathMode::Open) => dir.join(""),
             (_, None, _) => PathBuf::new(),
@@ -238,10 +251,10 @@ impl Shell {
     /// Content of the "File" menu.
     pub(super) fn file_menu(&mut self, ui: &mut egui::Ui) {
         let entries = [
-            (strings::FILE_NEW, "Ctrl+N"),
-            (strings::FILE_OPEN, "Ctrl+O"),
-            (strings::FILE_SAVE, "Ctrl+S"),
-            (strings::FILE_SAVE_AS, "Ctrl+Maj+S"),
+            (strings::file_new(), "Ctrl+N"),
+            (strings::file_open(), "Ctrl+O"),
+            (strings::file_save(), "Ctrl+S"),
+            (strings::file_save_as(), "Ctrl+Maj+S"),
         ];
         for (index, (label, shortcut)) in entries.into_iter().enumerate() {
             if ui.add(Button::new(label).shortcut_text(shortcut)).clicked() {
@@ -273,12 +286,12 @@ impl Shell {
 
     fn confirm_dialog(&mut self, ctx: &egui::Context, action: Guarded) -> Option<Dialog> {
         let (mut discard, mut cancel) = (false, false);
-        dialog_window(strings::UNSAVED_TITLE).show(ctx, |ui| {
-            ui.label(strings::UNSAVED_BODY);
+        dialog_window(&strings::unsaved_title()).show(ctx, |ui| {
+            ui.label(strings::unsaved_body());
             ui.add_space(8.0);
             ui.horizontal(|ui| {
-                discard = ui.button(strings::BUTTON_DISCARD).clicked();
-                cancel = ui.button(strings::BUTTON_CANCEL).clicked();
+                discard = ui.button(strings::button_discard()).clicked();
+                cancel = ui.button(strings::button_cancel()).clicked();
             });
         });
         cancel |= ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape));
@@ -293,13 +306,13 @@ impl Shell {
         let target = self.resolve(&d.text, d.mode);
         let exists = d.mode == PathMode::SaveAs && target.as_ref().is_some_and(|p| p.exists());
         let (title, ok_label) = match (d.mode, exists) {
-            (PathMode::Open, _) => (strings::OPEN_TITLE, strings::BUTTON_OPEN),
-            (PathMode::SaveAs, false) => (strings::SAVE_AS_TITLE, strings::BUTTON_SAVE),
-            (PathMode::SaveAs, true) => (strings::SAVE_AS_TITLE, strings::BUTTON_REPLACE),
+            (PathMode::Open, _) => (strings::open_title(), strings::button_open()),
+            (PathMode::SaveAs, false) => (strings::save_as_title(), strings::button_save()),
+            (PathMode::SaveAs, true) => (strings::save_as_title(), strings::button_replace()),
         };
         let (mut accept, mut cancel) = (false, false);
-        dialog_window(title).default_width(520.0).show(ctx, |ui| {
-            ui.label(strings::PATH_LABEL);
+        dialog_window(&title).default_width(520.0).show(ctx, |ui| {
+            ui.label(strings::path_label());
             let edit = ui.add(TextEdit::singleline(&mut d.text).desired_width(f32::INFINITY));
             if std::mem::take(&mut d.focus) {
                 edit.request_focus();
@@ -307,7 +320,7 @@ impl Shell {
             accept |= edit.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
             if !d.found.is_empty() {
                 ui.add_space(6.0);
-                ui.label(RichText::new(strings::PROJECTS_FOUND).color(theme::TEXT_DIM));
+                ui.label(RichText::new(strings::projects_found()).color(theme::TEXT_DIM));
                 ScrollArea::vertical().max_height(160.0).show(ui, |ui| {
                     for path in &d.found {
                         let name = path.file_name().unwrap_or_default().to_string_lossy();
@@ -318,14 +331,14 @@ impl Shell {
                 });
             }
             if exists {
-                ui.label(RichText::new(strings::FILE_EXISTS).color(theme::ERROR));
+                ui.label(RichText::new(strings::file_exists()).color(theme::ERROR));
             }
             ui.add_space(8.0);
             ui.horizontal(|ui| {
                 accept |= ui
                     .add_enabled(target.is_some(), Button::new(ok_label))
                     .clicked();
-                cancel |= ui.button(strings::BUTTON_CANCEL).clicked();
+                cancel |= ui.button(strings::button_cancel()).clicked();
             });
         });
         cancel |= ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape));
@@ -343,7 +356,7 @@ impl Shell {
     }
 }
 
-fn dialog_window(title: &str) -> egui::Window<'_> {
+pub(super) fn dialog_window(title: &str) -> egui::Window<'_> {
     egui::Window::new(title)
         .collapsible(false)
         .resizable(false)

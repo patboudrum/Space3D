@@ -1,0 +1,96 @@
+# Space3D — interface texts (English). Same keys as fr.ftl (parity test).
+
+## Workspaces and panels
+workspace-model = Modeling
+workspace-scene = Scene
+workspace-render = Render
+workspace-composite = Compositing
+
+panel-viewport = 3D View
+panel-outliner = Outliner
+panel-properties = Properties
+panel-library = Library
+panel-render-settings = Render settings
+panel-render-preview = Render preview
+panel-node-graph = Node graph
+panel-log = Log
+
+hint-viewport = 3D view
+hint-outliner = Scene hierarchy.
+hint-properties = Selection properties: coming with the modeler (Step 2).
+hint-library = Presets and libraries: coming in Step 3.
+hint-render-settings = Real-time and path-tracing settings: Step 6-7.
+hint-render-preview = Rendered image: coming in Step 7.
+hint-node-graph = Node-based compositor: coming in Step 8.
+hint-log = The log is written to: { $path }
+hint-log-none = No log file (folder not accessible): messages go to standard error.
+
+reset-layout = Reset layout
+viewport-hint = Orbit: middle click / Alt+click · Pan: Shift+middle click · Zoom: wheel · Origin: Home
+
+dock-close-tab = Close tab
+dock-eject-tab = Move tab to a new window
+dock-hide-tab-bar = Hide tab bar
+dock-show-tab-bar = Show tab bar
+
+## Outliner and editing
+add-cube = + Cube
+add-group = + Group
+delete = Delete
+rename = Rename
+move-to-root = Move to top level
+add-cube-child = Add child cube
+add-group-child = Add child group
+empty-scene = Empty scene: add a node with the buttons above.
+new-cube-name = Cube
+new-group-name = Group
+undo = Undo
+redo = Redo
+
+cmd-scene-add-node = Add node
+cmd-scene-remove-node = Remove node
+cmd-scene-rename-node = Rename node
+cmd-scene-set-transform = Change transform
+cmd-scene-reparent-node = Move in hierarchy
+cmd-other = Scene change
+
+history-hint = { $action }: { $edit } ({ $shortcut })
+history-nothing = { $action }: nothing to do
+edit-failed = Edit failed: { $error }
+
+## Files
+menu-file = File
+file-new = New
+file-open = Open…
+file-save = Save
+file-save-as = Save as…
+open-title = Open a project
+save-as-title = Save project as
+path-label = File path:
+projects-found = Projects in the folder:
+button-open = Open
+button-save = Save
+button-replace = Replace
+button-cancel = Cancel
+button-discard = Discard changes
+file-exists = This file already exists: it will be replaced.
+unsaved-title = Unsaved changes
+unsaved-body = The project has unsaved changes. Discard them?
+untitled = Untitled
+window-title = { $name }{ $mark } — Space3D
+open-failed = Could not open: { $error }
+save-failed = Could not save: { $error }
+default-file-stem = untitled
+
+## Settings and recovery
+settings-button = Settings
+settings-title = Settings
+settings-language = Language
+language-auto = System language
+settings-autosave = Autosave
+settings-autosave-minutes = Interval (minutes)
+button-close = Close
+recovery-title = Project to recover
+recovery-body = Space3D stopped with unsaved changes. Recover them?
+recovery-restore = Recover
+recovery-ignore = Ignore

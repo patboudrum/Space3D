@@ -33,3 +33,20 @@ pub fn projects_dir() -> Option<PathBuf> {
     }
     directories::UserDirs::new().and_then(|d| d.document_dir().map(|docs| docs.join("Space3D")))
 }
+
+/// Environment variable overriding the log directory (tests, screenshots).
+pub const LOG_DIR_ENV: &str = "SPACE3D_LOG_DIR";
+
+/// Directory holding the log file: `$SPACE3D_LOG_DIR`, else the per-OS state directory
+/// (`~/.local/state/Space3D` on Linux), else `<local data>/Space3D/logs` (Windows:
+/// `%LOCALAPPDATA%\Space3D\logs`).
+pub fn log_dir() -> Option<PathBuf> {
+    if let Some(dir) = std::env::var_os(LOG_DIR_ENV).filter(|d| !d.is_empty()) {
+        return Some(PathBuf::from(dir));
+    }
+    let dirs = directories::ProjectDirs::from("", "", "Space3D")?;
+    Some(
+        dirs.state_dir()
+            .map_or_else(|| dirs.data_local_dir().join("logs"), PathBuf::from),
+    )
+}

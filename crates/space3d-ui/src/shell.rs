@@ -11,6 +11,7 @@ pub use files::{FileOp, FileRequest};
 use crate::GpuSummary;
 use crate::layout::Layouts;
 use crate::outliner::{EditRequest, OutlinerPanel};
+use crate::settings::Settings;
 use crate::strings;
 use crate::theme;
 use crate::viewport::{ViewportFrame, ViewportPanel};
@@ -26,6 +27,11 @@ pub struct Shell {
     history: History,
     selection: Option<NodeId>,
     files: files::FileState,
+    settings: Settings,
+    settings_open: bool,
+    /// Autosaved project waiting for the user to restore or ignore it.
+    recovery: Option<Scene>,
+    log_path: Option<std::path::PathBuf>,
     /// Message of the last failed edit or file operation, shown in the status bar until the next success.
     edit_error: Option<String>,
 }
@@ -44,6 +50,10 @@ impl Shell {
             history: History::default(),
             selection,
             files: files::FileState::default(),
+            settings: Settings::default(),
+            settings_open: false,
+            recovery: None,
+            log_path: None,
             edit_error: None,
         }
     }
@@ -83,8 +93,8 @@ impl Shell {
             }
             EditRequest::Add { kind, parent } => {
                 let name = match kind {
-                    NodeKind::Cube => strings::NEW_CUBE_NAME,
-                    _ => strings::NEW_GROUP_NAME,
+                    NodeKind::Cube => strings::new_cube_name(),
+                    _ => strings::new_group_name(),
                 };
                 let id = scene.allocate_id();
                 let result = self
@@ -149,7 +159,10 @@ impl Shell {
         for request in requests {
             self.apply(request);
         }
-        self.show_dialogs(&root.ctx().clone());
+        let ctx = root.ctx().clone();
+        self.show_dialogs(&ctx);
+        self.settings_window(&ctx);
+        self.recovery_dialog(&ctx);
     }
 
     fn handle_shortcuts(&mut self, ui: &egui::Ui) {
@@ -185,7 +198,10 @@ impl Shell {
                         .color(theme::ACCENT),
                 );
                 ui.add_space(10.0);
-                ui.menu_button(strings::MENU_FILE, |ui| self.file_menu(ui));
+                ui.menu_button(strings::menu_file(), |ui| self.file_menu(ui));
+                if ui.button(strings::settings_button()).clicked() {
+                    self.settings_open = true;
+                }
                 ui.add_space(4.0);
                 for (index, ws) in Workspace::ALL.into_iter().enumerate() {
                     let selected = self.layouts.active == ws;
@@ -207,21 +223,27 @@ impl Shell {
                     }
                 }
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if ui.button(strings::RESET_LAYOUT).clicked() {
+                    if ui.button(strings::reset_layout()).clicked() {
                         self.layouts.reset(self.layouts.active);
                     }
                     ui.add_space(8.0);
-                    let hint =
-                        strings::history_hint(strings::REDO, self.history.redo_label(), "Ctrl+Y");
+                    let hint = strings::history_hint(
+                        &strings::redo(),
+                        self.history.redo_label(),
+                        "Ctrl+Y",
+                    );
                     let redo =
-                        ui.add_enabled(self.history.redo_len() > 0, Button::new(strings::REDO));
+                        ui.add_enabled(self.history.redo_len() > 0, Button::new(strings::redo()));
                     if redo.on_hover_text(hint).clicked() {
                         self.redo();
                     }
-                    let hint =
-                        strings::history_hint(strings::UNDO, self.history.undo_label(), "Ctrl+Z");
+                    let hint = strings::history_hint(
+                        &strings::undo(),
+                        self.history.undo_label(),
+                        "Ctrl+Z",
+                    );
                     let undo =
-                        ui.add_enabled(self.history.undo_len() > 0, Button::new(strings::UNDO));
+                        ui.add_enabled(self.history.undo_len() > 0, Button::new(strings::undo()));
                     if undo.on_hover_text(hint).clicked() {
                         self.undo();
                     }
@@ -270,7 +292,9 @@ impl Shell {
         let frame = Frame::new().fill(theme::BG_DEEP);
         egui::CentralPanel::default().frame(frame).show(root, |ui| {
             let style = theme::dock_style(ui.style());
-            DockArea::new(self.layouts.dock_mut(ws))
+            let dock = self.layouts.dock_mut(ws);
+            dock.translations = strings::dock_translations();
+            DockArea::new(dock)
                 .id(Id::new(("dock", ws)))
                 .style(style)
                 .show_close_buttons(false)
@@ -283,6 +307,7 @@ impl Shell {
                         outliner: &mut self.outliner,
                         scene: &self.scene,
                         selection: self.selection,
+                        log_path: self.log_path.as_deref(),
                         requests: &mut requests,
                     },
                 );
@@ -297,6 +322,7 @@ struct PanelViewer<'a> {
     outliner: &'a mut OutlinerPanel,
     scene: &'a Scene,
     selection: Option<NodeId>,
+    log_path: Option<&'a std::path::Path>,
     requests: &'a mut Vec<EditRequest>,
 }
 
@@ -325,18 +351,19 @@ impl TabViewer for PanelViewer<'_> {
                 .show(ui, self.scene, self.selection, self.requests);
             return;
         }
+        let hint = match tab {
+            Panel::Log => strings::log_hint(self.log_path),
+            other => strings::panel_hint(*other),
+        };
         ui.vertical_centered(|ui| {
             ui.add_space((ui.available_height() * 0.4).max(0.0));
-            ui.label(
-                RichText::new(strings::panel_hint(*tab))
-                    .color(theme::TEXT_DIM)
-                    .italics(),
-            );
+            ui.label(RichText::new(hint).color(theme::TEXT_DIM).italics());
         });
     }
 }
 
 mod files;
+mod session;
 
 #[cfg(test)]
 mod tests;

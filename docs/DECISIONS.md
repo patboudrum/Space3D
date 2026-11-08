@@ -148,3 +148,22 @@ On n'utilise pas `eframe` : fenêtre winit + `egui_wgpu::winit::Painter` gérés
 ### Conséquences
 - Pas encore d'historique undo sauvegardé (volontaire), ni de compression, ni de sauvegarde automatique (P1.6).
 - Les futures données de scène (maillages, matériaux, lumières) s'ajouteront en nouvelle version du format avec migration.
+
+## ADR-0008 — i18n Fluent par thread, réglages, journal fichier, autosave
+
+- **Date** : 2026-11-08
+- **Statut** : Accepté (décision technique, P1.6)
+
+### Décision
+- **i18n** : `fluent-bundle` 0.16 + `unic-langid` 0.9 + `sys-locale` 0.3 (tous MIT/Apache-2.0, prévus dans TECH_PROPOSAL), figés dans `[workspace.dependencies]`. Textes dans `assets/i18n/{fr,en}.ftl` embarqués par `include_str!`. API : `t(clé)` / `t_args(clé, args)`, `set_language`. Repli : langue courante → anglais → la clé. Pas de marques d'isolation Unicode (`set_use_isolating(false)`), sinon egui les affiche.
+- **La langue courante est propre à chaque thread** (`thread_local`) : seul le thread UI produit du texte traduit ; les threads de travail renvoient des valeurs, pas des phrases. Avantage : les tests (un thread chacun) ne se perturbent pas. Piège connu : appeler `t()` depuis un autre thread donne le français par défaut.
+- `space3d-ui/strings.rs` reste l'unique point d'accès aux textes (fonctions, plus de constantes). Tests : parité des clés et des variables FR/EN, toutes les clés utilisées par l'UI existent, bascule à chaud.
+- **Langue** : préférence `auto` (langue de l'OS ; toute langue non gérée → anglais) / `fr` / `en`, appliquée immédiatement depuis la fenêtre Réglages.
+- **Réglages** : `settings.json` dans `config_dir` (versionné, champs absents = défauts, champs inconnus ignorés, version plus récente refusée → défauts + avertissement, intervalle borné 1–60 min) ; écriture atomique partagée avec `layouts.json` (`fsutil`).
+- **Journal** : `tracing` vers stderr **et** `space3d.log` (dossier d'état : `~/.local/state/Space3D`, `%LOCALAPPDATA%\Space3D\logs` sous Windows ; `$SPACE3D_LOG_DIR`). Un seul fichier de sauvegarde (`.log.1`) au-delà de 2 Mio, rotation au démarrage. Pas de dépendance ajoutée (écrivain `Mutex<File>`). Fichier inutilisable → stderr seul, avec avertissement.
+- **Autosave** : copie de récupération unique `autosave.space3d` dans `config_dir`, écrite par `space3d-io::save_project` (atomique) toutes les N minutes tant que le projet est modifié et non enregistré ; supprimée dès que le projet est propre (enregistré, nouveau, ouvert) ou abandonné volontairement ; **conservée** après un arrêt brutal et proposée au démarrage suivant (Récupérer = scène « sans titre » marquée modifiée ; Ignorer = suppression). Tant que la question est sans réponse, le fichier n'est jamais supprimé. Fermer la fenêtre avec des modifications demande confirmation.
+
+### Conséquences
+- Un seul fichier de récupération : deux instances de l'application en parallèle se le disputeraient (une seule fenêtre est prévue).
+- Les textes FR/EN des futures phases passent obligatoirement par les `.ftl` ; ajouter une langue = un `.ftl` + une variante de `Language`.
+

@@ -66,7 +66,7 @@ impl ViewportPanel {
             }
         }
         let hint = ui.painter().layout_no_wrap(
-            strings::VIEWPORT_HINT.to_owned(),
+            strings::viewport_hint().to_owned(),
             FontId::proportional(11.5),
             theme::TEXT,
         );

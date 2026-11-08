@@ -13,7 +13,10 @@ use winit::{
     window::{Window, WindowId},
 };
 
-use crate::{gpu, layout_store, project_file, screenshot::Screenshot, viewport::ViewportBridge};
+use crate::{
+    autosave::Autosave, gpu, layout_store, project_file, screenshot::Screenshot, settings_store,
+    viewport::ViewportBridge,
+};
 
 /// Everything that exists once the window is created.
 struct Running {
@@ -24,6 +27,8 @@ struct Running {
     viewport: ViewportBridge,
     /// JSON of the layouts last written to disk (skip redundant saves).
     saved_layouts: String,
+    /// JSON of the settings last written to disk.
+    saved_settings: String,
     /// Window title last sent to the OS (project name changes are mirrored there).
     title: String,
 }
@@ -36,6 +41,14 @@ impl Running {
             self.saved_layouts = json;
         }
     }
+
+    /// Writes the settings to disk if they changed since the last save.
+    fn persist_settings(&mut self) {
+        let json = self.shell.settings().to_json();
+        if json != self.saved_settings && settings_store::save(self.shell.settings()) {
+            self.saved_settings = json;
+        }
+    }
 }
 
 /// The Space3D application; owns the egui context and, once resumed, the window and GPU state.
@@ -46,6 +59,9 @@ pub struct App {
     exit_after_frames: Option<u64>,
     /// Dev screenshot request: `SPACE3D_SCREENSHOT`.
     screenshot: Option<Screenshot>,
+    autosave: Autosave,
+    /// Log file shown in the log panel (`None` if logging to stderr only).
+    log_path: Option<std::path::PathBuf>,
     frames: u64,
     /// First fatal error, reported by `main` after the event loop ends.
     pub error: Option<anyhow::Error>,
@@ -53,7 +69,7 @@ pub struct App {
 
 impl App {
     /// Creates the application; the window is created later, on `resumed`.
-    pub fn new() -> Self {
+    pub fn new(log_path: Option<std::path::PathBuf>) -> Self {
         let ctx = egui::Context::default();
         space3d_ui::apply_theme(&ctx);
         Self {
@@ -63,6 +79,8 @@ impl App {
                 .ok()
                 .and_then(|v| v.parse().ok()),
             screenshot: Screenshot::from_env(),
+            autosave: Autosave::new(),
+            log_path,
             frames: 0,
             error: None,
         }
@@ -88,9 +106,14 @@ impl App {
         let render_state = painter
             .render_state()
             .ok_or_else(|| anyhow::anyhow!("wgpu render state missing"))?;
+        let settings = settings_store::load();
+        let saved_settings = settings.to_json();
         let mut shell = Shell::new(layouts, gpu);
+        shell.set_settings(settings);
+        shell.set_log_path(self.log_path.clone());
         shell.set_projects_dir(space3d_platform::projects_dir());
         project_file::open_from_env(&mut shell);
+        self.autosave.offer_recovery(&mut shell);
         let title = shell.title();
         window.set_title(&title);
         Ok(Running {
@@ -100,6 +123,7 @@ impl App {
             shell,
             viewport: ViewportBridge::new(render_state),
             saved_layouts,
+            saved_settings,
             title,
         })
     }
@@ -127,6 +151,13 @@ impl App {
         if project_file::handle_requests(shell) {
             self.ctx.request_repaint(); // the dialogs / scene changed after the frame was drawn
         }
+        let autosave_due = self.autosave.tick(shell);
+        let quit = shell.take_quit();
+        if quit {
+            self.autosave.discard(); // the user chose to throw this work away
+            event_loop.exit();
+            return;
+        }
         let title = shell.title();
         if title != run.title {
             run.window.set_title(&title);
@@ -140,6 +171,7 @@ impl App {
                 self.ctx.request_repaint(); // the panel only learns the texture id after this frame
             }
         }
+        run.persist_settings(); // a language / autosave change takes effect immediately
         run.egui_state
             .handle_platform_output(&run.window, output.platform_output);
 
@@ -174,7 +206,8 @@ impl App {
         let delay = output
             .viewport_output
             .get(&ViewportId::ROOT)
-            .map_or(std::time::Duration::MAX, |v| v.repaint_delay);
+            .map_or(std::time::Duration::MAX, |v| v.repaint_delay)
+            .min(autosave_due.unwrap_or(std::time::Duration::MAX));
         if delay.is_zero() {
             run.window.request_redraw();
         } else if let Some(at) = Instant::now().checked_add(delay) {
@@ -208,7 +241,13 @@ impl ApplicationHandler for App {
             run.window.request_redraw();
         }
         match event {
-            WindowEvent::CloseRequested => event_loop.exit(),
+            WindowEvent::CloseRequested => {
+                if run.shell.request_quit() {
+                    event_loop.exit();
+                } else {
+                    run.window.request_redraw(); // show the unsaved-changes question
+                }
+            }
             WindowEvent::Resized(size) => {
                 if let (Some(w), Some(h)) =
                     (NonZeroU32::new(size.width), NonZeroU32::new(size.height))
@@ -226,6 +265,7 @@ impl ApplicationHandler for App {
         // display connection is still alive; dropping them after the event loop segfaults.
         if let Some(run) = self.running.as_mut() {
             run.persist_layouts();
+            run.persist_settings();
         }
         self.running = None;
     }

@@ -1,161 +1,212 @@
-//! User-facing texts of the shell.
+//! User-facing texts of the shell, looked up in the Fluent files of `space3d-i18n`.
 //!
-//! TEMPORARY: P1.6 moves every string to Fluent keys (`space3d-i18n`, FR + EN). They are
-//! centralised here so the migration is a mechanical replacement. Default language: French.
+//! Every function returns the text in the language currently selected on this thread, so a
+//! language switch shows up on the next frame. Keys live in `assets/i18n/{fr,en}.ftl`.
+
+use space3d_i18n::{t, t_args};
 
 use crate::workspace::{Panel, Workspace};
 
 /// Label of a workspace tab in the top bar.
-pub fn workspace_label(ws: Workspace) -> &'static str {
-    match ws {
-        Workspace::Model => "Modélisation",
-        Workspace::Scene => "Scène",
-        Workspace::Render => "Rendu",
-        Workspace::Composite => "Composition",
-    }
+pub fn workspace_label(ws: Workspace) -> String {
+    t(match ws {
+        Workspace::Model => "workspace-model",
+        Workspace::Scene => "workspace-scene",
+        Workspace::Render => "workspace-render",
+        Workspace::Composite => "workspace-composite",
+    })
 }
 
 /// Title of a dockable panel.
-pub fn panel_title(panel: Panel) -> &'static str {
-    match panel {
-        Panel::Viewport => "Vue 3D",
-        Panel::Outliner => "Hiérarchie",
-        Panel::Properties => "Propriétés",
-        Panel::Library => "Bibliothèque",
-        Panel::RenderSettings => "Réglages de rendu",
-        Panel::RenderPreview => "Aperçu du rendu",
-        Panel::NodeGraph => "Graphe de nœuds",
-        Panel::Log => "Journal",
-    }
+pub fn panel_title(panel: Panel) -> String {
+    t(match panel {
+        Panel::Viewport => "panel-viewport",
+        Panel::Outliner => "panel-outliner",
+        Panel::Properties => "panel-properties",
+        Panel::Library => "panel-library",
+        Panel::RenderSettings => "panel-render-settings",
+        Panel::RenderPreview => "panel-render-preview",
+        Panel::NodeGraph => "panel-node-graph",
+        Panel::Log => "panel-log",
+    })
 }
 
 /// One-line description shown in a placeholder panel until the real content lands.
-pub fn panel_hint(panel: Panel) -> &'static str {
-    match panel {
-        Panel::Viewport => "Vue 3D",
-        Panel::Outliner => "Hiérarchie de la scène.",
-        Panel::Properties => "Propriétés de la sélection : arrivent avec le modeleur (Step 2).",
-        Panel::Library => "Presets et bibliothèques : arrivent en Step 3.",
-        Panel::RenderSettings => "Réglages du rendu temps réel et path tracing : Step 6-7.",
-        Panel::RenderPreview => "Image rendue : arrive en Step 7.",
-        Panel::NodeGraph => "Compositeur par nœuds : arrive en Step 8.",
-        Panel::Log => "Journal de l'application : arrive en P1.6.",
+pub fn panel_hint(panel: Panel) -> String {
+    t(match panel {
+        Panel::Viewport => "hint-viewport",
+        Panel::Outliner => "hint-outliner",
+        Panel::Properties => "hint-properties",
+        Panel::Library => "hint-library",
+        Panel::RenderSettings => "hint-render-settings",
+        Panel::RenderPreview => "hint-render-preview",
+        Panel::NodeGraph => "hint-node-graph",
+        Panel::Log => "hint-log-none",
+    })
+}
+
+/// Content of the log panel: where the log file is.
+pub fn log_hint(path: Option<&std::path::Path>) -> String {
+    match path {
+        Some(path) => t_args("hint-log", &[("path", &path.display().to_string())]),
+        None => t("hint-log-none"),
     }
 }
 
-/// Tooltip / menu entry: restore the default panel layout of the current workspace.
-pub const RESET_LAYOUT: &str = "Réinitialiser la disposition";
 /// Tooltip of the workspace switch shortcut.
 pub fn workspace_shortcut_hint(index: usize) -> String {
     format!("Ctrl+{}", index + 1)
 }
 
-/// Gesture cheat-sheet overlaid on the 3D viewport.
-pub const VIEWPORT_HINT: &str = "Orbite : clic milieu / Alt+clic · Déplacement : Maj+clic milieu · Zoom : molette · Origine : Début";
+/// Translations of the docking library's own menus.
+pub fn dock_translations() -> egui_dock::Translations {
+    let mut translations = egui_dock::Translations::english();
+    let menu = &mut translations.tab_context_menu;
+    menu.close_button = t("dock-close-tab");
+    menu.eject_button = t("dock-eject-tab");
+    menu.hide_tab_bar_button = t("dock-hide-tab-bar");
+    menu.show_tab_bar_button = t("dock-show-tab-bar");
+    translations
+}
 
-/// Outliner toolbar: add a cube node.
-pub const ADD_CUBE: &str = "+ Cube";
-/// Outliner toolbar: add an empty group node.
-pub const ADD_GROUP: &str = "+ Groupe";
-/// Delete the selected node.
-pub const DELETE: &str = "Supprimer";
-/// Rename a node (context menu).
-pub const RENAME: &str = "Renommer";
-/// Move a node to the top level of the hierarchy (context menu).
-pub const MOVE_TO_ROOT: &str = "Placer à la racine";
-/// Context menu: add a cube below this node.
-pub const ADD_CUBE_CHILD: &str = "Ajouter un cube enfant";
-/// Context menu: add a group below this node.
-pub const ADD_GROUP_CHILD: &str = "Ajouter un groupe enfant";
-/// Shown in the outliner when the scene has no node.
-pub const EMPTY_SCENE: &str = "Scène vide : ajoutez un nœud avec les boutons ci-dessus.";
-/// Default name of a new cube node.
-pub const NEW_CUBE_NAME: &str = "Cube";
-/// Default name of a new group node.
-pub const NEW_GROUP_NAME: &str = "Groupe";
-/// Top bar: undo button.
-pub const UNDO: &str = "Annuler";
-/// Top bar: redo button.
-pub const REDO: &str = "Rétablir";
+macro_rules! texts {
+    ($($(#[$doc:meta])* $name:ident => $key:literal;)*) => {
+        $($(#[$doc])* pub fn $name() -> String { t($key) })*
+    };
+}
 
-/// Translated name of an undo-able edit, from `Command::label_key`.
-pub fn command_label(key: &str) -> &'static str {
-    match key {
-        "scene.add_node" => "Ajout d'un nœud",
-        "scene.remove_node" => "Suppression d'un nœud",
-        "scene.rename_node" => "Renommage d'un nœud",
-        "scene.set_transform" => "Modification de transformation",
-        "scene.reparent_node" => "Déplacement dans la hiérarchie",
-        _ => "Modification de la scène",
-    }
+texts! {
+    /// Tooltip / menu entry: restore the default panel layout of the current workspace.
+    reset_layout => "reset-layout";
+    /// Gesture cheat-sheet overlaid on the 3D viewport.
+    viewport_hint => "viewport-hint";
+    /// Outliner toolbar: add a cube node.
+    add_cube => "add-cube";
+    /// Outliner toolbar: add an empty group node.
+    add_group => "add-group";
+    /// Delete the selected node.
+    delete => "delete";
+    /// Rename a node (context menu).
+    rename => "rename";
+    /// Move a node to the top level of the hierarchy (context menu).
+    move_to_root => "move-to-root";
+    /// Context menu: add a cube below this node.
+    add_cube_child => "add-cube-child";
+    /// Context menu: add a group below this node.
+    add_group_child => "add-group-child";
+    /// Shown in the outliner when the scene has no node.
+    empty_scene => "empty-scene";
+    /// Default name of a new cube node.
+    new_cube_name => "new-cube-name";
+    /// Default name of a new group node.
+    new_group_name => "new-group-name";
+    /// Top bar: undo button.
+    undo => "undo";
+    /// Top bar: redo button.
+    redo => "redo";
+    /// Top bar menu: file operations.
+    menu_file => "menu-file";
+    /// File menu: start a new project.
+    file_new => "file-new";
+    /// File menu: open a project.
+    file_open => "file-open";
+    /// File menu: save the project.
+    file_save => "file-save";
+    /// File menu: save the project under another name.
+    file_save_as => "file-save-as";
+    /// Title of the "open project" dialog.
+    open_title => "open-title";
+    /// Title of the "save project as" dialog.
+    save_as_title => "save-as-title";
+    /// Label above the path field.
+    path_label => "path-label";
+    /// Heading of the list of projects found in the projects folder.
+    projects_found => "projects-found";
+    /// Dialog button: confirm opening.
+    button_open => "button-open";
+    /// Dialog button: confirm saving.
+    button_save => "button-save";
+    /// Dialog button: confirm saving over an existing file.
+    button_replace => "button-replace";
+    /// Dialog button: cancel.
+    button_cancel => "button-cancel";
+    /// Dialog button: discard unsaved changes.
+    button_discard => "button-discard";
+    /// Dialog button: close a window.
+    button_close => "button-close";
+    /// Warning in the save dialog when the target exists.
+    file_exists => "file-exists";
+    /// Title of the unsaved-changes dialog.
+    unsaved_title => "unsaved-title";
+    /// Body of the unsaved-changes dialog.
+    unsaved_body => "unsaved-body";
+    /// Name shown for a project that has no file yet.
+    untitled => "untitled";
+    /// File name (without extension) proposed when saving a project for the first time.
+    default_file_stem => "default-file-stem";
+    /// Top bar: open the settings window.
+    settings_button => "settings-button";
+    /// Title of the settings window.
+    settings_title => "settings-title";
+    /// Settings: language selector label.
+    settings_language => "settings-language";
+    /// Settings: "follow the operating system" language choice.
+    language_auto => "language-auto";
+    /// Settings: autosave toggle label.
+    settings_autosave => "settings-autosave";
+    /// Settings: autosave interval label.
+    settings_autosave_minutes => "settings-autosave-minutes";
+    /// Title of the crash-recovery dialog.
+    recovery_title => "recovery-title";
+    /// Body of the crash-recovery dialog.
+    recovery_body => "recovery-body";
+    /// Recovery dialog: restore the autosaved project.
+    recovery_restore => "recovery-restore";
+    /// Recovery dialog: forget the autosaved project.
+    recovery_ignore => "recovery-ignore";
+}
+
+/// Translated name of an undo-able edit, from `Command::label_key` (`scene.add_node` …).
+pub fn command_label(key: &str) -> String {
+    let id = format!("cmd-{}", key.replace(['.', '_'], "-"));
+    let text = t(&id);
+    if text == id { t("cmd-other") } else { text }
 }
 
 /// Tooltip of the undo / redo buttons: action, edit concerned and shortcut.
 pub fn history_hint(action: &str, key: Option<&str>, shortcut: &str) -> String {
     match key {
-        Some(key) => format!("{action} : {} ({shortcut})", command_label(key)),
-        None => format!("{action} : rien à faire"),
+        Some(key) => t_args(
+            "history-hint",
+            &[
+                ("action", action),
+                ("edit", &command_label(key)),
+                ("shortcut", shortcut),
+            ],
+        ),
+        None => t_args("history-nothing", &[("action", action)]),
     }
 }
 
 /// Status bar message when an edit fails.
 pub fn edit_failed(err: &dyn std::fmt::Display) -> String {
-    format!("Échec de la modification : {err}")
+    t_args("edit-failed", &[("error", &err.to_string())])
 }
-
-/// Top bar menu: file operations.
-pub const MENU_FILE: &str = "Fichier";
-/// File menu: start a new project.
-pub const FILE_NEW: &str = "Nouveau";
-/// File menu: open a project.
-pub const FILE_OPEN: &str = "Ouvrir…";
-/// File menu: save the project.
-pub const FILE_SAVE: &str = "Enregistrer";
-/// File menu: save the project under another name.
-pub const FILE_SAVE_AS: &str = "Enregistrer sous…";
-/// Title of the "open project" dialog.
-pub const OPEN_TITLE: &str = "Ouvrir un projet";
-/// Title of the "save project as" dialog.
-pub const SAVE_AS_TITLE: &str = "Enregistrer le projet sous";
-/// Label above the path field.
-pub const PATH_LABEL: &str = "Chemin du fichier :";
-/// Heading of the list of projects found in the projects folder.
-pub const PROJECTS_FOUND: &str = "Projets du dossier :";
-/// Dialog button: confirm opening.
-pub const BUTTON_OPEN: &str = "Ouvrir";
-/// Dialog button: confirm saving.
-pub const BUTTON_SAVE: &str = "Enregistrer";
-/// Dialog button: confirm saving over an existing file.
-pub const BUTTON_REPLACE: &str = "Remplacer";
-/// Dialog button: cancel.
-pub const BUTTON_CANCEL: &str = "Annuler";
-/// Dialog button: discard unsaved changes.
-pub const BUTTON_DISCARD: &str = "Abandonner les modifications";
-/// Warning in the save dialog when the target exists.
-pub const FILE_EXISTS: &str = "Ce fichier existe déjà : il sera remplacé.";
-/// Title of the unsaved-changes dialog.
-pub const UNSAVED_TITLE: &str = "Modifications non enregistrées";
-/// Body of the unsaved-changes dialog.
-pub const UNSAVED_BODY: &str =
-    "Le projet contient des modifications non enregistrées. Les abandonner ?";
-/// Name shown for a project that has no file yet.
-pub const UNTITLED: &str = "Sans titre";
 
 /// Window title: project name (marked when it has unsaved changes) and application name.
 pub fn window_title(name: &str, dirty: bool) -> String {
-    let mark = if dirty { "*" } else { "" };
-    format!("{name}{mark} — Space3D")
+    t_args(
+        "window-title",
+        &[("name", name), ("mark", if dirty { "*" } else { "" })],
+    )
 }
 
 /// Status bar message when opening a project fails.
 pub fn open_failed(err: &dyn std::fmt::Display) -> String {
-    format!("Échec de l'ouverture : {err}")
+    t_args("open-failed", &[("error", &err.to_string())])
 }
 
 /// Status bar message when saving a project fails.
 pub fn save_failed(err: &dyn std::fmt::Display) -> String {
-    format!("Échec de l'enregistrement : {err}")
+    t_args("save-failed", &[("error", &err.to_string())])
 }
-
-/// File name (without extension) proposed when saving a project for the first time.
-pub const DEFAULT_FILE_STEM: &str = "sans-titre";

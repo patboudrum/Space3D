@@ -4,6 +4,7 @@
 
 mod layout;
 mod outliner;
+mod settings;
 mod shell;
 mod strings;
 mod theme;
@@ -11,6 +12,7 @@ mod viewport;
 mod workspace;
 
 pub use layout::{LAYOUT_FORMAT_VERSION, LayoutError, Layouts};
+pub use settings::{AUTOSAVE_MINUTES, SETTINGS_FORMAT_VERSION, Settings, SettingsError};
 pub use shell::{FileOp, FileRequest, Shell};
 pub use theme::apply_theme;
 pub use viewport::ViewportFrame;

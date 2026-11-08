@@ -44,3 +44,6 @@ glam = "=0.34.3"
 anyhow = "1"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "env-filter", "ansi"] }
+fluent-bundle = "=0.16.0"
+unic-langid = "=0.9.6"
+sys-locale = "=0.3.2"

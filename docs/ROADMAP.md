@@ -15,7 +15,7 @@ Phases marquées *(ajoutée)* : détail non précisé dans le prompt initial, à
 - [x] **P1.3** Viewport 3D (grille, caméra orbite/pan/zoom, détection des capacités GPU). DoD : cube éclairé navigable ; log des capacités ; démarrage OK avec `llvmpipe`.
 - [x] **P1.4** Scene graph + système de commandes undo/redo. DoD : tests unitaires undo/redo ; Ctrl+Z/Y dans l'UI.
 - [x] **P1.5** Sauvegarde/chargement projet (format versionné + migrations). DoD : round-trip testé ; ancien format rejeté proprement.
-- [ ] **P1.6** Réglages + i18n FR/EN + logs (+ autosave de base). DoD : langue OS par défaut, bascule à chaud ; fichier de log.
+- [x] **P1.6** Réglages + i18n FR/EN + logs (+ autosave de base). DoD : langue OS par défaut, bascule à chaud ; fichier de log.
 
 ## Step 2 — Cœur du modeleur (`step-2-modeler`)
 - [ ] **P2.1** Structure de maillage half-edge + primitives. DoD : primitives valides (manifold) testées.
@@ -85,6 +85,7 @@ Phases marquées *(ajoutée)* : détail non précisé dans le prompt initial, à
 - [ ] **P9.4** Raccourcis clavier configurables + palette de commandes.
 - [ ] **P9.5** Passe de performance (profilage, LOD, mémoire).
 - [ ] **P9.6** Bases d'accessibilité (contraste, taille de police, AccessKit).
+- [ ] *(extra, issu de P1.6)* Panneau Journal : afficher en direct la fin du fichier de log (aujourd'hui il indique seulement son emplacement) ; langues supplémentaires au-delà de FR/EN ; sélecteur de langue au premier lancement si besoin.
 
 ## Step 10 — Packaging & release (`step-10-release`) *(phases ajoutées)*
 - [ ] **P10.1** Installeur Windows 11.

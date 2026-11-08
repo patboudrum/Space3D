@@ -18,7 +18,7 @@ Workspace Cargo de crates découplées. Le **cœur** (mesh, gen, spacekit, core,
 | `space3d-pathtracer` | BVH, path tracer GPU (WGSL) + repli CPU, débruitage. |
 | `space3d-compositor` | Graphe de nœuds de compositing, effets, looks. |
 | `space3d-io` | glTF/OBJ, PNG/JPEG/EXR, fichiers projet. |
-| `space3d-i18n` | Localisation Fluent FR/EN. |
+| `space3d-i18n` | Localisation Fluent FR/EN (`assets/i18n/*.ftl`), langue de l'OS, bascule à chaud (ADR-0008). |
 | `space3d-platform` | Détection des capacités GPU, chemins, code OS. |
 
 ## Flux de données (cible)
@@ -38,3 +38,5 @@ Générateurs (seed+params) ─► Mesh ─► Scene (core, undo/redo) ─► Re
 
 ## Shaders
 `shaders/` : WGSL partagés entre rendu, path tracer et compositeur.
+
+**Réglages, logs, autosave (ADR-0008)** : `space3d-ui` définit `Settings` (JSON versionné) et les fenêtres Réglages / récupération, mais ne touche pas au disque ; `space3d-app` lit/écrit `settings.json`, le journal (`logging.rs`) et le fichier de récupération (`autosave.rs`), tous dans les dossiers de `space3d-platform` (`config_dir`, `log_dir`).
