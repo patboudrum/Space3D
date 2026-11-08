@@ -96,6 +96,6 @@ Phases marquées *(ajoutée)* : détail non précisé dans le prompt initial, à
 - [ ] (1) Méga-vaisseau sur désert avec deux lunes. · [ ] (2) Vaisseau rétro pictural avec traînées orange. · [ ] (3) Mégapole au coucher du soleil avec vaisseau en vol stationnaire.
 
 ## Questions ouvertes
-- Licence du projet (non décidée).
+- Titulaire du copyright dans `NOTICE` et statut des images produites (voir ADR-0002).
 - Bibliothèque de booléens (ADR avant P2.5).
 - `ray_query` wgpu comme accélération optionnelle (Step 7, ADR si retenu).

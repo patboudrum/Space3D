@@ -28,3 +28,29 @@ Rendu : **path tracer primaire = compute shaders WGSL sur wgpu avec BVH maison**
 - Widgets spécifiques (éditeur de nœuds, courbes) à écrire dans les Steps concernés.
 - Build Windows à valider via CI (non vérifiable depuis la machine de dev Fedora).
 - Questions ouvertes reportées : bibliothèque de booléens (ADR dédié avant P2.5), maturité de `ray_query` (Step 7).
+
+---
+
+## ADR-0002 — Licence du projet
+
+- **Date** : 2026-11-08
+- **Statut** : Accepté (choix de l'utilisateur, conforme à la recommandation)
+
+### Contexte
+L'utilisateur veut un projet « open source non commercial ». Au sens strict, ces deux notions s'excluent : la définition OSI interdit toute restriction d'usage commercial. Il faut donc choisir entre une vraie licence open source (usage commercial permis) et une licence *source-available* qui interdit l'usage commercial.
+
+### Options
+1. **PolyForm Noncommercial 1.0.0** — code public, usage commercial interdit ; non reconnue OSI.
+2. GPL-3.0-or-later — open source, copyleft fort ; usage commercial permis.
+3. AGPL-3.0-or-later — idem, étendu aux services en ligne.
+4. MIT OR Apache-2.0 — permissif ; aucun frein à l'usage commercial.
+
+### Décision
+**PolyForm Noncommercial 1.0.0** (identifiant SPDX `PolyForm-Noncommercial-1.0.0`). Texte officiel dans `LICENSE`, mention obligatoire `Required Notice:` dans `NOTICE`, champ `license` du workspace Cargo.
+
+### Conséquences
+- Le dépôt ne doit pas être présenté comme « open source » au sens OSI ; on dit « code source public, usage non commercial ».
+- Compatible avec nos dépendances (MIT/Apache/BSD/MPL, OIDN Apache-2.0) : elles gardent leur propre licence, mentionnées dans les notices tierces au packaging (Step 10).
+- Les contributions externes seront acceptées sous la même licence (à formaliser si le dépôt devient public).
+- `NOTICE` utilise « Space3D contributors » par défaut ; à remplacer par le nom du titulaire du copyright.
+- **Point à trancher plus tard** : statut des *images produites* avec l'application. La licence encadre l'usage du logiciel ; si tu veux autoriser explicitement l'usage commercial des images générées, il faudra l'écrire dans une note dédiée (ADR futur).

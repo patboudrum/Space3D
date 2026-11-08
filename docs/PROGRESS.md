@@ -7,5 +7,9 @@ Une session neuve doit pouvoir reprendre avec `CLAUDE.md` + ce fichier. Ajouter 
 - **Vérifié (Linux)** : `cargo fmt --check`, `clippy -D warnings`, `cargo test`, `cargo build`, `cargo run -p space3d-app` OK.
 - **Non vérifié** : build Windows et workflow CI (pas de remote, pas de Windows) ; `cargo deny` (non installé localement).
 - **Suite** : P1.1 — fenêtre egui + wgpu ; figer et vérifier ensemble les versions wgpu 30.x / egui(-wgpu) 0.37 / egui_dock / winit ; installer éventuellement `cargo-deny`.
-- **Problèmes connus** : identité git non configurée (commits avec `-c user.name/email`) ; licence du projet non décidée.
+- **Problèmes connus** : identité git non configurée (commits avec `-c user.name/email`) .
 - **Reprendre** : `cd /data/Devel/PROJETS_VIBE/Space3D && git switch step-0-discovery && ./scripts/check.sh`
+
+## Licence (2026-11-08) — branche `step-0-discovery`
+- **Fait** : ADR-0002 (PolyForm Noncommercial 1.0.0), `LICENSE` (texte officiel), `NOTICE`, champ `license` dans le workspace et les crates.
+- **À faire par l'utilisateur** : confirmer le nom du titulaire du copyright (`NOTICE`) ; décider si les images produites peuvent être utilisées commercialement.

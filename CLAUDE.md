@@ -1,5 +1,6 @@
 # Space3D — agent guide
 
+License: PolyForm Noncommercial 1.0.0 (ADR-0002; source-available, not OSI open source) — keep `LICENSE`/`NOTICE`, never add GPL/LGPL deps.
 Desktop app (Windows 11 + Linux/Fedora KDE, Wayland+X11) to create sci-fi images: procedural modeling → scene → real-time + GPU path-traced render → compositing. Full spec: `docs/MASTER_PROMPT.md`. Stack rationale: `docs/TECH_PROPOSAL.md`, `docs/DECISIONS.md` (ADRs).
 
 ## Talking to the user
