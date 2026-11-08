@@ -16,6 +16,7 @@ path = "src/main.rs"
 
 [dependencies]
 space3d-platform = { path = "../space3d-platform" }
+space3d-render = { path = "../space3d-render" }
 space3d-ui = { path = "../space3d-ui" }
 anyhow.workspace = true
 egui.workspace = true

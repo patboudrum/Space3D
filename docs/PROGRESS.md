@@ -2,12 +2,20 @@
 
 Une session neuve doit pouvoir reprendre avec `CLAUDE.md` + ce fichier. Ajouter une entrée après chaque phase.
 
+## P1.3 — Viewport 3D (2026-11-08) — branche `step-1-foundation`
+- **Fait** : viewport rendu hors-écran par `space3d-render` (grille infinie à 3 niveaux, axes X rouge / Z bleu, cube éclairé posé sur le plan, caméra orbite f64 relative à l'œil, reversed-Z, shaders dans `shaders/`), affiché dans le panneau « Vue 3D » ; gestes : clic milieu / Alt+clic = orbite, Maj = déplacement, molette = zoom, Début = reset ; `space3d_platform::GpuCapabilities` loguées au démarrage ; cf. ADR-0005. Captures : `docs/screenshots/p1.3-viewport-{radv,llvmpipe}.png`.
+- **Vérifié (Linux)** : `./scripts/check.sh` OK (fmt, clippy, tests, build, deny) ; tests : caméra (pôles, zoom, pan, reversed-Z, précision à 1e9 unités), géométrie du cube, rendu hors-écran réel avec relecture de pixels (cube éclairé, axe rouge, positions de caméra extrêmes), gestes souris simulés dans egui, capacités GPU ; app lancée sous Wayland/RADV, X11 (XWayland) et `llvmpipe` forcé (rendu identique, avertissement « rasteriseur logiciel » loggé).
+- **Non vérifié** : Windows/CI (DX12) ; gestes à la **vraie souris/pavé tactile** (non automatisable ici : couvert par tests egui simulés, pas le geste réel) ; comportement HiDPI ; redimensionnement interactif de la fenêtre.
+- **Suite** : P1.4 — scene graph + commandes undo/redo (le cube de test deviendra un nœud de scène).
+- **Problèmes connus** : pas de MSAA (arêtes du cube crénelées) ; une seule caméra partagée entre workspaces ; le cube est du code de démonstration (`cube.rs`, `globals.rs`) à remplacer par les maillages de scène ; aide des gestes affichée en dur (i18n en P1.6).
+- **Reprendre** : `cd /data/Devel/PROJETS_VIBE/Space3D && git switch step-1-foundation && ./scripts/check.sh && cargo run -p space3d-app` (forcer le GPU logiciel : `SPACE3D_ADAPTER=llvmpipe`).
+
 ## P1.2 — Thème, docking, 4 workspaces (2026-11-08) — branche `step-1-foundation`
 - **Fait** : thème sombre (`theme.rs`), barre de workspaces Modélisation/Scène/Rendu/Composition + Ctrl+1..4, un `DockState` egui_dock par workspace (8 panneaux placeholder), bouton « Réinitialiser la disposition », barre d'état GPU. Layouts sauvegardés dans `layouts.json` (versionné, écriture atomique, repli sur défauts si fichier invalide), cf. ADR-0004. Outil dev `SPACE3D_SCREENSHOT=out.png`. Captures : `docs/screenshots/p1.2-{model,scene,render,composite}.png`.
 - **Vérifié (Linux)** : `./scripts/check.sh` OK (dont `cargo deny`) ; 6 tests UI (layouts par défaut, aller-retour, reset, version/JSON invalides, shell headless dans les 4 workspaces) ; app lancée sous Wayland/RADV : layout sauvegardé à la sortie puis restauré (workspace actif inclus), fichier corrompu → défauts + warning, `llvmpipe` OK.
 - **Non vérifié** : Windows/CI ; glisser-déposer d'onglets à la souris (non automatisable ici — la sérialisation après modification est couverte par test, pas le geste) ; ligne de bas d'écran 4K/HiDPI.
 - **À valider par l'utilisateur** : jalon visuel de l'UI (captures ci-dessus ; ou `cargo run -p space3d-app`).
-- **Suite** : P1.3 — viewport 3D (grille, caméra, capacités GPU).
+- **Suite** : P1.3 — viewport 3D (grille, caméra, capacités GPU) *(fait, voir ci-dessus)*.
 - **Problèmes connus** : textes FR en dur dans `strings.rs` jusqu'à P1.6 ; menus contextuels d'egui_dock en anglais (traductions à brancher en P1.6) ; panneaux non fermables, pas de menu « Panneaux » (ajouté au besoin).
 - **Reprendre** : `cd /data/Devel/PROJETS_VIBE/Space3D && git switch step-1-foundation && ./scripts/check.sh && cargo run -p space3d-app` (config isolée : `SPACE3D_CONFIG_DIR=/tmp/x`).
 

@@ -13,7 +13,7 @@ use winit::{
     window::{Window, WindowId},
 };
 
-use crate::{gpu, layout_store, screenshot::Screenshot};
+use crate::{gpu, layout_store, screenshot::Screenshot, viewport::ViewportBridge};
 
 /// Everything that exists once the window is created.
 struct Running {
@@ -21,6 +21,7 @@ struct Running {
     painter: Painter,
     egui_state: egui_winit::State,
     shell: Shell,
+    viewport: ViewportBridge,
     /// JSON of the layouts last written to disk (skip redundant saves).
     saved_layouts: String,
 }
@@ -82,11 +83,15 @@ impl App {
         );
         let layouts = layout_store::load();
         let saved_layouts = layouts.to_json();
+        let render_state = painter
+            .render_state()
+            .ok_or_else(|| anyhow::anyhow!("wgpu render state missing"))?;
         Ok(Running {
             window,
             painter,
             egui_state,
             shell: Shell::new(layouts, gpu),
+            viewport: ViewportBridge::new(render_state),
             saved_layouts,
         })
     }
@@ -111,6 +116,14 @@ impl App {
         }
         let shell = &mut run.shell;
         let output = self.ctx.run_ui(input, |ui| shell.show(ui));
+        // Render the 3D view before egui paints, so this frame already shows the fresh image.
+        if let Some(frame) = shell.take_viewport_frame() {
+            let first_render = !run.viewport.has_texture();
+            shell.set_viewport_texture(run.viewport.update(&frame));
+            if first_render {
+                self.ctx.request_repaint(); // the panel only learns the texture id after this frame
+            }
+        }
         run.egui_state
             .handle_platform_output(&run.window, output.platform_output);
 

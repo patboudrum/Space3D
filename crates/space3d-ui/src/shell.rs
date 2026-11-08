@@ -7,18 +7,24 @@ use crate::GpuSummary;
 use crate::layout::Layouts;
 use crate::strings;
 use crate::theme;
+use crate::viewport::{ViewportFrame, ViewportPanel};
 use crate::workspace::{Panel, Workspace};
 
 /// UI state of the whole window: layouts of every workspace plus what the status bar shows.
 pub struct Shell {
     layouts: Layouts,
     gpu: GpuSummary,
+    viewport: ViewportPanel,
 }
 
 impl Shell {
     /// Creates the shell with previously saved (or default) layouts.
     pub fn new(layouts: Layouts, gpu: GpuSummary) -> Self {
-        Self { layouts, gpu }
+        Self {
+            layouts,
+            gpu,
+            viewport: ViewportPanel::default(),
+        }
     }
 
     /// Switches the displayed workspace.
@@ -31,8 +37,19 @@ impl Shell {
         &self.layouts
     }
 
+    /// Sets the texture showing the latest 3D viewport render.
+    pub fn set_viewport_texture(&mut self, texture: Option<egui::TextureId>) {
+        self.viewport.set_texture(texture);
+    }
+
+    /// Size and gestures of the 3D viewport for the frame just drawn (`None` if it is hidden).
+    pub fn take_viewport_frame(&mut self) -> Option<ViewportFrame> {
+        self.viewport.take_frame()
+    }
+
     /// Draws the whole shell for one frame.
     pub fn show(&mut self, root: &mut egui::Ui) {
+        self.viewport.begin_frame();
         self.handle_shortcuts(root);
         self.top_bar(root);
         self.status_bar(root);
@@ -130,15 +147,22 @@ impl Shell {
                 .show_close_buttons(false)
                 .show_leaf_close_all_buttons(false)
                 .show_leaf_collapse_buttons(false)
-                .show_inside(ui, &mut PanelViewer);
+                .show_inside(
+                    ui,
+                    &mut PanelViewer {
+                        viewport: &mut self.viewport,
+                    },
+                );
         });
     }
 }
 
 /// Renders the content of each panel (placeholders until the matching phase lands).
-struct PanelViewer;
+struct PanelViewer<'a> {
+    viewport: &'a mut ViewportPanel,
+}
 
-impl TabViewer for PanelViewer {
+impl TabViewer for PanelViewer<'_> {
     type Tab = Panel;
 
     fn title(&mut self, tab: &mut Panel) -> egui::WidgetText {
@@ -154,6 +178,10 @@ impl TabViewer for PanelViewer {
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, tab: &mut Panel) {
+        if *tab == Panel::Viewport {
+            self.viewport.show(ui);
+            return;
+        }
         ui.vertical_centered(|ui| {
             ui.add_space((ui.available_height() * 0.4).max(0.0));
             ui.label(

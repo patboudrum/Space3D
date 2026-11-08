@@ -32,7 +32,7 @@ pub fn panel_title(panel: Panel) -> &'static str {
 /// One-line description shown in a placeholder panel until the real content lands.
 pub fn panel_hint(panel: Panel) -> &'static str {
     match panel {
-        Panel::Viewport => "Viewport 3D : arrive en P1.3.",
+        Panel::Viewport => "Vue 3D",
         Panel::Outliner => "Arbre de la scène : arrive en P1.4.",
         Panel::Properties => "Propriétés de la sélection : arrivent avec le modeleur (Step 2).",
         Panel::Library => "Presets et bibliothèques : arrivent en Step 3.",
@@ -49,3 +49,6 @@ pub const RESET_LAYOUT: &str = "Réinitialiser la disposition";
 pub fn workspace_shortcut_hint(index: usize) -> String {
     format!("Ctrl+{}", index + 1)
 }
+
+/// Gesture cheat-sheet overlaid on the 3D viewport.
+pub const VIEWPORT_HINT: &str = "Orbite : clic milieu / Alt+clic · Déplacement : Maj+clic milieu · Zoom : molette · Origine : Début";

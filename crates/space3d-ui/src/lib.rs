@@ -6,11 +6,13 @@ mod layout;
 mod shell;
 mod strings;
 mod theme;
+mod viewport;
 mod workspace;
 
 pub use layout::{LAYOUT_FORMAT_VERSION, LayoutError, Layouts};
 pub use shell::Shell;
 pub use theme::apply_theme;
+pub use viewport::ViewportFrame;
 pub use workspace::{Panel, Workspace};
 
 /// Short description of the GPU the application renders with, shown in the shell.
@@ -23,6 +25,9 @@ pub struct GpuSummary {
     /// Adapter class (discrete, integrated, software...).
     pub device_type: String,
 }
+
+/// Texture identifier egui uses to display the viewport image (re-exported for the app).
+pub use egui::TextureId;
 
 #[cfg(test)]
 mod tests {

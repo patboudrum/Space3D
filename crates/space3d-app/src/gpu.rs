@@ -6,6 +6,7 @@ use anyhow::{Context as _, anyhow};
 use egui_wgpu::{
     RendererOptions, WgpuConfiguration, WgpuSetup, WgpuSetupCreateNew, winit::Painter,
 };
+use space3d_platform::GpuCapabilities;
 use space3d_ui::GpuSummary;
 use winit::{event_loop::ActiveEventLoop, window::Window};
 
@@ -52,19 +53,13 @@ pub fn create_painter(
         let state = painter
             .render_state()
             .ok_or_else(|| anyhow!("wgpu render state missing after set_window"))?;
-        let info = state.adapter.get_info();
-        tracing::info!(
-            name = %info.name,
-            backend = ?info.backend,
-            device_type = ?info.device_type,
-            driver = %info.driver,
-            format = ?state.target_format,
-            "GPU adapter selected"
-        );
+        let caps = GpuCapabilities::detect(&state.adapter);
+        caps.log();
+        tracing::info!(format = ?state.target_format, "surface format");
         let summary = GpuSummary {
-            name: info.name,
-            backend: format!("{:?}", info.backend),
-            device_type: format!("{:?}", info.device_type),
+            name: caps.name,
+            backend: caps.backend,
+            device_type: caps.device_type,
         };
         Ok((painter, summary))
     })

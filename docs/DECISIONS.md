@@ -91,3 +91,25 @@ On n'utilise pas `eframe` : fenêtre winit + `egui_wgpu::winit::Painter` gérés
 - Dépendances ajoutées (toutes MIT/Apache-2.0) : `serde`, `serde_json`, `thiserror`, `directories` (chemins de config), `png` (capture d'écran de dev). Feature `serde` d'egui_dock activée.
 - `cargo deny` : avis RUSTSEC-2024-0436 (`paste` non maintenu, macro de compilation, via egui_dock) ignoré avec justification.
 - Outil de dev : `SPACE3D_SCREENSHOT=out.png` enregistre une capture de la seule fenêtre (relecture GPU, indépendante du compositeur) puis quitte.
+
+---
+
+## ADR-0005 — Viewport 3D : rendu hors-écran, caméra f64 relative, reversed-Z
+
+- **Date** : 2026-11-08
+- **Statut** : Accepté (décision technique, P1.3)
+
+### Décision
+- Le viewport est rendu par `space3d-render` dans une **texture hors-écran** (`Rgba8UnormSrgb` + vue `Rgba8Unorm` pour egui, qui attend des texels déjà encodés gamma) que l'UI affiche comme image (`register_native_texture`). Pas de `PaintCallback` : le rendu reste indépendant d'egui, redimensionnable, réutilisable pour l'export hors-écran et les tests headless.
+- `space3d-ui` ne dépend pas du renderer : il renvoie un `ViewportFrame` (taille en pixels, orbite/pan/zoom/reset) ; `space3d-app` (`viewport.rs`) l'applique à la caméra, redimensionne, rend, puis relie la texture à egui avant la peinture.
+- **Caméra orbite en f64** (cible, distance, yaw, pitch). Au GPU n'arrivent que des positions **relatives à l'œil** en f32 (matrice de vue = rotation seule). Projection à **plan lointain infini et reversed-Z** (`glam::camera::rh::proj::directx`, profondeur `Depth32Float` effacée à 0, comparaison `Greater`).
+- Grille infinie : triangle plein écran, intersection rayon/plan par pixel, 3 niveaux décimaux fondus selon le zoom, anti-aliasing par dérivées écran, profondeur écrite pour que la géométrie l'occulte. La phase des lignes est calculée en f64 côté CPU (position de l'œil modulo la période) pour rester exacte loin de l'origine.
+- Gestes : orbite = clic milieu ou Alt+clic ; déplacement = Maj + (clic milieu ou Alt+clic) ; zoom = molette / pincement ; Début = vue par défaut. Le clic gauche reste libre pour la sélection.
+- Capacités GPU : `space3d_platform::GpuCapabilities` (compute, HDR, MSAA, timestamps, limites…) loguées au démarrage ; avertissement si pas de path tracing GPU possible ou si rasteriseur logiciel.
+- Dépendance ajoutée : **glam 0.34.3** (MIT OR Apache-2.0), mathématiques 3D légères. `wgpu` ajouté à `space3d-platform` et `space3d-render`.
+
+### Conséquences
+- Pas de MSAA sur le viewport pour l'instant (grille anti-aliasée en shader, arêtes du cube non) ; qualité temps réel : Step 6.
+- Un seul viewport partagé par les workspaces (une seule caméra) ; plusieurs vues indépendantes = phase ultérieure si besoin.
+- Les shaders vivent dans `shaders/` et sont inclus par `include_str!` ; `viewport_common.wgsl` est préfixé à chaque shader du viewport.
+

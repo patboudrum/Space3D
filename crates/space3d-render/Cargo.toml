@@ -9,3 +9,12 @@ license.workspace = true
 
 [lints]
 workspace = true
+
+[dependencies]
+glam.workspace = true
+wgpu.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+pollster.workspace = true
+glam.workspace = true

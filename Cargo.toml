@@ -40,6 +40,7 @@ directories = "6"
 thiserror = "2"
 png = "0.18"
 pollster = "=0.4.0"
+glam = "=0.34.3"
 anyhow = "1"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "env-filter", "ansi"] }

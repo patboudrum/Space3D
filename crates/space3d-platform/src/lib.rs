@@ -1,6 +1,10 @@
 //! Only place for OS-specific code: GPU capability detection, paths, windowing glue.
 
+pub mod gpu;
+
 use std::path::PathBuf;
+
+pub use gpu::GpuCapabilities;
 
 /// Environment variable overriding the user configuration directory (tests, screenshots).
 pub const CONFIG_DIR_ENV: &str = "SPACE3D_CONFIG_DIR";
