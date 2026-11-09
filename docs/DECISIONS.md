@@ -227,3 +227,24 @@ On n'utilise pas `eframe` : fenêtre winit + `egui_wgpu::winit::Painter` gérés
 - Aperçu : `Shell::face_preview` remplace le maillage du nœud au dessin seulement (nouvelle identité GPU à chaque image du glisser, buffers libérés par `retain_meshes`) ; au relâchement, un seul `SetMesh` (un pas d'annulation), Échap annule sans trace.
 - Correctif associé : un appui sur un bouton ou un champ superposé au viewport ne démarre plus un glisser de gizmo (zones des boutons mémorisées d'une image à l'autre).
 
+
+## ADR-0012 — Modificateurs non destructifs (Mirror, Array) évalués depuis le maillage de base
+
+- **Date** : 2026-11-08
+- **Statut** : Accepté (décision technique, P2.4 ; tranche la question laissée ouverte par l'ADR-0011)
+
+### Décision
+- **Pile de modificateurs sur le nœud**, pas d'opérateur destructif : `Node::modifiers: Vec<Modifier>` (ordre = ordre d'application). Le *maillage de base* (primitive ou `edited`) reste ce que les opérateurs (extrude/inset/bevel) et les gizmos de face éditent ; le résultat est recalculé. Les modificateurs sont des fonctions pures du crate headless `space3d-mesh` (`modifiers/`) : `Modifier { enabled, kind: Mirror | Array }`, `evaluate(base, pile) -> Evaluation`.
+- **Mirror** : reflet par rapport au plan (X, Y ou Z) passant par l'origine *locale* de l'objet ; l'ordre des sommets/faces est celui du maillage puis celui du reflet, enroulement inversé. Option *souder* (distance, 0,001 par défaut) : les sommets proches du plan sont partagés avec leur reflet et les faces posées dans le plan (doublées) disparaissent, ce qui fusionne une demi-pièce en solide fermé. **Array** : `count` copies (1..=256), décalage = `relatif × taille de la boîte englobante + constant` ; pas de soudure. Plafond : 1 000 000 de faces par modificateur. Résultat toujours revalidé (`validate`).
+- **Origine des faces** : chaque face du résultat garde l'indice de la face de base dont elle vient (`source_faces`, composé à travers la pile). Le picking lance le rayon sur le maillage *évalué* mais renvoie la face **de base** (cliquer une copie sélectionne la face d'origine, donc les opérateurs et les gizmos agissent sur le maillage de base et toutes les copies suivent) ; le surlignage montre la première instance de cette face.
+- **Cache et identité GPU** : `Node::evaluated: Option<Evaluated>` (maillage évalué + `SharedMesh` neuf) est recalculé par les commandes qui changent la base (`SetMesh`) ou la pile (`SetModifiers`) ; l'annulation restaure le couple avec son ancienne identité (mêmes tampons GPU). Aucun recalcul par image hors aperçu de glisser de face (la pile est rejouée sur le maillage déplacé).
+- **Strict à l'édition, tolérant ensuite** : `SetModifiers` est refusée (rien ne change, pas d'entrée d'historique) si un modificateur ne s'applique pas ; si un modificateur cesse de s'appliquer *après* (édition de la base, fichier chargé), il est **ignoré** et signalé (`Evaluated::skipped`, étiquette rouge dans le panneau) : un maillage reste toujours affichable.
+- **Format projet v3** : champ optionnel `modifiers` (liste d'objets `{"type": "mirror" | "array", "enabled", …}`) ; migration v2→v3 = identité. Le chargement refuse un type inconnu, un axe inconnu, des paramètres invalides ou des modificateurs sur un groupe.
+- **UI** : section « Modificateurs » du panneau Propriétés (ajout, activation, réordonnancement, suppression, paramètres). Les changements discrets partent aussitôt, un nombre glissé/saisi est gardé en brouillon et envoyé au relâchement : **une édition = un pas d'annulation**.
+
+### Conséquences
+- Un projet enregistré avec des modificateurs est en v3 (seulement si un nœud en porte ; la version écrite est toujours 3) : les versions précédentes le refusent proprement.
+- Le gizmo d'une face apparaît sur l'instance d'origine, même si l'on a cliqué une copie.
+- Pas d'aperçu en direct pendant le glissement d'un paramètre (le résultat s'affiche au relâchement) ; pas de « Appliquer » (cuire la pile dans le maillage de base) ni de réseau radial : au besoin, voir la roadmap (Step 9).
+- Les booléens (P2.5) pourront partir du maillage évalué ou de la base, au choix de leur ADR.
+

@@ -41,7 +41,7 @@ pub fn edit_face(
     let mesh = scene
         .node(node)
         .ok_or(SceneError::NotFound(node))?
-        .mesh()
+        .base_mesh()
         .ok_or(SceneError::NotAMesh(node))?;
     let face = FaceId::from_index(face as usize);
     if face.index() >= mesh.face_count() {
@@ -74,7 +74,7 @@ pub fn transform_face(
     let mesh = scene
         .node(node)
         .ok_or(SceneError::NotFound(node))?
-        .mesh()
+        .base_mesh()
         .ok_or(SceneError::NotAMesh(node))?;
     let face = FaceId::from_index(face as usize);
     if face.index() >= mesh.face_count() {

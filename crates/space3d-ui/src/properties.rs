@@ -1,0 +1,360 @@
+//! The Properties panel: the modifier stack (mirror, array) of the selected mesh node.
+//!
+//! The panel only reads the scene. Discrete changes (add, remove, reorder, checkboxes, the axis)
+//! are sent at once as one [`EditRequest::SetModifiers`]; a number being dragged or typed is kept
+//! in a draft and sent when the drag ends or the field loses focus, so one edit is one undo step.
+
+use egui::{Align, ComboBox, DragValue, Frame, Layout, Margin, RichText, ScrollArea, Ui};
+use glam::DVec3;
+use space3d_core::{
+    ArrayParams, Axis, MAX_ARRAY_COUNT, MirrorParams, Modifier, ModifierKind, Node, NodeId, Scene,
+};
+
+use crate::outliner::EditRequest;
+use crate::strings::{self, PropText};
+use crate::theme;
+
+/// State of the panel between frames.
+#[derive(Debug, Default)]
+pub(crate) struct PropertiesPanel {
+    /// Stack being edited by a drag or typing, not yet sent.
+    draft: Option<(NodeId, Vec<Modifier>)>,
+    /// Where the widgets of the last frame were (tests click on them).
+    #[cfg(test)]
+    pub(crate) marks: Vec<(String, egui::Rect)>,
+}
+
+/// What one frame of editing asks for.
+#[derive(Default)]
+struct Outcome {
+    /// Something changed in the draft.
+    edited: bool,
+    /// A discrete change: send now.
+    commit: bool,
+    /// A number field was released (drag ended or focus lost).
+    released: bool,
+    /// Where the number fields are (tests drag them).
+    #[cfg(test)]
+    marks: Vec<(String, egui::Rect)>,
+}
+
+impl Outcome {
+    fn field(&mut self, name: String, response: &egui::Response) {
+        #[cfg(test)]
+        self.marks.push((name, response.rect));
+        #[cfg(not(test))]
+        drop(name);
+        self.edited |= response.changed();
+        self.released |= response.drag_stopped() || response.lost_focus();
+    }
+}
+
+impl PropertiesPanel {
+    pub(crate) fn show(
+        &mut self,
+        ui: &mut Ui,
+        scene: &Scene,
+        selection: Option<NodeId>,
+        requests: &mut Vec<EditRequest>,
+    ) {
+        #[cfg(test)]
+        self.marks.clear();
+        let node = selection.and_then(|id| scene.node(id));
+        let Some(node) = node else {
+            self.draft = None;
+            dim_centered(ui, strings::panel_hint(crate::workspace::Panel::Properties));
+            return;
+        };
+        if node.base_shared_mesh().is_none() {
+            self.draft = None;
+            ui.label(RichText::new(&node.name).strong());
+            dim_centered(ui, strings::properties(PropText::NotAMesh));
+            return;
+        }
+        ScrollArea::vertical().show(ui, |ui| {
+            ui.label(RichText::new(&node.name).strong().size(15.0));
+            ui.add_space(6.0);
+            self.modifiers(ui, node, requests);
+        });
+    }
+
+    fn modifiers(&mut self, ui: &mut Ui, node: &Node, requests: &mut Vec<EditRequest>) {
+        let mut stack = match &self.draft {
+            Some((id, draft)) if *id == node.id => draft.clone(),
+            _ => node.modifiers.clone(),
+        };
+        let skipped = node.evaluated.as_ref().map(|e| e.skipped.as_slice());
+        let mut out = Outcome::default();
+
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(strings::properties(PropText::Modifiers)).strong());
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                let add = ui.menu_button(strings::properties(PropText::AddModifier), |ui| {
+                    let kinds = [
+                        ModifierKind::Mirror(MirrorParams::default()),
+                        ModifierKind::Array(ArrayParams::default()),
+                    ];
+                    for kind in kinds {
+                        let item = ui
+                            .button(strings::modifier_name(&kind))
+                            .on_hover_text(strings::modifier_hint(&kind));
+                        self.mark(&format!("add-{}", strings::modifier_name(&kind)), &item);
+                        if item.clicked() {
+                            stack.push(Modifier::new(kind));
+                            out.commit = true;
+                            ui.close();
+                        }
+                    }
+                });
+                self.mark("add", &add.response);
+            });
+        });
+        ui.label(
+            RichText::new(strings::properties(PropText::ModifiersHint))
+                .small()
+                .color(theme::TEXT_DIM),
+        );
+        ui.add_space(4.0);
+        if stack.is_empty() {
+            ui.label(
+                RichText::new(strings::properties(PropText::NoModifiers))
+                    .italics()
+                    .color(theme::TEXT_DIM),
+            );
+        }
+
+        let mut action: Option<(usize, Move)> = None;
+        let last = stack.len().saturating_sub(1);
+        for (index, modifier) in stack.iter_mut().enumerate() {
+            let failed = skipped.is_some_and(|s| s.contains(&index));
+            Frame::new()
+                .fill(theme::BG_RAISED)
+                .corner_radius(4)
+                .inner_margin(Margin::same(8))
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    if let Some(step) = self.card(ui, index, last, modifier, failed, &mut out) {
+                        action = Some((index, step));
+                    }
+                });
+            ui.add_space(4.0);
+        }
+        if let Some((index, step)) = action {
+            match step {
+                Move::Up if index > 0 => stack.swap(index, index - 1),
+                Move::Down if index < last => stack.swap(index, index + 1),
+                Move::Remove => drop(stack.remove(index)),
+                _ => {}
+            }
+            out.commit = true;
+        }
+
+        #[cfg(test)]
+        self.marks.append(&mut out.marks);
+        let pending = self.draft.as_ref().is_some_and(|(id, _)| *id == node.id);
+        if out.commit || (out.released && (out.edited || pending)) {
+            self.draft = None;
+            if stack != node.modifiers {
+                requests.push(EditRequest::SetModifiers {
+                    node: node.id,
+                    modifiers: stack,
+                });
+            }
+        } else if out.edited || pending {
+            self.draft = Some((node.id, stack));
+        }
+    }
+
+    /// One modifier: header (toggle, name, reorder / remove) and parameters.
+    fn card(
+        &mut self,
+        ui: &mut Ui,
+        index: usize,
+        last: usize,
+        modifier: &mut Modifier,
+        failed: bool,
+        out: &mut Outcome,
+    ) -> Option<Move> {
+        let mut step = None;
+        ui.horizontal(|ui| {
+            let toggle = ui
+                .checkbox(&mut modifier.enabled, "")
+                .on_hover_text(strings::properties(PropText::Enabled));
+            self.mark(&format!("enabled-{index}"), &toggle);
+            out.commit |= toggle.changed();
+            ui.label(RichText::new(strings::modifier_name(&modifier.kind)).strong());
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                let mut button = |ui: &mut Ui, label: &str, hint: PropText, enabled: bool, m| {
+                    let r = ui
+                        .add_enabled(enabled, icon_button(label))
+                        .on_hover_text(strings::properties(hint));
+                    self.mark(&format!("{m:?}-{index}"), &r);
+                    if r.clicked() {
+                        step = Some(m);
+                    }
+                };
+                button(ui, "×", PropText::Remove, true, Move::Remove);
+                button(ui, "v", PropText::MoveDown, index < last, Move::Down);
+                button(ui, "^", PropText::MoveUp, index > 0, Move::Up);
+            });
+        });
+        if failed && modifier.enabled {
+            ui.label(
+                RichText::new(strings::properties(PropText::Skipped))
+                    .small()
+                    .color(theme::ERROR),
+            );
+        }
+        ui.add_enabled_ui(modifier.enabled, |ui| match &mut modifier.kind {
+            ModifierKind::Mirror(p) => mirror_fields(ui, index, p, out),
+            ModifierKind::Array(p) => array_fields(ui, index, p, out),
+        });
+        step
+    }
+
+    #[cfg(test)]
+    fn mark(&mut self, name: &str, response: &egui::Response) {
+        self.marks.push((name.to_owned(), response.rect));
+    }
+
+    #[cfg(not(test))]
+    fn mark(&mut self, _name: &str, _response: &egui::Response) {}
+}
+
+/// A reorder / remove request from a card header.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Move {
+    Up,
+    Down,
+    Remove,
+}
+
+/// A small square button; the labels `^` and `v` are drawn as chevrons (the arrow glyphs are
+/// not in egui's default fonts), anything else as text.
+fn icon_button(label: &str) -> impl egui::Widget + '_ {
+    move |ui: &mut Ui| {
+        let size = egui::vec2(22.0, 18.0);
+        if !matches!(label, "^" | "v") {
+            return ui.add_sized(size, egui::Button::new(label));
+        }
+        let response = ui.add_sized(size, egui::Button::new(""));
+        let visuals = ui.style().interact(&response);
+        let c = response.rect.center();
+        let dy = if label == "^" { -2.5 } else { 2.5 };
+        let points = vec![
+            egui::pos2(c.x - 4.0, c.y - dy),
+            egui::pos2(c.x, c.y + dy),
+            egui::pos2(c.x + 4.0, c.y - dy),
+        ];
+        ui.painter().add(egui::Shape::line(
+            points,
+            egui::Stroke::new(1.5, visuals.fg_stroke.color),
+        ));
+        response
+    }
+}
+
+fn mirror_fields(ui: &mut Ui, index: usize, p: &mut MirrorParams, out: &mut Outcome) {
+    ui.horizontal(|ui| {
+        ui.label(strings::properties(PropText::Axis));
+        let before = p.axis;
+        ComboBox::from_id_salt(("mirror-axis", index))
+            .width(48.0)
+            .selected_text(axis_name(p.axis))
+            .show_ui(ui, |ui| {
+                for axis in Axis::ALL {
+                    ui.selectable_value(&mut p.axis, axis, axis_name(axis));
+                }
+            });
+        out.commit |= p.axis != before;
+    });
+    let merge = ui
+        .checkbox(&mut p.merge, strings::properties(PropText::Merge))
+        .on_hover_text(strings::properties(PropText::MergeHint));
+    out.commit |= merge.changed();
+    ui.add_enabled_ui(p.merge, |ui| {
+        ui.horizontal(|ui| {
+            ui.label(strings::properties(PropText::MergeDistance));
+            let field = ui.add(
+                DragValue::new(&mut p.merge_distance)
+                    .speed(0.0005)
+                    .fixed_decimals(4)
+                    .range(0.0..=1000.0),
+            );
+            out.field(format!("distance-{index}"), &field);
+        });
+    });
+}
+
+fn array_fields(ui: &mut Ui, index: usize, p: &mut ArrayParams, out: &mut Outcome) {
+    ui.horizontal(|ui| {
+        ui.label(strings::properties(PropText::Count));
+        let field = ui.add(DragValue::new(&mut p.count).range(1..=MAX_ARRAY_COUNT));
+        out.field(format!("count-{index}"), &field);
+    });
+    offset_row(
+        ui,
+        ("relative", index),
+        PropText::Relative,
+        PropText::RelativeHint,
+        &mut p.relative,
+        out,
+    );
+    offset_row(
+        ui,
+        ("constant", index),
+        PropText::Constant,
+        PropText::ConstantHint,
+        &mut p.constant,
+        out,
+    );
+}
+
+fn offset_row(
+    ui: &mut Ui,
+    (name, index): (&str, usize),
+    label: PropText,
+    hint: PropText,
+    v: &mut DVec3,
+    out: &mut Outcome,
+) {
+    ui.horizontal(|ui| {
+        ui.label(strings::properties(label))
+            .on_hover_text(strings::properties(hint));
+        for (axis, value, color) in [
+            ("x", &mut v.x, theme::AXIS_X),
+            ("y", &mut v.y, theme::AXIS_Y),
+            ("z", &mut v.z, theme::AXIS_Z),
+        ] {
+            let field = ui.add(
+                DragValue::new(value)
+                    .speed(0.01)
+                    .fixed_decimals(2)
+                    .range(-1000.0..=1000.0),
+            );
+            // A thin axis-coloured underline tells X / Y / Z apart without labels.
+            let r = field.rect;
+            ui.painter()
+                .hline(r.x_range(), r.bottom(), egui::Stroke::new(1.5, color));
+            out.field(format!("{name}-{axis}-{index}"), &field);
+        }
+    });
+}
+
+fn axis_name(axis: Axis) -> &'static str {
+    match axis {
+        Axis::X => "X",
+        Axis::Y => "Y",
+        Axis::Z => "Z",
+    }
+}
+
+fn dim_centered(ui: &mut Ui, text: String) {
+    ui.vertical_centered(|ui| {
+        ui.add_space((ui.available_height() * 0.4).max(0.0));
+        ui.label(RichText::new(text).color(theme::TEXT_DIM).italics());
+    });
+}
+
+#[cfg(test)]
+mod tests;

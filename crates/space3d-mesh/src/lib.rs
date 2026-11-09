@@ -1,4 +1,4 @@
-//! Half-edge mesh, primitives and mesh operators (extrude, inset, bevel, mirror, array, boolean).
+//! Half-edge mesh, primitives and mesh operators (extrude, inset, bevel, boolean) and non-destructive modifiers (mirror, array).
 //!
 //! Headless and deterministic. [`HalfEdgeMesh`] is built from polygons (always manifold, see
 //! [`MeshError`]), queried through handles ([`VertexId`], [`HalfEdgeId`], [`FaceId`]) and edited by
@@ -8,6 +8,7 @@ mod error;
 mod flat;
 mod geometry;
 mod halfedge;
+mod modifiers;
 mod ops;
 pub mod primitives;
 mod validate;
@@ -15,4 +16,8 @@ mod validate;
 pub use error::MeshError;
 pub use flat::{FlatMesh, RayHit};
 pub use halfedge::{FaceId, HalfEdgeId, HalfEdgeMesh, VertexId};
+pub use modifiers::{
+    ArrayParams, Axis, Evaluation, MAX_ARRAY_COUNT, MAX_MODIFIED_FACES, MirrorParams, ModifiedMesh,
+    Modifier, ModifierKind, evaluate,
+};
 pub use ops::{OpResult, RegionMode, bevel_edges, extrude_faces, inset_faces};

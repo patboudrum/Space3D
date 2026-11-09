@@ -7,6 +7,7 @@
 mod command;
 mod commands;
 mod mesh_ops;
+mod modifiers;
 mod pick;
 mod primitive;
 mod project;
@@ -14,8 +15,11 @@ mod scene;
 mod shared_mesh;
 
 pub use command::{Command, DEFAULT_MAX_DEPTH, History};
-pub use commands::{AddNode, RemoveNode, RenameNode, ReparentNode, SetMesh, SetTransform};
+pub use commands::{
+    AddNode, RemoveNode, RenameNode, ReparentNode, SetMesh, SetModifiers, SetTransform,
+};
 pub use mesh_ops::{MeshEdit, MeshOp, edit_face, transform_face};
+pub use modifiers::{Evaluated, evaluate_modifiers};
 pub use pick::{Pick, Ray, pick};
 pub use primitive::PrimitiveKind;
 pub use project::{
@@ -24,3 +28,4 @@ pub use project::{
 };
 pub use scene::{Node, NodeId, NodeKind, Scene, SceneError, Subtree, Transform};
 pub use shared_mesh::SharedMesh;
+pub use space3d_mesh::{ArrayParams, Axis, MAX_ARRAY_COUNT, MirrorParams, Modifier, ModifierKind};

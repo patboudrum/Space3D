@@ -5,7 +5,7 @@
 //! Layout of a file (pretty-printed JSON, UTF-8):
 //!
 //! ```json
-//! { "format": "space3d-project", "version": 2, "app_version": "0.1.0",
+//! { "format": "space3d-project", "version": 3, "app_version": "0.1.0",
 //!   "scene": { "next_id": 3, "nodes": [ { "id": 0, "parent": null, ... } ] } }
 //! ```
 //!
@@ -21,6 +21,7 @@ use thiserror::Error;
 
 use space3d_mesh::HalfEdgeMesh;
 
+use self::modifier_doc::ModifierDoc;
 use crate::primitive::PrimitiveKind;
 use crate::scene::{Node, NodeId, NodeKind, Scene, Transform};
 use crate::shared_mesh::SharedMesh;
@@ -28,7 +29,7 @@ use crate::shared_mesh::SharedMesh;
 /// Value of the `format` field of every project file.
 pub const PROJECT_FORMAT: &str = "space3d-project";
 /// Version written by this build.
-pub const PROJECT_VERSION: u32 = 2;
+pub const PROJECT_VERSION: u32 = 3;
 /// Oldest version this build can still read (older ones are rejected, see [`ProjectError::TooOld`]).
 pub const MIN_SUPPORTED_VERSION: u32 = 1;
 
@@ -81,11 +82,17 @@ type Migration = fn(&mut Value) -> Result<(), String>;
 
 /// `MIGRATIONS[i]` upgrades version `MIN_SUPPORTED_VERSION + i` to the next one.
 /// One function per format change.
-const MIGRATIONS: &[Migration] = &[v1_to_v2];
+const MIGRATIONS: &[Migration] = &[v1_to_v2, v2_to_v3];
 
 /// Version 2 added the optional `mesh` field of a node (an edited mesh). Version 1 documents are
 /// valid version 2 documents as they are.
 fn v1_to_v2(_doc: &mut Value) -> Result<(), String> {
+    Ok(())
+}
+
+/// Version 3 added the optional `modifiers` list of a node. Version 2 documents are valid
+/// version 3 documents as they are.
+fn v2_to_v3(_doc: &mut Value) -> Result<(), String> {
     Ok(())
 }
 
@@ -117,6 +124,9 @@ struct NodeDoc {
     /// Edited mesh, absent while the node is still its untouched primitive (format version 2).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     mesh: Option<MeshDoc>,
+    /// Modifier stack, absent when empty (format version 3).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    modifiers: Vec<ModifierDoc>,
 }
 
 /// An edited mesh as polygons: positions and faces (vertex indices, counter-clockwise).
@@ -180,7 +190,10 @@ pub fn scene_to_json(scene: &Scene) -> Result<String, ProjectError> {
             .edited
             .as_ref()
             .is_none_or(|m| m.positions().iter().all(|p| p.is_finite()));
-        if numbers.iter().any(|n| !n.is_finite()) || !mesh_finite {
+        if numbers.iter().any(|n| !n.is_finite())
+            || !mesh_finite
+            || !modifier_doc::all_finite(&node.modifiers)
+        {
             return Err(ProjectError::NonFinite(id.raw()));
         }
         nodes.push(NodeDoc {
@@ -192,6 +205,11 @@ pub fn scene_to_json(scene: &Scene) -> Result<String, ProjectError> {
             rotation: t.rotation.to_array(),
             scale: t.scale.to_array(),
             mesh: node.edited.as_ref().map(|m| mesh_to_doc(m)),
+            modifiers: node
+                .modifiers
+                .iter()
+                .map(ModifierDoc::from_modifier)
+                .collect(),
         });
     }
     let file = File {
@@ -285,6 +303,21 @@ fn build_scene(data: SceneDoc) -> Result<Scene, ProjectError> {
             }
             node.edited = Some(mesh_from_doc(n.id, doc)?);
         }
+        if !n.modifiers.is_empty() {
+            if !matches!(kind, NodeKind::Mesh(_)) {
+                return Err(ProjectError::Invalid(format!(
+                    "node {} has modifiers but is not a mesh node",
+                    n.id
+                )));
+            }
+            node.modifiers = n
+                .modifiers
+                .iter()
+                .map(|m| m.to_modifier(n.id))
+                .collect::<Result<_, _>>()?;
+            // A modifier that cannot apply to the stored mesh is skipped, as after any edit.
+            node.refresh_evaluation();
+        }
         node.transform = Transform {
             translation: DVec3::from_array(n.translation),
             rotation,
@@ -298,6 +331,8 @@ fn build_scene(data: SceneDoc) -> Result<Scene, ProjectError> {
     scene.raise_next_id(data.next_id);
     Ok(scene)
 }
+
+mod modifier_doc;
 
 #[cfg(test)]
 mod tests;

@@ -2,7 +2,7 @@
 //! including a live (not yet committed) gizmo preview.
 
 use glam::DMat4;
-use space3d_core::{NodeId, Scene, SharedMesh, Transform};
+use space3d_core::{NodeId, Scene, SharedMesh, Transform, evaluate_modifiers};
 
 /// A transform being dragged: shown immediately, committed to the history on release.
 pub(crate) type Preview = Option<(NodeId, Transform)>;
@@ -21,7 +21,8 @@ pub struct SceneObject {
     pub world: DMat4,
     /// Whether the node is selected.
     pub selected: bool,
-    /// Face of the mesh to highlight (only set on the selected node).
+    /// Face of `mesh` to highlight (only set on the selected node): the one showing the selected
+    /// base face.
     pub face: Option<u32>,
 }
 
@@ -51,11 +52,25 @@ pub(crate) fn collect(
         .walk()
         .into_iter()
         .filter_map(|(id, _)| {
-            let mesh = match mesh_preview {
-                Some((previewed, mesh)) if *previewed == id => mesh.clone(),
-                _ => scene.node(id)?.shared_mesh()?.clone(),
-            };
+            let node = scene.node(id)?;
             let selected = selection == Some(id);
+            // The base face the editor selected, as the face of the drawn mesh that shows it.
+            let (mesh, face) = match mesh_preview {
+                Some((previewed, base)) if *previewed == id => {
+                    // A dragged face: the stack is re-run on the moved base mesh.
+                    match evaluate_modifiers(base, &node.modifiers) {
+                        Some(evaluated) => {
+                            let face = face.and_then(|f| evaluated.display_face(f));
+                            (evaluated.mesh, face)
+                        }
+                        None => (base.clone(), face),
+                    }
+                }
+                _ => (
+                    node.shared_mesh()?.clone(),
+                    face.and_then(|f| node.display_face(f)),
+                ),
+            };
             Some(SceneObject {
                 node: id,
                 mesh,

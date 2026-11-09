@@ -9,6 +9,7 @@ pub use files::{FileOp, FileRequest};
 use crate::GpuSummary;
 use crate::layout::Layouts;
 use crate::outliner::{EditRequest, OutlinerPanel, add_menu};
+use crate::properties::PropertiesPanel;
 use crate::scene_objects::Preview;
 use crate::settings::Settings;
 use crate::strings;
@@ -22,6 +23,7 @@ pub struct Shell {
     gpu: GpuSummary,
     viewport: ViewportPanel,
     outliner: OutlinerPanel,
+    properties: PropertiesPanel,
     scene: Scene,
     history: History,
     selection: Option<NodeId>,
@@ -53,6 +55,7 @@ impl Shell {
             gpu,
             viewport: ViewportPanel::default(),
             outliner: OutlinerPanel::default(),
+            properties: PropertiesPanel::default(),
             scene,
             history: History::default(),
             selection,
@@ -257,6 +260,7 @@ impl Shell {
                     &mut PanelViewer {
                         viewport: &mut self.viewport,
                         outliner: &mut self.outliner,
+                        properties: &mut self.properties,
                         scene: &self.scene,
                         selection: self.selection,
                         face: self.face,
@@ -275,6 +279,7 @@ impl Shell {
 struct PanelViewer<'a> {
     viewport: &'a mut ViewportPanel,
     outliner: &'a mut OutlinerPanel,
+    properties: &'a mut PropertiesPanel,
     scene: &'a Scene,
     selection: Option<NodeId>,
     face: Option<u32>,
@@ -313,6 +318,11 @@ impl TabViewer for PanelViewer<'_> {
         }
         if *tab == Panel::Outliner {
             self.outliner
+                .show(ui, self.scene, self.selection, self.requests);
+            return;
+        }
+        if *tab == Panel::Properties {
+            self.properties
                 .show(ui, self.scene, self.selection, self.requests);
             return;
         }

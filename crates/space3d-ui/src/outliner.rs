@@ -5,7 +5,7 @@
 
 use egui::{Key, RichText, Sense, TextEdit, Ui, collapsing_header::CollapsingState};
 use glam::DMat4;
-use space3d_core::{MeshOp, NodeId, NodeKind, PrimitiveKind, Scene, Transform};
+use space3d_core::{MeshOp, Modifier, NodeId, NodeKind, PrimitiveKind, Scene, Transform};
 
 use crate::{strings, theme};
 
@@ -58,6 +58,13 @@ pub(crate) enum EditRequest {
     },
     /// Forget the live preview (object or face) without changing anything.
     CancelPreview,
+    /// Replace the modifier stack of a mesh node (one undo-able step).
+    SetModifiers {
+        /// The edited node.
+        node: NodeId,
+        /// The new stack.
+        modifiers: Vec<Modifier>,
+    },
     /// Run a mesh operator on a face of a mesh node (one undo-able step).
     MeshOp {
         /// The edited node.

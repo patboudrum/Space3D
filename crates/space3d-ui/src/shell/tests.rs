@@ -355,3 +355,88 @@ fn a_non_finite_face_move_is_refused_without_trace() {
     assert_eq!(shell.scene_objects(), before);
     assert!(!shell.has_unsaved_changes());
 }
+
+fn array_of(count: u32) -> Vec<space3d_core::Modifier> {
+    use space3d_core::{ArrayParams, Modifier, ModifierKind};
+    vec![Modifier::new(ModifierKind::Array(ArrayParams {
+        count,
+        ..ArrayParams::default()
+    }))]
+}
+
+#[test]
+fn modifiers_are_one_undo_step_and_the_drawn_mesh_follows() {
+    let (_, mut shell) = shell();
+    let id = shell.selection().unwrap();
+    let before = shell.scene_objects()[0].clone();
+    assert!(!shell.has_unsaved_changes());
+
+    shell.apply(EditRequest::SetModifiers {
+        node: id,
+        modifiers: array_of(3),
+    });
+    assert!(shell.edit_error.is_none());
+    assert!(shell.has_unsaved_changes());
+    let after = shell.scene_objects()[0].clone();
+    assert_eq!(after.mesh.face_count(), 18);
+    assert_ne!(after.mesh.id(), before.mesh.id(), "new GPU buffers");
+
+    shell.undo();
+    let undone = shell.scene_objects()[0].clone();
+    assert_eq!(undone.mesh.id(), before.mesh.id(), "same buffers again");
+    shell.redo();
+    assert_eq!(shell.scene_objects()[0].mesh.face_count(), 18);
+}
+
+#[test]
+fn modifiers_that_cannot_apply_are_reported_and_change_nothing() {
+    let (_, mut shell) = shell();
+    let id = shell.selection().unwrap();
+    let before = shell.scene_objects();
+    shell.apply(EditRequest::SetModifiers {
+        node: id,
+        modifiers: array_of(0),
+    });
+    assert!(shell.edit_error.is_some());
+    assert_eq!(shell.scene_objects(), before);
+    assert!(!shell.has_unsaved_changes());
+}
+
+#[test]
+fn the_selected_face_is_highlighted_on_the_original_and_the_gizmo_edits_the_base() {
+    let (_, mut shell) = shell();
+    let id = shell.selection().unwrap();
+    let top = top_face();
+    shell.apply(EditRequest::SetModifiers {
+        node: id,
+        modifiers: array_of(3),
+    });
+    shell.apply(EditRequest::SelectFace(id, top));
+    assert_eq!(shell.scene_objects()[0].face, Some(top), "first instance");
+
+    // Dragging the face up by one: the live preview shows the stack on the moved base mesh.
+    let up = glam::DMat4::from_translation(glam::DVec3::Y);
+    shell.apply(EditRequest::PreviewFace {
+        node: id,
+        face: top,
+        delta: up,
+    });
+    let live = shell.scene_objects()[0].clone();
+    assert_eq!(live.mesh.face_count(), 18);
+    assert_eq!(live.face, Some(top));
+    assert_eq!(live.mesh.bounds().unwrap().1.y, 2.0);
+
+    shell.apply(EditRequest::CommitFace {
+        node: id,
+        face: top,
+        delta: up,
+    });
+    let node = shell.scene().node(id).unwrap();
+    assert_eq!(node.base_mesh().unwrap().bounds().unwrap().1.y, 2.0);
+    let shown = &shell.scene_objects()[0];
+    assert_eq!(shown.mesh.face_count(), 18);
+    assert_eq!(shown.mesh.bounds().unwrap().1.x, 5.0, "three copies");
+    assert_eq!(shown.mesh.bounds().unwrap().1.y, 2.0, "every copy follows");
+    shell.undo();
+    assert_eq!(shell.scene_objects()[0].mesh.bounds().unwrap().1.y, 1.0);
+}

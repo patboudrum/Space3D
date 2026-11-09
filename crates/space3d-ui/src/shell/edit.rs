@@ -2,8 +2,8 @@
 
 use glam::DVec3;
 use space3d_core::{
-    AddNode, NodeKind, RemoveNode, RenameNode, ReparentNode, SceneError, SetMesh, SetTransform,
-    Transform, edit_face, transform_face,
+    AddNode, NodeKind, RemoveNode, RenameNode, ReparentNode, SceneError, SetMesh, SetModifiers,
+    SetTransform, Transform, edit_face, transform_face,
 };
 
 use super::Shell;
@@ -79,6 +79,9 @@ impl Shell {
                 self.history
                     .execute(scene, SetTransform::from_to(node, from, to))
             }
+            EditRequest::SetModifiers { node, modifiers } => self
+                .history
+                .execute(scene, SetModifiers::new(node, modifiers)),
             EditRequest::MeshOp {
                 node,
                 face,

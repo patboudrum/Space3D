@@ -3,7 +3,7 @@
 //! Every function returns the text in the language currently selected on this thread, so a
 //! language switch shows up on the next frame. Keys live in `assets/i18n/{fr,en}.ftl`.
 
-use space3d_core::{NodeKind, PrimitiveKind};
+use space3d_core::{ModifierKind, NodeKind, PrimitiveKind};
 use space3d_i18n::{t, t_args};
 
 use crate::workspace::{Panel, Workspace};
@@ -245,4 +245,69 @@ pub fn open_failed(err: &dyn std::fmt::Display) -> String {
 /// Status bar message when saving a project fails.
 pub fn save_failed(err: &dyn std::fmt::Display) -> String {
     t_args("save-failed", &[("error", &err.to_string())])
+}
+
+/// Name of a kind of modifier.
+pub fn modifier_name(kind: &ModifierKind) -> String {
+    t(match kind {
+        ModifierKind::Mirror(_) => "modifier-mirror",
+        ModifierKind::Array(_) => "modifier-array",
+    })
+}
+
+/// Tooltip of a kind of modifier.
+pub fn modifier_hint(kind: &ModifierKind) -> String {
+    t(match kind {
+        ModifierKind::Mirror(_) => "modifier-mirror-hint",
+        ModifierKind::Array(_) => "modifier-array-hint",
+    })
+}
+
+/// Texts of the Properties panel.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PropText {
+    NotAMesh,
+    Modifiers,
+    AddModifier,
+    NoModifiers,
+    ModifiersHint,
+    Enabled,
+    Axis,
+    Merge,
+    MergeHint,
+    MergeDistance,
+    Count,
+    Relative,
+    RelativeHint,
+    Constant,
+    ConstantHint,
+    MoveUp,
+    MoveDown,
+    Remove,
+    Skipped,
+}
+
+/// A Properties-panel text in the current language.
+pub fn properties(text: PropText) -> String {
+    t(match text {
+        PropText::NotAMesh => "props-not-a-mesh",
+        PropText::Modifiers => "props-modifiers",
+        PropText::AddModifier => "props-add-modifier",
+        PropText::NoModifiers => "props-no-modifiers",
+        PropText::ModifiersHint => "props-modifiers-hint",
+        PropText::Enabled => "modifier-enabled",
+        PropText::Axis => "modifier-axis",
+        PropText::Merge => "modifier-merge",
+        PropText::MergeHint => "modifier-merge-hint",
+        PropText::MergeDistance => "modifier-merge-distance",
+        PropText::Count => "modifier-count",
+        PropText::Relative => "modifier-relative",
+        PropText::RelativeHint => "modifier-relative-hint",
+        PropText::Constant => "modifier-constant",
+        PropText::ConstantHint => "modifier-constant-hint",
+        PropText::MoveUp => "modifier-move-up",
+        PropText::MoveDown => "modifier-move-down",
+        PropText::Remove => "modifier-remove",
+        PropText::Skipped => "modifier-skipped",
+    })
 }

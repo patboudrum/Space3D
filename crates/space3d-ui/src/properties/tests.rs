@@ -1,0 +1,284 @@
+//! Properties panel driven by simulated egui events (no GPU, no window).
+
+use egui::{Event, Modifiers, PointerButton, RawInput, Rect, Vec2, pos2};
+use space3d_core::{
+    AddNode, ArrayParams, History, MirrorParams, Modifier, ModifierKind, NodeId, NodeKind,
+    PrimitiveKind, Scene, SetMesh, SetModifiers, SharedMesh,
+};
+use space3d_i18n::Language;
+
+use super::*;
+
+struct Harness {
+    egui: egui::Context,
+    panel: PropertiesPanel,
+    scene: Scene,
+    history: History,
+    node: NodeId,
+}
+
+fn mirror() -> Modifier {
+    Modifier::new(ModifierKind::Mirror(MirrorParams::default()))
+}
+
+fn array(count: u32) -> Modifier {
+    Modifier::new(ModifierKind::Array(ArrayParams {
+        count,
+        ..ArrayParams::default()
+    }))
+}
+
+impl Harness {
+    fn new(kind: NodeKind, stack: Vec<Modifier>) -> Self {
+        space3d_i18n::set_language(Language::En);
+        let mut scene = Scene::new();
+        let mut history = History::default();
+        let node = scene.allocate_id();
+        history
+            .execute(&mut scene, AddNode::new(node, "Thing", kind))
+            .unwrap();
+        if !stack.is_empty() {
+            history
+                .execute(&mut scene, SetModifiers::new(node, stack))
+                .unwrap();
+        }
+        Self {
+            egui: egui::Context::default(),
+            panel: PropertiesPanel::default(),
+            scene,
+            history,
+            node,
+        }
+    }
+
+    fn cube(stack: Vec<Modifier>) -> Self {
+        Self::new(NodeKind::Mesh(PrimitiveKind::Cube), stack)
+    }
+
+    fn frame(&mut self, events: Vec<Event>) -> Vec<EditRequest> {
+        let input = RawInput {
+            screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), Vec2::new(320.0, 700.0))),
+            events,
+            ..Default::default()
+        };
+        let mut requests = Vec::new();
+        let (panel, scene, node) = (&mut self.panel, &self.scene, self.node);
+        let mut output = self
+            .egui
+            .run_ui(input, |ui| panel.show(ui, scene, Some(node), &mut requests));
+        output.textures_delta.clear();
+        self.apply(&requests);
+        requests
+    }
+
+    fn rect(&self, name: &str) -> Rect {
+        self.panel
+            .marks
+            .iter()
+            .find(|(n, _)| n == name)
+            .unwrap_or_else(|| panic!("no widget `{name}` in {:?}", self.panel.marks))
+            .1
+    }
+
+    /// Settles layout (egui places widgets one frame late) and returns the centre of `name`.
+    fn centre(&mut self, name: &str) -> egui::Pos2 {
+        self.frame(vec![]);
+        self.frame(vec![]);
+        self.rect(name).center()
+    }
+
+    fn click(&mut self, at: egui::Pos2) -> Vec<EditRequest> {
+        let mut all = self.frame(vec![Event::PointerMoved(at)]);
+        all.extend(self.frame(vec![press(at, true)]));
+        all.extend(self.frame(vec![press(at, false)]));
+        all
+    }
+
+    /// Applies the requests like the shell does, right after the frame.
+    fn apply(&mut self, requests: &[EditRequest]) {
+        for request in requests {
+            if let EditRequest::SetModifiers { node, modifiers } = request {
+                self.history
+                    .execute(&mut self.scene, SetModifiers::new(*node, modifiers.clone()))
+                    .unwrap();
+            }
+        }
+    }
+
+    fn stack(&self) -> Vec<Modifier> {
+        self.scene.node(self.node).unwrap().modifiers.clone()
+    }
+}
+
+fn press(pos: egui::Pos2, pressed: bool) -> Event {
+    Event::PointerButton {
+        pos,
+        button: PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    }
+}
+
+fn one_stack(requests: &[EditRequest]) -> Vec<Modifier> {
+    let [EditRequest::SetModifiers { modifiers, .. }] = requests else {
+        panic!("expected exactly one SetModifiers, got {requests:?}");
+    };
+    modifiers.clone()
+}
+
+#[test]
+fn draws_in_both_languages_and_asks_for_nothing_by_itself() {
+    for language in Language::ALL {
+        space3d_i18n::set_language(language);
+        let mut h = Harness::cube(vec![mirror(), array(3)]);
+        for _ in 0..3 {
+            assert!(h.frame(vec![]).is_empty(), "{language:?}");
+        }
+    }
+    // Nothing selected, a group and a mesh with a skipped modifier all draw.
+    let mut h = Harness::new(NodeKind::Group, vec![]);
+    assert!(h.frame(vec![]).is_empty());
+    let mut h = Harness::cube(vec![mirror()]);
+    h.history
+        .execute(
+            &mut h.scene,
+            SetMesh::new(h.node, SharedMesh::new(PrimitiveKind::Plane.mesh().clone())),
+        )
+        .unwrap();
+    assert_eq!(
+        h.scene
+            .node(h.node)
+            .unwrap()
+            .evaluated
+            .as_ref()
+            .unwrap()
+            .skipped,
+        vec![0]
+    );
+    assert!(h.frame(vec![]).is_empty());
+    let mut requests = Vec::new();
+    let mut panel = PropertiesPanel::default();
+    let mut output = h.egui.run_ui(RawInput::default(), |ui| {
+        panel.show(ui, &h.scene, None, &mut requests)
+    });
+    output.textures_delta.clear();
+    assert!(requests.is_empty());
+}
+
+#[test]
+fn the_add_menu_appends_a_default_modifier() {
+    let mut h = Harness::cube(vec![array(2)]);
+    let add = h.centre("add");
+    assert!(h.click(add).is_empty(), "opening the menu changes nothing");
+    h.frame(vec![]);
+    let item = h.centre("add-Mirror");
+    let requests = h.click(item);
+    let stack = one_stack(&requests);
+    assert_eq!(stack.len(), 2);
+    assert_eq!(stack[0], array(2));
+    assert_eq!(stack[1], mirror());
+    assert_eq!(h.stack().len(), 2, "applied by the harness");
+    assert_eq!(
+        h.scene.node(h.node).unwrap().mesh().unwrap().face_count(),
+        24,
+        "two cubes, mirrored"
+    );
+}
+
+#[test]
+fn remove_and_reorder_send_the_new_stack() {
+    space3d_i18n::set_language(Language::En);
+    let mut h = Harness::cube(vec![mirror(), array(4)]);
+    let at = h.centre("Remove-0");
+    assert_eq!(one_stack(&h.click(at)), vec![array(4)]);
+
+    let mut h = Harness::cube(vec![mirror(), array(4)]);
+    let at = h.centre("Down-0");
+    assert_eq!(one_stack(&h.click(at)), vec![array(4), mirror()]);
+
+    let mut h = Harness::cube(vec![mirror(), array(4)]);
+    let at = h.centre("Up-1");
+    assert_eq!(one_stack(&h.click(at)), vec![array(4), mirror()]);
+
+    // The first cannot go up, the last cannot go down: the buttons are inert.
+    let mut h = Harness::cube(vec![mirror(), array(4)]);
+    let at = h.centre("Up-0");
+    assert!(h.click(at).is_empty());
+    let at = h.centre("Down-1");
+    assert!(h.click(at).is_empty());
+}
+
+#[test]
+fn the_enabled_checkbox_toggles_at_once() {
+    let mut h = Harness::cube(vec![mirror()]);
+    let at = h.centre("enabled-0");
+    let stack = one_stack(&h.click(at));
+    assert!(!stack[0].enabled);
+    assert_eq!(stack[0].kind, mirror().kind);
+}
+
+#[test]
+fn a_dragged_number_is_one_request_sent_on_release() {
+    let mut h = Harness::cube(vec![array(2)]);
+    let from = h.centre("count-0");
+    let mut requests = h.frame(vec![Event::PointerMoved(from)]);
+    requests.extend(h.frame(vec![press(from, true)]));
+    for dx in [10.0, 25.0, 40.0] {
+        requests.extend(h.frame(vec![Event::PointerMoved(from + Vec2::new(dx, 0.0))]));
+        assert!(requests.is_empty(), "nothing is sent while dragging");
+    }
+    assert!(h.panel.draft.is_some(), "the drag is held in a draft");
+    requests.extend(h.frame(vec![press(from + Vec2::new(40.0, 0.0), false)]));
+    let stack = one_stack(&requests);
+    let ModifierKind::Array(p) = stack[0].kind else {
+        panic!("still an array")
+    };
+    assert!(p.count > 2 && p.count <= 256, "count {}", p.count);
+    assert!(h.panel.draft.is_none());
+    assert_ne!(h.stack(), vec![array(2)], "the release changed the scene");
+}
+
+#[test]
+fn releasing_a_number_without_changing_it_sends_nothing() {
+    let mut h = Harness::cube(vec![array(2)]);
+    let at = h.centre("relative-x-0");
+    assert!(h.click(at).is_empty());
+    assert!(h.panel.draft.is_none());
+}
+
+#[test]
+fn typing_a_value_commits_when_the_field_loses_focus() {
+    let mut h = Harness::cube(vec![array(2)]);
+    let at = h.centre("constant-y-0");
+    // A click without drag puts the DragValue in text-edit mode.
+    h.click(at);
+    h.frame(vec![Event::Text("1.5".into())]);
+    h.frame(vec![]);
+    let away = pos2(5.0, 690.0);
+    let mut requests = h.frame(vec![Event::PointerMoved(away)]);
+    requests.extend(h.frame(vec![press(away, true)]));
+    requests.extend(h.frame(vec![press(away, false)]));
+    requests.extend(h.frame(vec![]));
+    let stack = one_stack(&requests);
+    let ModifierKind::Array(p) = stack[0].kind else {
+        panic!("still an array")
+    };
+    assert!(p.constant.y != 0.0, "{:?}", p.constant);
+    assert_eq!(p.constant.x, 0.0);
+    assert_eq!(p.constant.z, 0.0);
+}
+
+#[test]
+fn the_draft_is_dropped_when_the_selection_changes() {
+    let mut h = Harness::cube(vec![array(2)]);
+    h.panel.draft = Some((h.node, vec![array(9)]));
+    let mut requests = Vec::new();
+    let panel = &mut h.panel;
+    let scene = &h.scene;
+    let mut output = h.egui.run_ui(RawInput::default(), |ui| {
+        panel.show(ui, scene, None, &mut requests)
+    });
+    output.textures_delta.clear();
+    assert!(h.panel.draft.is_none());
+    assert!(requests.is_empty());
+}

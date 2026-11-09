@@ -8,7 +8,9 @@ use std::collections::BTreeMap;
 use glam::{DMat4, DQuat, DVec3};
 use thiserror::Error;
 
-use space3d_mesh::HalfEdgeMesh;
+use space3d_mesh::{HalfEdgeMesh, Modifier};
+
+use crate::modifiers::{Evaluated, evaluate_modifiers};
 
 use crate::primitive::PrimitiveKind;
 use crate::shared_mesh::SharedMesh;
@@ -96,6 +98,11 @@ pub struct Node {
     pub children: Vec<NodeId>,
     /// The edited mesh of a mesh node; `None` while it is still its untouched primitive.
     pub edited: Option<SharedMesh>,
+    /// Non-destructive modifiers applied, in order, on top of the base mesh.
+    pub modifiers: Vec<Modifier>,
+    /// The base mesh run through `modifiers` (`None` while no modifier is enabled). Kept in sync
+    /// by the commands that change the mesh or the stack.
+    pub evaluated: Option<Evaluated>,
 }
 
 impl Node {
@@ -109,27 +116,66 @@ impl Node {
             parent: None,
             children: Vec::new(),
             edited: None,
+            modifiers: Vec::new(),
+            evaluated: None,
         }
     }
 
-    /// The mesh to draw and pick: the edited one, else the primitive's. `None` for non-meshes.
+    /// The mesh to draw and pick: the base mesh run through the modifiers. `None` for non-meshes.
     pub fn shared_mesh(&self) -> Option<&SharedMesh> {
+        match &self.evaluated {
+            Some(evaluated) => Some(&evaluated.mesh),
+            None => self.base_shared_mesh(),
+        }
+    }
+
+    /// The mesh that operators and gizmos edit: the edited one, else the primitive's, before any
+    /// modifier. `None` for non-meshes.
+    pub fn base_shared_mesh(&self) -> Option<&SharedMesh> {
         match self.kind {
             NodeKind::Mesh(primitive) => Some(self.edited.as_ref().unwrap_or(primitive.shared())),
             _ => None,
         }
     }
 
-    /// Centre of a face of this node's mesh in the node's local space (`None` if there is no such face).
+    /// Geometry to draw and pick (see [`Node::shared_mesh`]).
+    pub fn mesh(&self) -> Option<&HalfEdgeMesh> {
+        self.shared_mesh().map(SharedMesh::mesh)
+    }
+
+    /// Geometry that operators and gizmos edit (see [`Node::base_shared_mesh`]).
+    pub fn base_mesh(&self) -> Option<&HalfEdgeMesh> {
+        self.base_shared_mesh().map(SharedMesh::mesh)
+    }
+
+    /// Centre of a face of the base mesh in the node's local space (`None` if there is no such face).
     pub fn face_centroid(&self, face: u32) -> Option<DVec3> {
-        let mesh = self.mesh()?;
+        let mesh = self.base_mesh()?;
         ((face as usize) < mesh.face_count())
             .then(|| mesh.face_centroid(space3d_mesh::FaceId::from_index(face as usize)))
     }
 
-    /// Geometry of a mesh node (see [`Node::shared_mesh`]).
-    pub fn mesh(&self) -> Option<&HalfEdgeMesh> {
-        self.shared_mesh().map(SharedMesh::mesh)
+    /// Face of the base mesh behind face `face` of [`Node::mesh`].
+    pub fn base_face(&self, face: u32) -> u32 {
+        match &self.evaluated {
+            Some(evaluated) => evaluated.base_face(face).unwrap_or(face),
+            None => face,
+        }
+    }
+
+    /// Face of [`Node::mesh`] that shows base face `face`, if it is shown at all.
+    pub fn display_face(&self, face: u32) -> Option<u32> {
+        match &self.evaluated {
+            Some(evaluated) => evaluated.display_face(face),
+            None => Some(face),
+        }
+    }
+
+    /// Recomputes `evaluated` from the base mesh and the modifiers.
+    pub(crate) fn refresh_evaluation(&mut self) {
+        self.evaluated = self
+            .base_mesh()
+            .and_then(|base| evaluate_modifiers(base, &self.modifiers));
     }
 }
 

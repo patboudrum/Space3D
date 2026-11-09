@@ -1,0 +1,129 @@
+//! Mirror modifier: the mesh plus its reflection through a coordinate plane.
+
+use glam::DVec3;
+
+use super::{MAX_MODIFIED_FACES, ModifiedMesh};
+use crate::error::MeshError;
+use crate::halfedge::HalfEdgeMesh;
+use crate::ops::finish;
+
+/// A coordinate axis of the mesh's local space.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Axis {
+    /// The X axis (mirror plane YZ).
+    X,
+    /// The Y axis (mirror plane XZ).
+    Y,
+    /// The Z axis (mirror plane XY).
+    Z,
+}
+
+impl Axis {
+    /// The three axes in order.
+    pub const ALL: [Axis; 3] = [Axis::X, Axis::Y, Axis::Z];
+
+    fn index(self) -> usize {
+        self as usize
+    }
+
+    /// Stable lowercase name (project files).
+    pub fn id(self) -> &'static str {
+        ["x", "y", "z"][self.index()]
+    }
+
+    /// Reverse of [`Axis::id`].
+    pub fn from_id(id: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|a| a.id() == id)
+    }
+}
+
+/// Parameters of the mirror modifier.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MirrorParams {
+    /// The axis whose coordinate is negated (the plane passes through the local origin).
+    pub axis: Axis,
+    /// Weld vertices within `merge_distance` of the plane to their reflection, and remove the
+    /// faces lying in the plane (they would be doubled inside the joined solid).
+    pub merge: bool,
+    /// Welding distance, in local units.
+    pub merge_distance: f64,
+}
+
+impl Default for MirrorParams {
+    fn default() -> Self {
+        Self {
+            axis: Axis::X,
+            merge: true,
+            merge_distance: 0.001,
+        }
+    }
+}
+
+impl MirrorParams {
+    pub(super) fn check(&self) -> Result<(), MeshError> {
+        if !self.merge_distance.is_finite() || self.merge_distance < 0.0 {
+            return Err(MeshError::InvalidParameter {
+                name: "merge_distance",
+                reason: "must be finite and not negative",
+            });
+        }
+        Ok(())
+    }
+}
+
+pub(super) fn mirror(mesh: &HalfEdgeMesh, p: &MirrorParams) -> Result<ModifiedMesh, MeshError> {
+    p.check()?;
+    if mesh.face_count() * 2 > MAX_MODIFIED_FACES {
+        return Err(MeshError::TooLarge);
+    }
+    let axis = p.axis.index();
+    let (positions, faces) = mesh.to_polygons();
+    let count = positions.len() as u32;
+
+    // Reflection of every vertex: itself when welded, else a new vertex.
+    let mut out = positions.clone();
+    let mut twin = Vec::with_capacity(positions.len());
+    let mut on_plane = Vec::with_capacity(positions.len());
+    for (i, pos) in positions.iter().enumerate() {
+        let welded = p.merge && pos[axis].abs() <= p.merge_distance;
+        on_plane.push(welded);
+        if welded {
+            twin.push(i as u32);
+        } else {
+            let mut reflected: DVec3 = *pos;
+            reflected[axis] = -reflected[axis];
+            twin.push(out.len() as u32);
+            out.push(reflected);
+        }
+    }
+    debug_assert!(out.len() as u32 >= count);
+
+    let mut polygons: Vec<Vec<u32>> = Vec::with_capacity(faces.len() * 2);
+    let mut source_faces = Vec::with_capacity(faces.len() * 2);
+    let mut mirrored: Vec<Vec<u32>> = Vec::new();
+    let mut mirrored_source = Vec::new();
+    for (index, face) in faces.iter().enumerate() {
+        if face.iter().all(|&v| on_plane[v as usize]) {
+            continue; // doubled by its own reflection: both copies disappear
+        }
+        polygons.push(face.clone());
+        source_faces.push(index as u32);
+        // Reflection reverses the winding.
+        mirrored.push(face.iter().rev().map(|&v| twin[v as usize]).collect());
+        mirrored_source.push(index as u32);
+    }
+    if polygons.is_empty() {
+        return Err(MeshError::Unsupported {
+            reason: "the mirror would leave no face",
+        });
+    }
+    polygons.append(&mut mirrored);
+    source_faces.append(&mut mirrored_source);
+
+    let result = finish(out, &polygons)?;
+    result.validate()?;
+    Ok(ModifiedMesh {
+        mesh: result,
+        source_faces,
+    })
+}

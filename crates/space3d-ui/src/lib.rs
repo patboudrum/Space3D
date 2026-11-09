@@ -4,6 +4,7 @@
 
 mod layout;
 mod outliner;
+mod properties;
 mod scene_objects;
 mod settings;
 mod shell;

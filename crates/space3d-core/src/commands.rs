@@ -1,6 +1,9 @@
 //! The built-in scene commands.
 
+use space3d_mesh::{Modifier, evaluate};
+
 use crate::command::Command;
+use crate::modifiers::Evaluated;
 use crate::scene::{Node, NodeId, NodeKind, Scene, SceneError, Subtree, Transform};
 use crate::shared_mesh::SharedMesh;
 
@@ -217,12 +220,13 @@ impl Command for ReparentNode {
 pub struct SetMesh {
     id: NodeId,
     new: SharedMesh,
-    /// Mesh before the command ran: `Some(None)` means the node was still its primitive.
-    old: Option<Option<SharedMesh>>,
+    /// Mesh and evaluated mesh before the command ran: `Some((None, _))` means the node was
+    /// still its primitive.
+    old: Option<(Option<SharedMesh>, Option<Evaluated>)>,
 }
 
 impl SetMesh {
-    /// Makes `mesh` the geometry of node `id`.
+    /// Makes `mesh` the base geometry of node `id` (its modifiers are re-evaluated on it).
     pub fn new(id: NodeId, mesh: SharedMesh) -> Self {
         Self {
             id,
@@ -242,13 +246,75 @@ impl Command for SetMesh {
         if !matches!(node.kind, NodeKind::Mesh(_)) {
             return Err(SceneError::NotAMesh(self.id));
         }
-        self.old = Some(node.edited.replace(self.new.clone()));
+        let old_evaluated = node.evaluated.take();
+        let old_mesh = node.edited.replace(self.new.clone());
+        node.refresh_evaluation();
+        self.old = Some((old_mesh, old_evaluated));
         Ok(())
     }
 
     fn undo(&mut self, scene: &mut Scene) -> Result<(), SceneError> {
-        let old = self.old.take().ok_or(SceneError::NotApplied)?;
-        scene.node_mut(self.id)?.edited = old;
+        let (mesh, evaluated) = self.old.take().ok_or(SceneError::NotApplied)?;
+        let node = scene.node_mut(self.id)?;
+        node.edited = mesh;
+        node.evaluated = evaluated;
+        Ok(())
+    }
+}
+
+/// Replaces the whole modifier stack of a mesh node (add, remove, reorder or edit a modifier).
+///
+/// Strict: the new stack must apply cleanly to the node's mesh, otherwise the command is refused
+/// and nothing changes (a modifier that *later* becomes inapplicable is skipped, not refused).
+#[derive(Debug, Clone)]
+pub struct SetModifiers {
+    id: NodeId,
+    new: Vec<Modifier>,
+    old: Option<(Vec<Modifier>, Option<Evaluated>)>,
+}
+
+impl SetModifiers {
+    /// Makes `modifiers` the stack of node `id`.
+    pub fn new(id: NodeId, modifiers: Vec<Modifier>) -> Self {
+        Self {
+            id,
+            new: modifiers,
+            old: None,
+        }
+    }
+}
+
+impl Command for SetModifiers {
+    fn label_key(&self) -> &'static str {
+        "scene.edit_modifiers"
+    }
+
+    fn apply(&mut self, scene: &mut Scene) -> Result<(), SceneError> {
+        let node = scene.node_mut(self.id)?;
+        let base = node.base_mesh().ok_or(SceneError::NotAMesh(self.id))?;
+        let evaluation = evaluate(base, &self.new);
+        if let Some((index, err)) = evaluation.skipped.first() {
+            return Err(SceneError::MeshEdit(format!(
+                "modifier {}: {err}",
+                index + 1
+            )));
+        }
+        let evaluated = self
+            .new
+            .iter()
+            .any(|m| m.enabled)
+            .then(|| Evaluated::new(evaluation));
+        let old_modifiers = std::mem::replace(&mut node.modifiers, self.new.clone());
+        let old_evaluated = std::mem::replace(&mut node.evaluated, evaluated);
+        self.old = Some((old_modifiers, old_evaluated));
+        Ok(())
+    }
+
+    fn undo(&mut self, scene: &mut Scene) -> Result<(), SceneError> {
+        let (modifiers, evaluated) = self.old.take().ok_or(SceneError::NotApplied)?;
+        let node = scene.node_mut(self.id)?;
+        node.modifiers = modifiers;
+        node.evaluated = evaluated;
         Ok(())
     }
 }

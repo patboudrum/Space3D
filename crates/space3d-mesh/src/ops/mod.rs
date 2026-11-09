@@ -117,7 +117,7 @@ fn offset_corner(
 
 /// Rebuilds the mesh after dropping vertices no face uses. Callers check the geometry of the
 /// result, then call [`HalfEdgeMesh::validate`].
-fn finish(positions: Vec<DVec3>, faces: &[Vec<u32>]) -> Result<HalfEdgeMesh, MeshError> {
+pub(crate) fn finish(positions: Vec<DVec3>, faces: &[Vec<u32>]) -> Result<HalfEdgeMesh, MeshError> {
     let mut remap = vec![u32::MAX; positions.len()];
     for &v in faces.iter().flatten() {
         remap[v as usize] = 0;
