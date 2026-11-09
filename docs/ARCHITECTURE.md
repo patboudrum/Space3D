@@ -10,7 +10,7 @@ Workspace Cargo de crates découplées. Le **cœur** (mesh, gen, spacekit, core,
 |---|---|
 | `space3d-app` | Binaire `space3d` : fenêtre, boucle principale, câblage. |
 | `space3d-ui` | Thème egui, docking, workspaces, panneaux, palette de commandes. |
-| `space3d-core` | Scene graph, commandes + undo/redo, modèle de projet versionné. |
+| `space3d-core` | Scene graph (nœuds de maillage + `SharedMesh` édité), commandes + undo/redo, opérateurs appliqués à une face, modèle de projet versionné (v2). |
 | `space3d-mesh` | Maillage half-edge, primitives, opérateurs (extrude, inset, bevel, mirror, array, boolean). |
 | `space3d-gen` | Générateurs seedés : framework, greebles, vaisseaux, bâtiments, villes, robots. |
 | `space3d-spacekit` | Planètes, anneaux, nébuleuses, astéroïdes, étoiles. |

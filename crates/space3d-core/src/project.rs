@@ -1,11 +1,11 @@
 //! The versioned project model: how a [`Scene`] is written to and read from JSON.
 //!
 //! The on-disk format is decoupled from the in-memory scene: it has its own plain structures
-//! ([`SceneV1`], [`NodeV1`]), so refactoring the scene never silently changes saved files.
+//! ([`SceneDoc`], [`NodeDoc`]), so refactoring the scene never silently changes saved files.
 //! Layout of a file (pretty-printed JSON, UTF-8):
 //!
 //! ```json
-//! { "format": "space3d-project", "version": 1, "app_version": "0.1.0",
+//! { "format": "space3d-project", "version": 2, "app_version": "0.1.0",
 //!   "scene": { "next_id": 3, "nodes": [ { "id": 0, "parent": null, ... } ] } }
 //! ```
 //!
@@ -19,13 +19,16 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use thiserror::Error;
 
+use space3d_mesh::HalfEdgeMesh;
+
 use crate::primitive::PrimitiveKind;
 use crate::scene::{Node, NodeId, NodeKind, Scene, Transform};
+use crate::shared_mesh::SharedMesh;
 
 /// Value of the `format` field of every project file.
 pub const PROJECT_FORMAT: &str = "space3d-project";
 /// Version written by this build.
-pub const PROJECT_VERSION: u32 = 1;
+pub const PROJECT_VERSION: u32 = 2;
 /// Oldest version this build can still read (older ones are rejected, see [`ProjectError::TooOld`]).
 pub const MIN_SUPPORTED_VERSION: u32 = 1;
 
@@ -69,7 +72,7 @@ pub enum ProjectError {
     #[error("invalid project content: {0}")]
     Invalid(String),
     /// The scene holds a value JSON cannot represent (NaN or infinity).
-    #[error("node {0} has a non-finite number in its transform")]
+    #[error("node {0} has a non-finite number in its transform or mesh")]
     NonFinite(u64),
 }
 
@@ -77,8 +80,14 @@ pub enum ProjectError {
 type Migration = fn(&mut Value) -> Result<(), String>;
 
 /// `MIGRATIONS[i]` upgrades version `MIN_SUPPORTED_VERSION + i` to the next one.
-/// Empty while the format is at its first version; add one function per format change.
-const MIGRATIONS: &[Migration] = &[];
+/// One function per format change.
+const MIGRATIONS: &[Migration] = &[v1_to_v2];
+
+/// Version 2 added the optional `mesh` field of a node (an edited mesh). Version 1 documents are
+/// valid version 2 documents as they are.
+fn v1_to_v2(_doc: &mut Value) -> Result<(), String> {
+    Ok(())
+}
 
 #[derive(Serialize, Deserialize)]
 struct File {
@@ -86,17 +95,17 @@ struct File {
     version: u32,
     #[serde(default)]
     app_version: String,
-    scene: SceneV1,
+    scene: SceneDoc,
 }
 
 #[derive(Serialize, Deserialize)]
-struct SceneV1 {
+struct SceneDoc {
     next_id: u64,
-    nodes: Vec<NodeV1>,
+    nodes: Vec<NodeDoc>,
 }
 
 #[derive(Serialize, Deserialize)]
-struct NodeV1 {
+struct NodeDoc {
     id: u64,
     parent: Option<u64>,
     name: String,
@@ -105,6 +114,35 @@ struct NodeV1 {
     /// Quaternion `[x, y, z, w]`.
     rotation: [f64; 4],
     scale: [f64; 3],
+    /// Edited mesh, absent while the node is still its untouched primitive (format version 2).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    mesh: Option<MeshDoc>,
+}
+
+/// An edited mesh as polygons: positions and faces (vertex indices, counter-clockwise).
+#[derive(Serialize, Deserialize)]
+struct MeshDoc {
+    positions: Vec<[f64; 3]>,
+    faces: Vec<Vec<u32>>,
+}
+
+fn mesh_to_doc(mesh: &HalfEdgeMesh) -> MeshDoc {
+    let (positions, faces) = mesh.to_polygons();
+    MeshDoc {
+        positions: positions.iter().map(|p| p.to_array()).collect(),
+        faces,
+    }
+}
+
+fn mesh_from_doc(id: u64, doc: &MeshDoc) -> Result<SharedMesh, ProjectError> {
+    let positions: Vec<DVec3> = doc
+        .positions
+        .iter()
+        .map(|&p| DVec3::from_array(p))
+        .collect();
+    HalfEdgeMesh::from_polygons(&positions, &doc.faces)
+        .and_then(|mesh| mesh.validate().map(|()| SharedMesh::new(mesh)))
+        .map_err(|e| ProjectError::Invalid(format!("node {id} has an invalid mesh: {e}")))
 }
 
 fn kind_name(kind: NodeKind) -> &'static str {
@@ -138,10 +176,14 @@ pub fn scene_to_json(scene: &Scene) -> Result<String, ProjectError> {
             t.scale.to_array().as_slice(),
         ]
         .concat();
-        if numbers.iter().any(|n| !n.is_finite()) {
+        let mesh_finite = node
+            .edited
+            .as_ref()
+            .is_none_or(|m| m.positions().iter().all(|p| p.is_finite()));
+        if numbers.iter().any(|n| !n.is_finite()) || !mesh_finite {
             return Err(ProjectError::NonFinite(id.raw()));
         }
-        nodes.push(NodeV1 {
+        nodes.push(NodeDoc {
             id: id.raw(),
             parent: node.parent.map(NodeId::raw),
             name: node.name.clone(),
@@ -149,13 +191,14 @@ pub fn scene_to_json(scene: &Scene) -> Result<String, ProjectError> {
             translation: t.translation.to_array(),
             rotation: t.rotation.to_array(),
             scale: t.scale.to_array(),
+            mesh: node.edited.as_ref().map(|m| mesh_to_doc(m)),
         });
     }
     let file = File {
         format: PROJECT_FORMAT.to_owned(),
         version: PROJECT_VERSION,
         app_version: env!("CARGO_PKG_VERSION").to_owned(),
-        scene: SceneV1 {
+        scene: SceneDoc {
             next_id: scene.next_id(),
             nodes,
         },
@@ -214,7 +257,7 @@ fn migrate(
     Ok(())
 }
 
-fn build_scene(data: SceneV1) -> Result<Scene, ProjectError> {
+fn build_scene(data: SceneDoc) -> Result<Scene, ProjectError> {
     let mut scene = Scene::new();
     for n in data.nodes {
         let numbers = [&n.translation[..], &n.rotation[..], &n.scale[..]].concat();
@@ -231,7 +274,17 @@ fn build_scene(data: SceneV1) -> Result<Scene, ProjectError> {
                 n.id
             )));
         }
-        let mut node = Node::new(NodeId::from_raw(n.id), n.name, parse_kind(&n.kind)?);
+        let kind = parse_kind(&n.kind)?;
+        let mut node = Node::new(NodeId::from_raw(n.id), n.name, kind);
+        if let Some(doc) = &n.mesh {
+            if !matches!(kind, NodeKind::Mesh(_)) {
+                return Err(ProjectError::Invalid(format!(
+                    "node {} has a mesh but is not a mesh node",
+                    n.id
+                )));
+            }
+            node.edited = Some(mesh_from_doc(n.id, doc)?);
+        }
         node.transform = Transform {
             translation: DVec3::from_array(n.translation),
             rotation,

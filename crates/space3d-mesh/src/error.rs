@@ -73,6 +73,18 @@ pub enum MeshError {
         /// Why it is invalid.
         reason: &'static str,
     },
+    /// The selection given to an operator cannot be used.
+    #[error("invalid selection: {reason}")]
+    InvalidSelection {
+        /// Why it was rejected.
+        reason: &'static str,
+    },
+    /// The geometry is valid but the operator does not handle this configuration.
+    #[error("unsupported configuration: {reason}")]
+    Unsupported {
+        /// What is not supported.
+        reason: &'static str,
+    },
     /// An internal invariant is broken (found by [`crate::HalfEdgeMesh::validate`]).
     #[error("corrupt mesh: {0}")]
     Corrupt(String),

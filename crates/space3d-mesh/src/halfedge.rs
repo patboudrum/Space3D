@@ -26,6 +26,12 @@ macro_rules! id_type {
             pub fn index(self) -> usize {
                 self.0 as usize
             }
+
+            /// Handle for the element at `index` (callers keep it in range: accessors panic
+            /// on a handle that does not exist).
+            pub fn from_index(index: usize) -> Self {
+                Self(u32::try_from(index).expect("index fits in 32 bits"))
+            }
         }
     };
 }

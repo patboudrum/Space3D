@@ -1,0 +1,156 @@
+//! Mesh operators: extrude, inset and bevel.
+//!
+//! Operators never edit a mesh in place (ADR-0009): they read its polygons, build a new polygon
+//! soup and rebuild a validated [`HalfEdgeMesh`]. Face indices are stable where possible: a face
+//! that is replaced keeps its index, new faces are appended, so [`OpResult::faces`] can be used
+//! directly as the next selection. See ADR-0011.
+
+mod bevel;
+mod extrude;
+mod inset;
+mod sectors;
+
+use glam::DVec3;
+
+pub use bevel::bevel_edges;
+pub use extrude::extrude_faces;
+pub use inset::inset_faces;
+
+use crate::error::MeshError;
+use crate::halfedge::{FaceId, HalfEdgeId, HalfEdgeMesh, VertexId};
+
+/// How a face selection is grouped by [`extrude_faces`] and [`inset_faces`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum RegionMode {
+    /// Faces sharing an edge move together as one region (inner edges are kept).
+    Region,
+    /// Every face is processed on its own.
+    Individual,
+}
+
+/// A new mesh plus the faces an editor should select next.
+#[derive(Debug, Clone, PartialEq)]
+pub struct OpResult {
+    /// The edited mesh (validated).
+    pub mesh: HalfEdgeMesh,
+    /// Faces to select after the operation (the moved / inner faces, or the bevel strips).
+    pub faces: Vec<FaceId>,
+}
+
+/// Faces of a selection as a membership table, rejecting empty, out-of-range or repeated input.
+fn face_set(mesh: &HalfEdgeMesh, faces: &[FaceId]) -> Result<Vec<bool>, MeshError> {
+    if faces.is_empty() {
+        return Err(MeshError::InvalidSelection {
+            reason: "no face selected",
+        });
+    }
+    let mut set = vec![false; mesh.face_count()];
+    for f in faces {
+        match set.get_mut(f.index()) {
+            None => {
+                return Err(MeshError::InvalidSelection {
+                    reason: "face does not exist",
+                });
+            }
+            Some(slot) if *slot => {
+                return Err(MeshError::InvalidSelection {
+                    reason: "face selected twice",
+                });
+            }
+            Some(slot) => *slot = true,
+        }
+    }
+    Ok(set)
+}
+
+fn check_amount(value: f64, name: &'static str) -> Result<(), MeshError> {
+    if !value.is_finite() {
+        return Err(MeshError::InvalidParameter {
+            name,
+            reason: "must be finite",
+        });
+    }
+    if value.abs() < 1e-9 {
+        return Err(MeshError::InvalidParameter {
+            name,
+            reason: "must not be zero",
+        });
+    }
+    Ok(())
+}
+
+/// Unit vector, in the plane of the face of corner `h`, perpendicular to the edge `edge` of that
+/// face and pointing into the face.
+fn inward_perpendicular(mesh: &HalfEdgeMesh, edge: HalfEdgeId) -> Result<DVec3, MeshError> {
+    let normal = mesh.face_normal(mesh.face_of(edge));
+    let dir =
+        (mesh.position(mesh.target(edge)) - mesh.position(mesh.origin(edge))).normalize_or_zero();
+    let perp = normal.cross(dir).normalize_or_zero();
+    if perp == DVec3::ZERO {
+        return Err(MeshError::Unsupported {
+            reason: "degenerate face",
+        });
+    }
+    Ok(perp)
+}
+
+/// Point reached from `v` where the lines parallel to the sector's two bounding edges, offset by
+/// `amount` into their faces, meet. `start` is the first corner of the sector (its incoming edge
+/// bounds it), `end` the last (its outgoing edge bounds it).
+fn offset_corner(
+    mesh: &HalfEdgeMesh,
+    v: VertexId,
+    start: HalfEdgeId,
+    end: HalfEdgeId,
+    amount: f64,
+) -> Result<DVec3, MeshError> {
+    let left = inward_perpendicular(mesh, mesh.prev(start))?;
+    let right = inward_perpendicular(mesh, end)?;
+    let denom = 1.0 + left.dot(right);
+    if denom < 1e-6 {
+        return Err(MeshError::Unsupported {
+            reason: "edges fold back on themselves",
+        });
+    }
+    Ok(mesh.position(v) + (left + right) * (amount / denom))
+}
+
+/// Rebuilds the mesh after dropping vertices no face uses. Callers check the geometry of the
+/// result, then call [`HalfEdgeMesh::validate`].
+fn finish(positions: Vec<DVec3>, faces: &[Vec<u32>]) -> Result<HalfEdgeMesh, MeshError> {
+    let mut remap = vec![u32::MAX; positions.len()];
+    for &v in faces.iter().flatten() {
+        remap[v as usize] = 0;
+    }
+    let mut kept = Vec::new();
+    for (old, slot) in remap.iter_mut().enumerate() {
+        if *slot == 0 {
+            *slot = kept.len() as u32;
+            kept.push(positions[old]);
+        }
+    }
+    let faces: Vec<Vec<u32>> = faces
+        .iter()
+        .map(|f| f.iter().map(|&v| remap[v as usize]).collect())
+        .collect();
+    HalfEdgeMesh::from_polygons(&kept, &faces)
+}
+
+/// Rejects a result whose selected faces were flipped or collapsed by an excessive amount.
+fn check_not_flipped(
+    before: &HalfEdgeMesh,
+    after: &HalfEdgeMesh,
+    faces: &[FaceId],
+) -> Result<(), MeshError> {
+    for &f in faces {
+        let old = before.face_area_vector(f);
+        let new = after.face_area_vector(f);
+        if new.dot(old) <= 1e-12 * old.length_squared().max(1e-300) {
+            return Err(MeshError::InvalidParameter {
+                name: "amount",
+                reason: "too large: a face would collapse or flip",
+            });
+        }
+    }
+    Ok(())
+}

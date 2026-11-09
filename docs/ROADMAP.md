@@ -20,7 +20,7 @@ Phases marquées *(ajoutée)* : détail non précisé dans le prompt initial, à
 ## Step 2 — Cœur du modeleur (`step-2-modeler`)
 - [x] **P2.1** Structure de maillage half-edge + primitives. DoD : primitives valides (manifold) testées.
 - [x] **P2.2** Maillages dans la scène (nœud portant un maillage, menu « Ajouter » avec toutes les primitives, rendu des maillages de la scène à la place du cube de démo) + sélection (objet/face) + gizmos de transformation. DoD : primitives ajoutables et visibles dans le viewport, picking + gizmo avec undo. *(plafond de fichiers/lignes volontairement relâché, validé par l'utilisateur)*
-- [ ] **P2.3** Extrude / inset / bevel. DoD : opérateurs testés (topologie valide).
+- [x] **P2.3** Extrude / inset / bevel. DoD : opérateurs testés (topologie valide). *(inclut le stockage du maillage édité dans le nœud, format projet v2, boutons dans le viewport)*
 - [ ] **P2.4** Mirror / array. DoD : symétrie et répétition non destructives.
 - [ ] **P2.5** Booléens (ADR sur la bibliothèque avant la phase). DoD : union/différence/intersection robustes sur cas tests.
 - [ ] **P2.6** Import/export glTF 2.0 + OBJ. DoD : round-trip testé.
@@ -85,6 +85,7 @@ Phases marquées *(ajoutée)* : détail non précisé dans le prompt initial, à
 - [ ] **P9.4** Raccourcis clavier configurables + palette de commandes.
 - [ ] **P9.5** Passe de performance (profilage, LOD, mémoire).
 - [ ] **P9.6** Bases d'accessibilité (contraste, taille de police, AccessKit).
+- [ ] *(extra, issu de P2.3)* Modélisation : multi-sélection de faces et sélection d'arêtes/sommets (mode Région/Individuel et bevel d'arêtes choisies dans l'UI), bevel à plusieurs segments / profil arrondi, bevel sur sommets de bord et de valence > 3, transformation d'une face/sélection avec le gizmo, valeurs des opérateurs modifiables au glisser avec aperçu, raccourcis clavier des opérateurs.
 - [ ] *(extra, issu de P1.6)* Panneau Journal : afficher en direct la fin du fichier de log (aujourd'hui il indique seulement son emplacement) ; langues supplémentaires au-delà de FR/EN ; sélecteur de langue au premier lancement si besoin.
 
 ## Step 10 — Packaging & release (`step-10-release`) *(phases ajoutées)*

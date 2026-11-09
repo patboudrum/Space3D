@@ -1,12 +1,14 @@
 //! The primitive shapes a scene node can be made of.
 //!
-//! A node stores only *which* primitive it is; the mesh is rebuilt from fixed default parameters
-//! (shared and cached), so saved projects stay tiny and meshes stay deterministic. Editable
-//! parameters arrive with the operators of the next phases.
+//! A node remembers *which* primitive it started as; the primitive's mesh is rebuilt from fixed
+//! default parameters (shared and cached), so saved projects stay tiny and meshes deterministic.
+//! Once a mesh is edited, the node carries the edited mesh instead (see `Node::edited`).
 
 use std::sync::OnceLock;
 
 use space3d_mesh::{HalfEdgeMesh, primitives};
+
+use crate::shared_mesh::SharedMesh;
 
 /// Built-in primitive shapes, all centred on their local origin and Y-up.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -66,12 +68,17 @@ impl PrimitiveKind {
         mesh.expect("default primitive parameters are valid")
     }
 
-    /// The shared mesh of this primitive (built once).
-    pub fn mesh(self) -> &'static HalfEdgeMesh {
-        static MESHES: [OnceLock<HalfEdgeMesh>; PrimitiveKind::ALL.len()] =
+    /// The shared mesh of this primitive (built once, identified by its position in [`Self::ALL`]).
+    pub fn shared(self) -> &'static SharedMesh {
+        static MESHES: [OnceLock<SharedMesh>; PrimitiveKind::ALL.len()] =
             [const { OnceLock::new() }; PrimitiveKind::ALL.len()];
         let slot = Self::ALL.iter().position(|&k| k == self).unwrap_or(0);
-        MESHES[slot].get_or_init(|| self.build())
+        MESHES[slot].get_or_init(|| SharedMesh::builtin(slot as u64, self.build()))
+    }
+
+    /// The mesh of this primitive (built once).
+    pub fn mesh(self) -> &'static HalfEdgeMesh {
+        self.shared().mesh()
     }
 
     /// Height of the lowest point in local space: a new object is lifted by `-min_y` to rest on

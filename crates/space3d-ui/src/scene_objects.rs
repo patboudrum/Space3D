@@ -2,18 +2,18 @@
 //! including a live (not yet committed) gizmo preview.
 
 use glam::DMat4;
-use space3d_core::{NodeId, NodeKind, PrimitiveKind, Scene, Transform};
+use space3d_core::{NodeId, Scene, SharedMesh, Transform};
 
 /// A transform being dragged: shown immediately, committed to the history on release.
 pub(crate) type Preview = Option<(NodeId, Transform)>;
 
 /// One mesh node ready to be drawn.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct SceneObject {
     /// The scene node.
     pub node: NodeId,
-    /// Which primitive mesh it uses.
-    pub primitive: PrimitiveKind,
+    /// Its mesh (the id identifies the geometry: it changes when the mesh is edited).
+    pub mesh: SharedMesh,
     /// Local-to-world matrix.
     pub world: DMat4,
     /// Whether the node is selected.
@@ -47,13 +47,11 @@ pub(crate) fn collect(
         .walk()
         .into_iter()
         .filter_map(|(id, _)| {
-            let NodeKind::Mesh(primitive) = scene.node(id)?.kind else {
-                return None;
-            };
+            let mesh = scene.node(id)?.shared_mesh()?.clone();
             let selected = selection == Some(id);
             Some(SceneObject {
                 node: id,
-                primitive,
+                mesh,
                 world: world_with_preview(scene, id, preview)?,
                 selected,
                 face: face.filter(|_| selected),
@@ -66,7 +64,7 @@ pub(crate) fn collect(
 mod tests {
     use super::*;
     use glam::DVec3;
-    use space3d_core::{AddNode, History};
+    use space3d_core::{AddNode, History, NodeKind, PrimitiveKind};
 
     fn add(scene: &mut Scene, kind: NodeKind, x: f64, parent: Option<NodeId>) -> NodeId {
         let id = scene.allocate_id();

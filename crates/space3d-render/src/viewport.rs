@@ -169,6 +169,11 @@ impl ViewportRenderer {
         );
     }
 
+    /// Frees the GPU buffers of every uploaded mesh for which `keep` returns `false`.
+    pub fn retain_meshes(&mut self, keep: impl Fn(MeshKey) -> bool) {
+        self.meshes.retain(|&key, _| keep(key));
+    }
+
     /// Current target size in pixels, if any.
     pub fn size(&self) -> Option<[u32; 2]> {
         self.target.as_ref().map(|t| t.size)

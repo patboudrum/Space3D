@@ -3,7 +3,7 @@
 
 use egui_wgpu::RenderState;
 use space3d_render::{Camera, DrawObject, MeshKey, ViewportRenderer};
-use space3d_ui::{PrimitiveKind, SceneObject, TextureId, ViewportFrame, ViewportView};
+use space3d_ui::{SceneObject, TextureId, ViewportFrame, ViewportView};
 
 /// Owns the camera and the offscreen renderer of the (single, shared) 3D viewport.
 pub struct ViewportBridge {
@@ -42,14 +42,6 @@ impl ViewportBridge {
         }
     }
 
-    /// Key under which a primitive's mesh is stored in the renderer.
-    fn mesh_key(primitive: PrimitiveKind) -> MeshKey {
-        PrimitiveKind::ALL
-            .iter()
-            .position(|&p| p == primitive)
-            .unwrap_or(0) as MeshKey
-    }
-
     /// Applies this frame's gestures, renders the scene objects, and returns the texture to display.
     pub fn update(&mut self, frame: &ViewportFrame, objects: &[SceneObject]) -> Option<TextureId> {
         if frame.reset {
@@ -67,10 +59,10 @@ impl ViewportBridge {
         let draw: Vec<DrawObject> = objects
             .iter()
             .map(|object| {
-                let key = Self::mesh_key(object.primitive);
+                // The mesh identity is the GPU key: an edit yields a new key, undo finds the old one.
+                let key: MeshKey = object.mesh.id();
                 if !self.renderer.has_mesh(key) {
-                    self.renderer
-                        .upload_mesh(key, &object.primitive.mesh().flat_mesh());
+                    self.renderer.upload_mesh(key, &object.mesh.flat_mesh());
                 }
                 DrawObject {
                     mesh: key,
@@ -80,6 +72,10 @@ impl ViewportBridge {
                 }
             })
             .collect();
+        // Meshes nobody draws any more (replaced by an edit, deleted) free their GPU buffers;
+        // an undo uploads them again.
+        self.renderer
+            .retain_meshes(|key| draw.iter().any(|d| d.mesh == key));
         self.renderer.render(&self.camera, &draw);
         self.texture
     }

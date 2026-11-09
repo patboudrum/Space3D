@@ -2,7 +2,8 @@
 
 use glam::DVec3;
 use space3d_core::{
-    AddNode, NodeKind, RemoveNode, RenameNode, ReparentNode, SceneError, SetTransform, Transform,
+    AddNode, NodeKind, RemoveNode, RenameNode, ReparentNode, SceneError, SetMesh, SetTransform,
+    Transform, edit_face,
 };
 
 use super::Shell;
@@ -61,6 +62,21 @@ impl Shell {
                 self.history
                     .execute(scene, SetTransform::from_to(node, from, to))
             }
+            EditRequest::MeshOp {
+                node,
+                face,
+                op,
+                amount,
+            } => match edit_face(scene, node, face, op, amount) {
+                Ok(edit) => {
+                    let result = self.history.execute(scene, SetMesh::new(node, edit.mesh));
+                    if result.is_ok() {
+                        self.face = Some(edit.face);
+                    }
+                    result
+                }
+                Err(err) => Err(err),
+            },
             EditRequest::Add { kind, parent } => {
                 let id = scene.allocate_id();
                 let command = AddNode::new(id, strings::node_kind_name(kind), kind)

@@ -2,6 +2,7 @@
 
 use crate::command::Command;
 use crate::scene::{Node, NodeId, NodeKind, Scene, SceneError, Subtree, Transform};
+use crate::shared_mesh::SharedMesh;
 
 /// Creates a node (id reserved beforehand with [`Scene::allocate_id`] so the caller knows it).
 #[derive(Debug, Clone)]
@@ -208,5 +209,46 @@ impl Command for ReparentNode {
     fn undo(&mut self, scene: &mut Scene) -> Result<(), SceneError> {
         let (parent, index) = self.previous.ok_or(SceneError::NotApplied)?;
         scene.move_node(self.id, parent, index).map(drop)
+    }
+}
+
+/// Replaces the mesh of a mesh node with an edited one (extrude, inset, bevel...).
+#[derive(Debug, Clone)]
+pub struct SetMesh {
+    id: NodeId,
+    new: SharedMesh,
+    /// Mesh before the command ran: `Some(None)` means the node was still its primitive.
+    old: Option<Option<SharedMesh>>,
+}
+
+impl SetMesh {
+    /// Makes `mesh` the geometry of node `id`.
+    pub fn new(id: NodeId, mesh: SharedMesh) -> Self {
+        Self {
+            id,
+            new: mesh,
+            old: None,
+        }
+    }
+}
+
+impl Command for SetMesh {
+    fn label_key(&self) -> &'static str {
+        "scene.edit_mesh"
+    }
+
+    fn apply(&mut self, scene: &mut Scene) -> Result<(), SceneError> {
+        let node = scene.node_mut(self.id)?;
+        if !matches!(node.kind, NodeKind::Mesh(_)) {
+            return Err(SceneError::NotAMesh(self.id));
+        }
+        self.old = Some(node.edited.replace(self.new.clone()));
+        Ok(())
+    }
+
+    fn undo(&mut self, scene: &mut Scene) -> Result<(), SceneError> {
+        let old = self.old.take().ok_or(SceneError::NotApplied)?;
+        scene.node_mut(self.id)?.edited = old;
+        Ok(())
     }
 }

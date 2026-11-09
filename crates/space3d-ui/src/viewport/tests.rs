@@ -3,7 +3,7 @@
 
 use egui::{Event, Modifiers, PointerButton, RawInput, Rect, Vec2, pos2};
 use glam::DVec3;
-use space3d_core::{AddNode, History, NodeId, NodeKind, PrimitiveKind, Scene, Transform};
+use space3d_core::{AddNode, History, MeshOp, NodeId, NodeKind, PrimitiveKind, Scene, Transform};
 
 use super::view::test_view;
 use super::*;
@@ -317,4 +317,44 @@ fn alt_drag_orbits_instead_of_using_the_gizmo() {
         mods,
     );
     assert!(requests.is_empty(), "{requests:?}");
+}
+
+#[test]
+fn face_tools_appear_only_with_a_face_in_face_mode_and_request_operators() {
+    let mut h = Harness::new();
+    h.selection = Some(h.cube);
+    h.face = Some(2);
+    h.frame(
+        vec![Event::PointerMoved(pos2(300.0, 250.0))],
+        Modifiers::NONE,
+    );
+    assert!(h.panel.tool_rects.is_empty(), "object mode: no face tools");
+
+    h.frame(vec![key(Key::Num2)], Modifiers::NONE);
+    h.frame(vec![], Modifiers::NONE);
+    let rects = h.panel.tool_rects.clone();
+    let ops: Vec<_> = rects.iter().map(|(op, _)| *op).collect();
+    assert_eq!(ops, [MeshOp::Bevel, MeshOp::Inset, MeshOp::Extrude]);
+
+    for (op, rect, amount) in [
+        (MeshOp::Extrude, rects[2].1, 0.5),
+        (MeshOp::Inset, rects[1].1, 0.2),
+        (MeshOp::Bevel, rects[0].1, 0.1),
+    ] {
+        let requests = h.click(rect.center());
+        assert_eq!(
+            requests,
+            vec![EditRequest::MeshOp {
+                node: h.cube,
+                face: 2,
+                op,
+                amount
+            }],
+            "{op:?} must not also select anything"
+        );
+    }
+
+    h.face = None;
+    h.frame(vec![], Modifiers::NONE);
+    assert!(h.panel.tool_rects.is_empty(), "no face: no face tools");
 }

@@ -116,6 +116,18 @@ texts! {
     tool_rotate => "tool-rotate";
     /// Viewport toolbar: scale gizmo.
     tool_scale => "tool-scale";
+    /// Face tool: extrude the selected face.
+    op_extrude => "op-extrude";
+    /// Face tool: inset the selected face.
+    op_inset => "op-inset";
+    /// Face tool: bevel the edges of the selected face.
+    op_bevel => "op-bevel";
+    /// Tooltip of the extrude button.
+    op_extrude_hint => "op-extrude-hint";
+    /// Tooltip of the inset button.
+    op_inset_hint => "op-inset-hint";
+    /// Tooltip of the bevel button.
+    op_bevel_hint => "op-bevel-hint";
     /// Delete the selected node.
     delete => "delete";
     /// Rename a node (context menu).

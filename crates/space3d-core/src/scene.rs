@@ -8,7 +8,10 @@ use std::collections::BTreeMap;
 use glam::{DMat4, DQuat, DVec3};
 use thiserror::Error;
 
+use space3d_mesh::HalfEdgeMesh;
+
 use crate::primitive::PrimitiveKind;
+use crate::shared_mesh::SharedMesh;
 
 /// Stable identifier of a node. Ids are never reused within a scene, so a command that
 /// refers to a node stays valid across undo / redo.
@@ -91,6 +94,8 @@ pub struct Node {
     pub parent: Option<NodeId>,
     /// Children, in display order.
     pub children: Vec<NodeId>,
+    /// The edited mesh of a mesh node; `None` while it is still its untouched primitive.
+    pub edited: Option<SharedMesh>,
 }
 
 impl Node {
@@ -103,7 +108,21 @@ impl Node {
             transform: Transform::IDENTITY,
             parent: None,
             children: Vec::new(),
+            edited: None,
         }
+    }
+
+    /// The mesh to draw and pick: the edited one, else the primitive's. `None` for non-meshes.
+    pub fn shared_mesh(&self) -> Option<&SharedMesh> {
+        match self.kind {
+            NodeKind::Mesh(primitive) => Some(self.edited.as_ref().unwrap_or(primitive.shared())),
+            _ => None,
+        }
+    }
+
+    /// Geometry of a mesh node (see [`Node::shared_mesh`]).
+    pub fn mesh(&self) -> Option<&HalfEdgeMesh> {
+        self.shared_mesh().map(SharedMesh::mesh)
     }
 }
 
@@ -122,6 +141,12 @@ pub enum SceneError {
     /// The command was undone before it was applied.
     #[error("command was not applied")]
     NotApplied,
+    /// The node is not a mesh, so it has no mesh to edit.
+    #[error("node {} is not a mesh", .0.raw())]
+    NotAMesh(NodeId),
+    /// A mesh operator refused the edit (message from the operator).
+    #[error("mesh edit failed: {0}")]
+    MeshEdit(String),
     /// The parent / child links disagree (a bug, reported instead of panicking).
     #[error("scene links around node {} are inconsistent", .0.raw())]
     Inconsistent(NodeId),

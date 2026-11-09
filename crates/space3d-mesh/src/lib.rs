@@ -8,9 +8,11 @@ mod error;
 mod flat;
 mod geometry;
 mod halfedge;
+mod ops;
 pub mod primitives;
 mod validate;
 
 pub use error::MeshError;
 pub use flat::{FlatMesh, RayHit};
 pub use halfedge::{FaceId, HalfEdgeId, HalfEdgeMesh, VertexId};
+pub use ops::{OpResult, RegionMode, bevel_edges, extrude_faces, inset_faces};

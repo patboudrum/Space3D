@@ -13,6 +13,7 @@ use crate::outliner::EditRequest;
 use crate::scene_objects::{Preview, world_with_preview};
 use crate::{strings, theme};
 
+mod face_tools;
 mod gizmo;
 mod view;
 
@@ -60,6 +61,10 @@ pub(crate) struct ViewportContext<'a> {
 /// State of the viewport panel between frames.
 #[derive(Debug, Default)]
 pub(crate) struct ViewportPanel {
+    amounts: face_tools::ToolAmounts,
+    /// Where the face-tool buttons were drawn last frame (tests click them).
+    #[cfg(test)]
+    tool_rects: Vec<(space3d_core::MeshOp, Rect)>,
     texture: Option<TextureId>,
     frame: Option<ViewportFrame>,
     mode: SelectMode,
@@ -118,6 +123,7 @@ impl ViewportPanel {
         }
         self.pick_on_click(&response, rect, ctx, hovered_axis, alt, out);
         self.toolbar(ui, rect, ctx, out);
+        self.face_tools(ui, rect, ctx, out);
         self.overlay_texts(ui, rect, ctx);
         self.frame = Some(Self::camera_frame(ui, &response, rect, ppp));
     }

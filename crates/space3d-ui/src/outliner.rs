@@ -4,7 +4,7 @@
 //! applied by the shell through undo-able commands.
 
 use egui::{Key, RichText, Sense, TextEdit, Ui, collapsing_header::CollapsingState};
-use space3d_core::{NodeId, NodeKind, PrimitiveKind, Scene, Transform};
+use space3d_core::{MeshOp, NodeId, NodeKind, PrimitiveKind, Scene, Transform};
 
 use crate::{strings, theme};
 
@@ -39,6 +39,17 @@ pub(crate) enum EditRequest {
     },
     /// Forget the live preview without changing anything.
     CancelPreview,
+    /// Run a mesh operator on a face of a mesh node (one undo-able step).
+    MeshOp {
+        /// The edited node.
+        node: NodeId,
+        /// Face of its mesh the operator works on.
+        face: u32,
+        /// Which operator.
+        op: MeshOp,
+        /// Distance, thickness or width, in the node's local units.
+        amount: f64,
+    },
 }
 
 /// State of the outliner between frames.

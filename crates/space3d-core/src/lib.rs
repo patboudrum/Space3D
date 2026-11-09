@@ -2,17 +2,20 @@
 //!
 //! Headless by design (no UI or windowing dependency). Scene edits are only possible through
 //! [`Command`]s executed by a [`History`]; reading goes through [`Scene`]. Mesh nodes reference
-//! a [`PrimitiveKind`]; [`pick`] finds the mesh face under a world-space [`Ray`].
+//! a [`PrimitiveKind`] and may carry an edited [`SharedMesh`]; [`pick`] finds the mesh face under a world-space [`Ray`].
 
 mod command;
 mod commands;
+mod mesh_ops;
 mod pick;
 mod primitive;
 mod project;
 mod scene;
+mod shared_mesh;
 
 pub use command::{Command, DEFAULT_MAX_DEPTH, History};
-pub use commands::{AddNode, RemoveNode, RenameNode, ReparentNode, SetTransform};
+pub use commands::{AddNode, RemoveNode, RenameNode, ReparentNode, SetMesh, SetTransform};
+pub use mesh_ops::{MeshEdit, MeshOp, edit_face};
 pub use pick::{Pick, Ray, pick};
 pub use primitive::PrimitiveKind;
 pub use project::{
@@ -20,3 +23,4 @@ pub use project::{
     scene_to_json,
 };
 pub use scene::{Node, NodeId, NodeKind, Scene, SceneError, Subtree, Transform};
+pub use shared_mesh::SharedMesh;

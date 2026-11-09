@@ -252,3 +252,43 @@ fn open_surfaces_get_an_outline_too() {
     let img = read_rgba(&device, &queue, renderer.color_texture().expect("target"));
     assert!(count_orange(&img) > 40, "plane outline missing");
 }
+
+#[test]
+fn edited_meshes_render_and_unused_meshes_are_freed() {
+    use space3d_mesh::{RegionMode, extrude_faces};
+
+    let Some((device, queue)) = device() else {
+        return;
+    };
+    let mut renderer = renderer_with_cube(&device, &queue);
+    let cube = primitives::cube(2.0).unwrap();
+    let top = cube
+        .faces()
+        .find(|&f| cube.face_normal(f).dot(DVec3::Y) > 0.99)
+        .unwrap();
+    let tall = extrude_faces(&cube, &[top], 2.0, RegionMode::Region).unwrap();
+    const TALL: u64 = 1_001;
+    renderer.upload_mesh(TALL, &tall.mesh.flat_mesh());
+
+    let empty = shot(&device, &queue, &mut renderer, &[]);
+    let plain = shot(&device, &queue, &mut renderer, &[cube_at(1.0, false, None)]);
+    let edited = DrawObject {
+        mesh: TALL,
+        ..cube_at(1.0, false, None)
+    };
+    let stretched = shot(&device, &queue, &mut renderer, &[edited]);
+    assert!(
+        changed_pixels(&empty, &stretched) > changed_pixels(&empty, &plain) + 200,
+        "the extruded block must cover clearly more of the view than the cube"
+    );
+
+    renderer.retain_meshes(|key| key == TALL);
+    assert!(renderer.has_mesh(TALL));
+    assert!(!renderer.has_mesh(CUBE), "unused buffers are released");
+    let after = shot(&device, &queue, &mut renderer, &[cube_at(1.0, false, None)]);
+    assert_eq!(
+        changed_pixels(&empty, &after),
+        0,
+        "a freed mesh is skipped, not a crash"
+    );
+}

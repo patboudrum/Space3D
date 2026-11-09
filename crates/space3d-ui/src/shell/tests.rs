@@ -222,3 +222,68 @@ fn face_selection_follows_the_node_and_dies_with_it() {
         "no stale face after undo"
     );
 }
+
+/// Index of the +Y face of the cube.
+fn top_face() -> u32 {
+    let cube = PrimitiveKind::Cube.mesh();
+    cube.faces()
+        .find(|&f| cube.face_normal(f).dot(glam::DVec3::Y) > 0.99)
+        .unwrap()
+        .index() as u32
+}
+
+#[test]
+fn a_mesh_operator_is_one_undo_step_and_gets_a_new_gpu_identity() {
+    use space3d_core::MeshOp;
+    let (_, mut shell) = shell();
+    let id = shell.selection().unwrap();
+    let top = top_face();
+    shell.apply(EditRequest::SelectFace(id, top));
+    let before = shell.scene_objects()[0].clone();
+
+    shell.apply(EditRequest::MeshOp {
+        node: id,
+        face: top,
+        op: MeshOp::Extrude,
+        amount: 0.5,
+    });
+    assert!(shell.edit_error.is_none());
+    assert!(shell.has_unsaved_changes());
+    let after = shell.scene_objects()[0].clone();
+    assert_ne!(
+        after.mesh.id(),
+        before.mesh.id(),
+        "a new mesh needs new GPU buffers"
+    );
+    assert_eq!(after.mesh.face_count(), 10);
+    assert_eq!(after.face, Some(top), "the moved face stays selected");
+
+    shell.undo();
+    let undone = shell.scene_objects()[0].clone();
+    assert_eq!(
+        undone.mesh.id(),
+        before.mesh.id(),
+        "undo finds the old GPU buffers again"
+    );
+    shell.redo();
+    assert_eq!(shell.scene_objects()[0].mesh.id(), after.mesh.id());
+}
+
+#[test]
+fn a_refused_mesh_operator_reports_and_changes_nothing() {
+    use space3d_core::MeshOp;
+    let (_, mut shell) = shell();
+    let id = shell.selection().unwrap();
+    let before = shell.scene_objects();
+    shell.apply(EditRequest::MeshOp {
+        node: id,
+        face: top_face(),
+        op: MeshOp::Inset,
+        amount: 50.0,
+    });
+    assert!(shell.edit_error.is_some(), "the user is told why");
+    assert_eq!(shell.scene_objects(), before);
+    assert!(!shell.has_unsaved_changes());
+    shell.undo(); // nothing was recorded: must not undo the initial state or panic
+    assert_eq!(shell.scene_objects(), before);
+}

@@ -3,7 +3,7 @@
 use glam::DVec3;
 use space3d_mesh::FaceId;
 
-use crate::scene::{NodeId, NodeKind, Scene};
+use crate::scene::{NodeId, Scene};
 
 /// A half-line in world space.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -30,7 +30,7 @@ pub fn pick(scene: &Scene, ray: Ray) -> Option<Pick> {
     let mut best: Option<Pick> = None;
     for (id, _) in scene.walk() {
         let Some(node) = scene.node(id) else { continue };
-        let NodeKind::Mesh(kind) = node.kind else {
+        let Some(mesh) = node.mesh() else {
             continue;
         };
         let Some(world) = scene.world_matrix(id) else {
@@ -44,7 +44,7 @@ pub fn pick(scene: &Scene, ray: Ray) -> Option<Pick> {
         let inverse = world.inverse();
         let origin = inverse.transform_point3(ray.origin);
         let dir = inverse.transform_vector3(ray.dir);
-        if let Some(hit) = kind.mesh().raycast(origin, dir)
+        if let Some(hit) = mesh.raycast(origin, dir)
             && best.is_none_or(|b| hit.t < b.t)
         {
             best = Some(Pick {
