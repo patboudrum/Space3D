@@ -152,6 +152,7 @@ impl Shell {
         self.selection = scene.children(None).first().copied();
         self.face = None;
         self.preview = None;
+        self.face_preview = None;
         self.scene = scene;
         self.history.clear();
         self.files.path = path;

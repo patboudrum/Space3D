@@ -7,6 +7,9 @@ use space3d_core::{NodeId, Scene, SharedMesh, Transform};
 /// A transform being dragged: shown immediately, committed to the history on release.
 pub(crate) type Preview = Option<(NodeId, Transform)>;
 
+/// A mesh shown instead of a node's real one while a face is dragged.
+pub(crate) type MeshPreview = Option<(NodeId, SharedMesh)>;
+
 /// One mesh node ready to be drawn.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SceneObject {
@@ -42,12 +45,16 @@ pub(crate) fn collect(
     selection: Option<NodeId>,
     face: Option<u32>,
     preview: Preview,
+    mesh_preview: &MeshPreview,
 ) -> Vec<SceneObject> {
     scene
         .walk()
         .into_iter()
         .filter_map(|(id, _)| {
-            let mesh = scene.node(id)?.shared_mesh()?.clone();
+            let mesh = match mesh_preview {
+                Some((previewed, mesh)) if *previewed == id => mesh.clone(),
+                _ => scene.node(id)?.shared_mesh()?.clone(),
+            };
             let selected = selection == Some(id);
             Some(SceneObject {
                 node: id,
@@ -85,14 +92,14 @@ mod tests {
         let mut scene = Scene::new();
         let group = add(&mut scene, NodeKind::Group, 10.0, None);
         let child = add(&mut scene, cube, 1.0, Some(group));
-        let objects = collect(&scene, Some(child), Some(3), None);
+        let objects = collect(&scene, Some(child), Some(3), None, &None);
         assert_eq!(objects.len(), 1);
         assert_eq!(objects[0].node, child);
         assert!(objects[0].selected && objects[0].face == Some(3));
         assert_eq!(objects[0].world.w_axis.x, 11.0);
 
         let moved = Transform::from_translation(DVec3::new(20.0, 0.0, 0.0));
-        let objects = collect(&scene, None, Some(3), Some((group, moved)));
+        let objects = collect(&scene, None, Some(3), Some((group, moved)), &None);
         assert_eq!(
             objects[0].world.w_axis.x, 21.0,
             "child follows the previewed parent"

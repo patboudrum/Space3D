@@ -4,6 +4,7 @@
 //! applied by the shell through undo-able commands.
 
 use egui::{Key, RichText, Sense, TextEdit, Ui, collapsing_header::CollapsingState};
+use glam::DMat4;
 use space3d_core::{MeshOp, NodeId, NodeKind, PrimitiveKind, Scene, Transform};
 
 use crate::{strings, theme};
@@ -37,7 +38,25 @@ pub(crate) enum EditRequest {
         /// Transform when it ended.
         to: Transform,
     },
-    /// Forget the live preview without changing anything.
+    /// Show a face of a mesh node moved by `delta` (node-local space) while a gizmo is dragged.
+    PreviewFace {
+        /// The edited node.
+        node: NodeId,
+        /// Moved face (its vertices move; neighbours follow).
+        face: u32,
+        /// Transform applied to the face's vertices.
+        delta: DMat4,
+    },
+    /// The face drag ended: record one undo-able mesh change.
+    CommitFace {
+        /// The edited node.
+        node: NodeId,
+        /// Moved face.
+        face: u32,
+        /// Transform applied to the face's vertices.
+        delta: DMat4,
+    },
+    /// Forget the live preview (object or face) without changing anything.
     CancelPreview,
     /// Run a mesh operator on a face of a mesh node (one undo-able step).
     MeshOp {

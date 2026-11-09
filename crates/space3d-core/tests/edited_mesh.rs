@@ -219,3 +219,58 @@ fn edit_face_reports_bad_requests_as_errors() {
         Err(SceneError::NotAMesh(group))
     );
 }
+
+#[test]
+fn transform_face_moves_only_that_faces_vertices() {
+    use glam::DMat4;
+    use space3d_core::transform_face;
+    let (mut scene, mut history, id) = scene_with_cube();
+    let cube = PrimitiveKind::Cube.mesh();
+    let top = cube
+        .faces()
+        .find(|&f| cube.face_normal(f).dot(DVec3::Y) > 0.99)
+        .unwrap();
+    let moved = transform_face(
+        &scene,
+        id,
+        top.index() as u32,
+        DMat4::from_translation(DVec3::new(0.0, 1.0, 0.0)),
+    )
+    .unwrap();
+    assert!(
+        scene.node(id).unwrap().edited.is_none(),
+        "preview leaves the scene alone"
+    );
+    moved.validate().unwrap();
+    assert_eq!(moved.face_count(), cube.face_count(), "same topology");
+    let top_vertices = cube.face_vertices(top);
+    for v in cube.vertices() {
+        let (was, now) = (cube.position(v), moved.position(v));
+        if top_vertices.contains(&v) {
+            assert_eq!(now, was + DVec3::Y);
+        } else {
+            assert_eq!(now, was);
+        }
+    }
+    // Raising a face of a cube by its own height doubles the part above the middle: volume 8 + 4.
+    assert!((moved.signed_volume() - 12.0).abs() < 1e-9);
+
+    history
+        .execute(&mut scene, SetMesh::new(id, moved))
+        .unwrap();
+    let again = transform_face(&scene, id, top.index() as u32, DMat4::IDENTITY).unwrap();
+    assert_eq!(
+        again.positions(),
+        scene.node(id).unwrap().mesh().unwrap().positions()
+    );
+
+    let nan = DMat4::from_translation(DVec3::splat(f64::NAN));
+    assert!(matches!(
+        transform_face(&scene, id, 0, nan),
+        Err(SceneError::MeshEdit(_))
+    ));
+    assert!(matches!(
+        transform_face(&scene, id, 999, DMat4::IDENTITY),
+        Err(SceneError::MeshEdit(_))
+    ));
+}

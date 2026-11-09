@@ -287,3 +287,71 @@ fn a_refused_mesh_operator_reports_and_changes_nothing() {
     shell.undo(); // nothing was recorded: must not undo the initial state or panic
     assert_eq!(shell.scene_objects(), before);
 }
+
+#[test]
+fn a_face_drag_previews_live_and_commits_a_single_undo_step() {
+    let (_, mut shell) = shell();
+    let id = shell.selection().unwrap();
+    let top = top_face();
+    shell.apply(EditRequest::SelectFace(id, top));
+    let before = shell.scene_objects()[0].clone();
+    let up = glam::DMat4::from_translation(glam::DVec3::new(0.0, 0.5, 0.0));
+
+    shell.apply(EditRequest::PreviewFace {
+        node: id,
+        face: top,
+        delta: up,
+    });
+    let live = shell.scene_objects()[0].clone();
+    let (_, hi) = live.mesh.bounds().unwrap();
+    assert!(
+        (hi.y - 1.5).abs() < 1e-12,
+        "the viewport shows the moved face"
+    );
+    assert_eq!(live.face, Some(top));
+    assert!(
+        shell.scene().node(id).unwrap().edited.is_none(),
+        "scene untouched"
+    );
+    assert!(!shell.has_unsaved_changes());
+    shell.apply(EditRequest::CancelPreview);
+    assert_eq!(shell.scene_objects(), vec![before.clone()]);
+
+    shell.apply(EditRequest::PreviewFace {
+        node: id,
+        face: top,
+        delta: up,
+    });
+    shell.apply(EditRequest::CommitFace {
+        node: id,
+        face: top,
+        delta: up,
+    });
+    let moved = shell.scene_objects()[0].clone();
+    assert_eq!(moved.mesh.bounds().unwrap().1.y, 1.5);
+    assert!(shell.has_unsaved_changes());
+    assert_eq!(
+        shell.scene_objects()[0].face,
+        Some(top),
+        "the face stays selected"
+    );
+    shell.undo();
+    assert_eq!(shell.scene_objects()[0].mesh.id(), before.mesh.id());
+    shell.redo();
+    assert_eq!(shell.scene_objects()[0].mesh.id(), moved.mesh.id());
+}
+
+#[test]
+fn a_non_finite_face_move_is_refused_without_trace() {
+    let (_, mut shell) = shell();
+    let id = shell.selection().unwrap();
+    let before = shell.scene_objects();
+    shell.apply(EditRequest::CommitFace {
+        node: id,
+        face: top_face(),
+        delta: glam::DMat4::from_translation(glam::DVec3::splat(f64::NAN)),
+    });
+    assert!(shell.edit_error.is_some());
+    assert_eq!(shell.scene_objects(), before);
+    assert!(!shell.has_unsaved_changes());
+}

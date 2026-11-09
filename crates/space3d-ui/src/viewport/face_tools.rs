@@ -48,13 +48,15 @@ impl ViewportPanel {
         ui.scope_builder(builder, |ui| {
             let mut tool =
                 |ui: &mut Ui, op: MeshOp, amount: &mut f64, label: String, hint: String| {
-                    ui.add(
+                    let field = ui.add(
                         DragValue::new(amount)
                             .speed(0.01)
                             .fixed_decimals(2)
                             .range(-1000.0..=1000.0),
                     );
                     let response = ui.button(label).on_hover_text(hint);
+                    self.overlay_rects.push(field.rect);
+                    self.overlay_rects.push(response.rect);
                     #[cfg(test)]
                     self.tool_rects.push((op, response.rect));
                     if response.clicked() {

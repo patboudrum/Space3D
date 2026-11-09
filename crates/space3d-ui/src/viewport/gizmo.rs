@@ -43,6 +43,9 @@ pub(super) struct Target {
     pub world: DMat4,
     /// World matrix of its parent (identity for roots).
     pub parent_world: DMat4,
+    /// When set, the gizmo drives this face of the node's mesh: `local` is then the face's own
+    /// frame (its centre, in the node's space) and `parent_world` is the node's world matrix.
+    pub face: Option<u32>,
 }
 
 /// Handles of one gizmo, in world space.
@@ -196,6 +199,8 @@ fn tip_shape(mode: GizmoMode, from: Pos2, tip: Pos2, color: Color32) -> Shape {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) struct Drag {
     pub node: NodeId,
+    /// Face being moved instead of the whole node.
+    pub face: Option<u32>,
     mode: GizmoMode,
     axis: usize,
     /// Local transform when the drag started.
@@ -262,6 +267,7 @@ pub(super) fn begin(
     };
     Some(Drag {
         node: target.id,
+        face: target.face,
         mode,
         axis,
         start: target.local,

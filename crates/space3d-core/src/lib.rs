@@ -15,7 +15,7 @@ mod shared_mesh;
 
 pub use command::{Command, DEFAULT_MAX_DEPTH, History};
 pub use commands::{AddNode, RemoveNode, RenameNode, ReparentNode, SetMesh, SetTransform};
-pub use mesh_ops::{MeshEdit, MeshOp, edit_face};
+pub use mesh_ops::{MeshEdit, MeshOp, edit_face, transform_face};
 pub use pick::{Pick, Ray, pick};
 pub use primitive::PrimitiveKind;
 pub use project::{

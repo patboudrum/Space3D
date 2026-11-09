@@ -222,3 +222,8 @@ On n'utilise pas `eframe` : fenêtre winit + `egui_wgpu::winit::Painter` gérés
 - Coût O(n) par opération et par rendu de la clé (acceptable pour la modélisation, cf. ADR-0009).
 - L'UI n'opère que sur **une face** (pas de multi-sélection, pas de sélection d'arêtes) ; le bevel de l'UI chanfreine toutes les arêtes de la face sélectionnée.
 
+### Addendum P2.3b — gizmos sur la face sélectionnée
+- En mode Face avec une face sélectionnée, les gizmos agissent sur **les sommets de la face** (les faces voisines suivent car elles partagent ces sommets) ; sans face, ils agissent toujours sur l'objet. Le gizmo réutilise tel quel le code des objets : la cible est une « transformation virtuelle » (pivot = centre de la face, axes = ceux du nœud) dont le parent est le nœud ; l'UI en déduit la matrice `delta = nouvelle · ancienne⁻¹` (espace local du nœud) appliquée aux sommets (`HalfEdgeMesh::with_moved_vertices`, topologie inchangée, pas de reconstruction ni de validation).
+- Aperçu : `Shell::face_preview` remplace le maillage du nœud au dessin seulement (nouvelle identité GPU à chaque image du glisser, buffers libérés par `retain_meshes`) ; au relâchement, un seul `SetMesh` (un pas d'annulation), Échap annule sans trace.
+- Correctif associé : un appui sur un bouton ou un champ superposé au viewport ne démarre plus un glisser de gizmo (zones des boutons mémorisées d'une image à l'autre).
+

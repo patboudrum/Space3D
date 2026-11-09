@@ -2,6 +2,7 @@
 
 use glam::DVec3;
 
+use crate::error::MeshError;
 use crate::halfedge::{FaceId, HalfEdgeMesh, VertexId};
 
 impl HalfEdgeMesh {
@@ -76,5 +77,29 @@ impl HalfEdgeMesh {
             }
         }
         out
+    }
+
+    /// A copy of the mesh with `map` applied to the position of each listed vertex. The topology
+    /// is untouched, so nothing is rebuilt (cheap enough to run on every frame of a drag).
+    /// Fails if a vertex does not exist or a new position is not finite.
+    pub fn with_moved_vertices(
+        &self,
+        vertices: &[VertexId],
+        map: impl Fn(DVec3) -> DVec3,
+    ) -> Result<Self, MeshError> {
+        let mut out = self.clone();
+        for &v in vertices {
+            let slot = out
+                .positions
+                .get_mut(v.index())
+                .ok_or(MeshError::InvalidSelection {
+                    reason: "vertex does not exist",
+                })?;
+            *slot = map(*slot);
+            if !slot.is_finite() {
+                return Err(MeshError::NonFinitePosition { vertex: v.0 });
+            }
+        }
+        Ok(out)
     }
 }

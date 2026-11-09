@@ -120,6 +120,13 @@ impl Node {
         }
     }
 
+    /// Centre of a face of this node's mesh in the node's local space (`None` if there is no such face).
+    pub fn face_centroid(&self, face: u32) -> Option<DVec3> {
+        let mesh = self.mesh()?;
+        ((face as usize) < mesh.face_count())
+            .then(|| mesh.face_centroid(space3d_mesh::FaceId::from_index(face as usize)))
+    }
+
     /// Geometry of a mesh node (see [`Node::shared_mesh`]).
     pub fn mesh(&self) -> Option<&HalfEdgeMesh> {
         self.shared_mesh().map(SharedMesh::mesh)

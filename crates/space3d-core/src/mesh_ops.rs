@@ -3,6 +3,7 @@
 //! The editor selects one face at a time; this turns "extrude / inset / bevel the selected face"
 //! into a new [`SharedMesh`] that a [`SetMesh`](crate::SetMesh) command can install.
 
+use glam::DMat4;
 use space3d_mesh::{FaceId, RegionMode, bevel_edges, extrude_faces, inset_faces};
 
 use crate::scene::{NodeId, Scene, SceneError};
@@ -59,4 +60,30 @@ pub fn edit_face(
         mesh: SharedMesh::new(result.mesh),
         face: face.index() as u32,
     })
+}
+
+/// The mesh of node `node` with the vertices of `face` moved by `delta` (a transform in the
+/// node's local space). Neighbouring faces follow because they share those vertices. The scene is
+/// not modified: the result is either shown as a live preview or installed with `SetMesh`.
+pub fn transform_face(
+    scene: &Scene,
+    node: NodeId,
+    face: u32,
+    delta: DMat4,
+) -> Result<SharedMesh, SceneError> {
+    let mesh = scene
+        .node(node)
+        .ok_or(SceneError::NotFound(node))?
+        .mesh()
+        .ok_or(SceneError::NotAMesh(node))?;
+    let face = FaceId::from_index(face as usize);
+    if face.index() >= mesh.face_count() {
+        return Err(SceneError::MeshEdit(
+            "the selected face does not exist".into(),
+        ));
+    }
+    let moved = mesh
+        .with_moved_vertices(&mesh.face_vertices(face), |p| delta.transform_point3(p))
+        .map_err(|e| SceneError::MeshEdit(e.to_string()))?;
+    Ok(SharedMesh::new(moved))
 }

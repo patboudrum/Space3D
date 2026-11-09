@@ -29,6 +29,8 @@ pub struct Shell {
     face: Option<u32>,
     /// Gizmo drag in progress: shown live, committed to the history on release.
     preview: Preview,
+    /// Face drag in progress: the node's mesh with the face moved, shown instead of its real mesh.
+    face_preview: crate::scene_objects::MeshPreview,
     /// Camera of the last rendered 3D frame.
     view: Option<ViewportView>,
     files: files::FileState,
@@ -56,6 +58,7 @@ impl Shell {
             selection,
             face: None,
             preview: None,
+            face_preview: None,
             view: None,
             files: files::FileState::default(),
             settings: Settings::default(),

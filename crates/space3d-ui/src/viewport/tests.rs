@@ -358,3 +358,137 @@ fn face_tools_appear_only_with_a_face_in_face_mode_and_request_operators() {
     h.frame(vec![], Modifiers::NONE);
     assert!(h.panel.tool_rects.is_empty(), "no face: no face tools");
 }
+
+/// Index of the cube face looking at the camera (+Z).
+fn front_face() -> u32 {
+    let cube = PrimitiveKind::Cube.mesh();
+    cube.faces()
+        .find(|&f| cube.face_normal(f).dot(DVec3::Z) > 0.99)
+        .unwrap()
+        .index() as u32
+}
+
+/// A harness in face mode with the front face selected.
+fn face_harness() -> Harness {
+    let mut h = Harness::new();
+    h.selection = Some(h.cube);
+    h.face = Some(front_face());
+    h.hover();
+    h.frame(vec![key(Key::Num2)], Modifiers::NONE);
+    h
+}
+
+#[test]
+fn in_face_mode_the_gizmo_moves_the_face_not_the_object() {
+    let mut h = face_harness();
+    let face = front_face();
+    let requests = h.drag(
+        pos2(245.0, 150.0),
+        &[pos2(255.0, 150.0), pos2(285.0, 150.0)],
+        Modifiers::NONE,
+    );
+    assert!(
+        !requests.iter().any(|r| matches!(
+            r,
+            EditRequest::Select(_) | EditRequest::SelectFace(..) | EditRequest::Preview(..)
+        ) || matches!(r, EditRequest::Commit { .. })),
+        "the object must not be touched: {requests:?}"
+    );
+    let previews = requests
+        .iter()
+        .filter(|r| matches!(r, EditRequest::PreviewFace { .. }))
+        .count();
+    assert!(previews >= 2, "live preview missing: {requests:?}");
+    let [
+        ..,
+        EditRequest::CommitFace {
+            node,
+            face: f,
+            delta,
+        },
+    ] = requests.as_slice()
+    else {
+        panic!("the drag must end with one face commit: {requests:?}");
+    };
+    assert_eq!((*node, *f), (h.cube, face));
+    let shift = delta.w_axis.truncate();
+    assert!(shift.x > 0.5, "moved right: {shift:?}");
+    assert!(shift.y.abs() < 1e-6 && shift.z.abs() < 1e-6, "{shift:?}");
+    assert_eq!(
+        delta.transform_vector3(DVec3::Y),
+        DVec3::Y,
+        "pure translation"
+    );
+}
+
+#[test]
+fn face_gizmo_is_centred_on_the_face_and_other_tools_work() {
+    let mut h = face_harness();
+    // Same drag with the Scale tool (key R): the face is scaled about its own centre.
+    h.hover();
+    h.frame(vec![key(Key::R)], Modifiers::NONE);
+    let requests = h.drag(
+        pos2(245.0, 150.0),
+        &[pos2(255.0, 150.0), pos2(300.0, 150.0)],
+        Modifiers::SHIFT,
+    );
+    let [.., EditRequest::CommitFace { delta, .. }] = requests.as_slice() else {
+        panic!("{requests:?}");
+    };
+    // The face centre (0, 0, 1) is the fixed point of a scale about the centre.
+    let centre = delta.transform_point3(DVec3::new(0.0, 0.0, 1.0));
+    assert!(
+        centre.distance(DVec3::new(0.0, 0.0, 1.0)) < 1e-9,
+        "{centre:?}"
+    );
+    let corner = delta.transform_point3(DVec3::new(1.0, 1.0, 1.0));
+    assert!(corner.x > 1.05 && corner.y > 1.05, "grew: {corner:?}");
+}
+
+#[test]
+fn escape_cancels_a_face_drag() {
+    let mut h = face_harness();
+    let from = pos2(245.0, 150.0);
+    h.frame(vec![Event::PointerMoved(from)], Modifiers::NONE);
+    h.frame(
+        vec![button(from, PointerButton::Primary, true, Modifiers::NONE)],
+        Modifiers::NONE,
+    );
+    h.frame(
+        vec![Event::PointerMoved(pos2(275.0, 150.0))],
+        Modifiers::NONE,
+    );
+    let (_, escape) = h.frame(vec![key(Key::Escape)], Modifiers::NONE);
+    assert!(escape.contains(&EditRequest::CancelPreview), "{escape:?}");
+    let (_, release) = h.frame(
+        vec![button(
+            pos2(275.0, 150.0),
+            PointerButton::Primary,
+            false,
+            Modifiers::NONE,
+        )],
+        Modifiers::NONE,
+    );
+    assert!(
+        !release
+            .iter()
+            .any(|r| matches!(r, EditRequest::CommitFace { .. }))
+    );
+}
+
+#[test]
+fn face_mode_without_a_face_still_moves_the_object() {
+    let mut h = Harness::new();
+    h.selection = Some(h.cube);
+    h.hover();
+    h.frame(vec![key(Key::Num2)], Modifiers::NONE);
+    let requests = h.drag(
+        pos2(245.0, 150.0),
+        &[pos2(255.0, 150.0), pos2(285.0, 150.0)],
+        Modifiers::NONE,
+    );
+    assert!(
+        matches!(requests.last(), Some(EditRequest::Commit { .. })),
+        "{requests:?}"
+    );
+}

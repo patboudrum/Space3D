@@ -13,6 +13,7 @@ fn rect() -> Rect {
 
 fn target(local: Transform, parent_world: DMat4) -> Target {
     Target {
+        face: None,
         // A fake id: only used as an opaque label here.
         id: node_id(),
         local,

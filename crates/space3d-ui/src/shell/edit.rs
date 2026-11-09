@@ -3,7 +3,7 @@
 use glam::DVec3;
 use space3d_core::{
     AddNode, NodeKind, RemoveNode, RenameNode, ReparentNode, SceneError, SetMesh, SetTransform,
-    Transform, edit_face,
+    Transform, edit_face, transform_face,
 };
 
 use super::Shell;
@@ -15,14 +15,14 @@ use crate::viewport::ViewportView;
 impl Shell {
     /// Undoes the last edit (no-op if there is none).
     pub fn undo(&mut self) {
-        self.preview = None;
+        self.clear_previews();
         let result = self.history.undo(&mut self.scene);
         self.finish_history_step(result);
     }
 
     /// Redoes the last undone edit (no-op if there is none).
     pub fn redo(&mut self) {
-        self.preview = None;
+        self.clear_previews();
         let result = self.history.redo(&mut self.scene);
         self.finish_history_step(result);
     }
@@ -53,9 +53,26 @@ impl Shell {
                 self.preview = Some((node, transform));
                 return;
             }
-            EditRequest::CancelPreview => {
-                self.preview = None;
+            EditRequest::PreviewFace { node, face, delta } => {
+                match transform_face(scene, node, face, delta) {
+                    Ok(mesh) => self.face_preview = Some((node, mesh)),
+                    Err(err) => {
+                        tracing::error!("face preview failed: {err}");
+                        self.face_preview = None;
+                    }
+                }
                 return;
+            }
+            EditRequest::CancelPreview => {
+                self.clear_previews();
+                return;
+            }
+            EditRequest::CommitFace { node, face, delta } => {
+                self.face_preview = None;
+                match transform_face(scene, node, face, delta) {
+                    Ok(mesh) => self.history.execute(scene, SetMesh::new(node, mesh)),
+                    Err(err) => Err(err),
+                }
             }
             EditRequest::Commit { node, from, to } => {
                 self.preview = None;
@@ -99,6 +116,12 @@ impl Shell {
         self.finish_edit(result);
     }
 
+    /// Drops the live gizmo previews (object and face).
+    fn clear_previews(&mut self) {
+        self.preview = None;
+        self.face_preview = None;
+    }
+
     /// Reports a failed edit (log + status bar) and drops a selection that no longer exists.
     fn finish_edit(&mut self, result: Result<(), SceneError>) {
         match result {
@@ -123,7 +146,13 @@ impl Shell {
 
     /// Mesh nodes to draw in the 3D viewport (with the live gizmo preview applied).
     pub fn scene_objects(&self) -> Vec<SceneObject> {
-        scene_objects::collect(&self.scene, self.selection, self.face, self.preview)
+        scene_objects::collect(
+            &self.scene,
+            self.selection,
+            self.face,
+            self.preview,
+            &self.face_preview,
+        )
     }
 
     /// Tells the shell where the 3D camera is (needed for picking and gizmos).

@@ -6,15 +6,15 @@ use egui::{
     Align, Align2, Button, FontId, Key, Layout, Modifiers, PointerButton, Rect, RichText, Sense,
     TextureId, Ui, UiBuilder, Vec2, pos2,
 };
-use glam::DMat4;
 use space3d_core::{NodeId, Scene, Transform, pick};
 
 use crate::outliner::EditRequest;
-use crate::scene_objects::{Preview, world_with_preview};
+use crate::scene_objects::Preview;
 use crate::{strings, theme};
 
 mod face_tools;
 mod gizmo;
+mod gizmo_drive;
 mod view;
 
 pub use gizmo::GizmoMode;
@@ -62,6 +62,8 @@ pub(crate) struct ViewportContext<'a> {
 #[derive(Debug, Default)]
 pub(crate) struct ViewportPanel {
     amounts: face_tools::ToolAmounts,
+    /// Buttons drawn over the viewport last frame: a press there never starts a gizmo drag.
+    overlay_rects: Vec<Rect>,
     /// Where the face-tool buttons were drawn last frame (tests click them).
     #[cfg(test)]
     tool_rects: Vec<(space3d_core::MeshOp, Rect)>,
@@ -180,77 +182,6 @@ impl ViewportPanel {
         self.mode = mode;
     }
 
-    /// The selected node as the gizmo needs it (with the live preview applied).
-    fn gizmo_target(&self, ctx: &ViewportContext) -> Option<gizmo::Target> {
-        let id = ctx.selection?;
-        let node = ctx.scene.node(id)?;
-        let local = match ctx.preview {
-            Some((previewed, t)) if previewed == id => t,
-            _ => node.transform,
-        };
-        let parent_world = match node.parent {
-            Some(parent) => world_with_preview(ctx.scene, parent, ctx.preview)?,
-            None => DMat4::IDENTITY,
-        };
-        Some(gizmo::Target {
-            id,
-            local,
-            world: parent_world * local.matrix(),
-            parent_world,
-        })
-    }
-
-    /// Starts, follows and ends a gizmo drag; the scene only changes when it ends.
-    fn drive_drag(
-        &mut self,
-        ui: &Ui,
-        response: &egui::Response,
-        rect: Rect,
-        ctx: &ViewportContext,
-        target: Option<&gizmo::Target>,
-        out: &mut Vec<EditRequest>,
-    ) {
-        let alt = ui.input(|i| i.modifiers.alt);
-        if self.drag.is_none()
-            && response.drag_started_by(PointerButton::Primary)
-            && !alt
-            && let (Some(t), Some(view)) = (target, ctx.view)
-            && let Some(origin) = ui.input(|i| i.pointer.press_origin())
-            && let Some(axis) = gizmo::hit_test(&view, rect, self.tool, t, origin)
-        {
-            self.drag = gizmo::begin(&view, rect, self.tool, t, axis, view.ray(origin, rect));
-            self.last_preview = None;
-        }
-        let Some(drag) = self.drag else {
-            return;
-        };
-        if !ctx.scene.contains(drag.node) || ui.input(|i| i.key_pressed(Key::Escape)) {
-            self.drag = None;
-            out.push(EditRequest::CancelPreview);
-            return;
-        }
-        if response.dragged_by(PointerButton::Primary)
-            && let (Some(view), Some(pos)) = (ctx.view, ui.input(|i| i.pointer.latest_pos()))
-        {
-            let uniform = ui.input(|i| i.modifiers.shift);
-            if let Some(transform) = gizmo::update(&drag, view.ray(pos, rect), uniform) {
-                self.last_preview = Some(transform);
-                out.push(EditRequest::Preview(drag.node, transform));
-            }
-        }
-        if response.drag_stopped() {
-            self.drag = None;
-            match self.last_preview.take() {
-                Some(to) if to != drag.start => out.push(EditRequest::Commit {
-                    node: drag.node,
-                    from: drag.start,
-                    to,
-                }),
-                _ => out.push(EditRequest::CancelPreview),
-            }
-        }
-    }
-
     /// A plain click selects what is under the pointer (or clears the selection).
     fn pick_on_click(
         &self,
@@ -284,6 +215,8 @@ impl ViewportPanel {
         ctx: &ViewportContext,
         out: &mut Vec<EditRequest>,
     ) {
+        self.overlay_rects.clear();
+        let mut rects = Vec::new();
         let builder = UiBuilder::new()
             .max_rect(rect.shrink(8.0))
             .layout(Layout::right_to_left(Align::TOP));
@@ -291,11 +224,11 @@ impl ViewportPanel {
             let mut tool_button = |ui: &mut Ui, tool: GizmoMode, label: String, key: &str| {
                 let text = format!("{label} ({key})");
                 let selected = self.tool == tool;
-                if ui
+                let response = ui
                     .add(Button::selectable(selected, RichText::new(label)))
-                    .on_hover_text(text)
-                    .clicked()
-                {
+                    .on_hover_text(text);
+                rects.push(response.rect);
+                if response.clicked() {
                     self.tool = tool;
                 }
             };
@@ -306,13 +239,16 @@ impl ViewportPanel {
             let mut mode_button = |ui: &mut Ui, mode: SelectMode, label: String, key: &str| {
                 let selected = self.mode == mode;
                 let button = Button::selectable(selected, RichText::new(label));
-                if ui.add(button).on_hover_text(format!("({key})")).clicked() {
+                let response = ui.add(button).on_hover_text(format!("({key})"));
+                rects.push(response.rect);
+                if response.clicked() {
                     self.set_mode(mode, ctx, out);
                 }
             };
             mode_button(ui, SelectMode::Face, strings::mode_face(), "2");
             mode_button(ui, SelectMode::Object, strings::mode_object(), "1");
         });
+        self.overlay_rects.extend(rects);
     }
 
     /// Gesture cheat-sheet (bottom left) and the selected face (top left).
