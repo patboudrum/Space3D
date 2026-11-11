@@ -12,4 +12,5 @@ workspace = true
 
 [dependencies]
 glam.workspace = true
+manifold-rust.workspace = true
 thiserror.workspace = true

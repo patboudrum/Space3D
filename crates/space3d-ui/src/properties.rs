@@ -1,4 +1,5 @@
-//! The Properties panel: the modifier stack (mirror, array) of the selected mesh node.
+//! The Properties panel: the modifier stack (mirror, array) of the selected mesh node, and the
+//! boolean section (`boolean.rs`).
 //!
 //! The panel only reads the scene. Discrete changes (add, remove, reorder, checkboxes, the axis)
 //! are sent at once as one [`EditRequest::SetModifiers`]; a number being dragged or typed is kept
@@ -14,11 +15,15 @@ use crate::outliner::EditRequest;
 use crate::strings::{self, PropText};
 use crate::theme;
 
+mod boolean;
+
 /// State of the panel between frames.
 #[derive(Debug, Default)]
 pub(crate) struct PropertiesPanel {
     /// Stack being edited by a drag or typing, not yet sent.
     draft: Option<(NodeId, Vec<Modifier>)>,
+    /// Operation and second object picked in the boolean section.
+    boolean: boolean::BooleanChoice,
     /// Where the widgets of the last frame were (tests click on them).
     #[cfg(test)]
     pub(crate) marks: Vec<(String, egui::Rect)>,
@@ -75,6 +80,9 @@ impl PropertiesPanel {
             ui.label(RichText::new(&node.name).strong().size(15.0));
             ui.add_space(6.0);
             self.modifiers(ui, node, requests);
+            ui.add_space(6.0);
+            ui.separator();
+            self.boolean(ui, scene, node, requests);
         });
     }
 

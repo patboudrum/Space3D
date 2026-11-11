@@ -5,7 +5,9 @@
 
 use egui::{Key, RichText, Sense, TextEdit, Ui, collapsing_header::CollapsingState};
 use glam::DMat4;
-use space3d_core::{MeshOp, Modifier, NodeId, NodeKind, PrimitiveKind, Scene, Transform};
+use space3d_core::{
+    BooleanOp, MeshOp, Modifier, NodeId, NodeKind, PrimitiveKind, Scene, Transform,
+};
 
 use crate::{strings, theme};
 
@@ -64,6 +66,15 @@ pub(crate) enum EditRequest {
         node: NodeId,
         /// The new stack.
         modifiers: Vec<Modifier>,
+    },
+    /// Replace the mesh of `target` with `target op tool` and delete `tool` (one undo-able step).
+    Boolean {
+        /// The node that receives the result.
+        target: NodeId,
+        /// The second operand, consumed by the operation.
+        tool: NodeId,
+        /// Which boolean.
+        op: BooleanOp,
     },
     /// Run a mesh operator on a face of a mesh node (one undo-able step).
     MeshOp {

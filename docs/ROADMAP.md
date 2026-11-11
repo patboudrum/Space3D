@@ -23,7 +23,7 @@ Phases marquées *(ajoutée)* : détail non précisé dans le prompt initial, à
 - [x] **P2.3** Extrude / inset / bevel. DoD : opérateurs testés (topologie valide). *(inclut le stockage du maillage édité dans le nœud, format projet v2, boutons dans le viewport)*
 - [x] **P2.3b** Gizmos sur la face sélectionnée (déplacer / tourner / échelle autour de son centre, aperçu en direct, un pas d'annulation). *(mini-phase ajoutée à la demande de l'utilisateur ; une seule face, sans multi-sélection)*
 - [x] **P2.4** Mirror / array. DoD : symétrie et répétition non destructives. *(pile de modificateurs sur le nœud, ADR-0012, format projet v3)*
-- [ ] **P2.5** Booléens (ADR sur la bibliothèque avant la phase). DoD : union/différence/intersection robustes sur cas tests.
+- [x] **P2.5** Booléens (ADR sur la bibliothèque avant la phase). DoD : union/différence/intersection robustes sur cas tests.
 - [ ] **P2.6** Import/export glTF 2.0 + OBJ. DoD : round-trip testé.
 - [ ] **P2.7** Matériaux de base + UV triplanaires. DoD : matériau assignable par objet/face, visible dans le viewport.
 
@@ -88,6 +88,7 @@ Phases marquées *(ajoutée)* : détail non précisé dans le prompt initial, à
 - [ ] **P9.6** Bases d'accessibilité (contraste, taille de police, AccessKit).
 - [ ] *(extra, issu de P2.3)* Modélisation : multi-sélection de faces et sélection d'arêtes/sommets (mode Région/Individuel et bevel d'arêtes choisies dans l'UI), bevel à plusieurs segments / profil arrondi, bevel sur sommets de bord et de valence > 3, transformation d'une *sélection* de faces/arêtes/sommets avec le gizmo (une seule face est faite en P2.3b), valeurs des opérateurs modifiables au glisser avec aperçu, raccourcis clavier des opérateurs.
 - [ ] *(extra, issu de P2.4)* Modificateurs : aperçu en direct pendant le glissement d'un paramètre, « Appliquer » (cuire la pile dans le maillage de base), réseau radial / avec rotation et copies fusionnées, miroir autour d'un autre objet ou d'un centre, découpe (clip) du miroir, symétrie appliquée aussi à la modélisation (éditer une face = éditer son reflet), glisser-déposer pour réordonner.
+- [ ] *(extra, issu de P2.5)* Booléens : exécution hors du thread UI avec progression et annulation (fournies par `manifold-rust`), booléen non destructif (modificateur référençant un autre objet), option « garder le second objet », plusieurs outils à la fois, aperçu avant d'appliquer, fusion optimale des faces coplanaires et suppression des sommets alignés, messages d'erreur traduits.
 - [ ] *(extra, issu de P1.6)* Panneau Journal : afficher en direct la fin du fichier de log (aujourd'hui il indique seulement son emplacement) ; langues supplémentaires au-delà de FR/EN ; sélecteur de langue au premier lancement si besoin.
 
 ## Step 10 — Packaging & release (`step-10-release`) *(phases ajoutées)*
@@ -101,5 +102,4 @@ Phases marquées *(ajoutée)* : détail non précisé dans le prompt initial, à
 
 ## Questions ouvertes
 - Titulaire du copyright dans `NOTICE` et statut des images produites (voir ADR-0002).
-- Bibliothèque de booléens (ADR avant P2.5).
 - `ray_query` wgpu comme accélération optionnelle (Step 7, ADR si retenu).

@@ -20,4 +20,7 @@ pub use modifiers::{
     ArrayParams, Axis, Evaluation, MAX_ARRAY_COUNT, MAX_MODIFIED_FACES, MirrorParams, ModifiedMesh,
     Modifier, ModifierKind, evaluate,
 };
-pub use ops::{OpResult, RegionMode, bevel_edges, extrude_faces, inset_faces};
+pub use ops::{
+    BooleanOp, MAX_BOOLEAN_TRIANGLES, OpResult, RegionMode, bevel_edges, boolean, extrude_faces,
+    inset_faces,
+};

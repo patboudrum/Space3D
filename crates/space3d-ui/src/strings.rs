@@ -3,7 +3,7 @@
 //! Every function returns the text in the language currently selected on this thread, so a
 //! language switch shows up on the next frame. Keys live in `assets/i18n/{fr,en}.ftl`.
 
-use space3d_core::{ModifierKind, NodeKind, PrimitiveKind};
+use space3d_core::{BooleanOp, ModifierKind, NodeKind, PrimitiveKind};
 use space3d_i18n::{t, t_args};
 
 use crate::workspace::{Panel, Workspace};
@@ -263,6 +263,24 @@ pub fn modifier_hint(kind: &ModifierKind) -> String {
     })
 }
 
+/// Name of a boolean operation.
+pub fn boolean_op(op: BooleanOp) -> String {
+    t(match op {
+        BooleanOp::Union => "boolean-union",
+        BooleanOp::Difference => "boolean-difference",
+        BooleanOp::Intersection => "boolean-intersection",
+    })
+}
+
+/// Tooltip of a boolean operation.
+pub fn boolean_op_hint(op: BooleanOp) -> String {
+    t(match op {
+        BooleanOp::Union => "boolean-union-hint",
+        BooleanOp::Difference => "boolean-difference-hint",
+        BooleanOp::Intersection => "boolean-intersection-hint",
+    })
+}
+
 /// Texts of the Properties panel.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PropText {
@@ -285,6 +303,12 @@ pub enum PropText {
     MoveDown,
     Remove,
     Skipped,
+    Boolean,
+    BooleanHint,
+    BooleanWith,
+    BooleanChoose,
+    BooleanApply,
+    BooleanNoTool,
 }
 
 /// A Properties-panel text in the current language.
@@ -309,5 +333,11 @@ pub fn properties(text: PropText) -> String {
         PropText::MoveDown => "modifier-move-down",
         PropText::Remove => "modifier-remove",
         PropText::Skipped => "modifier-skipped",
+        PropText::Boolean => "props-boolean",
+        PropText::BooleanHint => "props-boolean-hint",
+        PropText::BooleanWith => "props-boolean-with",
+        PropText::BooleanChoose => "props-boolean-choose",
+        PropText::BooleanApply => "props-boolean-apply",
+        PropText::BooleanNoTool => "props-boolean-no-tool",
     })
 }

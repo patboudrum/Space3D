@@ -2,8 +2,8 @@
 
 use glam::DVec3;
 use space3d_core::{
-    AddNode, NodeKind, RemoveNode, RenameNode, ReparentNode, SceneError, SetMesh, SetModifiers,
-    SetTransform, Transform, edit_face, transform_face,
+    AddNode, BooleanNodes, NodeKind, RemoveNode, RenameNode, ReparentNode, SceneError, SetMesh,
+    SetModifiers, SetTransform, Transform, edit_face, transform_face,
 };
 
 use super::Shell;
@@ -82,6 +82,17 @@ impl Shell {
             EditRequest::SetModifiers { node, modifiers } => self
                 .history
                 .execute(scene, SetModifiers::new(node, modifiers)),
+            EditRequest::Boolean { target, tool, op } => {
+                let result = self
+                    .history
+                    .execute(scene, BooleanNodes::new(target, tool, op));
+                if result.is_ok() {
+                    // The face indices of the result are unrelated to the old ones.
+                    self.selection = Some(target);
+                    self.face = None;
+                }
+                result
+            }
             EditRequest::MeshOp {
                 node,
                 face,

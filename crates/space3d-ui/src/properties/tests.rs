@@ -2,12 +2,14 @@
 
 use egui::{Event, Modifiers, PointerButton, RawInput, Rect, Vec2, pos2};
 use space3d_core::{
-    AddNode, ArrayParams, History, MirrorParams, Modifier, ModifierKind, NodeId, NodeKind,
-    PrimitiveKind, Scene, SetMesh, SetModifiers, SharedMesh,
+    AddNode, ArrayParams, BooleanNodes, History, MirrorParams, Modifier, ModifierKind, NodeId,
+    NodeKind, PrimitiveKind, Scene, SetMesh, SetModifiers, SharedMesh,
 };
 use space3d_i18n::Language;
 
 use super::*;
+
+mod boolean;
 
 struct Harness {
     egui: egui::Context,
@@ -97,10 +99,16 @@ impl Harness {
     /// Applies the requests like the shell does, right after the frame.
     fn apply(&mut self, requests: &[EditRequest]) {
         for request in requests {
-            if let EditRequest::SetModifiers { node, modifiers } = request {
-                self.history
+            match request {
+                EditRequest::SetModifiers { node, modifiers } => self
+                    .history
                     .execute(&mut self.scene, SetModifiers::new(*node, modifiers.clone()))
-                    .unwrap();
+                    .unwrap(),
+                EditRequest::Boolean { target, tool, op } => self
+                    .history
+                    .execute(&mut self.scene, BooleanNodes::new(*target, *tool, *op))
+                    .unwrap(),
+                _ => {}
             }
         }
     }

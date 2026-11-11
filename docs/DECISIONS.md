@@ -248,3 +248,35 @@ On n'utilise pas `eframe` : fenêtre winit + `egui_wgpu::winit::Painter` gérés
 - Pas d'aperçu en direct pendant le glissement d'un paramètre (le résultat s'affiche au relâchement) ; pas de « Appliquer » (cuire la pile dans le maillage de base) ni de réseau radial : au besoin, voir la roadmap (Step 9).
 - Les booléens (P2.5) pourront partir du maillage évalué ou de la base, au choix de leur ADR.
 
+
+## ADR-0013 — Booléens de maillage : `manifold-rust`, opération destructive entre deux nœuds
+
+- **Date** : 2026-11-10
+- **Statut** : Accepté (bibliothèque choisie par l'utilisateur avant la phase P2.5)
+
+### Contexte
+Les booléens robustes (faces coplanaires, contacts, imbrications) sont un sujet difficile ; la proposition technique prévoyait de trancher entre Manifold (C++) et une crate Rust. Quatre options ont été comparées :
+
+| Option | Licence | Constat |
+|---|---|---|
+| **`manifold-rust` 0.19.2** (retenue) | Apache-2.0 | Portage pur Rust de Manifold + second moteur « robuste » en arithmétique exacte. ~64k lignes, 0 `unsafe`, 6 crates ajoutées au `Cargo.lock` (`clipper2-rust` BSL-1.0, `dashu-*` et `num-modular` MIT/Apache-2.0). Apporte annulation/progression et identifiant de face source. Jeune : première version en juillet 2026, 15 versions. |
+| `boolmesh` 0.2.2 | MPL-2.0 | Réécriture pure Rust inspirée de Manifold, 4,6k lignes, seule dépendance `glam` (0.32, en double avec notre 0.34). Mêmes résultats géométriques sur le banc d'essai ; erreurs en `String`, résultat vide signalé comme une erreur, entrées manifold seulement. |
+| `manifold-csg` 0.4.1 (FFI C++) | Apache-2.0/MIT | Bibliothèque de référence, mais le build clone `manifold3d` par git et le compile (git + cmake + C++ + réseau sur chaque machine et en CI, Windows non vérifiable ici). **Non compilée ni testée.** |
+| Implémentation maison | — | Écartée : hors budget d'une phase, moins fiable. |
+
+Banc d'essai (Linux, hors dépôt) sur les deux crates pur Rust : 14 configurations × 3 opérations (recouvrement de coin, décalage quelconque, côtés coplanaires, contact par une face / une arête, cubes identiques, disjoints, imbriqués, affleurants, cylindre traversant, sphères, tore). Volumes identiques entre les deux et exacts là où ils sont connus (34 cas), résultats fermés et acceptés par `from_polygons`, relance identique bit à bit ; 2 sphères de 65k triangles : 81 ms (`manifold-rust`) contre 155 ms.
+
+### Décision
+- **`space3d-mesh::boolean(a, b, b_to_a, op)`** (`ops/boolean.rs`) : `BooleanOp::{Union, Difference, Intersection}`, `b` amené dans l'espace de `a` par `b_to_a` (un déterminant négatif retourne l'enroulement). Les deux maillages doivent être **fermés**. La bibliothèque n'apparaît dans aucune API publique : elle reste remplaçable derrière cette fonction.
+- **Moteur `Auto`** : pipeline exact de Manifold si les opérandes sont sains, moteur robuste si l'un d'eux se recoupe lui-même (copies en recouvrement d'un réseau, face tirée à travers une autre).
+- **Jamais de plantage** : statuts de la bibliothèque convertis en `MeshError`, appel entouré d'un `catch_unwind`, plafond de 2 000 000 de triangles en entrée, **résultat vide = erreur** (`a − a`, intersection disjointe) plutôt qu'un maillage sans face.
+- **Polygones plutôt que triangles** : la bibliothèque rend des triangles ; ceux qui partagent une arête et un plan sont refusionnés (glouton) en polygones **convexes**, sans supprimer de sommet. Les faces restent sélectionnables comme des faces et la triangulation en éventail reste exacte : la triangulation de faces concaves annoncée par l'ADR-0009 n'est donc pas nécessaire. Si la fusion produisait un maillage refusé, on retombe sur les triangles.
+- **Opération destructive entre deux nœuds** (`space3d-core::BooleanNodes`) : le nœud *cible* reçoit `cible op outil` comme nouveau maillage de base, exprimé dans son repère local (il ne bouge pas) ; le nœud *outil* est supprimé ; **un seul pas d'annulation**. Les maillages utilisés sont ceux **affichés** (après modificateurs) avec les transformations monde : la pile de la cible est donc cuite dans le résultat puis vidée (réponse à la question laissée par l'ADR-0012). Refus sans effet : même nœud, nœud non maillage, outil avec enfants (ils seraient supprimés avec lui), cible ou outil aplati (échelle nulle), échec du booléen.
+- **UI** : section « Booléen » du panneau Propriétés (opération, second objet parmi les maillages sans enfant, « Appliquer »). Pas de nouveau format de projet : le résultat est un maillage édité ordinaire (v2/v3).
+- **`serde_json` avec `float_roundtrip`** : sans cette option, un `f64` quelconque pouvait revenir d'un fichier projet avec un ulp d'écart (le défaut existait depuis P1.5, les coordonnées produites par les booléens l'ont révélé).
+
+### Conséquences
+- Dépendance figée (`=0.19.2`) et jeune : toute montée de version repasse par les tests de volumes exacts de `space3d-mesh/tests/boolean.rs`. Si elle devait être abandonnée, `boolmesh` est le remplaçant naturel (même famille d'algorithmes).
+- Le booléen s'exécute **sur le thread UI**, sans progression ni annulation (quelques ms sur des maillages de modélisation, ~0,1 s pour 130k triangles ; le moteur robuste est plus lent et **n'a pas été chronométré**). La bibliothèque fournit jeton d'annulation et progression : à brancher quand les tâches longues auront leur infrastructure.
+- La fusion gloutonne n'est pas optimale (une face en L peut rester en trois morceaux au lieu de deux) et les sommets alignés le long d'une couture sont conservés.
+- Pas de booléen non destructif (modificateur référençant un autre objet), ni d'identifiant de face source remonté jusqu'à l'éditeur (utile aux matériaux par face, P2.7) : voir la roadmap.

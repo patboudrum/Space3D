@@ -145,7 +145,7 @@ Space3D/
 | OBJ | `tobj` | MIT |
 | Images | `image`, `exr` (OpenEXR 16/32 bits) | MIT/Apache-2.0 ; BSD-3 |
 | Débruitage | `oidn` (Intel OIDN 2.5) | Apache-2.0 |
-| Booléens | à trancher en P2.5 (Manifold, Apache-2.0, ou crate Rust) | — |
+| Booléens | `manifold-rust` (portage pur Rust de Manifold, ADR-0013) | Apache-2.0 |
 | Sérialisation | `serde`, `ron`/`serde_json` (+ `zstd` optionnel) | MIT/Apache-2.0 |
 | i18n | `fluent` / `fluent-bundle` + `sys-locale` | Apache-2.0/MIT |
 | Logs / erreurs | `tracing`, `thiserror`, `anyhow` | MIT/Apache-2.0 |

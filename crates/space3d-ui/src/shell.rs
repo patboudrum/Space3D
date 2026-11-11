@@ -342,4 +342,6 @@ mod files;
 mod session;
 
 #[cfg(test)]
+mod boolean_tests;
+#[cfg(test)]
 mod tests;

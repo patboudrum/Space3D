@@ -4,6 +4,7 @@
 //! [`Command`]s executed by a [`History`]; reading goes through [`Scene`]. Mesh nodes reference
 //! a [`PrimitiveKind`] and may carry an edited [`SharedMesh`]; [`pick`] finds the mesh face under a world-space [`Ray`].
 
+mod boolean;
 mod command;
 mod commands;
 mod mesh_ops;
@@ -14,6 +15,7 @@ mod project;
 mod scene;
 mod shared_mesh;
 
+pub use boolean::{BooleanNodes, boolean_nodes};
 pub use command::{Command, DEFAULT_MAX_DEPTH, History};
 pub use commands::{
     AddNode, RemoveNode, RenameNode, ReparentNode, SetMesh, SetModifiers, SetTransform,
@@ -28,4 +30,6 @@ pub use project::{
 };
 pub use scene::{Node, NodeId, NodeKind, Scene, SceneError, Subtree, Transform};
 pub use shared_mesh::SharedMesh;
-pub use space3d_mesh::{ArrayParams, Axis, MAX_ARRAY_COUNT, MirrorParams, Modifier, ModifierKind};
+pub use space3d_mesh::{
+    ArrayParams, Axis, BooleanOp, MAX_ARRAY_COUNT, MirrorParams, Modifier, ModifierKind,
+};

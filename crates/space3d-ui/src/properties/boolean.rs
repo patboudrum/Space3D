@@ -1,0 +1,135 @@
+//! The "Boolean" section of the Properties panel: combine the selected mesh with another one.
+//!
+//! The choice (operation, second object) is UI state kept between frames; "Apply" sends one
+//! [`EditRequest::Boolean`], which the shell runs as a single undo-able command (ADR-0013).
+
+use egui::{ComboBox, RichText, Ui};
+use space3d_core::{BooleanOp, Node, NodeId, Scene};
+
+use super::PropertiesPanel;
+use crate::outliner::EditRequest;
+use crate::strings::{self, PropText};
+use crate::theme;
+
+/// What the user picked in the section so far.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct BooleanChoice {
+    op: BooleanOp,
+    tool: Option<NodeId>,
+}
+
+impl Default for BooleanChoice {
+    fn default() -> Self {
+        Self {
+            op: BooleanOp::Difference,
+            tool: None,
+        }
+    }
+}
+
+/// Mesh nodes `node` can be combined with: any other mesh without children (the second object is
+/// deleted by the operation, and its children would go with it).
+fn candidates(scene: &Scene, node: &Node) -> Vec<(NodeId, String)> {
+    let others: Vec<&Node> = scene
+        .walk()
+        .into_iter()
+        .filter_map(|(id, _)| scene.node(id))
+        .filter(|n| n.id != node.id && n.base_shared_mesh().is_some() && n.children.is_empty())
+        .collect();
+    others
+        .iter()
+        .map(|n| {
+            // Names are not unique ("Cube", "Cube"): tell namesakes apart by their id.
+            let twins = others.iter().filter(|o| o.name == n.name).count();
+            let label = if twins > 1 || n.name == node.name {
+                format!("{} #{}", n.name, n.id.raw())
+            } else {
+                n.name.clone()
+            };
+            (n.id, label)
+        })
+        .collect()
+}
+
+impl PropertiesPanel {
+    pub(super) fn boolean(
+        &mut self,
+        ui: &mut Ui,
+        scene: &Scene,
+        node: &Node,
+        requests: &mut Vec<EditRequest>,
+    ) {
+        let text = |t| strings::properties(t);
+        let options = candidates(scene, node);
+        let mut choice = self.boolean;
+        if !options.iter().any(|(id, _)| Some(*id) == choice.tool) {
+            choice.tool = None;
+        }
+
+        ui.label(RichText::new(text(PropText::Boolean)).strong());
+        ui.label(
+            RichText::new(text(PropText::BooleanHint))
+                .small()
+                .color(theme::TEXT_DIM),
+        );
+        ui.add_space(4.0);
+        if options.is_empty() {
+            ui.label(
+                RichText::new(text(PropText::BooleanNoTool))
+                    .italics()
+                    .color(theme::TEXT_DIM),
+            );
+            self.boolean = choice;
+            return;
+        }
+
+        ui.horizontal_wrapped(|ui| {
+            for op in BooleanOp::ALL {
+                let button = ui
+                    .selectable_label(choice.op == op, strings::boolean_op(op))
+                    .on_hover_text(strings::boolean_op_hint(op));
+                self.mark(&format!("boolean-{op:?}"), &button);
+                if button.clicked() {
+                    choice.op = op;
+                }
+            }
+        });
+        let mut items = Vec::new();
+        ui.horizontal(|ui| {
+            ui.label(text(PropText::BooleanWith));
+            let selected = options
+                .iter()
+                .find(|(id, _)| Some(*id) == choice.tool)
+                .map_or_else(|| text(PropText::BooleanChoose), |(_, name)| name.clone());
+            let combo = ComboBox::from_id_salt(("boolean-tool", node.id.raw()))
+                .selected_text(selected)
+                .show_ui(ui, |ui| {
+                    for (id, name) in &options {
+                        let item = ui.selectable_label(choice.tool == Some(*id), name);
+                        if item.clicked() {
+                            choice.tool = Some(*id);
+                        }
+                        items.push((format!("boolean-tool-{}", id.raw()), item));
+                    }
+                });
+            self.mark("boolean-tool", &combo.response);
+        });
+        for (name, item) in &items {
+            self.mark(name, item);
+        }
+        let apply = ui.add_enabled(
+            choice.tool.is_some(),
+            egui::Button::new(text(PropText::BooleanApply)),
+        );
+        self.mark("boolean-apply", &apply);
+        if let (true, Some(tool)) = (apply.clicked(), choice.tool) {
+            requests.push(EditRequest::Boolean {
+                target: node.id,
+                tool,
+                op: choice.op,
+            });
+            choice.tool = None;
+        }
+        self.boolean = choice;
+    }
+}

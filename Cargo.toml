@@ -35,12 +35,15 @@ egui-wgpu = { version = "=0.36.0", default-features = false, features = ["winit"
 egui-winit = { version = "=0.36.0", default-features = false, features = ["clipboard", "links", "wayland", "x11"] }
 egui_dock = { version = "=0.21.1", features = ["serde"] }
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+# float_roundtrip: every f64 written to a project must read back bit for bit (boolean results, rotations).
+serde_json = { version = "1", features = ["float_roundtrip"] }
 directories = "6"
 thiserror = "2"
 png = "0.18"
 pollster = "=0.4.0"
 glam = "=0.34.3"
+# Mesh booleans (ADR-0013): pure Rust port of Manifold, Apache-2.0.
+manifold-rust = "=0.19.2"
 anyhow = "1"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "env-filter", "ansi"] }

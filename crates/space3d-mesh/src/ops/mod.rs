@@ -1,4 +1,4 @@
-//! Mesh operators: extrude, inset and bevel.
+//! Mesh operators: extrude, inset, bevel and booleans.
 //!
 //! Operators never edit a mesh in place (ADR-0009): they read its polygons, build a new polygon
 //! soup and rebuild a validated [`HalfEdgeMesh`]. Face indices are stable where possible: a face
@@ -6,6 +6,7 @@
 //! directly as the next selection. See ADR-0011.
 
 mod bevel;
+mod boolean;
 mod extrude;
 mod inset;
 mod sectors;
@@ -13,6 +14,7 @@ mod sectors;
 use glam::DVec3;
 
 pub use bevel::bevel_edges;
+pub use boolean::{BooleanOp, MAX_BOOLEAN_TRIANGLES, boolean};
 pub use extrude::extrude_faces;
 pub use inset::inset_faces;
 
