@@ -1,0 +1,286 @@
+//! The Material section of the Properties panel, driven by simulated clicks and drags.
+
+use space3d_core::{MaterialId, MaterialTarget};
+
+use super::*;
+
+fn has(h: &Harness, name: &str) -> bool {
+    h.panel.marks.iter().any(|(n, _)| n == name)
+}
+
+/// Adds a material to the library (and assigns it to the harness's object if `assign`).
+fn add_material(h: &mut Harness, name: &str, assign: bool) -> MaterialId {
+    let id = h.scene.allocate_material_id();
+    let mut add = AddMaterial::new(id, Material::new(name));
+    if assign {
+        add = add.assigned_to(MaterialTarget::object(h.node));
+    }
+    h.history.execute(&mut h.scene, add).unwrap();
+    id
+}
+
+fn stored(h: &Harness, id: MaterialId) -> Material {
+    h.scene.material(id).unwrap().clone()
+}
+
+/// Presses on `at`, drags by `dx` over a few frames and releases; returns every request sent.
+fn drag(h: &mut Harness, at: egui::Pos2, dx: f32) -> Vec<EditRequest> {
+    let mut all = h.frame(vec![Event::PointerMoved(at)]);
+    all.extend(h.frame(vec![press(at, true)]));
+    for step in [0.3, 0.6, 1.0] {
+        all.extend(h.frame(vec![Event::PointerMoved(at + Vec2::new(dx * step, 0.0))]));
+    }
+    all.extend(h.frame(vec![press(at + Vec2::new(dx, 0.0), false)]));
+    all
+}
+
+fn sets(requests: &[EditRequest]) -> Vec<&EditRequest> {
+    requests
+        .iter()
+        .filter(|r| matches!(r, EditRequest::SetMaterial { .. }))
+        .collect()
+}
+
+#[test]
+fn without_a_material_a_hint_and_the_new_button_show_up() {
+    for language in Language::ALL {
+        space3d_i18n::set_language(language);
+        let mut h = Harness::cube(vec![]);
+        assert!(h.frame(vec![]).is_empty());
+        assert!(
+            has(&h, "material-new") && has(&h, "slot-object"),
+            "{language:?}"
+        );
+        assert!(!has(&h, "slot-face"), "no face selected");
+        assert!(!has(&h, "material-name"), "nothing to edit yet");
+    }
+}
+
+#[test]
+fn new_assigns_to_the_object_or_to_the_selected_face() {
+    let mut h = Harness::cube(vec![]);
+    let at = h.centre("material-new");
+    let target = MaterialTarget::object(h.node);
+    assert_eq!(h.click(at), vec![EditRequest::AddMaterial(Some(target))]);
+
+    let mut h = Harness::cube(vec![]);
+    h.face = Some(3);
+    let at = h.centre("material-new");
+    let target = MaterialTarget::face(h.node, 3);
+    assert_eq!(h.click(at), vec![EditRequest::AddMaterial(Some(target))]);
+    assert!(has(&h, "slot-face"), "the face slot is shown");
+
+    // A face that does not exist (stale selection) is ignored.
+    let mut h = Harness::cube(vec![]);
+    h.face = Some(99);
+    h.frame(vec![]);
+    assert!(!has(&h, "slot-face"));
+}
+
+#[test]
+fn the_slot_lists_the_library_and_assigns_one_request_per_choice() {
+    let mut h = Harness::cube(vec![]);
+    let (a, b) = (
+        add_material(&mut h, "Alpha", true),
+        add_material(&mut h, "Beta", false),
+    );
+    let at = h.centre("slot-object");
+    h.click(at);
+    h.frame(vec![]);
+    h.frame(vec![]);
+    assert!(
+        has(&h, &format!("slot-object-{}", b.raw())),
+        "{:?}",
+        h.panel.marks
+    );
+    let item = h.rect(&format!("slot-object-{}", b.raw())).center();
+    let requests = h.click(item);
+    let target = MaterialTarget::object(h.node);
+    assert_eq!(
+        requests,
+        vec![EditRequest::AssignMaterial {
+            target,
+            material: Some(b)
+        }]
+    );
+    assert_eq!(h.scene.node(h.node).unwrap().material, Some(b));
+
+    // Choosing what is already assigned sends nothing; "none" clears the slot.
+    let at = h.centre("slot-object");
+    h.click(at);
+    h.frame(vec![]);
+    h.frame(vec![]);
+    let same = h.rect(&format!("slot-object-{}", b.raw())).center();
+    assert!(h.click(same).is_empty());
+    let at = h.centre("slot-object");
+    h.click(at);
+    h.frame(vec![]);
+    h.frame(vec![]);
+    let none = h.rect("slot-object-none").center();
+    assert_eq!(
+        h.click(none),
+        vec![EditRequest::AssignMaterial {
+            target,
+            material: None
+        }]
+    );
+    let _ = a;
+}
+
+#[test]
+fn a_face_slot_edits_the_face_material_and_falls_back_to_the_object() {
+    let mut h = Harness::cube(vec![]);
+    let object = add_material(&mut h, "Hull", true);
+    let paint = add_material(&mut h, "Paint", false);
+    h.face = Some(2);
+    // The face has no override: the editor shows the object's material.
+    h.frame(vec![]);
+    h.frame(vec![]);
+    assert!(has(&h, "slot-face") && has(&h, "material-name"));
+    let at = h.centre("slot-face");
+    h.click(at);
+    h.frame(vec![]);
+    h.frame(vec![]);
+    let item = h.rect(&format!("slot-face-{}", paint.raw())).center();
+    let requests = h.click(item);
+    let target = MaterialTarget::face(h.node, 2);
+    assert_eq!(
+        requests,
+        vec![EditRequest::AssignMaterial {
+            target,
+            material: Some(paint)
+        }]
+    );
+    let node = h.scene.node(h.node).unwrap();
+    assert_eq!(node.material_of_face(2), Some(paint));
+    assert_eq!(node.material_of_face(0), Some(object));
+}
+
+#[test]
+fn a_dragged_number_previews_live_and_is_recorded_once_on_release() {
+    let mut h = Harness::cube(vec![]);
+    let id = add_material(&mut h, "M", true);
+    let from = h.centre("material-metallic");
+    let requests = drag(&mut h, from, 60.0);
+
+    let previews = requests
+        .iter()
+        .filter(|r| matches!(r, EditRequest::PreviewMaterial { .. }))
+        .count();
+    assert!(
+        previews >= 2,
+        "the drag is shown live ({previews} previews)"
+    );
+    let recorded = sets(&requests);
+    assert_eq!(recorded.len(), 1, "one undo step: {requests:?}");
+    let EditRequest::SetMaterial { id: sent, material } = recorded[0] else {
+        unreachable!()
+    };
+    assert_eq!(*sent, id);
+    assert!(material.metallic > 0.0 && material.metallic <= 1.0);
+    assert!(h.panel.material_draft.is_none(), "nothing left pending");
+    assert_eq!(
+        stored(&h, id).metallic,
+        material.metallic,
+        "scene updated on release"
+    );
+    assert_eq!(
+        h.scene.material(id).unwrap().name,
+        "M",
+        "other fields untouched"
+    );
+}
+
+#[test]
+fn releasing_without_a_change_records_nothing() {
+    let mut h = Harness::cube(vec![]);
+    add_material(&mut h, "M", true);
+    let at = h.centre("material-roughness");
+    let requests = drag(&mut h, at, 0.0);
+    assert!(sets(&requests).is_empty(), "{requests:?}");
+}
+
+#[test]
+fn the_checker_box_toggles_at_once_and_enables_the_uv_scale() {
+    let mut h = Harness::cube(vec![]);
+    let id = add_material(&mut h, "M", true);
+    let at = h.centre("material-checker");
+    let requests = h.click(at);
+    let [EditRequest::SetMaterial { material, .. }] = &requests[..] else {
+        panic!("expected one SetMaterial, got {requests:?}");
+    };
+    assert!(material.checker);
+    assert!(stored(&h, id).checker);
+
+    // The scale is now editable: dragging it changes `uv_scale` within its range.
+    let from = h.centre("material-uv-scale");
+    let requests = drag(&mut h, from, 80.0);
+    assert_eq!(sets(&requests).len(), 1, "{requests:?}");
+    let scale = stored(&h, id).uv_scale;
+    assert!(scale > 1.0 && scale <= 1000.0, "{scale}");
+}
+
+#[test]
+fn delete_removes_the_material_at_once() {
+    let mut h = Harness::cube(vec![]);
+    let id = add_material(&mut h, "M", true);
+    let at = h.centre("material-delete");
+    assert_eq!(h.click(at), vec![EditRequest::RemoveMaterial(id)]);
+    assert!(h.scene.material(id).is_none());
+    assert_eq!(h.scene.node(h.node).unwrap().material, None);
+    h.frame(vec![]);
+    assert!(!has(&h, "material-name"), "the editor is gone with it");
+}
+
+#[test]
+fn the_edit_in_progress_is_recorded_when_another_material_is_shown() {
+    let mut h = Harness::cube(vec![]);
+    let a = add_material(&mut h, "A", true);
+    let b = add_material(&mut h, "B", false);
+    let from = h.centre("material-metallic");
+    // Press and drag but do not release yet: a draft is pending.
+    h.frame(vec![Event::PointerMoved(from)]);
+    h.frame(vec![press(from, true)]);
+    h.frame(vec![Event::PointerMoved(from + Vec2::new(40.0, 0.0))]);
+    assert!(h.panel.material_draft.is_some());
+    // The selection moves to another object, so the panel stops showing material `a`.
+    h.scene.node(h.node).map(|_| ()).expect("node still there");
+    let other = {
+        let id = h.scene.allocate_id();
+        let add = AddNode::new(id, "Other", NodeKind::Mesh(PrimitiveKind::Cube));
+        h.history.execute(&mut h.scene, add).unwrap();
+        id
+    };
+    h.history
+        .execute(
+            &mut h.scene,
+            AssignMaterial::new(MaterialTarget::object(other), Some(b)),
+        )
+        .unwrap();
+    h.node = other;
+    let requests = h.frame(vec![]);
+    assert_eq!(sets(&requests).len(), 1, "flushed: {requests:?}");
+    assert!(h.panel.material_draft.is_none());
+    assert!(
+        stored(&h, a).metallic > 0.0,
+        "the flushed edit reached the scene"
+    );
+}
+
+#[test]
+fn a_draft_for_a_deleted_material_is_dropped_quietly() {
+    let mut h = Harness::cube(vec![]);
+    let id = add_material(&mut h, "M", true);
+    let from = h.centre("material-metallic");
+    h.frame(vec![Event::PointerMoved(from)]);
+    h.frame(vec![press(from, true)]);
+    h.frame(vec![Event::PointerMoved(from + Vec2::new(40.0, 0.0))]);
+    assert!(h.panel.material_draft.is_some());
+    // Undo removes the material under the user's hands.
+    h.history.undo(&mut h.scene).unwrap();
+    h.history.undo(&mut h.scene).unwrap();
+    assert!(h.scene.material(id).is_none());
+    let requests = h.frame(vec![press(from, false)]);
+    assert!(sets(&requests).is_empty(), "{requests:?}");
+    assert!(h.panel.material_draft.is_none());
+}

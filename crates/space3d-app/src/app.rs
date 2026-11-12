@@ -168,7 +168,8 @@ impl App {
         if let Some(frame) = shell.take_viewport_frame() {
             let first_render = !run.viewport.has_texture();
             let objects = shell.scene_objects();
-            shell.set_viewport_texture(run.viewport.update(&frame, &objects));
+            let materials = shell.materials();
+            shell.set_viewport_texture(run.viewport.update(&frame, &objects, &materials));
             // The panel learns the texture id and the camera (picking, gizmos) after this frame.
             if shell.set_viewport_view(run.viewport.view()) || first_render {
                 self.ctx.request_repaint();

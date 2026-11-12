@@ -8,6 +8,9 @@ use space3d_i18n::{t, t_args};
 
 use crate::workspace::{Panel, Workspace};
 
+mod materials;
+pub use materials::{MatText, face_slot, material, new_name, uses};
+
 /// Label of a workspace tab in the top bar.
 pub fn workspace_label(ws: Workspace) -> String {
     t(match ws {

@@ -10,6 +10,7 @@ use thiserror::Error;
 
 use space3d_mesh::{HalfEdgeMesh, Modifier};
 
+use crate::material::{Material, MaterialId};
 use crate::modifiers::{Evaluated, evaluate_modifiers};
 
 use crate::primitive::PrimitiveKind;
@@ -103,6 +104,11 @@ pub struct Node {
     /// The base mesh run through `modifiers` (`None` while no modifier is enabled). Kept in sync
     /// by the commands that change the mesh or the stack.
     pub evaluated: Option<Evaluated>,
+    /// Material of the whole object (`None` = the default look).
+    pub material: Option<MaterialId>,
+    /// Per-face overrides of `material`, keyed by face of the **base** mesh. Faces that no longer
+    /// exist after an edit are simply ignored.
+    pub face_materials: BTreeMap<u32, MaterialId>,
 }
 
 impl Node {
@@ -118,7 +124,17 @@ impl Node {
             edited: None,
             modifiers: Vec::new(),
             evaluated: None,
+            material: None,
+            face_materials: BTreeMap::new(),
         }
+    }
+
+    /// The material shown on face `base_face` of the base mesh: its override, else the object's.
+    pub fn material_of_face(&self, base_face: u32) -> Option<MaterialId> {
+        self.face_materials
+            .get(&base_face)
+            .copied()
+            .or(self.material)
     }
 
     /// The mesh to draw and pick: the base mesh run through the modifiers. `None` for non-meshes.
@@ -197,6 +213,12 @@ pub enum SceneError {
     /// The node is not a mesh, so it has no mesh to edit.
     #[error("node {} is not a mesh", .0.raw())]
     NotAMesh(NodeId),
+    /// The material does not exist (any more).
+    #[error("material {0} not found")]
+    MaterialNotFound(u32),
+    /// A material has a value out of range, or the library is full.
+    #[error("invalid material: {0}")]
+    InvalidMaterial(String),
     /// A mesh operator refused the edit (message from the operator).
     #[error("mesh edit failed: {0}")]
     MeshEdit(String),
@@ -219,6 +241,9 @@ pub struct Scene {
     nodes: BTreeMap<NodeId, Node>,
     roots: Vec<NodeId>,
     next_id: u64,
+    /// The material library (see `material_commands.rs` for its accessors).
+    pub(crate) materials: BTreeMap<MaterialId, Material>,
+    pub(crate) next_material: u32,
 }
 
 impl Scene {

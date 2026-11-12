@@ -1,9 +1,11 @@
 //! Glue between the UI viewport panel and the offscreen renderer: applies camera gestures,
 //! resizes the target, renders, and exposes the image to egui as a native texture.
 
+use std::collections::HashMap;
+
 use egui_wgpu::RenderState;
-use space3d_render::{Camera, DrawObject, MeshKey, ViewportRenderer};
-use space3d_ui::{SceneObject, TextureId, ViewportFrame, ViewportView};
+use space3d_render::{Camera, DrawObject, MaterialParams, MeshKey, ViewportRenderer};
+use space3d_ui::{Material, MaterialId, SceneObject, TextureId, ViewportFrame, ViewportView};
 
 /// Owns the camera and the offscreen renderer of the (single, shared) 3D viewport.
 pub struct ViewportBridge {
@@ -42,8 +44,14 @@ impl ViewportBridge {
         }
     }
 
-    /// Applies this frame's gestures, renders the scene objects, and returns the texture to display.
-    pub fn update(&mut self, frame: &ViewportFrame, objects: &[SceneObject]) -> Option<TextureId> {
+    /// Applies this frame's gestures, renders the scene objects with the material library, and
+    /// returns the texture to display.
+    pub fn update(
+        &mut self,
+        frame: &ViewportFrame,
+        objects: &[SceneObject],
+        materials: &[(MaterialId, Material)],
+    ) -> Option<TextureId> {
         if frame.reset {
             self.camera.reset();
         }
@@ -56,6 +64,19 @@ impl ViewportBridge {
         if self.renderer.resize(frame.size_px) {
             self.bind_texture();
         }
+        // Palette index of a material: 0 is the built-in default look, then the library in order.
+        let indices: HashMap<MaterialId, u32> = materials
+            .iter()
+            .enumerate()
+            .map(|(i, (id, _))| (*id, i as u32 + 1))
+            .collect();
+        let index_of =
+            |id: Option<MaterialId>| id.and_then(|id| indices.get(&id).copied()).unwrap_or(0);
+        let palette: Vec<MaterialParams> = materials
+            .iter()
+            .map(|(_, material)| material_params(material))
+            .collect();
+        self.renderer.set_materials(&palette);
         let draw: Vec<DrawObject> = objects
             .iter()
             .map(|object| {
@@ -64,11 +85,19 @@ impl ViewportBridge {
                 if !self.renderer.has_mesh(key) {
                     self.renderer.upload_mesh(key, &object.mesh.flat_mesh());
                 }
+                let object_material = index_of(object.material);
                 DrawObject {
                     mesh: key,
                     world: object.world,
                     selected: object.selected,
                     face: object.face,
+                    material: object_material,
+                    face_materials: object.face_materials.as_ref().map(|faces| {
+                        faces
+                            .iter()
+                            .map(|&face| face.map_or(object_material, |id| index_of(Some(id))))
+                            .collect()
+                    }),
                 }
             })
             .collect();
@@ -101,5 +130,18 @@ impl ViewportBridge {
                 ));
             }
         }
+    }
+}
+
+/// A scene material as the real-time renderer takes it.
+fn material_params(material: &Material) -> MaterialParams {
+    MaterialParams {
+        base_color: material.base_color,
+        metallic: material.metallic,
+        roughness: material.roughness,
+        emission: material.emission,
+        emission_strength: material.emission_strength,
+        checker: material.checker,
+        uv_scale: material.uv_scale,
     }
 }

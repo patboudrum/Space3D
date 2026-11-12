@@ -1,6 +1,8 @@
 //! GPU mesh data: vertex layout shared with `shaders/mesh_lit.wgsl`, upload helpers and the
 //! per-object uniform block.
 
+use std::sync::Arc;
+
 use glam::{DMat3, DMat4, DVec3};
 use space3d_mesh::FlatMesh;
 use wgpu::{VertexAttribute, VertexBufferLayout, VertexFormat, VertexStepMode};
@@ -8,8 +10,9 @@ use wgpu::{VertexAttribute, VertexBufferLayout, VertexFormat, VertexStepMode};
 /// Identifies an uploaded mesh (chosen by the caller, e.g. one key per primitive kind).
 pub type MeshKey = u64;
 
-/// Bytes per vertex: position, flat normal, hull direction (3 x f32 each) + face id (u32).
-pub const VERTEX_STRIDE: u64 = 40;
+/// Bytes per vertex: position, flat normal, hull direction (3 x f32 each), face id (u32) and
+/// triplanar UV (2 x f32).
+pub const VERTEX_STRIDE: u64 = 48;
 
 /// Vertex layout matching `shaders/mesh_lit.wgsl`.
 pub const VERTEX_LAYOUT: VertexBufferLayout<'static> = VertexBufferLayout {
@@ -36,14 +39,19 @@ pub const VERTEX_LAYOUT: VertexBufferLayout<'static> = VertexBufferLayout {
             offset: 36,
             shader_location: 3,
         },
+        VertexAttribute {
+            format: VertexFormat::Float32x2,
+            offset: 40,
+            shader_location: 4,
+        },
     ],
 };
 
-/// Size in bytes of one [`object_bytes`] block: `mat4` + three `vec4` + one `vec4`.
-pub const OBJECT_SIZE: u64 = (16 + 12 + 4) * 4;
+/// Size in bytes of one [`object_bytes`] block: `mat4` + three `vec4` + two `vec4`.
+pub const OBJECT_SIZE: u64 = (16 + 12 + 4 + 4) * 4;
 
 /// One mesh instance to draw.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct DrawObject {
     /// Which uploaded mesh to draw.
     pub mesh: MeshKey,
@@ -53,6 +61,26 @@ pub struct DrawObject {
     pub selected: bool,
     /// Face (index in the source mesh) to highlight, if any.
     pub face: Option<u32>,
+    /// Palette index of the object's material (0 = the built-in default, `i` = the `i`-th of
+    /// [`ViewportRenderer::set_materials`](crate::ViewportRenderer::set_materials), counted from 1).
+    pub material: u32,
+    /// Palette index of every face of the source mesh, for objects that paint faces differently
+    /// (faces past the end use `material`). `None` = the whole object uses `material`.
+    pub face_materials: Option<Arc<[u32]>>,
+}
+
+impl DrawObject {
+    /// An unselected object with the default material.
+    pub fn new(mesh: MeshKey, world: DMat4) -> Self {
+        Self {
+            mesh,
+            world,
+            selected: false,
+            face: None,
+            material: 0,
+            face_materials: None,
+        }
+    }
 }
 
 /// Interleaved vertex bytes of a mesh.
@@ -63,13 +91,20 @@ pub fn vertex_bytes(mesh: &FlatMesh) -> Vec<u8> {
             out.extend(f32_bytes(&v));
         }
         out.extend(mesh.face_ids[i].to_le_bytes());
+        out.extend(f32_bytes(&mesh.uvs[i]));
     }
     out
 }
 
 /// Per-object uniforms: camera-relative model matrix, normal matrix (inverse transpose of the
-/// linear part, one column per `vec4`) and `(selected, face, open, 0)`.
-pub fn object_bytes(object: &DrawObject, eye: DVec3, open_surface: bool) -> Vec<u8> {
+/// linear part, one column per `vec4`), `(selected, face, open, 0)` and the integers
+/// `(material, face table offset, face table length, 0)`.
+pub fn object_bytes(
+    object: &DrawObject,
+    eye: DVec3,
+    open_surface: bool,
+    face_table: (u32, u32),
+) -> Vec<u8> {
     let model = DMat4::from_translation(-eye) * object.world;
     let linear = DMat3::from_mat4(object.world);
     let normal = if linear.determinant().abs() > 1e-18 {
@@ -87,7 +122,9 @@ pub fn object_bytes(object: &DrawObject, eye: DVec3, open_surface: bool) -> Vec<
         if open_surface { 1.0 } else { 0.0 },
         0.0,
     ]);
-    f32_bytes(&f)
+    let mut bytes = f32_bytes(&f);
+    bytes.extend(u32_bytes(&[object.material, face_table.0, face_table.1, 0]));
+    bytes
 }
 
 /// Little-endian bytes of `f32` values (GPU upload without `unsafe`).
@@ -117,13 +154,18 @@ mod tests {
     #[test]
     fn object_block_has_the_declared_size_and_is_camera_relative() {
         let object = DrawObject {
-            mesh: 0,
-            world: DMat4::from_translation(DVec3::new(1.0e9 + 3.0, 0.0, 0.0)),
             selected: true,
             face: Some(4),
+            material: 7,
+            ..DrawObject::new(
+                0,
+                DMat4::from_translation(DVec3::new(1.0e9 + 3.0, 0.0, 0.0)),
+            )
         };
-        let bytes = object_bytes(&object, DVec3::new(1.0e9, 0.0, 0.0), false);
+        let bytes = object_bytes(&object, DVec3::new(1.0e9, 0.0, 0.0), false, (5, 9));
         assert_eq!(bytes.len() as u64, OBJECT_SIZE);
+        let word = |i: usize| u32::from_le_bytes(bytes[i * 4..i * 4 + 4].try_into().unwrap());
+        assert_eq!([word(32), word(33), word(34)], [7, 5, 9], "material slots");
         let float = |i: usize| f32::from_le_bytes(bytes[i * 4..i * 4 + 4].try_into().unwrap());
         assert_eq!(float(12), 3.0, "translation is relative to the eye");
         assert_eq!(float(28), 1.0, "selected flag");
@@ -132,13 +174,8 @@ mod tests {
 
     #[test]
     fn normal_matrix_stays_perpendicular_under_non_uniform_scale() {
-        let object = DrawObject {
-            mesh: 0,
-            world: DMat4::from_scale(DVec3::new(4.0, 1.0, 1.0)),
-            selected: false,
-            face: None,
-        };
-        let bytes = object_bytes(&object, DVec3::ZERO, false);
+        let object = DrawObject::new(0, DMat4::from_scale(DVec3::new(4.0, 1.0, 1.0)));
+        let bytes = object_bytes(&object, DVec3::ZERO, false, (0, 0));
         let float = |i: usize| f32::from_le_bytes(bytes[i * 4..i * 4 + 4].try_into().unwrap());
         assert_eq!(float(16), 0.25, "x normal shrinks when x stretches");
     }

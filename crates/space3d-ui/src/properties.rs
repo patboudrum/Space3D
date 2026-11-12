@@ -1,5 +1,5 @@
-//! The Properties panel: the modifier stack (mirror, array) of the selected mesh node, and the
-//! boolean section (`boolean.rs`).
+//! The Properties panel: the material of the selected mesh node (`materials.rs`), its modifier
+//! stack (mirror, array), and the boolean section (`boolean.rs`).
 //!
 //! The panel only reads the scene. Discrete changes (add, remove, reorder, checkboxes, the axis)
 //! are sent at once as one [`EditRequest::SetModifiers`]; a number being dragged or typed is kept
@@ -16,6 +16,7 @@ use crate::strings::{self, PropText};
 use crate::theme;
 
 mod boolean;
+mod materials;
 
 /// State of the panel between frames.
 #[derive(Debug, Default)]
@@ -24,6 +25,8 @@ pub(crate) struct PropertiesPanel {
     draft: Option<(NodeId, Vec<Modifier>)>,
     /// Operation and second object picked in the boolean section.
     boolean: boolean::BooleanChoice,
+    /// Material being edited by a drag or typing, not yet recorded.
+    material_draft: Option<(space3d_core::MaterialId, space3d_core::Material)>,
     /// Where the widgets of the last frame were (tests click on them).
     #[cfg(test)]
     pub(crate) marks: Vec<(String, egui::Rect)>,
@@ -59,7 +62,7 @@ impl PropertiesPanel {
         &mut self,
         ui: &mut Ui,
         scene: &Scene,
-        selection: Option<NodeId>,
+        (selection, face): (Option<NodeId>, Option<u32>),
         requests: &mut Vec<EditRequest>,
     ) {
         #[cfg(test)]
@@ -67,11 +70,13 @@ impl PropertiesPanel {
         let node = selection.and_then(|id| scene.node(id));
         let Some(node) = node else {
             self.draft = None;
+            self.flush_material(scene, requests);
             dim_centered(ui, strings::panel_hint(crate::workspace::Panel::Properties));
             return;
         };
         if node.base_shared_mesh().is_none() {
             self.draft = None;
+            self.flush_material(scene, requests);
             ui.label(RichText::new(&node.name).strong());
             dim_centered(ui, strings::properties(PropText::NotAMesh));
             return;
@@ -79,6 +84,9 @@ impl PropertiesPanel {
         ScrollArea::vertical().show(ui, |ui| {
             ui.label(RichText::new(&node.name).strong().size(15.0));
             ui.add_space(6.0);
+            self.material(ui, scene, (node, face), requests);
+            ui.add_space(6.0);
+            ui.separator();
             self.modifiers(ui, node, requests);
             ui.add_space(6.0);
             ui.separator();

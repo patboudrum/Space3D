@@ -8,6 +8,8 @@ mod boolean;
 mod command;
 mod commands;
 mod import;
+mod material;
+mod material_commands;
 mod mesh_ops;
 mod modifiers;
 mod pick;
@@ -22,6 +24,11 @@ pub use commands::{
     AddNode, RemoveNode, RenameNode, ReparentNode, SetMesh, SetModifiers, SetTransform,
 };
 pub use import::{ImportNodes, ImportedNode, MAX_IMPORTED_NODES};
+pub use material::{
+    MAX_EMISSION_STRENGTH, MAX_MATERIAL_NAME, MAX_MATERIALS, Material, MaterialId, MaterialTarget,
+    UV_SCALE_RANGE,
+};
+pub use material_commands::{AddMaterial, AssignMaterial, RemoveMaterial, SetMaterial};
 pub use mesh_ops::{MeshEdit, MeshOp, edit_face, transform_face};
 pub use modifiers::{Evaluated, evaluate_modifiers};
 pub use pick::{Pick, Ray, pick};

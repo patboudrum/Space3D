@@ -2,11 +2,15 @@
 //!
 //! Destructive by design (ADR-0013): the *target* node receives the result as its new base mesh,
 //! computed from what is shown (modifiers included, which are therefore baked and removed), and
-//! the *tool* node is deleted. Everything is one undo step.
+//! the *tool* node is deleted. Everything is one undo step. The target keeps its object material
+//! but loses its per-face ones (the faces of the result are new).
+
+use std::collections::BTreeMap;
 
 use space3d_mesh::{BooleanOp, Modifier, boolean};
 
 use crate::command::Command;
+use crate::material::MaterialId;
 use crate::modifiers::Evaluated;
 use crate::scene::{NodeId, Scene, SceneError, Subtree};
 use crate::shared_mesh::SharedMesh;
@@ -46,6 +50,8 @@ struct Replaced {
     edited: Option<SharedMesh>,
     modifiers: Vec<Modifier>,
     evaluated: Option<Evaluated>,
+    /// Per-face materials of the target: the faces of the result are unrelated to the old ones.
+    face_materials: BTreeMap<u32, MaterialId>,
     tool: Subtree,
 }
 
@@ -93,6 +99,7 @@ impl Command for BooleanNodes {
             edited: node.edited.replace(mesh),
             modifiers: std::mem::take(&mut node.modifiers),
             evaluated: node.evaluated.take(),
+            face_materials: std::mem::take(&mut node.face_materials),
             tool,
         });
         Ok(())
@@ -106,6 +113,7 @@ impl Command for BooleanNodes {
         node.edited = replaced.edited;
         node.modifiers = replaced.modifiers;
         node.evaluated = replaced.evaluated;
+        node.face_materials = replaced.face_materials;
         Ok(())
     }
 }

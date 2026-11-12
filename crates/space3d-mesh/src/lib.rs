@@ -11,6 +11,7 @@ mod halfedge;
 mod modifiers;
 mod ops;
 pub mod primitives;
+mod uv;
 mod validate;
 
 pub use error::MeshError;
@@ -24,3 +25,4 @@ pub use ops::{
     BooleanOp, MAX_BOOLEAN_TRIANGLES, OpResult, RegionMode, bevel_edges, boolean, extrude_faces,
     inset_faces,
 };
+pub use uv::triplanar_uv;

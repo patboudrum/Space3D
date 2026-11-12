@@ -15,6 +15,7 @@ use wgpu::{
 
 use crate::camera::Camera;
 use crate::globals::{GLOBALS_SIZE, globals_bytes};
+use crate::material::{MaterialBuffers, MaterialParams};
 use crate::mesh::{DrawObject, MeshKey, OBJECT_SIZE, object_bytes, u32_bytes, vertex_bytes};
 use crate::pipelines::Pipelines;
 use space3d_mesh::FlatMesh;
@@ -66,6 +67,8 @@ pub struct ViewportRenderer {
     globals_bind: BindGroup,
     pipelines: Pipelines,
     meshes: HashMap<MeshKey, GpuMesh>,
+    materials: Vec<MaterialParams>,
+    material_buffers: MaterialBuffers,
     slots: ObjectSlots,
     slot_stride: u64,
     target: Option<Target>,
@@ -92,6 +95,7 @@ impl ViewportRenderer {
         let alignment = u64::from(device.limits().min_uniform_buffer_offset_alignment);
         let slot_stride = OBJECT_SIZE.div_ceil(alignment) * alignment;
         let slots = Self::make_slots(device, &pipelines, slot_stride, 16);
+        let material_buffers = MaterialBuffers::new(device, &pipelines.material_layout);
         Self {
             device: device.clone(),
             queue: queue.clone(),
@@ -99,6 +103,8 @@ impl ViewportRenderer {
             globals_bind,
             pipelines,
             meshes: HashMap::new(),
+            materials: Vec::new(),
+            material_buffers,
             slots,
             slot_stride,
             target: None,
@@ -134,6 +140,12 @@ impl ViewportRenderer {
             bind_group,
             capacity,
         }
+    }
+
+    /// Sets the materials objects can refer to: [`DrawObject::material`] `i` (from 1) is
+    /// `materials[i - 1]`; 0 and any index past the end are the built-in default material.
+    pub fn set_materials(&mut self, materials: &[MaterialParams]) {
+        self.materials = materials.to_vec();
     }
 
     /// `true` if a mesh was uploaded under `key`.
@@ -263,10 +275,24 @@ impl ViewportRenderer {
         let eye = camera.eye();
         let stride = self.slot_stride as usize;
         let mut block = vec![0u8; stride * drawable.len()];
+        let mut face_table: Vec<u32> = Vec::new();
         for (i, (object, mesh)) in drawable.iter().enumerate() {
-            let bytes = object_bytes(object, eye, !mesh.closed);
+            let faces = object.face_materials.as_deref().unwrap_or(&[]);
+            let offset = u32::try_from(face_table.len()).expect("face table fits u32");
+            face_table.extend_from_slice(faces);
+            let table = (
+                offset,
+                u32::try_from(faces.len()).expect("face table fits u32"),
+            );
+            let bytes = object_bytes(object, eye, !mesh.closed, table);
             block[i * stride..i * stride + bytes.len()].copy_from_slice(&bytes);
         }
+        self.material_buffers.update(
+            (&self.device, &self.queue),
+            &self.pipelines.material_layout,
+            &self.materials,
+            &face_table,
+        );
         if !block.is_empty() {
             self.queue.write_buffer(&self.slots.buffer, 0, &block);
         }
@@ -301,6 +327,7 @@ impl ViewportRenderer {
                 multiview_mask: None,
             });
             pass.set_bind_group(0, &self.globals_bind, &[]);
+            pass.set_bind_group(2, self.material_buffers.bind_group(), &[]);
             for outline in [false, true] {
                 pass.set_pipeline(if outline {
                     &self.pipelines.outline

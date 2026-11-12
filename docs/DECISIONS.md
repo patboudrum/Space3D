@@ -304,3 +304,28 @@ P2.6 doit échanger des modèles avec d'autres outils (glTF 2.0 `.glb` / `.gltf`
 - Un modèle importé « séparé » (non manifold) est affichable et déplaçable mais ses opérateurs (extrusion…) ont peu de sens ; il n'y a pas de réparation.
 - L'import tourne sur le thread UI, sans progression ni annulation (tâches longues : infrastructure à venir).
 - Vérifié contre un lecteur indépendant : `assimp` relit les trois formats exportés avec les mêmes positions monde, et ses propres exports glTF / GLB / OBJ sont importés (cf. PROGRESS).
+
+
+## ADR-0015 — Matériaux de base : bibliothèque dans la scène, palette GPU, UV triplanaires calculées
+
+- **Date** : 2026-11-12
+- **Statut** : Accepté (aucune dépendance ajoutée)
+
+### Contexte
+P2.7 doit pouvoir assigner un matériau à un objet ou à une face et le voir dans le viewport. Le Step 5 apportera le système PBR complet (presets, coques procédurales, textures) : il faut un socle minimal qui ne soit pas jeté, sans figer trop tôt ce que le path tracer attendra.
+
+### Décision
+- **Bibliothèque dans la `Scene`** (`space3d-core::material`) : `Material` (nom, couleur de base linéaire, métal, rugosité, émission + intensité, damier UV + échelle) rangé par `MaterialId` (u32, jamais réutilisé, compteur sauvegardé). Les valeurs sont validées (`Material::validate`, intervalles documentés, NaN refusé) à la création, à l'édition et au chargement.
+- **Assignation par nœud** : `Node::material` (objet entier) et `Node::face_materials` (surcharges par face du maillage **de base**, comme la sélection de face). Une face sans surcharge prend le matériau de l'objet, puis l'aspect par défaut. Les copies d'un modificateur (réseau, miroir) héritent de la face source (`Evaluated::base_face`). Les indices de face restent stables pour extrusion, inset et bevel ; un booléen **efface** les surcharges de la cible (ses faces sont nouvelles) et l'annulation les rend.
+- **Quatre commandes annulables, atomiques** : `AddMaterial` (avec assignation facultative dans le même pas), `SetMaterial`, `AssignMaterial`, `RemoveMaterial` (désassigne tout, l'annulation restitue chaque usage). Supprimer un nœud ne supprime pas ses matériaux (bibliothèque partagée).
+- **Format projet v4** : `scene.materials` + `next_material`, `material` et `face_materials` (`[face, id]`) sur les nœuds, tous facultatifs ; migration v3→v4 = identité. Au chargement : références inconnues, ids dupliqués, valeurs hors bornes, matériau sur un groupe ou face peinte deux fois sont rejetés (jamais de chargement partiel).
+- **Rendu : les maillages ne portent aucun matériau.** Le renderer reçoit une **palette** (`set_materials`, une entrée par matériau de la bibliothèque, l'indice 0 = aspect par défaut) dans un tampon *storage*, et, pour les objets qui peignent des faces différemment, une **table d'indices par face** (tampon *storage* concaténé, reconstruit à chaque image). Modifier un matériau ne réenvoie donc aucun maillage ; les clés GPU restent l'identité du maillage. Le shader lit l'indice via `face_id` (déjà présent dans les sommets). Ombrage : diffus × (1 − métal) + reflet Blinn-Phong teinté par la couleur (métal) ou 4 % (diélectrique), émission ajoutée ; pas d'environnement (les métaux paraissent sombres jusqu'aux Steps 5-6).
+- **UV triplanaires calculées, pas stockées** (`space3d-mesh::triplanar_uv`) : chaque face est projetée sur le plan perpendiculaire à l'axe dominant de sa normale (égalités : Y, puis X, puis Z), en unités locales de l'objet, orientée pour ne jamais être en miroir. `FlatMesh::uvs` (attribut de sommet `location 4`, stride 48 octets) les fournit au renderer, aux exports futurs et au path tracer. Le « damier UV » d'un matériau les rend visibles (cellules de 1/`uv_scale` unité locale). Pas de fondu entre projections (c'est une projection par boîte par face) : un vrai mélange triplanaire à trois échantillons viendra avec les textures (Step 5).
+- **UI** : section « Matériau » en tête du panneau Propriétés (liste objet, liste face si une face est sélectionnée, « + Nouveau » qui crée **et** assigne, éditeur du matériau affiché). Un paramètre édité l'est sur un brouillon montré en direct dans le viewport (`PreviewMaterial`) et enregistré en **un seul pas d'annulation** dès qu'aucun bouton de souris n'est tenu et qu'aucun champ texte n'a le focus ; le brouillon est enregistré (jamais perdu) si le panneau cesse d'afficher ce matériau. Les sélecteurs de couleur travaillent en sRGB, la valeur stockée reste linéaire.
+
+### Conséquences
+- Aucun matériau ni UV à l'import/export glTF et OBJ pour l'instant (Step 9, déjà à la roadmap) : seules les positions voyagent.
+- Pas de presets, de textures, de matériaux procéduraux ni de transparence : Step 5.
+- Les surcharges par face sont indexées sur le maillage de base : un opérateur qui renumérote les faces (booléen, import) les efface ou les décale ; extrusion/inset/bevel les conservent mais les faces créées n'en ont pas.
+- La table par face est reconstruite à chaque image pour les objets concernés (O(faces peintes)) ; non mesuré sur de très gros maillages.
+- Test GPU : une seule `Instance` wgpu partagée par binaire de test (et backends primaires seulement) — le chargeur Vulkan plantait (SIGSEGV) quand un test détruisait son instance pendant qu'un autre en créait une ; c'était probablement la panne unique notée en P2.3.

@@ -14,6 +14,7 @@ use crate::viewport::{COLOR_FORMAT, DEPTH_FORMAT};
 pub(crate) struct Pipelines {
     pub globals_layout: BindGroupLayout,
     pub object_layout: BindGroupLayout,
+    pub material_layout: BindGroupLayout,
     pub grid: RenderPipeline,
     pub mesh: RenderPipeline,
     pub outline: RenderPipeline,
@@ -100,6 +101,7 @@ impl Pipelines {
 
         let globals_layout = uniform_layout(device, "viewport_globals_layout", false);
         let object_layout = uniform_layout(device, "viewport_object_layout", true);
+        let material_layout = crate::material::layout(device);
         let layout = |label, groups: &[Option<&BindGroupLayout>]| {
             device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: Some(label),
@@ -110,7 +112,11 @@ impl Pipelines {
         let grid_layout = layout("grid_layout", &[Some(&globals_layout)]);
         let mesh_layout = layout(
             "mesh_layout",
-            &[Some(&globals_layout), Some(&object_layout)],
+            &[
+                Some(&globals_layout),
+                Some(&object_layout),
+                Some(&material_layout),
+            ],
         );
 
         let grid = build(
@@ -156,6 +162,7 @@ impl Pipelines {
         Self {
             globals_layout,
             object_layout,
+            material_layout,
             grid,
             mesh,
             outline,

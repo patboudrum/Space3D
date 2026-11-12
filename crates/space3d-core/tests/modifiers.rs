@@ -203,7 +203,7 @@ fn modifiers_round_trip_exactly_through_the_project_file() {
         .unwrap();
     let text = scene_to_json(&scene).unwrap();
     let doc: Value = serde_json::from_str(&text).unwrap();
-    assert_eq!(doc["version"], 3);
+    assert_eq!(doc["version"], space3d_core::PROJECT_VERSION);
     let stored = &doc["scene"]["nodes"][0]["modifiers"];
     assert_eq!(stored[0]["type"], "mirror");
     assert_eq!(stored[0]["axis"], "y");

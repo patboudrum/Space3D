@@ -2,7 +2,7 @@
 
 use egui::{Align, Button, Frame, Id, Key, Layout, Margin, Modifiers, RichText};
 use egui_dock::{DockArea, TabViewer};
-use space3d_core::{History, NodeId, Scene};
+use space3d_core::{History, Material, MaterialId, NodeId, Scene};
 
 pub use files::{FileOp, FileRequest};
 
@@ -33,6 +33,8 @@ pub struct Shell {
     preview: Preview,
     /// Face drag in progress: the node's mesh with the face moved, shown instead of its real mesh.
     face_preview: crate::scene_objects::MeshPreview,
+    /// Material being edited in the panel: shown live, recorded when the edit ends.
+    material_preview: Option<(MaterialId, Material)>,
     /// Camera of the last rendered 3D frame.
     view: Option<ViewportView>,
     files: files::FileState,
@@ -64,6 +66,7 @@ impl Shell {
             face: None,
             preview: None,
             face_preview: None,
+            material_preview: None,
             view: None,
             files: files::FileState::default(),
             settings: Settings::default(),
@@ -328,7 +331,7 @@ impl TabViewer for PanelViewer<'_> {
         }
         if *tab == Panel::Properties {
             self.properties
-                .show(ui, self.scene, self.selection, self.requests);
+                .show(ui, self.scene, (self.selection, self.face), self.requests);
             return;
         }
         let hint = match tab {
@@ -350,5 +353,7 @@ mod session;
 
 #[cfg(test)]
 mod boolean_tests;
+#[cfg(test)]
+mod material_tests;
 #[cfg(test)]
 mod tests;

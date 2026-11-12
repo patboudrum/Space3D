@@ -4,10 +4,12 @@
 
 mod camera;
 mod globals;
+mod material;
 mod mesh;
 mod pipelines;
 mod viewport;
 
 pub use camera::Camera;
+pub use material::MaterialParams;
 pub use mesh::{DrawObject, MeshKey};
 pub use viewport::{COLOR_FORMAT, DEPTH_FORMAT, DISPLAY_FORMAT, ViewportRenderer};

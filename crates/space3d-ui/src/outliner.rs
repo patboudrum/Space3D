@@ -6,7 +6,8 @@
 use egui::{Key, RichText, Sense, TextEdit, Ui, collapsing_header::CollapsingState};
 use glam::DMat4;
 use space3d_core::{
-    BooleanOp, MeshOp, Modifier, NodeId, NodeKind, PrimitiveKind, Scene, Transform,
+    BooleanOp, Material, MaterialId, MaterialTarget, MeshOp, Modifier, NodeId, NodeKind,
+    PrimitiveKind, Scene, Transform,
 };
 
 use crate::{strings, theme};
@@ -87,6 +88,31 @@ pub(crate) enum EditRequest {
         /// Distance, thickness or width, in the node's local units.
         amount: f64,
     },
+    /// Create a material and assign it to `target` if there is one (one undo-able step).
+    AddMaterial(Option<MaterialTarget>),
+    /// Give a material new parameters (one undo-able step).
+    SetMaterial {
+        /// The edited material.
+        id: MaterialId,
+        /// Its new content.
+        material: Material,
+    },
+    /// Show `material` in the viewport while it is being edited (nothing is recorded).
+    PreviewMaterial {
+        /// The edited material.
+        id: MaterialId,
+        /// Its content so far.
+        material: Material,
+    },
+    /// Assign a material (or clear the slot with `None`) to an object or a face.
+    AssignMaterial {
+        /// The object or face.
+        target: MaterialTarget,
+        /// The material, `None` to clear.
+        material: Option<MaterialId>,
+    },
+    /// Delete a material from the library.
+    RemoveMaterial(MaterialId),
 }
 
 /// State of the outliner between frames.

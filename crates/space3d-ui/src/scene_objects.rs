@@ -1,8 +1,12 @@
 //! What the 3D viewport has to draw: the mesh nodes of the scene with their world matrices,
 //! including a live (not yet committed) gizmo preview.
 
+use std::sync::Arc;
+
 use glam::DMat4;
-use space3d_core::{NodeId, Scene, SharedMesh, Transform, evaluate_modifiers};
+use space3d_core::{
+    Evaluated, MaterialId, Node, NodeId, Scene, SharedMesh, Transform, evaluate_modifiers,
+};
 
 /// A transform being dragged: shown immediately, committed to the history on release.
 pub(crate) type Preview = Option<(NodeId, Transform)>;
@@ -24,6 +28,30 @@ pub struct SceneObject {
     /// Face of `mesh` to highlight (only set on the selected node): the one showing the selected
     /// base face.
     pub face: Option<u32>,
+    /// Material of the whole object.
+    pub material: Option<MaterialId>,
+    /// Material override of each face of `mesh`, for objects that paint faces differently.
+    pub face_materials: Option<Arc<[Option<MaterialId>]>>,
+}
+
+/// The per-face overrides of `node`, one entry per face of the *drawn* mesh (a modifier's copies
+/// share the override of their source face); `None` when no face is overridden.
+fn display_face_materials(
+    node: &Node,
+    evaluated: Option<&Evaluated>,
+    face_count: usize,
+) -> Option<Arc<[Option<MaterialId>]>> {
+    if node.face_materials.is_empty() {
+        return None;
+    }
+    Some(
+        (0..face_count as u32)
+            .map(|face| {
+                let base = evaluated.map_or(Some(face), |e| e.base_face(face))?;
+                node.face_materials.get(&base).copied()
+            })
+            .collect(),
+    )
 }
 
 /// World matrix of `id`, using the previewed transform for the node being dragged.
@@ -55,25 +83,34 @@ pub(crate) fn collect(
             let node = scene.node(id)?;
             let selected = selection == Some(id);
             // The base face the editor selected, as the face of the drawn mesh that shows it.
-            let (mesh, face) = match mesh_preview {
+            let (mesh, face, face_materials) = match mesh_preview {
                 Some((previewed, base)) if *previewed == id => {
                     // A dragged face: the stack is re-run on the moved base mesh.
                     match evaluate_modifiers(base, &node.modifiers) {
                         Some(evaluated) => {
                             let face = face.and_then(|f| evaluated.display_face(f));
-                            (evaluated.mesh, face)
+                            let count = evaluated.mesh.face_count();
+                            let painted = display_face_materials(node, Some(&evaluated), count);
+                            (evaluated.mesh, face, painted)
                         }
-                        None => (base.clone(), face),
+                        None => {
+                            let painted = display_face_materials(node, None, base.face_count());
+                            (base.clone(), face, painted)
+                        }
                     }
                 }
-                _ => (
-                    node.shared_mesh()?.clone(),
-                    face.and_then(|f| node.display_face(f)),
-                ),
+                _ => {
+                    let mesh = node.shared_mesh()?.clone();
+                    let painted =
+                        display_face_materials(node, node.evaluated.as_ref(), mesh.face_count());
+                    (mesh, face.and_then(|f| node.display_face(f)), painted)
+                }
             };
             Some(SceneObject {
                 node: id,
                 mesh,
+                material: node.material,
+                face_materials,
                 world: world_with_preview(scene, id, preview)?,
                 selected,
                 face: face.filter(|_| selected),

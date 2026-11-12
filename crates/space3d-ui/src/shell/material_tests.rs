@@ -1,0 +1,201 @@
+//! Materials through the shell: one undo step per edit, live preview, what the viewport gets.
+
+use space3d_core::{
+    ArrayParams, Material, MaterialId, MaterialTarget, Modifier, ModifierKind, NodeKind,
+    PrimitiveKind,
+};
+
+use super::*;
+
+fn shell_with_cube() -> (Shell, NodeId) {
+    let gpu = GpuSummary {
+        name: "test".into(),
+        backend: "Vulkan".into(),
+        device_type: "Cpu".into(),
+    };
+    let mut shell = Shell::new(Layouts::default(), gpu);
+    shell.apply(EditRequest::Add {
+        kind: NodeKind::Mesh(PrimitiveKind::Cube),
+        parent: None,
+    });
+    let node = shell.selection().unwrap();
+    (shell, node)
+}
+
+/// What the viewport gets for `node` (the shell also starts with a demo cube).
+fn object(shell: &Shell, node: NodeId) -> crate::scene_objects::SceneObject {
+    shell
+        .scene_objects()
+        .into_iter()
+        .find(|o| o.node == node)
+        .expect("drawn")
+}
+
+/// Creates a material assigned to `target` and returns its id.
+fn new_material(shell: &mut Shell, target: MaterialTarget) -> MaterialId {
+    shell.apply(EditRequest::AddMaterial(Some(target)));
+    assert!(shell.edit_error.is_none(), "{:?}", shell.edit_error);
+    shell.scene().materials().last().unwrap().0
+}
+
+#[test]
+fn a_new_material_is_named_assigned_and_undone_in_one_step() {
+    let (mut shell, node) = shell_with_cube();
+    let id = new_material(&mut shell, MaterialTarget::object(node));
+    let material = shell.scene().material(id).unwrap();
+    assert!(
+        material.name.contains('1'),
+        "numbered name: {}",
+        material.name
+    );
+    assert_eq!(shell.scene().node(node).unwrap().material, Some(id));
+    assert!(shell.has_unsaved_changes());
+
+    shell.undo();
+    assert_eq!(shell.scene().material_count(), 0);
+    assert_eq!(shell.scene().node(node).unwrap().material, None);
+    shell.redo();
+    assert_eq!(shell.scene().node(node).unwrap().material, Some(id));
+}
+
+#[test]
+fn the_viewport_gets_the_object_and_its_face_overrides() {
+    let (mut shell, node) = shell_with_cube();
+    let hull = new_material(&mut shell, MaterialTarget::object(node));
+    let paint = new_material(&mut shell, MaterialTarget::face(node, 4));
+    let drawn = object(&shell, node);
+    assert_eq!(drawn.material, Some(hull));
+    let faces = drawn.face_materials.as_ref().expect("face table");
+    assert_eq!(faces.len(), 6);
+    assert_eq!(faces[4], Some(paint));
+    assert_eq!(faces.iter().flatten().count(), 1, "only the painted face");
+    let library: Vec<MaterialId> = shell.materials().iter().map(|(id, _)| *id).collect();
+    assert_eq!(library, vec![hull, paint]);
+
+    // An object without per-face overrides carries no table at all.
+    shell.apply(EditRequest::AssignMaterial {
+        target: MaterialTarget::face(node, 4),
+        material: None,
+    });
+    assert!(object(&shell, node).face_materials.is_none());
+}
+
+#[test]
+fn modifier_copies_are_painted_like_their_source_face() {
+    let (mut shell, node) = shell_with_cube();
+    new_material(&mut shell, MaterialTarget::face(node, 1));
+    let array = Modifier::new(ModifierKind::Array(ArrayParams {
+        count: 3,
+        ..ArrayParams::default()
+    }));
+    shell.apply(EditRequest::SetModifiers {
+        node,
+        modifiers: vec![array],
+    });
+    let faces = object(&shell, node).face_materials.unwrap();
+    assert_eq!(faces.len(), 18);
+    assert_eq!(faces.iter().flatten().count(), 3, "face 1 of each copy");
+    assert!(
+        faces
+            .iter()
+            .enumerate()
+            .all(|(i, m)| m.is_some() == (i % 6 == 1)),
+        "{faces:?}"
+    );
+}
+
+#[test]
+fn a_preview_shows_live_without_touching_the_scene_or_the_history() {
+    let (mut shell, node) = shell_with_cube();
+    let id = new_material(&mut shell, MaterialTarget::object(node));
+    let stored = shell.scene().material(id).unwrap().clone();
+    let mut live = stored.clone();
+    live.base_color = [1.0, 0.0, 0.0];
+    shell.apply(EditRequest::PreviewMaterial {
+        id,
+        material: live.clone(),
+    });
+    assert_eq!(
+        shell.materials()[0].1,
+        live,
+        "the viewport shows the preview"
+    );
+    assert_eq!(shell.scene().material(id), Some(&stored), "scene untouched");
+
+    // Undoing or cancelling drops it.
+    shell.apply(EditRequest::CancelPreview);
+    assert_eq!(shell.materials()[0].1, stored);
+    shell.apply(EditRequest::PreviewMaterial { id, material: live });
+    shell.undo();
+    assert!(
+        shell.materials().is_empty(),
+        "undo of the creation, preview gone"
+    );
+}
+
+#[test]
+fn recording_an_edit_is_one_undo_step_and_clears_the_preview() {
+    let (mut shell, node) = shell_with_cube();
+    let id = new_material(&mut shell, MaterialTarget::object(node));
+    let mut edited = shell.scene().material(id).unwrap().clone();
+    edited.metallic = 0.75;
+    shell.apply(EditRequest::PreviewMaterial {
+        id,
+        material: edited.clone(),
+    });
+    shell.apply(EditRequest::SetMaterial {
+        id,
+        material: edited.clone(),
+    });
+    assert!(shell.material_preview.is_none());
+    assert_eq!(shell.scene().material(id), Some(&edited));
+    shell.undo();
+    assert_eq!(
+        shell.scene().material(id).unwrap().metallic,
+        Material::new("").metallic
+    );
+    assert!(
+        shell.scene().node(node).unwrap().material.is_some(),
+        "creation kept"
+    );
+}
+
+#[test]
+fn refused_edits_are_reported_and_leave_the_scene_alone() {
+    let (mut shell, node) = shell_with_cube();
+    let id = new_material(&mut shell, MaterialTarget::object(node));
+    let before = shell.scene().clone();
+    let mut bad = shell.scene().material(id).unwrap().clone();
+    bad.roughness = 5.0;
+    shell.apply(EditRequest::SetMaterial { id, material: bad });
+    assert!(shell.edit_error.is_some(), "the status bar says why");
+    assert_eq!(*shell.scene(), before);
+
+    shell.apply(EditRequest::AssignMaterial {
+        target: MaterialTarget::face(node, 99),
+        material: Some(id),
+    });
+    assert!(shell.edit_error.is_some());
+    assert_eq!(*shell.scene(), before);
+}
+
+#[test]
+fn deleting_a_material_is_one_undo_step() {
+    let (mut shell, node) = shell_with_cube();
+    let id = new_material(&mut shell, MaterialTarget::object(node));
+    shell.apply(EditRequest::RemoveMaterial(id));
+    assert!(shell.scene().material(id).is_none());
+    assert_eq!(shell.scene().node(node).unwrap().material, None);
+    shell.undo();
+    assert_eq!(shell.scene().node(node).unwrap().material, Some(id));
+}
+
+#[test]
+fn a_project_with_materials_survives_save_and_load_through_the_shell_scene() {
+    let (mut shell, node) = shell_with_cube();
+    new_material(&mut shell, MaterialTarget::object(node));
+    new_material(&mut shell, MaterialTarget::face(node, 2));
+    let text = space3d_core::scene_to_json(shell.scene()).unwrap();
+    let loaded = space3d_core::scene_from_json(&text).unwrap();
+    assert_eq!(&loaded, shell.scene());
+}

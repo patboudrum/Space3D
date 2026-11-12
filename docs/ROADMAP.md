@@ -25,7 +25,7 @@ Phases marquées *(ajoutée)* : détail non précisé dans le prompt initial, à
 - [x] **P2.4** Mirror / array. DoD : symétrie et répétition non destructives. *(pile de modificateurs sur le nœud, ADR-0012, format projet v3)*
 - [x] **P2.5** Booléens (ADR sur la bibliothèque avant la phase). DoD : union/différence/intersection robustes sur cas tests.
 - [x] **P2.6** Import/export glTF 2.0 + OBJ. DoD : round-trip testé. *(ADR-0014 ; menu Fichier → Importer / Exporter, un pas d'annulation)*
-- [ ] **P2.7** Matériaux de base + UV triplanaires. DoD : matériau assignable par objet/face, visible dans le viewport.
+- [x] **P2.7** Matériaux de base + UV triplanaires. DoD : matériau assignable par objet/face, visible dans le viewport. *(ADR-0015 ; bibliothèque dans la scène, format projet v4, palette GPU, damier UV de contrôle)*
 
 ## Step 3 — Générateurs procéduraux (`step-3-generators`)
 - [ ] **P3.1** Framework de générateurs (seed, schéma de paramètres → UI auto, re-roll/lock). DoD : déterminisme par seed testé.

@@ -1,0 +1,202 @@
+//! Materials as the viewport shader sees them: a palette in one storage buffer plus a table of
+//! per-face palette indices for the objects that paint faces differently.
+//!
+//! The palette is rebuilt every frame (it is tiny), so editing a material never re-uploads a
+//! mesh: meshes carry no material data, only their face ids.
+
+use wgpu::{
+    BindGroup, BindGroupLayout, BindGroupLayoutDescriptor, BindGroupLayoutEntry, Buffer,
+    BufferBindingType, BufferDescriptor, BufferUsages, Device, Queue, ShaderStages,
+};
+
+use crate::mesh::{f32_bytes, u32_bytes};
+
+/// Size in bytes of one palette entry in the shader (`base`, `emission`, `params`: 3 x `vec4`).
+pub const MATERIAL_SIZE: usize = 48;
+
+/// A material for the real-time viewport (a subset of the scene's materials: no names).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MaterialParams {
+    /// Linear base colour.
+    pub base_color: [f32; 3],
+    /// 0 = dielectric, 1 = metal.
+    pub metallic: f32,
+    /// 0 = mirror-like, 1 = rough.
+    pub roughness: f32,
+    /// Linear emitted colour.
+    pub emission: [f32; 3],
+    /// Multiplier of `emission`.
+    pub emission_strength: f32,
+    /// Multiply the colour by a checkerboard of the object's triplanar UVs.
+    pub checker: bool,
+    /// Checker cells per UV unit.
+    pub uv_scale: f32,
+}
+
+impl MaterialParams {
+    /// The look of an object without material (index 0 of the palette).
+    pub const DEFAULT: MaterialParams = MaterialParams {
+        base_color: [0.34, 0.40, 0.53],
+        metallic: 0.0,
+        roughness: 0.6,
+        emission: [0.0; 3],
+        emission_strength: 1.0,
+        checker: false,
+        uv_scale: 1.0,
+    };
+
+    fn bytes(&self) -> Vec<u8> {
+        let [r, g, b] = self.base_color;
+        let [er, eg, eb] = self.emission;
+        f32_bytes(&[
+            r,
+            g,
+            b,
+            self.metallic,
+            er,
+            eg,
+            eb,
+            self.emission_strength,
+            self.roughness,
+            self.uv_scale,
+            if self.checker { 1.0 } else { 0.0 },
+            0.0,
+        ])
+    }
+}
+
+impl Default for MaterialParams {
+    fn default() -> Self {
+        Self::DEFAULT
+    }
+}
+
+/// Bind group layout of the material buffers (group 2 of the mesh pipelines).
+pub(crate) fn layout(device: &Device) -> BindGroupLayout {
+    let storage = |binding| BindGroupLayoutEntry {
+        binding,
+        visibility: ShaderStages::FRAGMENT,
+        ty: wgpu::BindingType::Buffer {
+            ty: BufferBindingType::Storage { read_only: true },
+            has_dynamic_offset: false,
+            min_binding_size: None,
+        },
+        count: None,
+    };
+    device.create_bind_group_layout(&BindGroupLayoutDescriptor {
+        label: Some("viewport_materials_layout"),
+        entries: &[storage(0), storage(1)],
+    })
+}
+
+/// The two storage buffers and their bind group; grow on demand.
+pub(crate) struct MaterialBuffers {
+    palette: Buffer,
+    table: Buffer,
+    bind_group: BindGroup,
+}
+
+fn make_buffer(device: &Device, label: &str, bytes: usize) -> Buffer {
+    device.create_buffer(&BufferDescriptor {
+        label: Some(label),
+        size: bytes.next_power_of_two().max(MATERIAL_SIZE) as u64,
+        usage: BufferUsages::STORAGE | BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    })
+}
+
+fn make_bind_group(
+    device: &Device,
+    layout: &BindGroupLayout,
+    palette: &Buffer,
+    table: &Buffer,
+) -> BindGroup {
+    device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("viewport_materials_bind"),
+        layout,
+        entries: &[
+            wgpu::BindGroupEntry {
+                binding: 0,
+                resource: palette.as_entire_binding(),
+            },
+            wgpu::BindGroupEntry {
+                binding: 1,
+                resource: table.as_entire_binding(),
+            },
+        ],
+    })
+}
+
+impl MaterialBuffers {
+    pub(crate) fn new(device: &Device, layout: &BindGroupLayout) -> Self {
+        let palette = make_buffer(device, "viewport_palette", MATERIAL_SIZE);
+        let table = make_buffer(device, "viewport_face_materials", MATERIAL_SIZE);
+        let bind_group = make_bind_group(device, layout, &palette, &table);
+        Self {
+            palette,
+            table,
+            bind_group,
+        }
+    }
+
+    /// The bind group to set on group 2.
+    pub(crate) fn bind_group(&self) -> &BindGroup {
+        &self.bind_group
+    }
+
+    /// Uploads this frame's palette (entry 0 is the default material, then `materials`) and the
+    /// face-index table.
+    pub(crate) fn update(
+        &mut self,
+        (device, queue): (&Device, &Queue),
+        layout: &BindGroupLayout,
+        materials: &[MaterialParams],
+        table: &[u32],
+    ) {
+        let mut palette = MaterialParams::DEFAULT.bytes();
+        for material in materials {
+            palette.extend(material.bytes());
+        }
+        let table = u32_bytes(table);
+        let mut grown = false;
+        if palette.len() as u64 > self.palette.size() {
+            self.palette = make_buffer(device, "viewport_palette", palette.len());
+            grown = true;
+        }
+        if table.len() as u64 > self.table.size() {
+            self.table = make_buffer(device, "viewport_face_materials", table.len());
+            grown = true;
+        }
+        if grown {
+            self.bind_group = make_bind_group(device, layout, &self.palette, &self.table);
+        }
+        queue.write_buffer(&self.palette, 0, &palette);
+        if !table.is_empty() {
+            queue.write_buffer(&self.table, 0, &table);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_entry_has_the_declared_size_and_layout() {
+        let bytes = MaterialParams {
+            base_color: [0.1, 0.2, 0.3],
+            metallic: 0.4,
+            roughness: 0.5,
+            emission: [0.6, 0.7, 0.8],
+            emission_strength: 9.0,
+            checker: true,
+            uv_scale: 2.0,
+        }
+        .bytes();
+        assert_eq!(bytes.len(), MATERIAL_SIZE);
+        let f = |i: usize| f32::from_le_bytes(bytes[i * 4..i * 4 + 4].try_into().unwrap());
+        assert_eq!([f(0), f(1), f(2), f(3)], [0.1, 0.2, 0.3, 0.4]);
+        assert_eq!([f(4), f(5), f(6), f(7)], [0.6, 0.7, 0.8, 9.0]);
+        assert_eq!([f(8), f(9), f(10)], [0.5, 2.0, 1.0]);
+    }
+}

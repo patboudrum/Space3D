@@ -3,6 +3,7 @@
 use glam::{DVec3, Vec3};
 
 use crate::halfedge::{FaceId, HalfEdgeMesh};
+use crate::uv::triplanar_uv;
 
 /// Triangles ready for the GPU: every corner is emitted separately so each face keeps its own
 /// flat normal. All arrays have one entry per corner, except `indices`.
@@ -15,6 +16,8 @@ pub struct FlatMesh {
     /// Smooth direction of the underlying mesh vertex (average of its face normals), used to
     /// inflate the silhouette outline without tearing it open at hard edges.
     pub hull_dirs: Vec<[f32; 3]>,
+    /// Triplanar UV of the corner (see [`triplanar_uv`]), in object-local units.
+    pub uvs: Vec<[f32; 2]>,
     /// Index of the half-edge mesh face the corner belongs to (for face highlighting).
     pub face_ids: Vec<u32>,
     /// Triangle list indexing the corner arrays.
@@ -55,13 +58,15 @@ impl HalfEdgeMesh {
             ..FlatMesh::default()
         };
         for f in self.faces() {
-            let normal = arr(self.face_normal(f));
+            let face_normal = self.face_normal(f);
+            let normal = arr(face_normal);
             let corners = self.face_vertices(f);
             let base = u32::try_from(out.positions.len()).expect("mesh fits u32 indices");
             for &v in &corners {
                 out.positions.push(arr(self.position(v)));
                 out.normals.push(normal);
                 out.hull_dirs.push(arr(vertex_dirs[v.index()]));
+                out.uvs.push(triplanar_uv(self.position(v), face_normal));
                 out.face_ids.push(f.index() as u32);
             }
             for k in 1..corners.len() as u32 - 1 {

@@ -1,5 +1,6 @@
-// Scene meshes: hemisphere ambient + one directional light, flat shading, selection tint,
-// highlighted face, and an inflated-hull outline pass for the selected object.
+// Scene meshes: hemisphere ambient + one directional light with a Blinn-Phong highlight, flat
+// shading, per-object / per-face materials, selection tint, highlighted face, and an
+// inflated-hull outline pass for the selected object.
 
 struct Object {
     model: mat4x4<f32>, // local -> camera-relative world
@@ -7,21 +8,35 @@ struct Object {
     nrm1: vec4<f32>,
     nrm2: vec4<f32>,
     params: vec4<f32>,  // x = selected (0/1), y = highlighted face (-1 = none), z = open surface (0/1)
+    slots: vec4<u32>,   // x = material index, y = offset in `face_materials`, z = its length
+}
+
+struct Material {
+    base: vec4<f32>,     // rgb = base colour, w = metallic
+    emission: vec4<f32>, // rgb = emitted colour, w = strength
+    params: vec4<f32>,   // x = roughness, y = UV scale, z = checker (0/1)
 }
 
 @group(1) @binding(0) var<uniform> obj: Object;
+// Palette: entry 0 is the default material. `face_materials` holds, for objects that paint
+// faces differently, one palette index per face.
+@group(2) @binding(0) var<storage, read> materials: array<Material>;
+@group(2) @binding(1) var<storage, read> face_materials: array<u32>;
 
 struct VsIn {
     @location(0) pos: vec3<f32>,
     @location(1) normal: vec3<f32>,
     @location(2) hull: vec3<f32>,
     @location(3) face: u32,
+    @location(4) uv: vec2<f32>,
 }
 
 struct VsOut {
     @builtin(position) pos: vec4<f32>,
     @location(0) normal: vec3<f32>,
     @location(1) @interpolate(flat) face: u32,
+    @location(2) uv: vec2<f32>,
+    @location(3) rel: vec3<f32>, // camera-relative world position
 }
 
 fn world_normal(n: vec3<f32>) -> vec3<f32> {
@@ -31,10 +46,24 @@ fn world_normal(n: vec3<f32>) -> vec3<f32> {
 @vertex
 fn vs_main(in: VsIn) -> VsOut {
     var o: VsOut;
-    o.pos = g.view_proj * (obj.model * vec4<f32>(in.pos, 1.0));
+    let rel = obj.model * vec4<f32>(in.pos, 1.0);
+    o.pos = g.view_proj * rel;
     o.normal = world_normal(in.normal);
     o.face = in.face;
+    o.uv = in.uv;
+    o.rel = rel.xyz;
     return o;
+}
+
+fn material_of_face(face: u32) -> Material {
+    var index = obj.slots.x;
+    if face < obj.slots.z {
+        index = face_materials[obj.slots.y + face];
+    }
+    if index >= arrayLength(&materials) {
+        index = 0u;
+    }
+    return materials[index];
 }
 
 @fragment
@@ -42,13 +71,33 @@ fn fs_main(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f
     // Open meshes (planes) are seen from behind too: light the side that faces the viewer.
     let n = normalize(select(-in.normal, in.normal, front));
     let l = normalize(g.light.xyz);
-    let diffuse = max(dot(n, l), 0.0);
-    let ambient = mix(vec3<f32>(0.018, 0.021, 0.030), vec3<f32>(0.075, 0.088, 0.120), n.y * 0.5 + 0.5);
-    var albedo = vec3<f32>(0.34, 0.40, 0.53);
+    let v = normalize(-in.rel);
+    let m = material_of_face(in.face);
+    let metallic = clamp(m.base.w, 0.0, 1.0);
+    let roughness = clamp(m.params.x, 0.05, 1.0);
+
+    var albedo = m.base.rgb;
+    if m.params.z > 0.5 {
+        // Test checkerboard on the triplanar UVs: every other cell is darker.
+        let cell = vec2<i32>(floor(in.uv * m.params.y));
+        albedo = albedo * select(1.0, 0.4, ((cell.x + cell.y) & 1) == 1);
+    }
     if obj.params.x > 0.5 {
         albedo = mix(albedo, vec3<f32>(0.80, 0.52, 0.28), 0.18);
     }
-    var rgb = albedo * (ambient + diffuse * vec3<f32>(1.0, 0.95, 0.88));
+
+    let ndl = max(dot(n, l), 0.0);
+    let ambient = mix(vec3<f32>(0.018, 0.021, 0.030), vec3<f32>(0.075, 0.088, 0.120), n.y * 0.5 + 0.5);
+    let light = vec3<f32>(1.0, 0.95, 0.88);
+    let diffuse_color = albedo * (1.0 - metallic);
+    let specular_color = mix(vec3<f32>(0.04), albedo, metallic);
+    let shininess = clamp(2.0 / (roughness * roughness * roughness * roughness) - 2.0, 1.0, 512.0);
+    let half_dir = normalize(l + v);
+    let highlight = pow(max(dot(n, half_dir), 0.0), shininess) * (shininess + 8.0) / 25.13 * ndl;
+
+    var rgb = diffuse_color * (ambient + ndl * light)
+        + specular_color * (ambient * 0.6 + highlight * light)
+        + m.emission.rgb * m.emission.w;
     if i32(in.face) == i32(obj.params.y) {
         rgb = mix(rgb, vec3<f32>(1.0, 0.55, 0.12), 0.75);
     }

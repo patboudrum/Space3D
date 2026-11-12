@@ -5,7 +5,7 @@
 //! Layout of a file (pretty-printed JSON, UTF-8):
 //!
 //! ```json
-//! { "format": "space3d-project", "version": 3, "app_version": "0.1.0",
+//! { "format": "space3d-project", "version": 4, "app_version": "0.1.0",
 //!   "scene": { "next_id": 3, "nodes": [ { "id": 0, "parent": null, ... } ] } }
 //! ```
 //!
@@ -21,7 +21,9 @@ use thiserror::Error;
 
 use space3d_mesh::HalfEdgeMesh;
 
+use self::material_doc::MaterialDoc;
 use self::modifier_doc::ModifierDoc;
+use crate::material::MaterialId;
 use crate::primitive::PrimitiveKind;
 use crate::scene::{Node, NodeId, NodeKind, Scene, Transform};
 use crate::shared_mesh::SharedMesh;
@@ -29,7 +31,7 @@ use crate::shared_mesh::SharedMesh;
 /// Value of the `format` field of every project file.
 pub const PROJECT_FORMAT: &str = "space3d-project";
 /// Version written by this build.
-pub const PROJECT_VERSION: u32 = 3;
+pub const PROJECT_VERSION: u32 = 4;
 /// Oldest version this build can still read (older ones are rejected, see [`ProjectError::TooOld`]).
 pub const MIN_SUPPORTED_VERSION: u32 = 1;
 
@@ -82,7 +84,7 @@ type Migration = fn(&mut Value) -> Result<(), String>;
 
 /// `MIGRATIONS[i]` upgrades version `MIN_SUPPORTED_VERSION + i` to the next one.
 /// One function per format change.
-const MIGRATIONS: &[Migration] = &[v1_to_v2, v2_to_v3];
+const MIGRATIONS: &[Migration] = &[v1_to_v2, v2_to_v3, v3_to_v4];
 
 /// Version 2 added the optional `mesh` field of a node (an edited mesh). Version 1 documents are
 /// valid version 2 documents as they are.
@@ -93,6 +95,13 @@ fn v1_to_v2(_doc: &mut Value) -> Result<(), String> {
 /// Version 3 added the optional `modifiers` list of a node. Version 2 documents are valid
 /// version 3 documents as they are.
 fn v2_to_v3(_doc: &mut Value) -> Result<(), String> {
+    Ok(())
+}
+
+/// Version 4 added the material library (`materials`, `next_material`) and the optional
+/// `material` / `face_materials` of a node. Version 3 documents are valid version 4 documents as
+/// they are.
+fn v3_to_v4(_doc: &mut Value) -> Result<(), String> {
     Ok(())
 }
 
@@ -109,6 +118,15 @@ struct File {
 struct SceneDoc {
     next_id: u64,
     nodes: Vec<NodeDoc>,
+    /// The material library, absent when empty (format version 4).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    materials: Vec<MaterialDoc>,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    next_material: u32,
+}
+
+fn is_zero(n: &u32) -> bool {
+    *n == 0
 }
 
 #[derive(Serialize, Deserialize)]
@@ -127,6 +145,12 @@ struct NodeDoc {
     /// Modifier stack, absent when empty (format version 3).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     modifiers: Vec<ModifierDoc>,
+    /// Material of the whole object, by id (format version 4).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    material: Option<u32>,
+    /// Per-face material overrides as `[face of the base mesh, material id]` pairs.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    face_materials: Vec<[u32; 2]>,
 }
 
 /// An edited mesh as polygons: positions and faces (vertex indices, counter-clockwise).
@@ -210,6 +234,12 @@ pub fn scene_to_json(scene: &Scene) -> Result<String, ProjectError> {
                 .iter()
                 .map(ModifierDoc::from_modifier)
                 .collect(),
+            material: node.material.map(MaterialId::raw),
+            face_materials: node
+                .face_materials
+                .iter()
+                .map(|(&face, id)| [face, id.raw()])
+                .collect(),
         });
     }
     let file = File {
@@ -219,6 +249,8 @@ pub fn scene_to_json(scene: &Scene) -> Result<String, ProjectError> {
         scene: SceneDoc {
             next_id: scene.next_id(),
             nodes,
+            materials: MaterialDoc::all(scene)?,
+            next_material: scene.next_material,
         },
     };
     let mut text =
@@ -277,6 +309,20 @@ fn migrate(
 
 fn build_scene(data: SceneDoc) -> Result<Scene, ProjectError> {
     let mut scene = Scene::new();
+    if data.materials.len() > crate::material::MAX_MATERIALS {
+        return Err(ProjectError::Invalid("too many materials".into()));
+    }
+    for doc in &data.materials {
+        let (id, material) = doc.to_material()?;
+        if scene.materials.insert(id, material).is_some() {
+            return Err(ProjectError::Invalid(format!(
+                "duplicate material id {}",
+                id.raw()
+            )));
+        }
+        scene.raise_next_material(id.raw().saturating_add(1));
+    }
+    scene.raise_next_material(data.next_material);
     for n in data.nodes {
         let numbers = [&n.translation[..], &n.rotation[..], &n.scale[..]].concat();
         if numbers.iter().any(|v| !v.is_finite()) {
@@ -293,7 +339,7 @@ fn build_scene(data: SceneDoc) -> Result<Scene, ProjectError> {
             )));
         }
         let kind = parse_kind(&n.kind)?;
-        let mut node = Node::new(NodeId::from_raw(n.id), n.name, kind);
+        let mut node = Node::new(NodeId::from_raw(n.id), n.name.clone(), kind);
         if let Some(doc) = &n.mesh {
             if !matches!(kind, NodeKind::Mesh(_)) {
                 return Err(ProjectError::Invalid(format!(
@@ -318,6 +364,7 @@ fn build_scene(data: SceneDoc) -> Result<Scene, ProjectError> {
             // A modifier that cannot apply to the stored mesh is skipped, as after any edit.
             node.refresh_evaluation();
         }
+        assign_materials(&scene, &mut node, &n)?;
         node.transform = Transform {
             translation: DVec3::from_array(n.translation),
             rotation,
@@ -332,6 +379,36 @@ fn build_scene(data: SceneDoc) -> Result<Scene, ProjectError> {
     Ok(scene)
 }
 
+/// Restores the material references of a node, refusing unknown materials and non-mesh nodes.
+fn assign_materials(scene: &Scene, node: &mut Node, doc: &NodeDoc) -> Result<(), ProjectError> {
+    if doc.material.is_none() && doc.face_materials.is_empty() {
+        return Ok(());
+    }
+    if !matches!(node.kind, NodeKind::Mesh(_)) {
+        return Err(ProjectError::Invalid(format!(
+            "node {} has a material but is not a mesh node",
+            doc.id
+        )));
+    }
+    let known = |raw: u32| {
+        let id = MaterialId::from_raw(raw);
+        scene.material(id).map(|_| id).ok_or_else(|| {
+            ProjectError::Invalid(format!("node {} uses unknown material {raw}", doc.id))
+        })
+    };
+    node.material = doc.material.map(known).transpose()?;
+    for &[face, material] in &doc.face_materials {
+        if node.face_materials.insert(face, known(material)?).is_some() {
+            return Err(ProjectError::Invalid(format!(
+                "node {} paints face {face} twice",
+                doc.id
+            )));
+        }
+    }
+    Ok(())
+}
+
+mod material_doc;
 mod modifier_doc;
 
 #[cfg(test)]

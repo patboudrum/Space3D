@@ -1,105 +1,11 @@
 //! Headless GPU test: renders the viewport offscreen and inspects pixels.
-//! Prefers a software adapter (`llvmpipe`), skips when the machine has no adapter at all.
 
+mod common;
+
+use common::*;
 use glam::{DMat4, DVec3};
 use space3d_mesh::primitives;
 use space3d_render::{Camera, DrawObject, ViewportRenderer};
-
-const W: u32 = 128;
-const H: u32 = 96;
-
-fn device() -> Option<(wgpu::Device, wgpu::Queue)> {
-    let instance = wgpu::Instance::default();
-    for fallback in [true, false] {
-        let options = wgpu::RequestAdapterOptions {
-            force_fallback_adapter: fallback,
-            ..Default::default()
-        };
-        if let Ok(adapter) = pollster::block_on(instance.request_adapter(&options)) {
-            eprintln!("adapter: {}", adapter.get_info().name);
-            return pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default()))
-                .ok();
-        }
-    }
-    None
-}
-
-fn read_rgba(device: &wgpu::Device, queue: &wgpu::Queue, texture: &wgpu::Texture) -> Vec<u8> {
-    let buffer = device.create_buffer(&wgpu::BufferDescriptor {
-        label: None,
-        size: u64::from(W * H * 4),
-        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-        mapped_at_creation: false,
-    });
-    let mut encoder = device.create_command_encoder(&Default::default());
-    encoder.copy_texture_to_buffer(
-        texture.as_image_copy(),
-        wgpu::TexelCopyBufferInfo {
-            buffer: &buffer,
-            layout: wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(W * 4), // 512, a multiple of 256
-                rows_per_image: Some(H),
-            },
-        },
-        wgpu::Extent3d {
-            width: W,
-            height: H,
-            depth_or_array_layers: 1,
-        },
-    );
-    queue.submit([encoder.finish()]);
-    buffer.map_async(wgpu::MapMode::Read, .., |r| r.expect("map"));
-    device
-        .poll(wgpu::PollType::wait_indefinitely())
-        .expect("poll");
-    buffer.get_mapped_range(..).expect("range").to_vec()
-}
-
-fn pixel(img: &[u8], x: u32, y: u32) -> [u8; 4] {
-    let i = ((y * W + x) * 4) as usize;
-    [img[i], img[i + 1], img[i + 2], img[i + 3]]
-}
-
-const CUBE: u64 = 1;
-
-/// A renderer with a cube mesh uploaded under [`CUBE`].
-fn renderer_with_cube(device: &wgpu::Device, queue: &wgpu::Queue) -> ViewportRenderer {
-    let mut renderer = ViewportRenderer::new(device, queue);
-    renderer.resize([W, H]);
-    renderer.upload_mesh(CUBE, &primitives::cube(2.0).unwrap().flat_mesh());
-    renderer
-}
-
-fn cube_at(y: f64, selected: bool, face: Option<u32>) -> DrawObject {
-    DrawObject {
-        mesh: CUBE,
-        world: DMat4::from_translation(DVec3::new(0.0, y, 0.0)),
-        selected,
-        face,
-    }
-}
-
-fn luma(p: [u8; 4]) -> u32 {
-    u32::from(p[0]) + u32::from(p[1]) + u32::from(p[2])
-}
-
-/// Number of pixels that differ between two renders.
-fn changed_pixels(a: &[u8], b: &[u8]) -> usize {
-    a.chunks(4).zip(b.chunks(4)).filter(|(p, q)| p != q).count()
-}
-
-fn is_orange(p: [u8; 4]) -> bool {
-    // Linear (1.0, 0.62, 0.18) shows as about (255, 207, 118) in the sRGB target; the red X axis
-    // has g close to b, which the last test excludes.
-    p[0] > 200 && p[1] > 110 && p[2] < 140 && p[1] > p[2].saturating_add(30)
-}
-
-fn count_orange(img: &[u8]) -> usize {
-    (0..W * H)
-        .filter(|&i| is_orange(pixel(img, i % W, i / W)))
-        .count()
-}
 
 #[test]
 fn renders_lit_cube_and_grid_axes() {
@@ -152,17 +58,6 @@ fn survives_extreme_camera_positions() {
     device
         .poll(wgpu::PollType::wait_indefinitely())
         .expect("poll");
-}
-
-/// Renders `objects` from the default camera and reads the image back.
-fn shot(
-    device: &wgpu::Device,
-    queue: &wgpu::Queue,
-    renderer: &mut ViewportRenderer,
-    objects: &[DrawObject],
-) -> Vec<u8> {
-    renderer.render(&Camera::default(), objects);
-    read_rgba(device, queue, renderer.color_texture().expect("target"))
 }
 
 #[test]
@@ -243,10 +138,8 @@ fn open_surfaces_get_an_outline_too() {
     let mut renderer = renderer_with_cube(&device, &queue);
     renderer.upload_mesh(7, &primitives::plane(4.0, 4.0, 2, 2).unwrap().flat_mesh());
     let plane = DrawObject {
-        mesh: 7,
-        world: DMat4::IDENTITY,
         selected: true,
-        face: None,
+        ..DrawObject::new(7, DMat4::IDENTITY)
     };
     renderer.render(&Camera::default(), &[plane]);
     let img = read_rgba(&device, &queue, renderer.color_texture().expect("target"));

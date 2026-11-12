@@ -10,11 +10,11 @@ Workspace Cargo de crates découplées. Le **cœur** (mesh, gen, spacekit, core,
 |---|---|
 | `space3d-app` | Binaire `space3d` : fenêtre, boucle principale, câblage. |
 | `space3d-ui` | Thème egui, docking, workspaces, panneaux, palette de commandes. |
-| `space3d-core` | Scene graph (nœuds de maillage + `SharedMesh` édité), commandes + undo/redo, opérateurs appliqués à une face, booléen entre deux nœuds (`BooleanNodes`, ADR-0013), modèle de projet versionné (v2). |
-| `space3d-mesh` | Maillage half-edge, primitives, opérateurs (extrude, inset, bevel, booléens via `manifold-rust`, ADR-0013) et modificateurs non destructifs (mirror, array ; pile portée par le nœud de `space3d-core`, ADR-0012). |
+| `space3d-core` | Scene graph (nœuds de maillage + `SharedMesh` édité), commandes + undo/redo, opérateurs appliqués à une face, booléen entre deux nœuds (`BooleanNodes`, ADR-0013), modèle de projet versionné (v4), bibliothèque de matériaux et commandes d'assignation (ADR-0015). |
+| `space3d-mesh` | Maillage half-edge, primitives, opérateurs (extrude, inset, bevel, booléens via `manifold-rust`, ADR-0013), UV triplanaires (`triplanar_uv`) et modificateurs non destructifs (mirror, array ; pile portée par le nœud de `space3d-core`, ADR-0012). |
 | `space3d-gen` | Générateurs seedés : framework, greebles, vaisseaux, bâtiments, villes, robots. |
 | `space3d-spacekit` | Planètes, anneaux, nébuleuses, astéroïdes, étoiles. |
-| `space3d-render` | Rendu temps réel wgpu, passes, export hors-écran. |
+| `space3d-render` | Rendu temps réel wgpu, passes, export hors-écran ; palette de matériaux + table d'indices par face en tampons *storage* (ADR-0015). |
 | `space3d-pathtracer` | BVH, path tracer GPU (WGSL) + repli CPU, débruitage. |
 | `space3d-compositor` | Graphe de nœuds de compositing, effets, looks. |
 | `space3d-io` | Import/export glTF 2.0 (`gltf` en lecture, écriture maison) et OBJ (ADR-0014), PNG/JPEG/EXR, fichiers projet. Rend des `ImportedNode` de `space3d-core`, que la commande `ImportNodes` pose dans la scène. |

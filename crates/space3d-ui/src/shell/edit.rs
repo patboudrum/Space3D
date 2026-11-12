@@ -2,7 +2,8 @@
 
 use glam::DVec3;
 use space3d_core::{
-    AddNode, BooleanNodes, NodeKind, RemoveNode, RenameNode, ReparentNode, SceneError, SetMesh,
+    AddMaterial, AddNode, AssignMaterial, BooleanNodes, Material, MaterialId, NodeKind,
+    RemoveMaterial, RemoveNode, RenameNode, ReparentNode, SceneError, SetMaterial, SetMesh,
     SetModifiers, SetTransform, Transform, edit_face, transform_face,
 };
 
@@ -67,6 +68,32 @@ impl Shell {
                 self.clear_previews();
                 return;
             }
+            EditRequest::PreviewMaterial { id, material } => {
+                self.material_preview = Some((id, material));
+                return;
+            }
+            EditRequest::SetMaterial { id, material } => {
+                self.material_preview = None;
+                self.history.execute(scene, SetMaterial::new(id, material))
+            }
+            EditRequest::AddMaterial(target) => {
+                let id = scene.allocate_material_id();
+                let mut command = AddMaterial::new(
+                    id,
+                    Material::new(strings::new_name(scene.material_count() + 1)),
+                );
+                if let Some(target) = target {
+                    command = command.assigned_to(target);
+                }
+                self.history.execute(scene, command)
+            }
+            EditRequest::AssignMaterial { target, material } => self
+                .history
+                .execute(scene, AssignMaterial::new(target, material)),
+            EditRequest::RemoveMaterial(id) => {
+                self.material_preview = None;
+                self.history.execute(scene, RemoveMaterial::new(id))
+            }
             EditRequest::CommitFace { node, face, delta } => {
                 self.face_preview = None;
                 match transform_face(scene, node, face, delta) {
@@ -130,10 +157,11 @@ impl Shell {
         self.finish_edit(result);
     }
 
-    /// Drops the live gizmo previews (object and face).
+    /// Drops the live previews (gizmo drags of an object or a face, material edit).
     pub(super) fn clear_previews(&mut self) {
         self.preview = None;
         self.face_preview = None;
+        self.material_preview = None;
     }
 
     /// Reports a failed edit (log + status bar) and drops a selection that no longer exists.
@@ -168,6 +196,17 @@ impl Shell {
             self.preview,
             &self.face_preview,
         )
+    }
+
+    /// The material library as the viewport must draw it (with the live edit applied), by id.
+    pub fn materials(&self) -> Vec<(MaterialId, Material)> {
+        self.scene
+            .materials()
+            .map(|(id, material)| match &self.material_preview {
+                Some((previewed, live)) if *previewed == id => (id, live.clone()),
+                _ => (id, material.clone()),
+            })
+            .collect()
     }
 
     /// Tells the shell where the 3D camera is (needed for picking and gizmos).
