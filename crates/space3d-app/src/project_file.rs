@@ -1,12 +1,15 @@
 //! Performs the project file operations requested by the shell, with `space3d-io`.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
-use space3d_io::{load_project, save_project};
+use space3d_io::{export_model, import_model, load_project, save_project};
 use space3d_ui::{FileOp, FileRequest, Shell};
 
 /// Environment variable naming a project to open at startup (dev tool, screenshots).
 const OPEN_ENV: &str = "SPACE3D_OPEN_PROJECT";
+
+/// Environment variable naming a model (glTF / OBJ) to import at startup (dev tool, screenshots).
+const IMPORT_ENV: &str = "SPACE3D_IMPORT_MODEL";
 
 /// Runs the pending file request, if any. Returns `true` if something was done.
 pub fn handle_requests(shell: &mut Shell) -> bool {
@@ -16,6 +19,8 @@ pub fn handle_requests(shell: &mut Shell) -> bool {
     match request {
         FileRequest::Open(path) => open(shell, path),
         FileRequest::Save(path) => save(shell, path),
+        FileRequest::Import(path) => import(shell, &path),
+        FileRequest::Export(path) => export(shell, &path),
     }
     true
 }
@@ -24,6 +29,13 @@ pub fn handle_requests(shell: &mut Shell) -> bool {
 pub fn open_from_env(shell: &mut Shell) {
     if let Some(path) = std::env::var_os(OPEN_ENV).filter(|p| !p.is_empty()) {
         open(shell, PathBuf::from(path));
+    }
+}
+
+/// Imports the model named by `SPACE3D_IMPORT_MODEL`, if set.
+pub fn import_from_env(shell: &mut Shell) {
+    if let Some(path) = std::env::var_os(IMPORT_ENV).filter(|p| !p.is_empty()) {
+        import(shell, Path::new(&path));
     }
 }
 
@@ -44,5 +56,25 @@ fn save(shell: &mut Shell, path: PathBuf) {
             shell.project_saved(path);
         }
         Err(err) => shell.file_failed(FileOp::Save, &err),
+    }
+}
+
+fn import(shell: &mut Shell, path: &Path) {
+    match import_model(path) {
+        Ok(model) => {
+            tracing::info!("model imported: {} ({:?})", path.display(), model.summary);
+            shell.model_imported(model, path);
+        }
+        Err(err) => shell.file_failed(FileOp::Import, &err),
+    }
+}
+
+fn export(shell: &mut Shell, path: &Path) {
+    match export_model(path, shell.scene()) {
+        Ok(summary) => {
+            tracing::info!("model exported: {} ({summary:?})", path.display());
+            shell.model_exported(&summary, path);
+        }
+        Err(err) => shell.file_failed(FileOp::Export, &err),
     }
 }

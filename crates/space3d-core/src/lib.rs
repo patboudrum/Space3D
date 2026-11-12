@@ -7,6 +7,7 @@
 mod boolean;
 mod command;
 mod commands;
+mod import;
 mod mesh_ops;
 mod modifiers;
 mod pick;
@@ -20,6 +21,7 @@ pub use command::{Command, DEFAULT_MAX_DEPTH, History};
 pub use commands::{
     AddNode, RemoveNode, RenameNode, ReparentNode, SetMesh, SetModifiers, SetTransform,
 };
+pub use import::{ImportNodes, ImportedNode, MAX_IMPORTED_NODES};
 pub use mesh_ops::{MeshEdit, MeshOp, edit_face, transform_face};
 pub use modifiers::{Evaluated, evaluate_modifiers};
 pub use pick::{Pick, Ray, pick};
@@ -31,5 +33,6 @@ pub use project::{
 pub use scene::{Node, NodeId, NodeKind, Scene, SceneError, Subtree, Transform};
 pub use shared_mesh::SharedMesh;
 pub use space3d_mesh::{
-    ArrayParams, Axis, BooleanOp, MAX_ARRAY_COUNT, MirrorParams, Modifier, ModifierKind,
+    ArrayParams, Axis, BooleanOp, HalfEdgeMesh, MAX_ARRAY_COUNT, MeshError, MirrorParams, Modifier,
+    ModifierKind,
 };

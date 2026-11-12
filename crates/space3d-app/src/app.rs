@@ -113,6 +113,7 @@ impl App {
         shell.set_log_path(self.log_path.clone());
         shell.set_projects_dir(space3d_platform::projects_dir());
         project_file::open_from_env(&mut shell);
+        project_file::import_from_env(&mut shell);
         self.autosave.offer_recovery(&mut shell);
         let title = shell.title();
         window.set_title(&title);

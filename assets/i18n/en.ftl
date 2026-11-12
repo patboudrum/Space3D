@@ -95,6 +95,20 @@ window-title = { $name }{ $mark } — Space3D
 open-failed = Could not open: { $error }
 save-failed = Could not save: { $error }
 default-file-stem = untitled
+file-import = Import model…
+file-export = Export model…
+import-title = Import a model
+export-title = Export the model
+button-import = Import
+button-export = Export
+model-formats = Formats: .glb, .gltf, .obj (chosen by the file extension)
+import-failed = Could not import: { $error }
+export-failed = Could not export: { $error }
+import-done = Imported { $file }: { $meshes } objects, { $faces } faces.
+import-note-split =  { $count } non-manifold object(s): faces kept separate.
+import-note-dropped =  { $count } degenerate face(s) skipped.
+export-done = Exported { $file }: { $meshes } meshes, { $faces } faces.
+cmd-scene-import = Import
 
 ## Settings and recovery
 settings-button = Settings

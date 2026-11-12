@@ -131,13 +131,14 @@ impl Shell {
     }
 
     /// Drops the live gizmo previews (object and face).
-    fn clear_previews(&mut self) {
+    pub(super) fn clear_previews(&mut self) {
         self.preview = None;
         self.face_preview = None;
     }
 
     /// Reports a failed edit (log + status bar) and drops a selection that no longer exists.
     fn finish_edit(&mut self, result: Result<(), SceneError>) {
+        self.notice = None;
         match result {
             Ok(()) => self.edit_error = None,
             Err(err) => {

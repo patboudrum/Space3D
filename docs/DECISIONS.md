@@ -280,3 +280,27 @@ Banc d'essai (Linux, hors dépôt) sur les deux crates pur Rust : 14 configurati
 - Le booléen s'exécute **sur le thread UI**, sans progression ni annulation (quelques ms sur des maillages de modélisation, ~0,1 s pour 130k triangles ; le moteur robuste est plus lent et **n'a pas été chronométré**). La bibliothèque fournit jeton d'annulation et progression : à brancher quand les tâches longues auront leur infrastructure.
 - La fusion gloutonne n'est pas optimale (une face en L peut rester en trois morceaux au lieu de deux) et les sommets alignés le long d'une couture sont conservés.
 - Pas de booléen non destructif (modificateur référençant un autre objet), ni d'identifiant de face source remonté jusqu'à l'éditeur (utile aux matériaux par face, P2.7) : voir la roadmap.
+
+## ADR-0014 — Import / export glTF 2.0 et OBJ : crate `gltf` en lecture, écriture maison
+
+- **Date** : 2026-11-12
+- **Statut** : Accepté (`gltf` était déjà retenue dans `TECH_PROPOSAL.md`)
+
+### Contexte
+P2.6 doit échanger des modèles avec d'autres outils (glTF 2.0 `.glb` / `.gltf`, OBJ) avec un aller-retour testé. Le modèle de la scène est plus strict que ces formats : un `HalfEdgeMesh` est toujours manifold, alors que les fichiers du monde réel dupliquent des sommets (normales, UV), répètent des triangles ou se recoupent.
+
+### Décision
+- **Lecture glTF : crate `gltf` 1.4.1** (MIT OR Apache-2.0), `default-features = false` + `utils` (lecteur d'accesseurs : pas, normalisation, sparse) + `names`. Sans la fonction `import`, aucun décodeur d'image n'est compilé. Ajoute 5 crates (`gltf`, `gltf-json`, `gltf-derive`, `inflections`, `byteorder`) ; `cargo deny` passe. Les tampons sont chargés par notre code (chunk GLB, URI `data:` en base64 maison, fichier voisin) : une URI qui pourrait sortir du dossier du document (`..`, chemin absolu, lecteur, schéma, `\`) est refusée.
+- **Écriture glTF à la main** (`serde_json`) : une scène simple (nœuds, TRS, un tampon, positions + indices) ne justifie pas un modèle typé. `.glb` (un fichier) et `.gltf` (tampon en base64). Hiérarchie et transformations locales conservées, un maillage glTF par `SharedMesh` (les objets qui partagent un maillage le partagent aussi dans le fichier), positions `f32`, faces triangulées en éventail, **sans normales** (glTF définit alors un ombrage plat, celui de l'éditeur), `min`/`max` des positions écrits comme la spécification l'exige. Les maillages écrits sont ceux **affichés** (modificateurs inclus).
+- **OBJ à la main** (pas de `tobj`) : les polygones restent des polygones, et les nombres `f64` font l'aller-retour **bit à bit** (le texte est la plus courte représentation qui se relit identique). OBJ n'a pas de hiérarchie : l'export cuit la transformation monde dans les sommets (et retourne l'enroulement si le déterminant est négatif) ; l'import crée un nœud par `o` / `g`.
+- **Import = soudure puis repli** (`exchange::build_mesh`) : sommets de mêmes coordonnées soudés (les sommets dupliqués d'un glTF « ombrage plat » redeviennent un maillage fermé), faces dégénérées écartées et comptées, sommets inutilisés abandonnés. Si le résultat n'est pas manifold (arête partagée par 3 faces, enroulements opposés, sommet pincé), les faces sont **gardées comme polygones séparés** (un maillage valide mais non connecté) et l'objet est signalé dans le message plutôt que l'import échoue.
+- **Un maillage glTF = un maillage de la scène** : les triangles de toutes ses primitives sont fusionnés (matériaux et UV viendront avec P2.7). Modes triangles, bande et éventail ; points et lignes ignorés.
+- **Commande `ImportNodes`** (`space3d-core`) : les arbres lus (`ImportedNode`, neutres) reçoivent leurs ids puis sont posés à la racine de la scène en **un seul pas d'annulation**. Les maillages importés sont des maillages édités ordinaires (`Node::edited`) : pas de nouveau format de projet.
+- **Jamais de plantage sur un fichier hostile** : taille de fichier ≤ 512 Mio, ≤ 4 M de faces, ≤ 100 000 nœuds, profondeur ≤ 256, chaque nœud lu une fois, indices vérifiés, appel au lecteur `gltf` entouré d'un `catch_unwind`, écriture atomique à l'export.
+- **UI** : Fichier → « Importer un modèle… » / « Exporter le modèle… » (même boîte de chemin que Ouvrir / Enregistrer ; le format est choisi par l'extension, `.glb` par défaut à l'export) ; résultat dans la barre d'état (compte d'objets et de faces, notes sur les objets non manifold et les faces ignorées). Outil de développement : `SPACE3D_IMPORT_MODEL=fichier` importe un modèle au démarrage.
+
+### Conséquences
+- Un aller-retour glTF n'est exact qu'à la précision `f32` et perd les quads (tout est triangulé) ; OBJ est exact mais sans hiérarchie. Les deux perdent normales, UV, matériaux, caméras, lumières, animations (à traiter avec les matériaux P2.7 et les phases de scène).
+- Un modèle importé « séparé » (non manifold) est affichable et déplaçable mais ses opérateurs (extrusion…) ont peu de sens ; il n'y a pas de réparation.
+- L'import tourne sur le thread UI, sans progression ni annulation (tâches longues : infrastructure à venir).
+- Vérifié contre un lecteur indépendant : `assimp` relit les trois formats exportés avec les mêmes positions monde, et ses propres exports glTF / GLB / OBJ sont importés (cf. PROGRESS).

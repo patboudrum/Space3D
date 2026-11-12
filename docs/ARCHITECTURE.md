@@ -17,7 +17,7 @@ Workspace Cargo de crates découplées. Le **cœur** (mesh, gen, spacekit, core,
 | `space3d-render` | Rendu temps réel wgpu, passes, export hors-écran. |
 | `space3d-pathtracer` | BVH, path tracer GPU (WGSL) + repli CPU, débruitage. |
 | `space3d-compositor` | Graphe de nœuds de compositing, effets, looks. |
-| `space3d-io` | glTF/OBJ, PNG/JPEG/EXR, fichiers projet. |
+| `space3d-io` | Import/export glTF 2.0 (`gltf` en lecture, écriture maison) et OBJ (ADR-0014), PNG/JPEG/EXR, fichiers projet. Rend des `ImportedNode` de `space3d-core`, que la commande `ImportNodes` pose dans la scène. |
 | `space3d-i18n` | Localisation Fluent FR/EN (`assets/i18n/*.ftl`), langue de l'OS, bascule à chaud (ADR-0008). |
 | `space3d-platform` | Détection des capacités GPU, chemins, code OS. |
 

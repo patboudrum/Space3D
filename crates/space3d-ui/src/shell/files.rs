@@ -6,13 +6,16 @@
 
 use std::path::PathBuf;
 
-use egui::{Align2, Button, Key, Modifiers, RichText, ScrollArea, TextEdit};
-use glam::DVec3;
-use space3d_core::{AddNode, History, NodeKind, PrimitiveKind, Scene, Transform};
+use egui::{Button, Key, Modifiers, RichText, ScrollArea, TextEdit};
+use space3d_core::Scene;
 use space3d_io::PROJECT_EXTENSION;
 
 use super::Shell;
+use super::file_util::{dialog_window, list_projects, starting_scene};
 use crate::{strings, theme};
+
+/// Extension given to an export path typed without one.
+const DEFAULT_MODEL_EXTENSION: &str = "glb";
 
 /// A disk operation the shell asks the application to perform.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -21,6 +24,10 @@ pub enum FileRequest {
     Open(PathBuf),
     /// Write the current scene to this path, then call [`Shell::project_saved`].
     Save(PathBuf),
+    /// Read the model file at this path (glTF or OBJ), then call [`Shell::model_imported`].
+    Import(PathBuf),
+    /// Write the scene's meshes to this model file, then call [`Shell::model_exported`].
+    Export(PathBuf),
 }
 
 /// Which operation failed, for the message shown to the user.
@@ -30,6 +37,10 @@ pub enum FileOp {
     Open,
     /// Saving a project.
     Save,
+    /// Importing a model file.
+    Import,
+    /// Exporting a model file.
+    Export,
 }
 
 /// Actions that discard the current project and therefore need a confirmation when it is dirty.
@@ -44,6 +55,8 @@ enum Guarded {
 enum PathMode {
     Open,
     SaveAs,
+    Import,
+    Export,
 }
 
 #[derive(Debug)]
@@ -80,21 +93,6 @@ impl FileState {
     pub(super) fn mark_dirty(&mut self) {
         self.dirty = true;
     }
-}
-
-/// The scene of a new project: one cube resting on the ground. It is
-/// initial state, not a user edit, so it is not undo-able.
-pub(super) fn starting_scene() -> Scene {
-    let mut scene = Scene::new();
-    let mut history = History::default();
-    let id = scene.allocate_id();
-    let cube = NodeKind::Mesh(PrimitiveKind::Cube);
-    let initial = AddNode::new(id, strings::node_kind_name(cube), cube)
-        .with_transform(Transform::from_translation(DVec3::new(0.0, 1.0, 0.0)));
-    if let Err(err) = history.execute(&mut scene, initial) {
-        tracing::error!("cannot create the initial scene: {err}");
-    }
-    scene
 }
 
 impl Shell {
@@ -145,6 +143,8 @@ impl Shell {
         self.edit_error = Some(match op {
             FileOp::Open => strings::open_failed(err),
             FileOp::Save => strings::save_failed(err),
+            FileOp::Import => strings::import_failed(err),
+            FileOp::Export => strings::export_failed(err),
         });
     }
 
@@ -200,7 +200,12 @@ impl Shell {
                 "{}.{PROJECT_EXTENSION}",
                 strings::default_file_stem()
             )),
-            (_, Some(dir), PathMode::Open) => dir.join(""),
+            (_, Some(dir), PathMode::Open | PathMode::Import) => dir.join(""),
+            (Some(path), _, PathMode::Export) => path.with_extension(DEFAULT_MODEL_EXTENSION),
+            (_, Some(dir), PathMode::Export) => dir.join(format!(
+                "{}.{DEFAULT_MODEL_EXTENSION}",
+                strings::default_file_stem()
+            )),
             (_, None, _) => PathBuf::new(),
         };
         let found = match (mode, dir) {
@@ -230,8 +235,12 @@ impl Shell {
         {
             path = dir.join(path);
         }
-        if mode == PathMode::SaveAs && path.extension().is_none() {
-            path.set_extension(PROJECT_EXTENSION);
+        if path.extension().is_none() {
+            match mode {
+                PathMode::SaveAs => path.set_extension(PROJECT_EXTENSION),
+                PathMode::Export => path.set_extension(DEFAULT_MODEL_EXTENSION),
+                PathMode::Open | PathMode::Import => false,
+            };
         }
         Some(path)
     }
@@ -273,6 +282,15 @@ impl Shell {
                 ui.close();
             }
         }
+        ui.separator();
+        if ui.button(strings::file_import()).clicked() {
+            self.open_path_dialog(PathMode::Import);
+            ui.close();
+        }
+        if ui.button(strings::file_export()).clicked() {
+            self.open_path_dialog(PathMode::Export);
+            ui.close();
+        }
     }
 
     /// Draws the open / save-as / confirmation dialog, if one is showing.
@@ -310,11 +328,21 @@ impl Shell {
 
     fn path_dialog(&mut self, ctx: &egui::Context, mut d: PathDialog) -> Option<Dialog> {
         let target = self.resolve(&d.text, d.mode);
-        let exists = d.mode == PathMode::SaveAs && target.as_ref().is_some_and(|p| p.exists());
+        let writes = matches!(d.mode, PathMode::SaveAs | PathMode::Export);
+        let exists = writes && target.as_ref().is_some_and(|p| p.exists());
         let (title, ok_label) = match (d.mode, exists) {
             (PathMode::Open, _) => (strings::open_title(), strings::button_open()),
+            (PathMode::Import, _) => (strings::import_title(), strings::button_import()),
             (PathMode::SaveAs, false) => (strings::save_as_title(), strings::button_save()),
-            (PathMode::SaveAs, true) => (strings::save_as_title(), strings::button_replace()),
+            (PathMode::Export, false) => (strings::export_title(), strings::button_export()),
+            (_, true) => (
+                if d.mode == PathMode::Export {
+                    strings::export_title()
+                } else {
+                    strings::save_as_title()
+                },
+                strings::button_replace(),
+            ),
         };
         let (mut accept, mut cancel) = (false, false);
         dialog_window(&title).default_width(520.0).show(ctx, |ui| {
@@ -324,6 +352,9 @@ impl Shell {
                 edit.request_focus();
             }
             accept |= edit.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
+            if matches!(d.mode, PathMode::Import | PathMode::Export) {
+                ui.label(RichText::new(strings::model_formats()).color(theme::TEXT_DIM));
+            }
             if !d.found.is_empty() {
                 ui.add_space(6.0);
                 ui.label(RichText::new(strings::projects_found()).color(theme::TEXT_DIM));
@@ -355,33 +386,13 @@ impl Shell {
             self.files.request = Some(match d.mode {
                 PathMode::Open => FileRequest::Open(path),
                 PathMode::SaveAs => FileRequest::Save(path),
+                PathMode::Import => FileRequest::Import(path),
+                PathMode::Export => FileRequest::Export(path),
             });
             return None;
         }
         Some(Dialog::Path(d))
     }
-}
-
-pub(super) fn dialog_window(title: &str) -> egui::Window<'_> {
-    egui::Window::new(title)
-        .collapsible(false)
-        .resizable(false)
-        .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
-}
-
-/// Project files of a folder, sorted by name (unreadable folder: empty list).
-fn list_projects(dir: &std::path::Path) -> Vec<PathBuf> {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return Vec::new();
-    };
-    let mut files: Vec<PathBuf> = entries
-        .filter_map(Result::ok)
-        .map(|e| e.path())
-        .filter(|p| p.extension().is_some_and(|e| e == PROJECT_EXTENSION))
-        .collect();
-    files.sort();
-    files.truncate(100);
-    files
 }
 
 #[cfg(test)]

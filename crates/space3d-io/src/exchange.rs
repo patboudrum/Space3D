@@ -1,0 +1,271 @@
+//! What the model importers and exporters (glTF, OBJ) have in common: formats, errors, limits,
+//! and the conversion from a polygon soup to a half-edge mesh.
+
+use std::collections::{HashMap, HashSet};
+use std::io::Write;
+use std::path::{Path, PathBuf};
+
+use glam::DVec3;
+use space3d_core::{HalfEdgeMesh, ImportedNode};
+use thiserror::Error;
+
+/// Largest model file read (a hostile or corrupt file cannot exhaust memory).
+pub const MAX_MODEL_FILE_BYTES: u64 = 512 * 1024 * 1024;
+
+/// Most faces one imported file may hold, counted as triangles for glTF.
+pub const MAX_IMPORTED_FACES: usize = 4_000_000;
+
+/// A model file format, told apart by the file extension.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ModelFormat {
+    /// Binary glTF 2.0 (`.glb`): one self-contained file.
+    Glb,
+    /// Text glTF 2.0 (`.gltf`): JSON, with the geometry embedded or in a sibling `.bin`.
+    Gltf,
+    /// Wavefront OBJ (`.obj`).
+    Obj,
+}
+
+impl ModelFormat {
+    /// Every supported format.
+    pub const ALL: [ModelFormat; 3] = [Self::Glb, Self::Gltf, Self::Obj];
+
+    /// File extension, lowercase, without the dot.
+    pub fn extension(self) -> &'static str {
+        match self {
+            Self::Glb => "glb",
+            Self::Gltf => "gltf",
+            Self::Obj => "obj",
+        }
+    }
+
+    /// The format a path claims by its extension (case-insensitive).
+    pub fn from_path(path: &Path) -> Option<Self> {
+        let ext = path.extension()?.to_str()?.to_ascii_lowercase();
+        Self::ALL.into_iter().find(|f| f.extension() == ext)
+    }
+}
+
+/// Why a model could not be imported or exported.
+#[derive(Debug, Error)]
+pub enum ModelIoError {
+    /// The file system refused the operation.
+    #[error("{}: {source}", .path.display())]
+    Io {
+        /// File concerned.
+        path: PathBuf,
+        /// Underlying error.
+        source: std::io::Error,
+    },
+    /// The extension is not `.glb`, `.gltf` or `.obj`.
+    #[error("{}: unsupported file type (use .glb, .gltf or .obj)", .0.display())]
+    UnsupportedFormat(PathBuf),
+    /// The file is bigger than [`MAX_MODEL_FILE_BYTES`].
+    #[error("{}: file too large ({size} bytes)", .path.display())]
+    FileTooLarge {
+        /// File concerned.
+        path: PathBuf,
+        /// Its size.
+        size: u64,
+    },
+    /// The content is not a usable model.
+    #[error("{}: {message}", .path.display())]
+    Invalid {
+        /// File concerned.
+        path: PathBuf,
+        /// What is wrong.
+        message: String,
+    },
+    /// There is no geometry to import or to export.
+    #[error("no mesh to {0}")]
+    Empty(&'static str),
+    /// The model is too big for this application.
+    #[error("model too large: {0}")]
+    TooLarge(String),
+}
+
+impl ModelIoError {
+    pub(crate) fn invalid(path: &Path, message: impl Into<String>) -> Self {
+        Self::Invalid {
+            path: path.to_path_buf(),
+            message: message.into(),
+        }
+    }
+
+    pub(crate) fn io(path: &Path) -> impl FnOnce(std::io::Error) -> Self + '_ {
+        move |source| Self::Io {
+            path: path.to_path_buf(),
+            source,
+        }
+    }
+}
+
+/// What an import found, for the message shown to the user.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ImportSummary {
+    /// Nodes created.
+    pub nodes: usize,
+    /// Of those, nodes that carry a mesh.
+    pub meshes: usize,
+    /// Faces over all meshes.
+    pub faces: usize,
+    /// Meshes that are not manifold or are inconsistently wound: kept as unconnected polygons.
+    pub split_meshes: usize,
+    /// Faces left out because they are degenerate (fewer than 3 distinct corners).
+    pub dropped_faces: usize,
+}
+
+/// A model read from a file, ready for [`space3d_core::ImportNodes`].
+#[derive(Debug, Clone)]
+pub struct ImportedModel {
+    /// Top-level nodes.
+    pub roots: Vec<ImportedNode>,
+    /// What was found.
+    pub summary: ImportSummary,
+}
+
+/// What an export wrote.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ExportSummary {
+    /// Meshes written (objects sharing one mesh count once for glTF).
+    pub meshes: usize,
+    /// Triangles (glTF) or faces (OBJ) written.
+    pub faces: usize,
+}
+
+/// A mesh built from a face soup.
+pub(crate) struct BuiltMesh {
+    pub mesh: Option<HalfEdgeMesh>,
+    /// The faces could not share vertices (non-manifold input): each stands alone.
+    pub split: bool,
+    pub dropped: usize,
+}
+
+/// Welds equal positions, drops degenerate faces and builds a half-edge mesh.
+///
+/// `polygons` index into `positions` (callers guarantee the indices are in range). Only the
+/// vertices that faces use are kept. If the welded mesh is not manifold (an edge shared by three
+/// faces, neighbouring faces wound oppositely, a pinched vertex...), the faces are kept as
+/// unconnected polygons instead of failing the whole import.
+pub(crate) fn build_mesh(
+    positions: &[DVec3],
+    polygons: &[Vec<u32>],
+    file: &Path,
+) -> Result<BuiltMesh, ModelIoError> {
+    let mut welded: Vec<DVec3> = Vec::new();
+    let mut by_position: HashMap<[u64; 3], u32> = HashMap::new();
+    let mut by_source: HashMap<u32, u32> = HashMap::new();
+    let mut faces: Vec<Vec<u32>> = Vec::with_capacity(polygons.len());
+    let mut dropped = 0;
+    for polygon in polygons {
+        let mut face: Vec<u32> = Vec::with_capacity(polygon.len());
+        for &source in polygon {
+            let index = match by_source.get(&source) {
+                Some(&i) => i,
+                None => {
+                    let p = positions[source as usize];
+                    if !p.is_finite() {
+                        return Err(ModelIoError::invalid(file, "a vertex is not finite"));
+                    }
+                    // `+ 0.0` turns -0.0 into 0.0 so both weld.
+                    let key = [
+                        (p.x + 0.0).to_bits(),
+                        (p.y + 0.0).to_bits(),
+                        (p.z + 0.0).to_bits(),
+                    ];
+                    let next = welded.len() as u32;
+                    let i = *by_position.entry(key).or_insert_with(|| {
+                        welded.push(p);
+                        next
+                    });
+                    by_source.insert(source, i);
+                    i
+                }
+            };
+            if face.last() != Some(&index) {
+                face.push(index);
+            }
+        }
+        if face.len() > 1 && face.first() == face.last() {
+            face.pop();
+        }
+        let distinct = face.iter().collect::<HashSet<_>>().len();
+        if face.len() < 3 || distinct != face.len() {
+            dropped += 1;
+        } else {
+            faces.push(face);
+        }
+    }
+    if faces.is_empty() {
+        return Ok(BuiltMesh {
+            mesh: None,
+            split: false,
+            dropped,
+        });
+    }
+    let too_large = |e: space3d_core::MeshError| ModelIoError::TooLarge(e.to_string());
+    match HalfEdgeMesh::from_polygons(&welded, &faces) {
+        Ok(mesh) => Ok(BuiltMesh {
+            mesh: Some(mesh),
+            split: false,
+            dropped,
+        }),
+        Err(space3d_core::MeshError::TooLarge) => Err(too_large(space3d_core::MeshError::TooLarge)),
+        Err(_) => {
+            // Every face gets its own vertices: always valid, never connected.
+            let mut soup = Vec::new();
+            let separate: Vec<Vec<u32>> = faces
+                .iter()
+                .map(|face| {
+                    face.iter()
+                        .map(|&v| {
+                            soup.push(welded[v as usize]);
+                            (soup.len() - 1) as u32
+                        })
+                        .collect()
+                })
+                .collect();
+            let mesh = HalfEdgeMesh::from_polygons(&soup, &separate).map_err(too_large)?;
+            Ok(BuiltMesh {
+                mesh: Some(mesh),
+                split: true,
+                dropped,
+            })
+        }
+    }
+}
+
+/// Reads a whole model file, refusing the ones that are too big.
+pub(crate) fn read_limited(path: &Path) -> Result<Vec<u8>, ModelIoError> {
+    let size = std::fs::metadata(path)
+        .map_err(ModelIoError::io(path))?
+        .len();
+    if size > MAX_MODEL_FILE_BYTES {
+        return Err(ModelIoError::FileTooLarge {
+            path: path.to_path_buf(),
+            size,
+        });
+    }
+    std::fs::read(path).map_err(ModelIoError::io(path))
+}
+
+/// Writes `bytes` to `path` atomically (temporary file, flush, rename): a failure leaves an
+/// existing file intact.
+pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
+        std::fs::create_dir_all(dir)?;
+    }
+    let mut tmp_name = path.file_name().unwrap_or_default().to_os_string();
+    tmp_name.push(".tmp");
+    let tmp = path.with_file_name(tmp_name);
+    let result = std::fs::File::create(&tmp)
+        .and_then(|mut file| {
+            file.write_all(bytes)?;
+            file.sync_all()
+        })
+        .and_then(|()| std::fs::rename(&tmp, path));
+    if result.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    result
+}

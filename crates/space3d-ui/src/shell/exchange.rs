@@ -1,0 +1,56 @@
+//! Model files in the shell: what happens once the application has read or written a glTF / OBJ.
+//!
+//! Like the project files, the disk work is done by the application (with `space3d-io`); the
+//! shell only receives the result.
+
+use std::path::Path;
+
+use space3d_core::ImportNodes;
+use space3d_io::{ExportSummary, ImportedModel};
+
+use super::Shell;
+use crate::strings;
+
+impl Shell {
+    /// Adds a model read from `path` to the scene as one undo step and selects its first object.
+    pub fn model_imported(&mut self, model: ImportedModel, path: &Path) {
+        let summary = model.summary;
+        let command = match ImportNodes::new(&mut self.scene, model.roots) {
+            Ok(command) => command,
+            Err(err) => return self.finish_import(Err(err)),
+        };
+        let first = command.first_root();
+        let result = self.history.execute(&mut self.scene, command);
+        if result.is_ok() {
+            self.files.mark_dirty();
+            self.selection = first;
+            self.face = None;
+            self.clear_previews();
+        }
+        self.finish_import(result.map(|()| strings::import_done(&summary, path)));
+    }
+
+    /// The scene's meshes were written to `path`.
+    pub fn model_exported(&mut self, summary: &ExportSummary, path: &Path) {
+        self.edit_error = None;
+        self.notice = Some(strings::export_done(summary, path));
+    }
+
+    fn finish_import(&mut self, result: Result<String, space3d_core::SceneError>) {
+        match result {
+            Ok(message) => {
+                self.edit_error = None;
+                self.notice = Some(message);
+            }
+            Err(err) => {
+                tracing::error!("import failed: {err}");
+                self.notice = None;
+                self.edit_error = Some(strings::import_failed(&err));
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "exchange_tests.rs"]
+mod tests;

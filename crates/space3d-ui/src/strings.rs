@@ -150,6 +150,20 @@ texts! {
     file_save => "file-save";
     /// File menu: save the project under another name.
     file_save_as => "file-save-as";
+    /// File menu: import a glTF / OBJ model into the scene.
+    file_import => "file-import";
+    /// File menu: export the scene's meshes to a glTF / OBJ file.
+    file_export => "file-export";
+    /// Title of the "import model" dialog.
+    import_title => "import-title";
+    /// Title of the "export model" dialog.
+    export_title => "export-title";
+    /// Dialog button: confirm importing.
+    button_import => "button-import";
+    /// Dialog button: confirm exporting.
+    button_export => "button-export";
+    /// Hint in the import / export dialogs: supported formats.
+    model_formats => "model-formats";
     /// Title of the "open project" dialog.
     open_title => "open-title";
     /// Title of the "save project as" dialog.
@@ -245,6 +259,63 @@ pub fn open_failed(err: &dyn std::fmt::Display) -> String {
 /// Status bar message when saving a project fails.
 pub fn save_failed(err: &dyn std::fmt::Display) -> String {
     t_args("save-failed", &[("error", &err.to_string())])
+}
+
+/// Status bar message when importing a model fails.
+pub fn import_failed(err: &dyn std::fmt::Display) -> String {
+    t_args("import-failed", &[("error", &err.to_string())])
+}
+
+/// Status bar message when exporting a model fails.
+pub fn export_failed(err: &dyn std::fmt::Display) -> String {
+    t_args("export-failed", &[("error", &err.to_string())])
+}
+
+fn file_name(path: &std::path::Path) -> String {
+    path.file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned()
+}
+
+/// Status bar message after a successful import, with what was unusual about the file.
+pub fn import_done(summary: &space3d_io::ImportSummary, path: &std::path::Path) -> String {
+    let count = |n: usize| n.to_string();
+    let mut text = t_args(
+        "import-done",
+        &[
+            ("file", &file_name(path)),
+            ("meshes", &count(summary.meshes)),
+            ("faces", &count(summary.faces)),
+        ],
+    );
+    if summary.split_meshes > 0 {
+        text += " ";
+        text += &t_args(
+            "import-note-split",
+            &[("count", &count(summary.split_meshes))],
+        );
+    }
+    if summary.dropped_faces > 0 {
+        text += " ";
+        text += &t_args(
+            "import-note-dropped",
+            &[("count", &count(summary.dropped_faces))],
+        );
+    }
+    text
+}
+
+/// Status bar message after a successful export.
+pub fn export_done(summary: &space3d_io::ExportSummary, path: &std::path::Path) -> String {
+    t_args(
+        "export-done",
+        &[
+            ("file", &file_name(path)),
+            ("meshes", &summary.meshes.to_string()),
+            ("faces", &summary.faces.to_string()),
+        ],
+    )
 }
 
 /// Name of a kind of modifier.

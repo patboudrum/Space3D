@@ -4,7 +4,7 @@ use egui::{ComboBox, DragValue, Key, Modifiers};
 use space3d_core::Scene;
 use space3d_i18n::{Language, LanguagePref};
 
-use super::{Shell, files::dialog_window};
+use super::{Shell, file_util::dialog_window};
 use crate::settings::{AUTOSAVE_MINUTES, Settings};
 use crate::strings;
 

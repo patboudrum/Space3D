@@ -12,7 +12,8 @@ workspace = true
 
 [dependencies]
 space3d-core = { path = "../space3d-core" }
-thiserror.workspace = true
-
-[dev-dependencies]
+space3d-mesh = { path = "../space3d-mesh" }
 glam.workspace = true
+gltf.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true

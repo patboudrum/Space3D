@@ -43,12 +43,14 @@ pub struct Shell {
     log_path: Option<std::path::PathBuf>,
     /// Message of the last failed edit or file operation, shown in the status bar until the next success.
     edit_error: Option<String>,
+    /// Neutral message of the last import / export, shown in the status bar until the next edit.
+    notice: Option<String>,
 }
 
 impl Shell {
     /// Creates the shell with previously saved (or default) layouts.
     pub fn new(layouts: Layouts, gpu: GpuSummary) -> Self {
-        let scene = files::starting_scene();
+        let scene = file_util::starting_scene();
         let selection = scene.children(None).first().copied();
         Self {
             layouts,
@@ -69,6 +71,7 @@ impl Shell {
             recovery: None,
             log_path: None,
             edit_error: None,
+            notice: None,
         }
     }
 
@@ -227,6 +230,8 @@ impl Shell {
                     );
                     if let Some(error) = &self.edit_error {
                         ui.label(RichText::new(error).size(12.0).color(theme::ERROR));
+                    } else if let Some(notice) = &self.notice {
+                        ui.label(RichText::new(notice).size(12.0).color(theme::TEXT_DIM));
                     }
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         ui.label(
@@ -338,6 +343,8 @@ impl TabViewer for PanelViewer<'_> {
 }
 
 mod edit;
+mod exchange;
+mod file_util;
 mod files;
 mod session;
 

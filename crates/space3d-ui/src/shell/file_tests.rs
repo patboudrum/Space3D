@@ -256,3 +256,44 @@ fn quitting_a_clean_project_is_immediate_and_a_dirty_one_asks() {
     assert!(shell.take_quit());
     assert!(!shell.take_quit(), "reported once");
 }
+
+#[test]
+fn import_and_export_dialogs_hand_the_right_request_to_the_app() {
+    let (ctx, mut shell) = shell();
+    let dir = temp_dir("models");
+    shell.set_projects_dir(Some(dir.clone()));
+
+    shell.open_path_dialog(PathMode::Export);
+    assert_eq!(
+        dialog_text(&shell),
+        dir.join("sans-titre.glb").display().to_string(),
+        "export proposes a glb in the projects folder"
+    );
+    if let Some(Dialog::Path(d)) = &mut shell.files.dialog {
+        d.text = "ship".into(); // no extension: glb
+    }
+    frame(&ctx, &mut shell, None);
+    frame(&ctx, &mut shell, None);
+    frame(&ctx, &mut shell, Some((Key::Enter, Modifiers::NONE)));
+    assert_eq!(
+        shell.take_file_request(),
+        Some(FileRequest::Export(dir.join("ship.glb")))
+    );
+
+    shell.open_path_dialog(PathMode::Import);
+    if let Some(Dialog::Path(d)) = &mut shell.files.dialog {
+        d.text = "parts.OBJ".into(); // the format is told apart by the extension, any case
+    }
+    frame(&ctx, &mut shell, None);
+    frame(&ctx, &mut shell, None);
+    frame(&ctx, &mut shell, Some((Key::Enter, Modifiers::NONE)));
+    assert_eq!(
+        shell.take_file_request(),
+        Some(FileRequest::Import(dir.join("parts.OBJ")))
+    );
+    assert!(
+        !shell.has_unsaved_changes(),
+        "asking to import changes nothing yet"
+    );
+    let _ = std::fs::remove_dir_all(dir);
+}
