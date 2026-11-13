@@ -11,8 +11,40 @@ use wgpu::{
 
 use crate::mesh::{f32_bytes, u32_bytes};
 
-/// Size in bytes of one palette entry in the shader (`base`, `emission`, `params`, `coat`: 4 x `vec4`).
-pub const MATERIAL_SIZE: usize = 64;
+/// Size in bytes of one palette entry in the shader (`base`, `emission`, `params`, `coat`, `hull0`, `hull1`: 6 x `vec4`).
+pub const MATERIAL_SIZE: usize = 96;
+
+/// Procedural hull layers as the shader takes them (see `space3d_core::Hull`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct HullParams {
+    /// Strength of the panel lines (0 = none).
+    pub plates: f32,
+    /// Plate edge, in local units.
+    pub plate_size: f32,
+    /// Panel line width as a fraction of the plate size.
+    pub line_width: f32,
+    /// Per-plate tone and gloss variation.
+    pub variation: f32,
+    /// Paint chipped down to bare metal.
+    pub wear: f32,
+    /// Grime in the panel lines.
+    pub dirt: f32,
+    /// Pattern seed.
+    pub seed: u32,
+}
+
+impl HullParams {
+    /// No procedural layer: the shader leaves the material alone.
+    pub const OFF: HullParams = HullParams {
+        plates: 0.0,
+        plate_size: 2.0,
+        line_width: 0.03,
+        variation: 0.0,
+        wear: 0.0,
+        dirt: 0.0,
+        seed: 0,
+    };
+}
 
 /// A material for the real-time viewport (a subset of the scene's materials: no names).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -33,6 +65,8 @@ pub struct MaterialParams {
     pub clearcoat: f32,
     /// Roughness of the clear coat.
     pub clearcoat_roughness: f32,
+    /// Procedural hull layers.
+    pub hull: HullParams,
     /// Multiply the colour by a checkerboard of the object's triplanar UVs.
     pub checker: bool,
     /// Checker cells per UV unit.
@@ -50,6 +84,7 @@ impl MaterialParams {
         specular: 0.5,
         clearcoat: 0.0,
         clearcoat_roughness: 0.1,
+        hull: HullParams::OFF,
         checker: false,
         uv_scale: 1.0,
     };
@@ -73,6 +108,14 @@ impl MaterialParams {
             self.clearcoat,
             self.clearcoat_roughness,
             0.0,
+            0.0,
+            self.hull.plates,
+            self.hull.plate_size,
+            self.hull.line_width,
+            self.hull.variation,
+            self.hull.wear,
+            self.hull.dirt,
+            self.hull.seed as f32,
             0.0,
         ])
     }
@@ -205,6 +248,15 @@ mod tests {
             specular: 0.25,
             clearcoat: 0.75,
             clearcoat_roughness: 0.125,
+            hull: HullParams {
+                plates: 0.1,
+                plate_size: 0.2,
+                line_width: 0.3,
+                variation: 0.4,
+                wear: 0.5,
+                dirt: 0.6,
+                seed: 7,
+            },
             checker: true,
             uv_scale: 2.0,
         }
@@ -215,5 +267,7 @@ mod tests {
         assert_eq!([f(4), f(5), f(6), f(7)], [0.6, 0.7, 0.8, 9.0]);
         assert_eq!([f(8), f(9), f(10), f(11)], [0.5, 2.0, 1.0, 0.25]);
         assert_eq!([f(12), f(13), f(14)], [0.75, 0.125, 0.0]);
+        assert_eq!([f(16), f(17), f(18), f(19)], [0.1, 0.2, 0.3, 0.4]);
+        assert_eq!([f(20), f(21), f(22)], [0.5, 0.6, 7.0]);
     }
 }

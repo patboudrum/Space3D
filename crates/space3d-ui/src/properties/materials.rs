@@ -273,6 +273,7 @@ impl PropertiesPanel {
                     let rough = &mut m.clearcoat_roughness;
                     edited |= self.unit_field(ui, MatText::CoatRoughness, "coat-roughness", rough);
                 }
+                edited |= self.hull_section(ui, id, &mut m.hull);
                 ui.horizontal(|ui| {
                     ui.label(strings::material(MatText::Emission));
                     let (changed, response) = color_picker(ui, &mut m.emission);
@@ -331,12 +332,18 @@ impl PropertiesPanel {
     }
 
     /// A 0..1 number field; `true` if it changed.
-    fn unit_field(&mut self, ui: &mut Ui, label: MatText, name: &str, value: &mut f32) -> bool {
+    pub(super) fn unit_field(
+        &mut self,
+        ui: &mut Ui,
+        label: MatText,
+        name: &str,
+        value: &mut f32,
+    ) -> bool {
         self.unit_field_hint(ui, (label, None), name, value)
     }
 
     /// A 0..1 number field with an optional hover text; `true` if it changed.
-    fn unit_field_hint(
+    pub(super) fn unit_field_hint(
         &mut self,
         ui: &mut Ui,
         (label, hint): (MatText, Option<MatText>),

@@ -8,6 +8,7 @@ mod boolean;
 mod command;
 mod commands;
 mod generated;
+mod hull;
 mod import;
 mod material;
 mod material_commands;
@@ -30,6 +31,7 @@ pub use commands::{
     AddNode, RemoveNode, RenameNode, ReparentNode, SetMesh, SetModifiers, SetTransform,
 };
 pub use generated::{SetGenerated, generate_mesh};
+pub use hull::{Hull, MAX_HULL_SEED, MAX_LINE_WIDTH, PLATE_SIZE_RANGE};
 pub use import::{ImportNodes, ImportedNode, MAX_IMPORTED_NODES};
 pub use material::{
     DEFAULT_COAT_ROUGHNESS, DEFAULT_SPECULAR, MAX_EMISSION_STRENGTH, MAX_MATERIAL_NAME,

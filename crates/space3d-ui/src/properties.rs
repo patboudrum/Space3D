@@ -21,6 +21,7 @@ use outcome::Outcome;
 mod boolean;
 mod generator;
 mod greebles;
+mod hull;
 mod materials;
 mod outcome;
 mod planet;

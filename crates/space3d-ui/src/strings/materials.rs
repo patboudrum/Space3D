@@ -30,6 +30,20 @@ pub enum MatText {
     CoatRoughness,
     Presets,
     PresetsHint,
+    Hull,
+    HullHint,
+    Plates,
+    PlatesHint,
+    PlateSize,
+    PlateSizeHint,
+    LineWidth,
+    Variation,
+    VariationHint,
+    Wear,
+    WearHint,
+    Dirt,
+    DirtHint,
+    Seed,
 }
 
 /// The text for `text`.
@@ -60,6 +74,20 @@ pub fn material(text: MatText) -> String {
         MatText::CoatRoughness => "mat-coat-roughness",
         MatText::Presets => "mat-presets",
         MatText::PresetsHint => "mat-presets-hint",
+        MatText::Hull => "mat-hull",
+        MatText::HullHint => "mat-hull-hint",
+        MatText::Plates => "mat-hull-plates",
+        MatText::PlatesHint => "mat-hull-plates-hint",
+        MatText::PlateSize => "mat-hull-plate-size",
+        MatText::PlateSizeHint => "mat-hull-plate-size-hint",
+        MatText::LineWidth => "mat-hull-line-width",
+        MatText::Variation => "mat-hull-variation",
+        MatText::VariationHint => "mat-hull-variation-hint",
+        MatText::Wear => "mat-hull-wear",
+        MatText::WearHint => "mat-hull-wear-hint",
+        MatText::Dirt => "mat-hull-dirt",
+        MatText::DirtHint => "mat-hull-dirt-hint",
+        MatText::Seed => "mat-hull-seed",
     })
 }
 

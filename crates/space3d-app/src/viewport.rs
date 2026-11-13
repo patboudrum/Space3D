@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 
 use egui_wgpu::RenderState;
-use space3d_render::{Camera, DrawObject, MaterialParams, MeshKey, ViewportRenderer};
+use space3d_render::{Camera, DrawObject, HullParams, MaterialParams, MeshKey, ViewportRenderer};
 use space3d_ui::{
     Material, MaterialId, SceneCity, SceneField, SceneObject, TextureId, ViewportFrame,
     ViewportView, WorldParams,
@@ -187,6 +187,15 @@ fn material_params(material: &Material) -> MaterialParams {
         specular: material.specular,
         clearcoat: material.clearcoat,
         clearcoat_roughness: material.clearcoat_roughness,
+        hull: HullParams {
+            plates: material.hull.plates,
+            plate_size: material.hull.plate_size,
+            line_width: material.hull.line_width,
+            variation: material.hull.variation,
+            wear: material.hull.wear,
+            dirt: material.hull.dirt,
+            seed: material.hull.seed,
+        },
         checker: material.checker,
         uv_scale: material.uv_scale,
     }

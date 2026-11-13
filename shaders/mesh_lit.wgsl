@@ -1,6 +1,7 @@
 // Scene meshes: hemisphere ambient + one directional light (both from the world's sky), PBR (GGX,
 // Smith, Schlick, sky reflection, clear coat), flat shading, per-object / per-face materials,
-// selection tint, highlighted face, and an inflated-hull outline pass for the selected object.
+// procedural hull layers (hull.wgsl), selection tint, highlighted face, and an inflated-hull
+// outline pass for the selected object.
 
 struct Object {
     model: mat4x4<f32>, // local -> camera-relative world
@@ -25,6 +26,8 @@ struct Material {
     emission: vec4<f32>, // rgb = emitted colour, w = strength
     params: vec4<f32>,   // x = roughness, y = UV scale, z = checker (0/1), w = specular level
     coat: vec4<f32>,     // x = clear coat strength, y = clear coat roughness
+    hull0: vec4<f32>,    // procedural hull: x = plates, y = plate size, z = line width, w = variation
+    hull1: vec4<f32>,    // x = wear, y = dirt, z = seed
 }
 
 @group(1) @binding(0) var<uniform> obj: Object;
@@ -202,7 +205,12 @@ fn shade(n: vec3<f32>, albedo: vec3<f32>, metallic: f32, roughness: f32, rel: ve
 @fragment
 fn fs_main(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
     // Open meshes (planes) are seen from behind too: light the side that faces the viewer.
-    let n = normalize(select(-in.normal, in.normal, front));
+    var n = normalize(select(-in.normal, in.normal, front));
+    // Derivatives for the hull shader, taken here where control flow is uniform.
+    let dpx = dpdx(in.rel);
+    let dpy = dpdy(in.rel);
+    let dux = dpdx(in.uv);
+    let duy = dpdy(in.uv);
     let m = material_of_face(in.face);
     let metallic = clamp(m.base.w, 0.0, 1.0);
     let roughness = clamp(m.params.x, 0.05, 1.0);
@@ -217,7 +225,12 @@ fn fs_main(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f
         albedo = mix(albedo, vec3<f32>(0.80, 0.52, 0.28), 0.18);
     }
 
-    let surface = Pbr(albedo, metallic, roughness, m.params.w, m.coat.x, m.coat.y);
+    var surface = Pbr(albedo, metallic, roughness, m.params.w, m.coat.x, m.coat.y);
+    if hull_active(m) {
+        let h = hull_apply(m, surface, n, in.uv, dpx, dpy, dux, duy);
+        surface = h.surface;
+        n = h.normal;
+    }
     var rgb = shade_pbr(n, surface, in.rel) + m.emission.rgb * m.emission.w;
     if i32(in.face) == i32(obj.params.y) {
         rgb = mix(rgb, vec3<f32>(1.0, 0.55, 0.12), 0.75);

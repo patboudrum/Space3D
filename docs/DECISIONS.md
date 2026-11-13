@@ -714,3 +714,24 @@ P5.1 : « système PBR + bibliothèque de presets, métal / rugosité / émissif
 - Le reflet d'un métal lisse est celui du dégradé ambiant, pas du ciel étoilé : pas de reflet de planète ni d'ombre portée (Step 5.4 / 6).
 - Pas de transparence, d'anisotropie, de textures ni d'IOR : hors P5.1 (le verre viendra avec le path tracer).
 - Les ombrages plats (facettes) des maillages restent : le lissage des normales est un autre sujet.
+
+## ADR-0033 — Coques procédurales : calculées au pixel dans le shader, bloc `hull` du matériau
+
+- **Date** : 2026-11-13
+- **Statut** : Accepté (aucune dépendance ajoutée ; format projet **v13**)
+
+### Contexte
+P5.2 : « shaders de coque procéduraux (plaques, panel lines, usure, saleté), coque hard-surface en un clic ». Pas de textures dans le projet (ni de dépliage UV propre : les UV sont triplanaires, en unités locales de l'objet) ; il faut un résultat net à toute distance, déterministe, sans coût mémoire.
+
+### Décision
+- **Données** : bloc `Hull` du `Material` (`plates`, `plate_size`, `line_width`, `variation`, `wear`, `dirt`, `seed`), validé partout ; **tout à zéro = désactivé** et l'image est identique, bit à bit, à celle sans bloc (testé, ainsi que ses autres champs arbitraires). Une coque est donc « un matériau + un bloc », pas un type de matériau à part : elle se combine avec métal / rugosité / vernis, se préréglage et s'édite comme le reste.
+- **Calcul** (`shaders/hull.wgsl`, appelé par `fs_main` après le matériau de base) sur les UV triplanaires : plaques = grille de cellules de `plate_size`, chaque cellule entière ou coupée en deux selon un hachage (cellule, graine) → agencement irrégulier mais net ; lignes de panneau = distance au bord de plaque, antialiasée par l'empreinte du pixel et **effacée quand elle devient plus fine qu'un pixel** (pas de moiré) ; variation = ton / brillant par plaque ; usure = bruit + bord de plaque → métal nu (albédo gris, métallique, vernis retiré) ; saleté = taches + coulures le long de l'axe V + accumulation dans les lignes (plus sombre, plus rugueux, moins métallique). Les rainures **courbent la normale** (bump mapping sur dérivées d'écran, hauteur évaluée par différences finies dans le plan UV, donc sans dérivée dans un bloc non uniforme).
+- **Palette GPU** : entrée de 64 → 96 octets (6 `vec4`).
+- **Préréglages** : nouvelle catégorie « Coques procédurales » (6 looks : blanche propre, militaire grise, furtive noire, cargo usé, endommagée, industrielle orange), même mécanisme que ADR-0032 (un matériau ordinaire créé et assigné, un pas d'annulation).
+- **Format v13** : un objet `hull` facultatif par matériau ; migration 12 → 13 = identité, absent = désactivé. UI : section repliable « Coque procédurale » (ouverte seulement si une couche est active ; taille, largeur de ligne et graine n'apparaissent qu'une fois une couche active).
+
+### Conséquences
+- Les plaques sont **en unités locales** de l'objet (`plate_size`) : un objet mis à l'échelle étire ses plaques avec lui, et les UV triplanaires sautent là où l'axe dominant change (arêtes d'un cube) : le motif n'est pas continu d'une face à l'autre.
+- Les rainures se voient par l'assombrissement et la normale courbée ; pas de rivets, de boulons ni de relief géométrique (greebles = P3.x).
+- Le path tracer (Step 6) devra réimplémenter ces calculs (même bloc de données) ; rien n'est exporté en glTF (Step 9).
+- Coût GPU non mesuré : un fbm 5 octaves × 2 + un bruit par pixel d'objet à coque active, 3 évaluations de plaque pour la normale. Aucun coût pour un matériau sans coque (un seul test uniforme).

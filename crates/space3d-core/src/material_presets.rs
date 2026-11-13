@@ -6,6 +6,7 @@
 //! typical albedos. Display names are not stored here: each preset has a stable `id` the UI maps
 //! to a translated text (`mat-preset-<id>`).
 
+use crate::hull::Hull;
 use crate::material::Material;
 
 /// Kind of a preset, used to group the menu.
@@ -19,15 +20,18 @@ pub enum PresetCategory {
     Polymer,
     /// Lights, neon, screens.
     Emissive,
+    /// Painted hulls with procedural plating, panel lines, wear and dirt.
+    Hull,
 }
 
 impl PresetCategory {
     /// Every category, in menu order.
-    pub const ALL: [PresetCategory; 4] = [
+    pub const ALL: [PresetCategory; 5] = [
         PresetCategory::Metal,
         PresetCategory::Paint,
         PresetCategory::Polymer,
         PresetCategory::Emissive,
+        PresetCategory::Hull,
     ];
 
     /// Stable id (used to build translation keys).
@@ -37,6 +41,7 @@ impl PresetCategory {
             PresetCategory::Paint => "paint",
             PresetCategory::Polymer => "polymer",
             PresetCategory::Emissive => "emissive",
+            PresetCategory::Hull => "hull",
         }
     }
 }
@@ -62,6 +67,8 @@ pub struct MaterialPreset {
     pub emission: [f32; 3],
     /// Multiplier of `emission`.
     pub emission_strength: f32,
+    /// Procedural hull layers ([`Hull::OFF`] for everything but the hull presets).
+    pub hull: Hull,
 }
 
 impl MaterialPreset {
@@ -75,6 +82,7 @@ impl MaterialPreset {
         m.clearcoat_roughness = self.clearcoat_roughness;
         m.emission = self.emission;
         m.emission_strength = self.emission_strength;
+        m.hull = self.hull;
         m
     }
 }
@@ -90,6 +98,7 @@ const fn metal(id: &'static str, base_color: [f32; 3], roughness: f32) -> Materi
         clearcoat_roughness: 0.1,
         emission: [0.0; 3],
         emission_strength: 1.0,
+        hull: Hull::OFF,
     }
 }
 
@@ -110,6 +119,7 @@ const fn paint(
         clearcoat_roughness: 0.04,
         emission: [0.0; 3],
         emission_strength: 1.0,
+        hull: Hull::OFF,
     }
 }
 
@@ -137,6 +147,28 @@ const fn glow(id: &'static str, color: [f32; 3], strength: f32) -> MaterialPrese
         clearcoat_roughness: 0.1,
         emission: color,
         emission_strength: strength,
+        hull: Hull::OFF,
+    }
+}
+
+/// A painted hull: `paint` plus procedural layers `(plates, plate size, variation, wear, dirt)`.
+const fn hull(
+    id: &'static str,
+    (base_color, roughness, coat): ([f32; 3], f32, f32),
+    (plates, plate_size, variation, wear, dirt): (f32, f32, f32, f32, f32),
+) -> MaterialPreset {
+    MaterialPreset {
+        category: PresetCategory::Hull,
+        hull: Hull {
+            plates,
+            plate_size,
+            line_width: 0.03,
+            variation,
+            wear,
+            dirt,
+            seed: 7,
+        },
+        ..paint(id, base_color, roughness, coat)
     }
 }
 
@@ -166,6 +198,36 @@ pub const PRESETS: &[MaterialPreset] = &[
     glow("warm-white", [1.0, 0.9, 0.7], 8.0),
     glow("alert-red", [1.0, 0.05, 0.03], 5.0),
     glow("screen-green", [0.1, 1.0, 0.3], 3.0),
+    hull(
+        "hull-clean-white",
+        ([0.8, 0.8, 0.78], 0.4, 0.3),
+        (0.7, 2.0, 0.25, 0.0, 0.05),
+    ),
+    hull(
+        "hull-military-grey",
+        ([0.16, 0.18, 0.2], 0.55, 0.0),
+        (1.0, 1.5, 0.35, 0.3, 0.25),
+    ),
+    hull(
+        "hull-stealth-black",
+        ([0.025, 0.027, 0.03], 0.35, 0.5),
+        (0.6, 1.0, 0.2, 0.1, 0.05),
+    ),
+    hull(
+        "hull-worn-freighter",
+        ([0.38, 0.27, 0.14], 0.6, 0.0),
+        (0.9, 2.5, 0.5, 0.6, 0.6),
+    ),
+    hull(
+        "hull-battle-damaged",
+        ([0.3, 0.32, 0.3], 0.6, 0.0),
+        (1.0, 1.2, 0.4, 0.9, 0.8),
+    ),
+    hull(
+        "hull-orange-industrial",
+        ([0.8, 0.28, 0.04], 0.5, 0.0),
+        (0.8, 3.0, 0.3, 0.4, 0.35),
+    ),
 ];
 
 /// The preset called `id`.

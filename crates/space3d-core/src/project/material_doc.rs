@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::ProjectError;
+use crate::hull::Hull;
 use crate::material::{DEFAULT_COAT_ROUGHNESS, DEFAULT_SPECULAR, Material, MaterialId};
 use crate::scene::Scene;
 
@@ -23,8 +24,57 @@ pub(super) struct MaterialDoc {
     clearcoat: f32,
     #[serde(default = "default_coat_roughness")]
     clearcoat_roughness: f32,
+    /// Format version 13; older files have no procedural hull layers.
+    #[serde(default)]
+    hull: HullDoc,
     checker: bool,
     uv_scale: f32,
+}
+
+/// The procedural hull block of a material.
+#[derive(Serialize, Deserialize)]
+struct HullDoc {
+    plates: f32,
+    plate_size: f32,
+    line_width: f32,
+    variation: f32,
+    wear: f32,
+    dirt: f32,
+    seed: u32,
+}
+
+impl Default for HullDoc {
+    fn default() -> Self {
+        Hull::OFF.into()
+    }
+}
+
+impl From<Hull> for HullDoc {
+    fn from(h: Hull) -> Self {
+        Self {
+            plates: h.plates,
+            plate_size: h.plate_size,
+            line_width: h.line_width,
+            variation: h.variation,
+            wear: h.wear,
+            dirt: h.dirt,
+            seed: h.seed,
+        }
+    }
+}
+
+impl From<&HullDoc> for Hull {
+    fn from(h: &HullDoc) -> Self {
+        Self {
+            plates: h.plates,
+            plate_size: h.plate_size,
+            line_width: h.line_width,
+            variation: h.variation,
+            wear: h.wear,
+            dirt: h.dirt,
+            seed: h.seed,
+        }
+    }
 }
 
 fn default_specular() -> f32 {
@@ -55,6 +105,7 @@ impl MaterialDoc {
                     specular: m.specular,
                     clearcoat: m.clearcoat,
                     clearcoat_roughness: m.clearcoat_roughness,
+                    hull: m.hull.into(),
                     checker: m.checker,
                     uv_scale: m.uv_scale,
                 })
@@ -73,6 +124,7 @@ impl MaterialDoc {
             specular: self.specular,
             clearcoat: self.clearcoat,
             clearcoat_roughness: self.clearcoat_roughness,
+            hull: (&self.hull).into(),
             checker: self.checker,
             uv_scale: self.uv_scale,
         };
