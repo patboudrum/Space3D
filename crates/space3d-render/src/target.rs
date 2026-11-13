@@ -1,0 +1,73 @@
+//! The offscreen colour and depth textures the viewport renders into.
+
+use wgpu::{
+    BindGroup, Device, Extent3d, Texture, TextureAspect, TextureDescriptor, TextureDimension,
+    TextureUsages, TextureView, TextureViewDescriptor,
+};
+
+use crate::pipelines::Pipelines;
+use crate::viewport::{COLOR_FORMAT, DEPTH_FORMAT, DISPLAY_FORMAT};
+
+pub(crate) struct Target {
+    pub size: [u32; 2],
+    pub color: Texture,
+    pub color_view: TextureView,
+    pub display_view: TextureView,
+    pub depth_view: TextureView,
+    /// The depth as a texture, for the lens flares (see `flare.rs`).
+    pub depth_bind: BindGroup,
+}
+
+impl Target {
+    /// Textures of `size` pixels (already clamped to the device limits).
+    pub fn new(device: &Device, pipelines: &Pipelines, size: [u32; 2]) -> Self {
+        let extent = Extent3d {
+            width: size[0],
+            height: size[1],
+            depth_or_array_layers: 1,
+        };
+        let color = device.create_texture(&TextureDescriptor {
+            label: Some("viewport_color"),
+            size: extent,
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: TextureDimension::D2,
+            format: COLOR_FORMAT,
+            usage: TextureUsages::RENDER_ATTACHMENT
+                | TextureUsages::TEXTURE_BINDING
+                | TextureUsages::COPY_SRC,
+            view_formats: &[DISPLAY_FORMAT],
+        });
+        let color_view = color.create_view(&TextureViewDescriptor::default());
+        let display_view = color.create_view(&TextureViewDescriptor {
+            format: Some(DISPLAY_FORMAT),
+            ..Default::default()
+        });
+        let depth = device.create_texture(&TextureDescriptor {
+            label: Some("viewport_depth"),
+            size: extent,
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: TextureDimension::D2,
+            format: DEPTH_FORMAT,
+            usage: TextureUsages::RENDER_ATTACHMENT | TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        });
+        let depth_only = depth.create_view(&TextureViewDescriptor {
+            aspect: TextureAspect::DepthOnly,
+            ..Default::default()
+        });
+        Self {
+            size,
+            color,
+            color_view,
+            display_view,
+            depth_view: depth.create_view(&TextureViewDescriptor::default()),
+            depth_bind: crate::flare::depth_bind_group(
+                device,
+                &pipelines.depth_layout,
+                &depth_only,
+            ),
+        }
+    }
+}

@@ -643,3 +643,31 @@ P4.5 : des champs / ceintures de dizaines de milliers de rochers, « instanciati
 - Le culling est fait sur le CPU à chaque image (boucle sur toutes les instances ; comprise dans les temps mesurés ci-dessous) ; au-delà il faudra un culling GPU / par cellules. Aucun rocher n'est animé (pas de rotation orbitale).
 - Les rochers n'ont ni collision ni ombre portée entre eux ni sur la planète ; ils ne sont pas cliquables (seul le repère l'est) — on sélectionne le champ par la hiérarchie.
 - Mesure (Radeon 890M / RADV, 1280 × 720, 200 000 rochers) : 3,6 à 8,7 ms par image selon la distance (0,6 à 2,2 millions de triangles) ; llvmpipe : ≈ 250 ms (logiciel, sans intérêt pour la fluidité).
+
+## ADR-0030 — Étoiles et lueurs d'objectif
+
+- **Date** : 2026-11-13
+- **Statut** : Accepté (aucune dépendance externe ajoutée ; format projet v11)
+
+### Contexte
+P4.6 : des soleils / étoiles et des lueurs d'objectif **réglables**. Le rendu est en 8 bits sRGB (pas de HDR avant le Step 6) et sans passe d'image complète : il faut des lueurs qui tiennent compte de ce qui cache l'étoile, sans lecture GPU → CPU.
+
+### Décision
+- **Une étoile est un nœud sphère** (comme la planète, jamais les deux) : `Node::star: Option<StarParams>`, `AddNode::with_star`, commande `SetStar` (un pas d'annulation par modification, refus sans trace si une valeur est hors bornes ou si le nœud n'est pas une étoile). Le rayon est l'échelle du nœud. Menu Ajouter → Étoiles : Soleil, Naine rouge, Géante bleue (des **réglages de départ**, le type n'est pas enregistré).
+- **Réglages** (`space3d-spacekit/src/star.rs`) : température 1 500–40 000 K, intensité, granulation, couronne ; lueurs : force globale (0 = aucune lueur dessinée), nombre de fantômes (≤ 8), pointes de diffraction (≤ 4 traits, 2 = croix) et leur longueur, anneau, franges colorées.
+- **Couleur** : `star_color(K)` interpole une table de 9 points `(K, rvb linéaire)` en log(K) — rouge-orangé → blanc vers 6 000 K → bleu ; calculée sur le CPU et envoyée au shader (aucun miroir WGSL à garder en phase).
+- **Corps** : `fs_star` dans `shaders/star.wgsl`, sur la sphère lisse des planètes (pipeline `star`). Émission = couleur × intensité × granules/taches (fbm) × assombrissement du bord ; au-delà de 1 on **divise par le maximum** (la teinte est conservée : une naine rouge reste rouge) et on n'ajoute qu'un peu de blanc au cœur. Le bloc objet réutilise les emplacements de la planète (`star_block`), sa taille reste 288 octets.
+- **Lueurs = deuxième passe** (`flare.rs`) après la passe principale : couleur chargée (pas d'effacement), **pas de tampon de profondeur attaché** — la profondeur de la scène (désormais conservée, `TEXTURE_BINDING`) est liée comme texture (groupe 3) et lue par `textureLoad`. Mélange additif. Un nœud étoile = une instance par élément (0 halo diffus, 1 pointes, 2 anneau, 3… fantômes), un quad de 6 sommets généré dans le vertex shader.
+- **Occlusion** : le halo diffus est testé **pixel par pixel** contre la profondeur de la scène (comparée à la profondeur de la face avant de l'étoile, tolérance 0,2 %) ; pointes, anneau et fantômes — qui sont hors de l'étoile à l'écran — sont modulés par la **visibilité** (16 points répartis dans le disque de l'étoile, ≥ 2 px, hors écran = visible). Ils s'éteignent donc quand un objet plus proche cache l'étoile, et pas quand il est derrière.
+- **Fantômes** : positions en forme fermée (`flare_ghosts`, référence CPU testée contre l'écran, miroir dans `star.wgsl`) le long de la droite centre de l'écran → étoile (`échelle` négative = de l'autre côté), taille et teinte tirées de la graine ; atténués vers le bord de l'écran et quand l'étoile est au centre.
+- **Format v11** : champ optionnel `star` (tous les champs sauf la graine ont la valeur du Soleil par défaut). Migration 10 → 11 sans changement ; la version change parce qu'un build v10 ne sait pas lire une étoile. Une étoile sur un nœud qui n'est pas une sphère, ou qui est aussi une planète, est refusée à la lecture.
+- **Interface** : section « Étoile » (graine + relancer, température avec pastille de la couleur de la lumière, intensité, granulation, couronne) puis « Lueurs d'objectif » (force ; les autres réglages n'apparaissent que si > 0, la longueur des pointes que si les pointes sont > 0) ; aperçu en direct, un seul `SetStar` au relâchement.
+- **Découpage** : `Target` (textures + liaison de profondeur) sort de `viewport.rs` vers `target.rs` (429 → 413 lignes).
+
+### Conséquences
+- **L'étoile n'éclaire pas la scène** : la lumière principale reste celle du monde (ADR-0025). Lier la direction / la couleur de la lumière à une étoile choisie est une suite naturelle (Step 5, éclairage).
+- Pas de HDR : les lueurs s'ajoutent à une image déjà écrêtée à 255 ; un cœur saturé n'« éblouit » pas plus fort. Pas de bloom ni de voile sur l'image entière.
+- La visibilité est une moyenne sur 16 points : un bord de planète qui passe devant l'étoile fait varier les lueurs par paliers de 1/16.
+- Les lueurs sont des motifs procéduraux (disque hexagonal, trait en cos^80, anneau gaussien) — pas de texture de poussière / de rayures de l'objectif.
+- Le sélecteur / contour reste la sphère ; le path tracer (Step 6) devra traiter l'étoile comme une source émissive et refaire les lueurs en post-traitement.
+- Le halo atmosphérique d'une planète n'est pas teinté par la couleur d'une étoile proche (il suit la lumière du monde).

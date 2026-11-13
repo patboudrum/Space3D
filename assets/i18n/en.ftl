@@ -397,3 +397,34 @@ planet-ring-inner = Inner edge
 planet-ring-outer = Outer edge
 planet-ring-radius-hint = Distance from the centre, in planet radii
 planet-ring-colour = Ring colour
+cmd-scene-set-star = Edit the star
+menu-stars = Stars
+star-kind-sun = Sun
+star-kind-red-dwarf = Red dwarf
+star-kind-blue-giant = Blue giant
+star-title = Star
+star-hint = A procedural star. Its radius is the object's scale: resize it with the gizmo.
+star-seed = Seed
+star-seed-hint = Same seed + same settings = same star and same flare, on every machine
+star-reroll = Re-roll
+star-reroll-hint = New seed (other granules, other ghosts); the settings stay
+star-temperature = Temperature
+star-temperature-hint = Surface temperature: red-orange below 3,500 K, white near 6,000 K, blue above 10,000 K
+star-intensity = Intensity
+star-intensity-hint = Brightness of the star and of its flare
+star-granulation = Granulation
+star-granulation-hint = Contrast of the boiling surface (granules and cool spots)
+star-corona = Corona
+star-corona-hint = Size and strength of the soft glow around the star
+star-flare-title = Lens flare
+star-flare = Flare strength
+star-flare-hint = Overall strength of the lens flare (0 = none). It fades when the star is hidden.
+star-ghosts = Ghosts
+star-ghosts-hint = Reflections strung along the line from the middle of the screen to the star
+star-streaks = Spikes
+star-streaks-hint = Number of diffraction spike lines (2 = a cross)
+star-streak-length = Spike length
+star-halo = Ring
+star-halo-hint = Strength of the glowing ring around the star
+star-dispersion = Colour fringes
+star-dispersion-hint = Colour separation on the ring and the ghosts

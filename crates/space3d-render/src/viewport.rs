@@ -6,20 +6,21 @@
 use std::collections::HashMap;
 
 use wgpu::{
-    BindGroup, Buffer, BufferUsages, Device, Extent3d, LoadOp, Operations, Queue,
-    RenderPassColorAttachment, RenderPassDepthStencilAttachment, RenderPassDescriptor, StoreOp,
-    Texture, TextureDescriptor, TextureDimension, TextureFormat, TextureUsages, TextureView,
-    TextureViewDescriptor,
+    BindGroup, Buffer, BufferUsages, Device, LoadOp, Operations, Queue, RenderPassColorAttachment,
+    RenderPassDepthStencilAttachment, RenderPassDescriptor, StoreOp, Texture, TextureFormat,
+    TextureView,
 };
 
 use crate::camera::Camera;
 use crate::cull::View;
+use crate::flare::{self, FlareBinds, FlareDraw};
 use crate::globals::{GLOBALS_SIZE, globals_bytes};
 use crate::gpu_mesh::GpuMesh;
 use crate::instances::{InstanceBatch, InstanceBuffer, InstanceStats, prepare};
 use crate::material::{MaterialBuffers, MaterialParams};
 use crate::mesh::{DrawObject, MeshKey, OBJECT_SIZE, object_bytes};
 use crate::pipelines::Pipelines;
+use crate::target::Target;
 use space3d_mesh::{FlatMesh, primitives};
 use space3d_spacekit::WorldParams;
 
@@ -40,14 +41,6 @@ const CLEAR: wgpu::Color = wgpu::Color {
     b: 0.0098,
     a: 1.0,
 };
-
-struct Target {
-    size: [u32; 2],
-    color: Texture,
-    color_view: TextureView,
-    display_view: TextureView,
-    depth_view: TextureView,
-}
 
 /// Per-object uniform blocks, one dynamic-offset slot each; grows on demand.
 struct ObjectSlots {
@@ -197,45 +190,7 @@ impl ViewportRenderer {
         if self.size() == Some(size) {
             return false;
         }
-        let extent = Extent3d {
-            width: size[0],
-            height: size[1],
-            depth_or_array_layers: 1,
-        };
-        let color = self.device.create_texture(&TextureDescriptor {
-            label: Some("viewport_color"),
-            size: extent,
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: TextureDimension::D2,
-            format: COLOR_FORMAT,
-            usage: TextureUsages::RENDER_ATTACHMENT
-                | TextureUsages::TEXTURE_BINDING
-                | TextureUsages::COPY_SRC,
-            view_formats: &[DISPLAY_FORMAT],
-        });
-        let color_view = color.create_view(&TextureViewDescriptor::default());
-        let display_view = color.create_view(&TextureViewDescriptor {
-            format: Some(DISPLAY_FORMAT),
-            ..Default::default()
-        });
-        let depth = self.device.create_texture(&TextureDescriptor {
-            label: Some("viewport_depth"),
-            size: extent,
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: TextureDimension::D2,
-            format: DEPTH_FORMAT,
-            usage: TextureUsages::RENDER_ATTACHMENT,
-            view_formats: &[],
-        });
-        self.target = Some(Target {
-            size,
-            color,
-            color_view,
-            display_view,
-            depth_view: depth.create_view(&TextureViewDescriptor::default()),
-        });
+        self.target = Some(Target::new(&self.device, &self.pipelines, size));
         true
     }
 
@@ -275,7 +230,7 @@ impl ViewportRenderer {
         let drawable: Vec<(&DrawObject, &GpuMesh)> = objects
             .iter()
             .filter_map(|o| {
-                let key = if o.planet.is_some() {
+                let key = if o.planet.is_some() || o.star.is_some() {
                     PLANET_MESH
                 } else {
                     o.mesh
@@ -359,7 +314,7 @@ impl ViewportRenderer {
                     view: &target.depth_view,
                     depth_ops: Some(Operations {
                         load: LoadOp::Clear(0.0),
-                        store: StoreOp::Discard,
+                        store: StoreOp::Store,
                     }),
                     stencil_ops: None,
                 }),
@@ -376,11 +331,14 @@ impl ViewportRenderer {
                     if outline && !object.selected {
                         continue;
                     }
-                    pass.set_pipeline(match (outline, object.planet.is_some()) {
-                        (true, _) => &self.pipelines.outline,
-                        (false, true) => &self.pipelines.planet,
-                        (false, false) => &self.pipelines.mesh,
-                    });
+                    pass.set_pipeline(
+                        match (outline, object.planet.is_some(), object.star.is_some()) {
+                            (true, _, _) => &self.pipelines.outline,
+                            (false, true, _) => &self.pipelines.planet,
+                            (false, false, true) => &self.pipelines.star,
+                            (false, false, false) => &self.pipelines.mesh,
+                        },
+                    );
                     let offset = u32::try_from(i * stride).expect("object offset fits u32");
                     pass.set_bind_group(1, &self.slots.bind_group, &[offset]);
                     pass.set_vertex_buffer(0, mesh.vertices.slice(..));
@@ -423,6 +381,32 @@ impl ViewportRenderer {
             pass.set_pipeline(&self.pipelines.grid);
             pass.draw(0..3, 0..1);
         }
+        // Lens flares are added over the finished image.
+        let stars: Vec<FlareDraw> = drawable
+            .iter()
+            .enumerate()
+            .filter_map(|(i, (object, _))| {
+                let star = object.star.as_ref().filter(|_| object.planet.is_none())?;
+                Some(FlareDraw {
+                    offset: u32::try_from(i * stride).expect("object offset fits u32"),
+                    flare: star.flare,
+                    ghosts: star.ghosts,
+                })
+            })
+            .collect();
+        let binds = FlareBinds {
+            globals: &self.globals_bind,
+            objects: &self.slots.bind_group,
+            materials: self.material_buffers.bind_group(),
+            depth: &target.depth_bind,
+        };
+        flare::encode(
+            &mut encoder,
+            &target.color_view,
+            &self.pipelines,
+            &binds,
+            &stars,
+        );
         self.queue.submit([encoder.finish()]);
         prepared.stats
     }

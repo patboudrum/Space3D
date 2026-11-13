@@ -5,7 +5,7 @@
 //! Layout of a file (pretty-printed JSON, UTF-8):
 //!
 //! ```json
-//! { "format": "space3d-project", "version": 10, "app_version": "0.1.0",
+//! { "format": "space3d-project", "version": 11, "app_version": "0.1.0",
 //!   "scene": { "next_id": 3, "nodes": [ { "id": 0, "parent": null, ... } ] } }
 //! ```
 //!
@@ -33,7 +33,7 @@ use crate::shared_mesh::SharedMesh;
 /// Value of the `format` field of every project file.
 pub const PROJECT_FORMAT: &str = "space3d-project";
 /// Version written by this build.
-pub const PROJECT_VERSION: u32 = 10;
+pub const PROJECT_VERSION: u32 = 11;
 /// Oldest version this build can still read (older ones are rejected, see [`ProjectError::TooOld`]).
 pub const MIN_SUPPORTED_VERSION: u32 = 1;
 
@@ -139,6 +139,9 @@ struct NodeDoc {
     /// A procedural planet on a sphere node (format version 8).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     planet: Option<PlanetDoc>,
+    /// A star on a sphere node (format version 11).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    star: Option<StarDoc>,
 }
 
 /// An edited mesh as polygons: positions and faces (vertex indices, counter-clockwise).
@@ -231,6 +234,7 @@ pub fn scene_to_json(scene: &Scene) -> Result<String, ProjectError> {
             generator: node.generator.clone(),
             surface_materials: surface_doc::to_doc(&node.surface_materials),
             planet: node.planet.as_ref().map(PlanetDoc::from_planet),
+            star: node.star.as_ref().map(StarDoc::from_star),
         });
     }
     let file = File {
@@ -390,6 +394,15 @@ fn build_scene(data: SceneDoc) -> Result<Scene, ProjectError> {
             }
             node.planet = Some(doc.to_planet(n.id)?);
         }
+        if let Some(doc) = &n.star {
+            if !matches!(kind, NodeKind::Mesh(PrimitiveKind::Sphere)) || n.planet.is_some() {
+                return Err(ProjectError::Invalid(format!(
+                    "node {} is a star but not a lone sphere",
+                    n.id
+                )));
+            }
+            node.star = Some(doc.to_star(n.id)?);
+        }
         node.transform = Transform {
             translation: DVec3::from_array(n.translation),
             rotation,
@@ -437,9 +450,11 @@ mod material_doc;
 mod migrations;
 mod modifier_doc;
 mod planet_doc;
+mod star_doc;
 mod surface_doc;
 mod world_doc;
 use planet_doc::PlanetDoc;
+use star_doc::StarDoc;
 use surface_doc::SurfaceDoc;
 use world_doc::WorldDoc;
 

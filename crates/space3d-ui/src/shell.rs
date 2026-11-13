@@ -39,6 +39,8 @@ pub struct Shell {
     world_preview: Option<space3d_core::WorldParams>,
     /// Planet shown while it is being edited (not recorded yet).
     planet_preview: Option<(NodeId, space3d_core::PlanetParams)>,
+    /// Star shown while it is being edited (not recorded yet).
+    star_preview: Option<(NodeId, space3d_core::StarParams)>,
     /// Camera of the last rendered 3D frame.
     view: Option<ViewportView>,
     files: files::FileState,
@@ -73,6 +75,7 @@ impl Shell {
             material_preview: None,
             world_preview: None,
             planet_preview: None,
+            star_preview: None,
             view: None,
             files: files::FileState::default(),
             settings: Settings::default(),
@@ -367,6 +370,8 @@ mod greeble_tests;
 mod material_tests;
 #[cfg(test)]
 mod planet_tests;
+#[cfg(test)]
+mod star_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

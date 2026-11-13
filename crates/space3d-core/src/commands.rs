@@ -2,7 +2,7 @@
 
 use space3d_gen::Recipe;
 use space3d_mesh::{Modifier, evaluate};
-use space3d_spacekit::PlanetParams;
+use space3d_spacekit::{PlanetParams, StarParams};
 
 use crate::command::Command;
 use crate::modifiers::Evaluated;
@@ -20,6 +20,7 @@ pub struct AddNode {
     parent: Option<NodeId>,
     generated: Option<(Recipe, GeneratedMesh)>,
     planet: Option<PlanetParams>,
+    star: Option<StarParams>,
     styled: Styled,
 }
 
@@ -34,6 +35,7 @@ impl AddNode {
             parent: None,
             generated: None,
             planet: None,
+            star: None,
             styled: Styled::default(),
         }
     }
@@ -51,6 +53,13 @@ impl AddNode {
     /// range.
     pub fn with_planet(mut self, planet: PlanetParams) -> Self {
         self.planet = Some(planet);
+        self
+    }
+
+    /// Makes the node a star (see [`Self::with_planet`]: a mesh node, a sphere in practice).
+    /// Refused when the command runs if a value is out of range or the node is also a planet.
+    pub fn with_star(mut self, star: StarParams) -> Self {
+        self.star = Some(star);
         self
     }
 
@@ -83,6 +92,14 @@ impl Command for AddNode {
                 .validate()
                 .map_err(|e| SceneError::InvalidPlanet(e.to_string()))?;
             node.planet = Some(planet);
+        }
+        if let Some(star) = self.star {
+            if !matches!(self.kind, NodeKind::Mesh(_)) || self.planet.is_some() {
+                return Err(SceneError::NotAMesh(self.id));
+            }
+            star.validate()
+                .map_err(|e| SceneError::InvalidStar(e.to_string()))?;
+            node.star = Some(star);
         }
         if let Some((recipe, generated)) = &self.generated {
             if !matches!(self.kind, NodeKind::Mesh(_)) {

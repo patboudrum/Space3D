@@ -24,6 +24,7 @@ mod greebles;
 mod materials;
 mod outcome;
 mod planet;
+mod star;
 mod world;
 
 /// State of the panel between frames.
@@ -43,6 +44,8 @@ pub(crate) struct PropertiesPanel {
     world_draft: Option<space3d_core::WorldParams>,
     /// Planet being edited by a drag or typing, not yet recorded.
     planet_draft: Option<(NodeId, space3d_core::PlanetParams)>,
+    /// Star being edited by a drag or typing, not yet recorded.
+    star_draft: Option<(NodeId, space3d_core::StarParams)>,
     /// Where the widgets of the last frame were (tests click on them).
     #[cfg(test)]
     pub(crate) marks: Vec<(String, egui::Rect)>,
@@ -82,6 +85,20 @@ impl PropertiesPanel {
             dim_centered(ui, strings::properties(PropText::NotAMesh));
             return;
         }
+        if node.star.is_some() {
+            // Same for a star: its shaders draw it.
+            self.draft = None;
+            self.gen_draft = None;
+            self.planet_draft = None;
+            self.flush_material(scene, requests);
+            ScrollArea::vertical().show(ui, |ui| {
+                ui.label(RichText::new(&node.name).strong().size(15.0));
+                ui.add_space(6.0);
+                self.star(ui, node, requests);
+            });
+            return;
+        }
+        self.star_draft = None;
         if node.planet.is_some() {
             // A planet is drawn by its shader: mesh tools (materials, modifiers...) do not apply.
             self.draft = None;

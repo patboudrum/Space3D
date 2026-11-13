@@ -37,6 +37,15 @@ pub(crate) enum EditRequest {
         kind: space3d_core::PlanetKind,
         parent: Option<NodeId>,
     },
+    /// Create a ready-made star under `parent`, with default settings.
+    AddStar {
+        kind: space3d_core::StarKind,
+        parent: Option<NodeId>,
+    },
+    /// Show these star settings while they are being edited; nothing is recorded.
+    PreviewStar(NodeId, space3d_core::StarParams),
+    /// Replace the settings of a star (one undo step).
+    SetStar(NodeId, space3d_core::StarParams),
     /// Show these planet settings while they are being edited; nothing is recorded.
     PreviewPlanet(NodeId, space3d_core::PlanetParams),
     /// Replace the settings of a planet (one undo step).
@@ -299,6 +308,14 @@ pub(crate) fn add_menu(ui: &mut Ui, parent: Option<NodeId>, out: &mut Vec<EditRe
         for kind in space3d_core::PlanetKind::ALL {
             if ui.button(strings::planet_kind_name(kind)).clicked() {
                 out.push(EditRequest::AddPlanet { kind, parent });
+                ui.close();
+            }
+        }
+    });
+    ui.menu_button(strings::menu_stars(), |ui| {
+        for kind in space3d_core::StarKind::ALL {
+            if ui.button(strings::star_kind_name(kind)).clicked() {
+                out.push(EditRequest::AddStar { kind, parent });
                 ui.close();
             }
         }

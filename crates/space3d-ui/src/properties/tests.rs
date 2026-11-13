@@ -15,6 +15,7 @@ mod generator;
 mod greebles;
 mod materials;
 mod planet;
+mod star;
 mod world;
 
 struct Harness {
@@ -149,6 +150,10 @@ impl Harness {
                 EditRequest::SetWorld(world) => self
                     .history
                     .execute(&mut self.scene, space3d_core::SetWorld::new(*world))
+                    .unwrap(),
+                EditRequest::SetStar(node, star) => self
+                    .history
+                    .execute(&mut self.scene, space3d_core::SetStar::new(*node, *star))
                     .unwrap(),
                 EditRequest::SetPlanet(node, planet) => self
                     .history

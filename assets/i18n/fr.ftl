@@ -397,3 +397,34 @@ planet-ring-inner = Bord intérieur
 planet-ring-outer = Bord extérieur
 planet-ring-radius-hint = Distance au centre, en rayons de la planète
 planet-ring-colour = Couleur des anneaux
+cmd-scene-set-star = Modifier l'étoile
+menu-stars = Étoiles
+star-kind-sun = Soleil
+star-kind-red-dwarf = Naine rouge
+star-kind-blue-giant = Géante bleue
+star-title = Étoile
+star-hint = Une étoile procédurale. Son rayon est l'échelle de l'objet : redimensionnez-la avec le manipulateur.
+star-seed = Graine
+star-seed-hint = Même graine + mêmes réglages = même étoile et mêmes lueurs, sur toutes les machines
+star-reroll = Relancer
+star-reroll-hint = Nouvelle graine (autres granules, autres fantômes) ; les réglages restent
+star-temperature = Température
+star-temperature-hint = Température de surface : rouge-orangé au-dessous de 3 500 K, blanc vers 6 000 K, bleu au-delà de 10 000 K
+star-intensity = Intensité
+star-intensity-hint = Éclat de l'étoile et de ses lueurs
+star-granulation = Granulation
+star-granulation-hint = Contraste de la surface bouillonnante (granules et taches froides)
+star-corona = Couronne
+star-corona-hint = Taille et force de la lueur diffuse autour de l'étoile
+star-flare-title = Lueurs d'objectif
+star-flare = Force des lueurs
+star-flare-hint = Intensité globale des lueurs d'objectif (0 = aucune). Elles s'estompent quand l'étoile est cachée.
+star-ghosts = Fantômes
+star-ghosts-hint = Reflets disposés sur la ligne qui joint le centre de l'écran à l'étoile
+star-streaks = Pointes
+star-streaks-hint = Nombre de traits de diffraction (2 = une croix)
+star-streak-length = Longueur des pointes
+star-halo = Anneau
+star-halo-hint = Force de l'anneau lumineux autour de l'étoile
+star-dispersion = Franges colorées
+star-dispersion-hint = Séparation des couleurs sur l'anneau et les fantômes

@@ -10,7 +10,7 @@ use thiserror::Error;
 
 use space3d_gen::{Recipe, Surface};
 use space3d_mesh::{HalfEdgeMesh, Modifier};
-use space3d_spacekit::{PlanetParams, WorldParams};
+use space3d_spacekit::{PlanetParams, StarParams, WorldParams};
 
 use crate::material::{Material, MaterialId};
 use crate::modifiers::{Evaluated, evaluate_modifiers};
@@ -122,6 +122,9 @@ pub struct Node {
     /// the mesh (which stays the sphere that selection and the gizmo use). The radius is the
     /// node's scale.
     pub planet: Option<PlanetParams>,
+    /// Set on a sphere node that is a star: the viewport draws a glowing sphere with its lens
+    /// flare instead of the mesh. The radius is the node's scale. Never set with `planet`.
+    pub star: Option<StarParams>,
 }
 
 impl Node {
@@ -142,6 +145,7 @@ impl Node {
             generator: None,
             surface_materials: Vec::new(),
             planet: None,
+            star: None,
         }
     }
 
@@ -238,6 +242,12 @@ pub enum SceneError {
     /// The node is not a planet, so it has no planet to edit.
     #[error("node {} is not a planet", .0.raw())]
     NotAPlanet(NodeId),
+    /// The star parameters are out of range (message from the check).
+    #[error("invalid star: {0}")]
+    InvalidStar(String),
+    /// The node is not a star, so it has no star to edit.
+    #[error("node {} is not a star", .0.raw())]
+    NotAStar(NodeId),
     /// The material does not exist (any more).
     #[error("material {0} not found")]
     MaterialNotFound(u32),

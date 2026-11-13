@@ -151,7 +151,6 @@ fn the_project_round_trips_every_kind_in_format_v10() {
         let text = scene_to_json(&scene).unwrap();
         let doc: Value = serde_json::from_str(&text).unwrap();
         assert_eq!(doc["version"], PROJECT_VERSION);
-        assert_eq!(PROJECT_VERSION, 10);
         assert_eq!(doc["scene"]["nodes"][0]["planet"]["kind"], kind.id());
         let back = scene_from_json(&text).unwrap();
         assert_eq!(planet(&back, id), Some(params), "{kind:?}");

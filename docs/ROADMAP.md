@@ -44,7 +44,7 @@ Phases marquées *(ajoutée)* : détail non précisé dans le prompt initial, à
 - [x] **P4.3** Atmosphères + nuages (+ lumières de ville côté nuit). DoD : halo atmosphérique correct. *(ADR-0027 ; `cloud_density`, halo `atmosphere.wgsl` sur coquille, villes côté nuit, projet v9, réglages dans « Planète »)*
 - [x] **P4.4** Anneaux + lunes. DoD : anneaux type Saturne avec ombres. *(ADR-0028 ; `ring_density` + ombres analytiques dans les deux sens, pipeline `ring` (quad sans tampon), type `PlanetKind::Moon` à cratères, projet v10, réglages « Anneaux » dans « Planète »)*
 - [x] **P4.5** Champs d'astéroïdes / ceintures. DoD : instanciation fluide. *(ADR-0029 ; générateur `asteroids` (ceinture / nuage, jusqu'à 250 000 rochers) dans `space3d-spacekit` + `space3d-gen`, `FieldLayer` dans l'app, 3 niveaux de détail ; 200 000 rochers en 4–9 ms/image sur RADV ; format projet inchangé)*
-- [ ] **P4.6** Soleils/étoiles + lueurs d'objectif. DoD : flares réglables.
+- [x] **P4.6** Soleils/étoiles + lueurs d'objectif. DoD : flares réglables. *(ADR-0030 ; `StarParams` + `star_color` + `flare_ghosts`, `Node::star` + `SetStar`, projet v11, shader `star.wgsl` et 2ᵉ passe `flare.rs` qui lit la profondeur ; Ajouter → Étoiles, sections « Étoile » et « Lueurs d'objectif »)*
 - [ ] **P4.7** Grandes échelles (vaisseau ↔ planète : rendu relatif caméra, f64, reversed-Z). DoD : zoom continu sans jitter. Objectif : 20+ assets au total.
 
 ## Step 5 — Matériaux & éclairage (`step-5-materials`)

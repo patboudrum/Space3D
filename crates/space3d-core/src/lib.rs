@@ -19,6 +19,7 @@ mod primitive;
 mod project;
 mod scene;
 mod shared_mesh;
+mod star_command;
 mod surface_style;
 mod world_command;
 
@@ -54,6 +55,8 @@ pub use space3d_mesh::{
     ModifierKind,
 };
 pub use space3d_spacekit::{PlanetError, PlanetKind, PlanetParams, PlanetSurface, planet_surface};
+pub use space3d_spacekit::{StarError, StarKind, StarParams, TEMPERATURE_RANGE, star_color};
 pub use space3d_spacekit::{WorldError, WorldLight, WorldParams, lighting};
+pub use star_command::SetStar;
 pub use surface_style::GeneratedMesh;
 pub use world_command::SetWorld;

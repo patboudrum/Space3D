@@ -5,8 +5,8 @@ use std::sync::Arc;
 
 use glam::DMat4;
 use space3d_core::{
-    Evaluated, MaterialId, Node, NodeId, PlanetParams, Recipe, Scene, SharedMesh, Surface,
-    Transform, evaluate_modifiers,
+    Evaluated, MaterialId, Node, NodeId, PlanetParams, Recipe, Scene, SharedMesh, StarParams,
+    Surface, Transform, evaluate_modifiers,
 };
 
 /// A transform being dragged: shown immediately, committed to the history on release.
@@ -35,6 +35,8 @@ pub struct SceneObject {
     pub face_materials: Option<Arc<[Option<MaterialId>]>>,
     /// Draw a procedural planet instead of the mesh (the world matrix scales it to its radius).
     pub planet: Option<PlanetParams>,
+    /// Draw a star (glowing sphere and lens flare) instead of the mesh.
+    pub star: Option<StarParams>,
 }
 
 /// A city node: the viewport draws its buildings by instancing (its ground is a normal
@@ -192,6 +194,7 @@ pub(crate) fn collect(
                 selected,
                 face: face.filter(|_| selected),
                 planet: node.planet,
+                star: node.star,
             })
         })
         .collect()

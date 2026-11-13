@@ -12,6 +12,7 @@ mod generators;
 mod greebles;
 mod materials;
 mod planet;
+mod star;
 mod world;
 pub use generators::{
     GenText, generator_name, generator_text, option_label, param_label, preset_label,
@@ -22,6 +23,7 @@ pub use materials::{MatText, face_slot, material, new_name, uses};
 pub use planet::{
     PlanetText, planet, planet_coverage, planet_kind_name, planet_palette_hint, planet_relief,
 };
+pub use star::{StarText, star, star_kind_name};
 pub use world::{WorldText, world};
 
 /// Label of a workspace tab in the top bar.
@@ -124,6 +126,8 @@ texts! {
     menu_generators => "menu-generators";
     /// Sub-menu of the "Add" menu listing the planet kinds.
     menu_planets => "menu-planets";
+    /// Sub-menu of the "Add" menu listing the ready-made stars.
+    menu_stars => "menu-stars";
     /// Context menu entry: sub-menu to add a child node.
     add_child_menu => "add-child-menu";
     /// Viewport toolbar: object selection mode.

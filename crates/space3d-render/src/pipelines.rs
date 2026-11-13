@@ -1,4 +1,4 @@
-//! Render pipelines of the viewport: sky, grid, lit meshes, selection outline.
+//! Render pipelines of the viewport: sky, grid, lit meshes, planets, stars, selection outline.
 
 use wgpu::{
     BindGroupLayout, BlendState, BufferBindingType, ColorTargetState, ColorWrites, CompareFunction,
@@ -28,6 +28,12 @@ pub(crate) struct Pipelines {
     pub atmosphere: RenderPipeline,
     /// Planet rings, a blended quad in the equatorial plane.
     pub ring: RenderPipeline,
+    /// Glowing star body, on the planet sphere.
+    pub star: RenderPipeline,
+    /// Lens flare quads of the stars (second pass, reads the scene depth).
+    pub flare: RenderPipeline,
+    /// Layout of the scene depth bound for the flare pass (group 3).
+    pub depth_layout: BindGroupLayout,
 }
 
 fn uniform_layout(device: &Device, label: &str, dynamic: bool) -> BindGroupLayout {
@@ -118,6 +124,7 @@ impl Pipelines {
                 include_str!("../../../shaders/planet.wgsl"),
                 include_str!("../../../shaders/atmosphere.wgsl"),
                 include_str!("../../../shaders/ring.wgsl"),
+                include_str!("../../../shaders/star.wgsl"),
             ],
         );
 
@@ -259,6 +266,31 @@ impl Pipelines {
                 cull: None,
             },
         );
+        let star = build(
+            device,
+            Spec {
+                label: "star",
+                module: &mesh_module,
+                entries: ("vs_planet", "fs_star"),
+                layout: &mesh_layout,
+                vertex_buffers: &[Some(VERTEX_LAYOUT)],
+                depth_write: true,
+                depth_compare: CompareFunction::Greater,
+                blend: None,
+                cull: None,
+            },
+        );
+        let depth_layout = crate::flare::depth_layout(device);
+        let flare_layout = layout(
+            "flare_layout",
+            &[
+                Some(&globals_layout),
+                Some(&object_layout),
+                Some(&material_layout),
+                Some(&depth_layout),
+            ],
+        );
+        let flare = crate::flare::pipeline(device, &mesh_module, &flare_layout);
         Self {
             globals_layout,
             object_layout,
@@ -271,6 +303,9 @@ impl Pipelines {
             planet,
             atmosphere,
             ring,
+            star,
+            flare,
+            depth_layout,
         }
     }
 }

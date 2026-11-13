@@ -4,12 +4,14 @@
 
 mod camera;
 mod cull;
+mod flare;
 mod globals;
 mod gpu_mesh;
 mod instances;
 mod material;
 mod mesh;
 mod pipelines;
+mod target;
 mod viewport;
 
 pub use camera::Camera;

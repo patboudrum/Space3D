@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use glam::{DMat3, DMat4, DVec3};
 use space3d_mesh::FlatMesh;
-use space3d_spacekit::{PlanetParams, atmosphere_shell};
+use space3d_spacekit::{PlanetParams, StarParams, atmosphere_shell};
 use wgpu::{VertexAttribute, VertexBufferLayout, VertexFormat, VertexStepMode};
 
 /// Identifies an uploaded mesh (chosen by the caller, e.g. one key per primitive kind).
@@ -72,6 +72,9 @@ pub struct DrawObject {
     /// Draw as a procedural planet of this kind instead of `mesh` (the node's scale is its
     /// radius). The renderer uses its own smooth sphere; `mesh` is ignored.
     pub planet: Option<PlanetParams>,
+    /// Draw as a star (glowing sphere and lens flare) instead of `mesh`; the node's scale is
+    /// its radius. Ignored if `planet` is set.
+    pub star: Option<StarParams>,
 }
 
 impl DrawObject {
@@ -85,6 +88,7 @@ impl DrawObject {
             material: 0,
             face_materials: None,
             planet: None,
+            star: None,
         }
     }
 }
@@ -130,7 +134,12 @@ pub fn object_bytes(
     ]);
     let mut bytes = f32_bytes(&f);
     bytes.extend(u32_bytes(&[object.material, face_table.0, face_table.1, 0]));
-    bytes.extend(f32_bytes(&planet_block(object.planet.as_ref())));
+    let block = match (&object.planet, &object.star) {
+        (Some(planet), _) => planet_block(Some(planet)),
+        (None, Some(star)) => star_block(star),
+        (None, None) => [0.0; 36],
+    };
+    bytes.extend(f32_bytes(&block));
     bytes
 }
 
@@ -153,6 +162,21 @@ fn planet_block(planet: Option<&PlanetParams>) -> [f32; 36] {
         block[28..31].copy_from_slice(&[p.ring, p.ring_inner, p.ring_outer]);
         block[32..35].copy_from_slice(&p.ring_color);
     }
+    block
+}
+
+/// The star part of the object block, in the slots of the planet data (see `shaders/star.wgsl`):
+/// `(1, seed offset)`, `(intensity, granulation, corona, flare)`, `(light colour, ghosts)`,
+/// `(streaks, streak length, halo, dispersion)` and `(flare phase)`.
+fn star_block(s: &StarParams) -> [f32; 36] {
+    let mut block = [0.0; 36];
+    let [x, y, z] = s.seed_offset();
+    block[..4].copy_from_slice(&[1.0, x, y, z]);
+    block[4..8].copy_from_slice(&[s.intensity, s.granulation, s.corona, s.flare]);
+    let [r, g, b] = s.color();
+    block[8..12].copy_from_slice(&[r, g, b, s.ghosts as f32]);
+    block[12..16].copy_from_slice(&[s.streaks as f32, s.streak_length, s.halo, s.dispersion]);
+    block[16] = s.flare_phase();
     block
 }
 

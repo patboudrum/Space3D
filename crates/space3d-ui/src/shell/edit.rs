@@ -4,11 +4,11 @@ use glam::DVec3;
 use space3d_core::{
     AddMaterial, AddNode, AssignMaterial, BooleanNodes, Material, MaterialId, NodeKind,
     RemoveMaterial, RemoveNode, RenameNode, ReparentNode, SceneError, SetGenerated, SetMaterial,
-    SetMesh, SetModifiers, SetPlanet, SetTransform, SetWorld, Transform, WorldParams, edit_face,
-    generate_mesh, scatter_greebles, transform_face,
+    SetMesh, SetModifiers, SetPlanet, SetStar, SetTransform, SetWorld, Transform, WorldParams,
+    edit_face, generate_mesh, scatter_greebles, transform_face,
 };
 
-use space3d_core::{PlanetParams, PrimitiveKind, Recipe};
+use space3d_core::{PlanetParams, PrimitiveKind, Recipe, StarParams};
 
 use super::Shell;
 use crate::outliner::EditRequest;
@@ -87,6 +87,31 @@ impl Shell {
                 self.planet_preview = None;
                 self.history.execute(scene, SetPlanet::new(node, planet))
             }
+            EditRequest::PreviewStar(node, star) => {
+                self.star_preview = Some((node, star));
+                return;
+            }
+            EditRequest::SetStar(node, star) => {
+                self.star_preview = None;
+                self.history.execute(scene, SetStar::new(node, star))
+            }
+            EditRequest::AddStar { kind, parent } => {
+                let id = scene.allocate_id();
+                let command = AddNode::new(
+                    id,
+                    strings::star_kind_name(kind),
+                    NodeKind::Mesh(PrimitiveKind::Sphere),
+                )
+                .under(parent)
+                .with_star(StarParams::new(kind, default_seed(id)))
+                .with_transform(sphere_transform(NEW_STAR_RADIUS, parent.is_none()));
+                let result = self.history.execute(scene, command);
+                if result.is_ok() {
+                    self.selection = Some(id);
+                    self.face = None;
+                }
+                result
+            }
             EditRequest::AddPlanet { kind, parent } => {
                 let id = scene.allocate_id();
                 let planet = PlanetParams::new(kind, default_seed(id));
@@ -97,7 +122,7 @@ impl Shell {
                 )
                 .under(parent)
                 .with_planet(planet)
-                .with_transform(planet_transform(parent.is_none()));
+                .with_transform(sphere_transform(NEW_PLANET_RADIUS, parent.is_none()));
                 let result = self.history.execute(scene, command);
                 if result.is_ok() {
                     self.selection = Some(id);
@@ -246,6 +271,7 @@ impl Shell {
         self.material_preview = None;
         self.world_preview = None;
         self.planet_preview = None;
+        self.star_preview = None;
     }
 
     /// Reports a failed edit (log + status bar) and drops a selection that no longer exists.
@@ -285,6 +311,12 @@ impl Shell {
                 .iter_mut()
                 .filter(|o| o.node == node)
                 .for_each(|o| o.planet = Some(planet));
+        }
+        if let Some((node, star)) = self.star_preview {
+            objects
+                .iter_mut()
+                .filter(|o| o.node == node)
+                .for_each(|o| o.star = Some(star));
         }
         objects
     }
@@ -333,12 +365,16 @@ fn default_seed(id: space3d_core::NodeId) -> u64 {
 /// Radius of a new planet, in scene units (the node's scale).
 const NEW_PLANET_RADIUS: f64 = 1.5;
 
-/// Where a new planet starts: scaled to its radius, resting on the ground plane at the top level.
-fn planet_transform(at_top_level: bool) -> Transform {
-    let height = if at_top_level { NEW_PLANET_RADIUS } else { 0.0 };
+/// Radius of a new star, in scene units (the node's scale).
+const NEW_STAR_RADIUS: f64 = 2.0;
+
+/// Where a new planet or star starts: scaled to its radius, resting on the ground plane at the
+/// top level.
+fn sphere_transform(radius: f64, at_top_level: bool) -> Transform {
+    let height = if at_top_level { radius } else { 0.0 };
     Transform {
         translation: DVec3::new(0.0, height, 0.0),
-        scale: DVec3::splat(NEW_PLANET_RADIUS),
+        scale: DVec3::splat(radius),
         ..Transform::IDENTITY
     }
 }
