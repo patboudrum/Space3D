@@ -75,6 +75,42 @@ pub(crate) fn collect_cities(scene: &Scene, preview: Preview) -> Vec<SceneCity> 
         .collect()
 }
 
+/// An asteroid field node: the viewport draws its rocks by instancing (the node's own mesh is
+/// only a marker, a normal [`SceneObject`]). The rocks are rebuilt from `recipe` only when it
+/// changes.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SceneField {
+    /// The scene node.
+    pub node: NodeId,
+    /// What to build: generator `asteroids`, seed and parameters.
+    pub recipe: Recipe,
+    /// Local-to-world matrix of the field (with the live gizmo preview).
+    pub world: DMat4,
+    /// Material of the rocks (the node's own).
+    pub material: Option<MaterialId>,
+}
+
+/// Every asteroid field node of the scene, in hierarchy order.
+pub(crate) fn collect_fields(scene: &Scene, preview: Preview) -> Vec<SceneField> {
+    scene
+        .walk()
+        .into_iter()
+        .filter_map(|(id, _)| {
+            let node = scene.node(id)?;
+            let recipe = node
+                .generator
+                .as_ref()
+                .filter(|r| r.generator == space3d_core::ASTEROIDS_ID)?;
+            Some(SceneField {
+                node: id,
+                recipe: recipe.clone(),
+                world: world_with_preview(scene, id, preview)?,
+                material: node.material,
+            })
+        })
+        .collect()
+}
+
 /// The per-face overrides of `node`, one entry per face of the *drawn* mesh (a modifier's copies
 /// share the override of their source face); `None` when no face is overridden.
 fn display_face_materials(

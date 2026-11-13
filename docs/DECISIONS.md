@@ -620,3 +620,26 @@ P4.4 : des anneaux type Saturne **avec ombres** (dans les deux sens) et des lune
 - Pas d'ombre d'une lune sur sa planète (éclipses) ni de la planète sur ses lunes ; les lunes ne tournent pas autour de la planète (placement à la main).
 - Les anneaux n'ont pas d'épaisseur, de particules ni de lumière diffusée à contre-jour ; le path tracer (Step 6) devra réutiliser `ring_density` / les ombres analytiques.
 - Le sélecteur / contour ignore les anneaux (la sélection reste la sphère).
+
+## ADR-0029 — Champs d'astéroïdes et ceintures
+
+- **Date** : 2026-11-13
+- **Statut** : Accepté (aucune dépendance externe ajoutée ; `space3d-gen → space3d-spacekit` ; format projet inchangé, v10)
+
+### Contexte
+P4.5 : des champs / ceintures de dizaines de milliers de rochers, « instanciation fluide ». L'instanciation avec niveaux de détail existe déjà (ADR-0022 / 0023, P3.7) ; le nœud « Ville » montre comment un nœud peut dessiner des milliers de copies sans les stocker dans la scène.
+
+### Décision
+- **Un générateur `asteroids`** (comme `city`), donc **aucun changement de format projet** : la recette (graine + paramètres) est déjà sauvegardée, annulable (`SetGenerator`), re-tirable, et le panneau Propriétés se construit seul depuis le schéma (11 paramètres : forme, nombre, rayon, rayon intérieur, épaisseur, plus petits / plus gros rochers, amas, allongement, rugosité, modèles). Menu Générateurs → Champ d'astéroïdes.
+- **La logique vit dans `space3d-spacekit`** (données pures, sans dépendre du noyau de maillage) : `FieldParams` / `FieldShape` (**ceinture** = anneau plat entre deux rayons, **nuage** = boule aplatissable), `asteroid_layout` (positions, rotations, échelles, modèle) et `rock_geometry` (icosphère bosselée, 5 niveaux de subdivision). `space3d-gen` n'ajoute que le schéma, le maillage-repère et `asteroid_model` (conversion en `HalfEdgeMesh`, 3 niveaux de détail × N modèles).
+- **Déterminisme et indépendance** : le rocher *i* tire ses nombres d'un flux `splitmix(graine ⊕ i·k)` — il ne dépend ni de l'ordre ni du nombre total (ajouter des rochers garde les premiers en place ; test). Les amas = rejet par bruit de valeur (6 essais au plus, le dernier est gardé : boucle bornée). Taille tirée en `u³` entre min et max (beaucoup de petits, peu de gros) ; l'allongement étire deux axes et aplatit le troisième.
+- **Niveaux de détail** : 1 280, 320 et 80 triangles, puis la boîte englobante, puis rien (seuils 4 % / 1,2 % / 0,4 % de la hauteur de la vue, boîte dès 1 px). Les sommets d'un niveau grossier sont un **sous-ensemble** de ceux du niveau fin (même direction, même rayon) : les silhouettes concordent et le premier niveau contient les autres (sert au culling). Numérotation des milieux par `BTreeMap` (jamais l'ordre d'un `HashMap`).
+- **Maillage-repère** : le nœud porte un petit rocher (de la taille des plus petits) — de quoi sélectionner / déplacer / aligner le nœud ; les rochers ne sont pas dans le maillage.
+- **App** : `space3d-app::asteroids::FieldLayer` (jumeau de `CityLayer`) construit `asteroid_model` hors du fil d'interface, envoie les maillages une fois, ne recalcule que les matrices quand le nœud bouge, garde l'ancien champ à l'écran pendant une reconstruction, cadre la caméra à la première apparition. `space3d-ui` expose `SceneField` (recette + matrice + matériau). Clés de maillage : `1 << 61` (villes : `1 << 62`).
+- **Plafond** : 250 000 rochers par champ (`MAX_ROCKS`).
+
+### Conséquences
+- Un seul matériau pour tous les rochers du champ (celui du nœud) et pas de variation de teinte par instance : le format d'instance (48 octets) n'a que la matrice. À étendre (couleur par instance) si le rendu paraît trop uniforme.
+- Le culling est fait sur le CPU à chaque image (boucle sur toutes les instances ; comprise dans les temps mesurés ci-dessous) ; au-delà il faudra un culling GPU / par cellules. Aucun rocher n'est animé (pas de rotation orbitale).
+- Les rochers n'ont ni collision ni ombre portée entre eux ni sur la planète ; ils ne sont pas cliquables (seul le repère l'est) — on sélectionne le champ par la hiérarchie.
+- Mesure (Radeon 890M / RADV, 1280 × 720, 200 000 rochers) : 3,6 à 8,7 ms par image selon la distance (0,6 à 2,2 millions de triangles) ; llvmpipe : ≈ 250 ms (logiciel, sans intérêt pour la fluidité).

@@ -28,8 +28,12 @@
 //! Robots (P3.8): the `robot` generator — humanoid, mech and drone assembled from a part library
 //! (limbs, heads, hands, thrusters), with glowing eyes, cockpit and navigation lights.
 //!
+//! Asteroid fields (P4.5): the `asteroids` generator (its mesh is a marker) and [`asteroid_model`],
+//! which builds the rock models and placements a viewport instances.
+//!
 //! Headless and deterministic (CLAUDE.md): randomness comes only from [`GenRng`].
 
+mod asteroids;
 mod building;
 mod building_facade;
 mod building_span;
@@ -56,6 +60,10 @@ mod ship_hull;
 mod ship_parts;
 mod surface;
 
+pub use asteroids::{
+    ASTEROIDS_ID, AsteroidModel, ROCK_DETAILS, RockPlacement, RockVariant, asteroid_model,
+    field_params,
+};
 pub use city::{CityParams, MAX_PLACEMENTS, Placement, city_layout};
 pub use city_generator::CITY_ID;
 pub use city_model::{CityModel, CityVariant, city_model};

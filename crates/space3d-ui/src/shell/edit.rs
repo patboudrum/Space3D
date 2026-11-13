@@ -12,7 +12,7 @@ use space3d_core::{PlanetParams, PrimitiveKind, Recipe};
 
 use super::Shell;
 use crate::outliner::EditRequest;
-use crate::scene_objects::{self, SceneCity, SceneObject};
+use crate::scene_objects::{self, SceneCity, SceneField, SceneObject};
 use crate::strings;
 use crate::viewport::ViewportView;
 
@@ -292,6 +292,11 @@ impl Shell {
     /// City nodes whose buildings the viewport draws by instancing.
     pub fn scene_cities(&self) -> Vec<SceneCity> {
         scene_objects::collect_cities(&self.scene, self.preview)
+    }
+
+    /// The asteroid field nodes the viewport draws by instancing.
+    pub fn scene_fields(&self) -> Vec<SceneField> {
+        scene_objects::collect_fields(&self.scene, self.preview)
     }
 
     /// The world (starfield, nebula, light) as the viewport must draw it, with the live edit applied.

@@ -226,3 +226,30 @@ fn a_city_follows_its_node_while_it_is_dragged_and_stops_with_the_generator() {
         .unwrap();
     assert!(shell.scene_cities().is_empty());
 }
+
+#[test]
+fn adding_an_asteroid_field_gives_a_marker_object_and_a_field_for_the_viewport() {
+    let mut shell = shell();
+    shell.apply(EditRequest::AddGenerated {
+        generator: space3d_core::ASTEROIDS_ID,
+        parent: None,
+    });
+    let id = shell.selection().unwrap();
+    assert_eq!(shell.scene().node(id).unwrap().name, "Asteroid field");
+    assert!(shell.scene_objects().iter().any(|o| o.node == id), "marker");
+    let fields = shell.scene_fields();
+    assert_eq!(fields.len(), 1);
+    assert_eq!(fields[0].node, id);
+    assert_eq!(fields[0].recipe.generator, space3d_core::ASTEROIDS_ID);
+    assert!(shell.scene_cities().is_empty(), "not a city");
+
+    // The field follows its node while it is dragged; undo takes it away.
+    let moved = space3d_core::Transform::from_translation(glam::DVec3::new(50.0, 0.0, 0.0));
+    shell.preview = Some((id, moved));
+    assert_eq!(shell.scene_fields()[0].world.w_axis.x, 50.0);
+    shell.preview = None;
+    shell.undo();
+    assert!(shell.scene_fields().is_empty());
+    shell.redo();
+    assert_eq!(shell.scene_fields().len(), 1);
+}

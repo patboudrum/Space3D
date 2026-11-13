@@ -3,6 +3,7 @@
 use space3d_mesh::MeshError;
 use thiserror::Error;
 
+use crate::asteroids::Asteroids;
 use crate::building::Building;
 use crate::city_generator::City;
 use crate::params::{ParamDef, ParamError, Params};
@@ -68,10 +69,11 @@ static SHIP: Ship = Ship;
 static BUILDING: Building = Building;
 static CITY: City = City;
 static ROBOT: Robot = Robot;
+static ASTEROIDS: Asteroids = Asteroids;
 
 /// Every built-in generator, in menu order.
 pub fn generators() -> &'static [&'static dyn Generator] {
-    static ALL: [&dyn Generator; 5] = [&PYLON, &SHIP, &BUILDING, &CITY, &ROBOT];
+    static ALL: [&dyn Generator; 6] = [&PYLON, &SHIP, &BUILDING, &CITY, &ROBOT, &ASTEROIDS];
     &ALL
 }
 

@@ -6,10 +6,11 @@ use std::collections::HashMap;
 use egui_wgpu::RenderState;
 use space3d_render::{Camera, DrawObject, MaterialParams, MeshKey, ViewportRenderer};
 use space3d_ui::{
-    Material, MaterialId, SceneCity, SceneObject, TextureId, ViewportFrame, ViewportView,
-    WorldParams,
+    Material, MaterialId, SceneCity, SceneField, SceneObject, TextureId, ViewportFrame,
+    ViewportView, WorldParams,
 };
 
+use crate::asteroids::FieldLayer;
 use crate::city::CityLayer;
 
 /// Owns the camera and the offscreen renderer of the (single, shared) 3D viewport.
@@ -19,6 +20,7 @@ pub struct ViewportBridge {
     camera: Camera,
     texture: Option<TextureId>,
     cities: CityLayer,
+    fields: FieldLayer,
 }
 
 impl ViewportBridge {
@@ -31,6 +33,7 @@ impl ViewportBridge {
             camera: Camera::default(),
             texture: None,
             cities: CityLayer::default(),
+            fields: FieldLayer::default(),
         }
     }
 
@@ -39,9 +42,10 @@ impl ViewportBridge {
         self.texture.is_some()
     }
 
-    /// Whether a city is still being built (the view must be redrawn when it is ready).
+    /// Whether a city or an asteroid field is still being built (the view must be redrawn when
+    /// it is ready).
     pub fn city_busy(&self) -> bool {
-        self.cities.busy()
+        self.cities.busy() || self.fields.busy()
     }
 
     /// The camera as the UI needs it for picking and gizmos.
@@ -63,6 +67,7 @@ impl ViewportBridge {
         frame: &ViewportFrame,
         objects: &[SceneObject],
         cities: &[SceneCity],
+        fields: &[SceneField],
         materials: &[(MaterialId, Material)],
         world: &WorldParams,
     ) -> Option<TextureId> {
@@ -125,13 +130,24 @@ impl ViewportBridge {
             self.camera.target = focus.center;
             self.camera.distance = focus.extent * 1.5;
         }
+        let field_frame =
+            self.fields
+                .update(&mut self.renderer, fields, &index_of, frame.size_px[1]);
+        if let Some(focus) = field_frame.focus {
+            self.camera.target = focus.center;
+            self.camera.distance = focus.extent * 1.5;
+        }
+        let mut batches = city_frame.batches;
+        batches.extend(field_frame.batches);
         // Meshes nobody draws any more (replaced by an edit, deleted) free their GPU buffers;
         // an undo uploads them again.
         self.renderer.retain_meshes(|key| {
-            draw.iter().any(|d| d.mesh == key) || city_frame.keep.contains(&key)
+            draw.iter().any(|d| d.mesh == key)
+                || city_frame.keep.contains(&key)
+                || field_frame.keep.contains(&key)
         });
         self.renderer
-            .render_instanced(&self.camera, &draw, &city_frame.batches);
+            .render_instanced(&self.camera, &draw, &batches);
         self.texture
     }
 

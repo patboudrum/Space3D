@@ -2676,6 +2676,7 @@ dependencies = [
  "serde",
  "serde_json",
  "space3d-mesh",
+ "space3d-spacekit",
  "thiserror 2.0.21",
 ]
 

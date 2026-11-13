@@ -1,6 +1,7 @@
 //! Space3D desktop application entry point.
 
 mod app;
+mod asteroids;
 mod autosave;
 mod city;
 mod fsutil;
