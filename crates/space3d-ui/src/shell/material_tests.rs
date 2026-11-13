@@ -199,3 +199,64 @@ fn a_project_with_materials_survives_save_and_load_through_the_shell_scene() {
     let loaded = space3d_core::scene_from_json(&text).unwrap();
     assert_eq!(&loaded, shell.scene());
 }
+
+#[test]
+fn a_preset_creates_a_named_material_assigned_in_one_undo_step() {
+    for language in space3d_i18n::Language::ALL {
+        space3d_i18n::set_language(language);
+        let (mut shell, node) = shell_with_cube();
+        shell.apply(EditRequest::AddPreset {
+            preset: "gold",
+            target: Some(MaterialTarget::object(node)),
+        });
+        assert!(shell.edit_error.is_none(), "{:?}", shell.edit_error);
+        let (id, material) = shell.scene().materials().last().unwrap();
+        assert_eq!(material.name, space3d_ui_strings_gold(), "{language:?}");
+        assert_eq!(material.metallic, 1.0);
+        assert_eq!(shell.scene().node(node).unwrap().material, Some(id));
+
+        shell.undo();
+        assert_eq!(shell.scene().material_count(), 0);
+        assert_eq!(shell.scene().node(node).unwrap().material, None);
+        shell.redo();
+        assert_eq!(shell.scene().node(node).unwrap().material, Some(id));
+    }
+}
+
+fn space3d_ui_strings_gold() -> String {
+    crate::strings::preset_name("gold")
+}
+
+#[test]
+fn an_unknown_preset_is_reported_and_changes_nothing() {
+    let (mut shell, node) = shell_with_cube();
+    shell.apply(EditRequest::AddPreset {
+        preset: "unobtainium",
+        target: Some(MaterialTarget::object(node)),
+    });
+    assert!(shell.edit_error.is_some());
+    assert_eq!(shell.scene().material_count(), 0);
+    assert_eq!(shell.scene().node(node).unwrap().material, None);
+}
+
+#[test]
+fn every_preset_and_category_has_a_translation_in_both_languages() {
+    for language in space3d_i18n::Language::ALL {
+        space3d_i18n::set_language(language);
+        for category in space3d_core::PresetCategory::ALL {
+            let text = crate::strings::preset_category(category);
+            assert!(
+                !text.starts_with("mat-"),
+                "{language:?} {category:?}: {text}"
+            );
+        }
+        for preset in space3d_core::PRESETS {
+            let text = crate::strings::preset_name(preset.id);
+            assert!(
+                !text.is_empty() && !text.starts_with("mat-"),
+                "{language:?} {}: {text}",
+                preset.id
+            );
+        }
+    }
+}

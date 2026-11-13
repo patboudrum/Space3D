@@ -693,3 +693,24 @@ P4.7 : zoom continu entre un vaisseau (quelques unités) et une planète (millie
 - La caméra orbite : plan proche = 1 % de la distance à la cible, donc un objet plus proche que cela est coupé ; en zoom extrême sur un vaisseau, une planète géante derrière reste correcte (plan lointain infini).
 - Vue de l'intérieur, l'atmosphère s'arrête à l'objet le plus proche de chaque pixel : un objet *dans* la brume reçoit la brume entre lui et l'œil (correct), pas celle qui est derrière lui.
 - Le contour de sélection d'une planète reste sur le maillage (facettes visibles à très faible altitude).
+
+## ADR-0032 — Matériaux PBR et bibliothèque de préréglages
+
+- **Date** : 2026-11-13
+- **Statut** : Accepté (aucune dépendance ajoutée ; format projet **v12**)
+
+### Contexte
+P5.1 : « système PBR + bibliothèque de presets, métal / rugosité / émissif ». ADR-0015 avait posé le socle (couleur, métal, rugosité, émission) avec un ombrage Blinn-Phong : un métal lisse ressemblait à du plastique brillant, et rien ne permettait un vernis de carrosserie. Le path tracer du Step 6 devra lire **le même modèle** : il faut donc le fixer maintenant, côté données.
+
+### Décision
+- **Modèle** : métal / rugosité (« metallic-roughness » de glTF) + trois champs : `specular` (réflectance des diélectriques `F0 = 0,08·specular`, 0,5 = 4 %), `clearcoat` (force) et `clearcoat_roughness`. Défauts = l'ancien aspect (4 %, pas de vernis) ; plages `0..1` validées partout (création, édition, fichier).
+- **Ombrage** (`mesh_lit.wgsl`, `shade_pbr`) : GGX (D), Smith corrélé (V), Schlick (F) ; diffus de Lambert pondéré par `1 − albédo spéculaire` (conservation d'énergie) ; **reflet du ciel** = dégradé ambiant du monde lu dans la direction du reflet (horizon plus net quand la surface est lisse) × BRDF d'environnement analytique de Karis ; vernis = seconde couche diélectrique (F0 4 %, GGX propre, Kelemen) qui atténue la base d'un facteur `1 − F`. Convention de lumière du ciel conservée (pas de `1/π`, donc `π` sur les lobes spéculaires). `shade()` reste la porte d'entrée des planètes (matériau « nu »).
+- **Palette GPU** : entrée de 48 → 64 octets (4 `vec4`), reconstruite à chaque image comme avant.
+- **Préréglages** (`space3d-core::material_presets`) : table statique de 24 looks (9 métaux aux réflectances mesurées, 7 peintures dont 3 laques, 3 plastiques / céramiques, 5 lumières), par catégorie, identifiés par un `id` stable ; les noms affichés sont des clés i18n `mat-preset-<id>`. **Choisir un préréglage crée un matériau ordinaire** (nom traduit, assigné, un seul pas d'annulation) : la bibliothèque du projet ne dépend jamais d'une table de l'application, donc changer un préréglage dans une version future ne change aucun projet existant. Une table dans le code (et pas des fichiers `assets/`) car elle est testée (validité, ids uniques, cohérence des catégories) et traduite par clé.
+- **Format v12** : trois champs facultatifs par matériau ; migration 11 → 12 = identité, les champs absents prennent les défauts. UI : menu « Préréglages » (sous-menus par catégorie) à côté de « + Nouveau », champs Spéculaire et Vernis (rugosité du vernis seulement si vernis > 0).
+
+### Conséquences
+- Pas de HDR ni de tone mapping : les émissifs forts (néon, force 6) s'écrêtent vers des teintes pâles à l'écran. Le bloom / l'exposition viendront avec le workflow émissif (P5.3) ; le champ `emission_strength` est déjà en unités linéaires.
+- Le reflet d'un métal lisse est celui du dégradé ambiant, pas du ciel étoilé : pas de reflet de planète ni d'ombre portée (Step 5.4 / 6).
+- Pas de transparence, d'anisotropie, de textures ni d'IOR : hors P5.1 (le verre viendra avec le path tracer).
+- Les ombrages plats (facettes) des maillages restent : le lissage des normales est un autre sujet.

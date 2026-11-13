@@ -23,6 +23,13 @@ pub enum MatText {
     UvScale,
     Delete,
     DeleteHint,
+    Specular,
+    SpecularHint,
+    Clearcoat,
+    ClearcoatHint,
+    CoatRoughness,
+    Presets,
+    PresetsHint,
 }
 
 /// The text for `text`.
@@ -46,6 +53,13 @@ pub fn material(text: MatText) -> String {
         MatText::UvScale => "mat-uv-scale",
         MatText::Delete => "mat-delete",
         MatText::DeleteHint => "mat-delete-hint",
+        MatText::Specular => "mat-specular",
+        MatText::SpecularHint => "mat-specular-hint",
+        MatText::Clearcoat => "mat-clearcoat",
+        MatText::ClearcoatHint => "mat-clearcoat-hint",
+        MatText::CoatRoughness => "mat-coat-roughness",
+        MatText::Presets => "mat-presets",
+        MatText::PresetsHint => "mat-presets-hint",
     })
 }
 
@@ -62,4 +76,14 @@ pub fn uses(count: usize) -> String {
 /// Default name of the `number`-th new material.
 pub fn new_name(number: usize) -> String {
     t_args("mat-default-name", &[("number", &number.to_string())])
+}
+
+/// Name of a preset category ("Metals").
+pub fn preset_category(category: space3d_core::PresetCategory) -> String {
+    t(&format!("mat-cat-{}", category.id()))
+}
+
+/// Name of the preset `id` ("Brushed aluminium").
+pub fn preset_name(id: &str) -> String {
+    t(&format!("mat-preset-{id}"))
 }

@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::ProjectError;
-use crate::material::{Material, MaterialId};
+use crate::material::{DEFAULT_COAT_ROUGHNESS, DEFAULT_SPECULAR, Material, MaterialId};
 use crate::scene::Scene;
 
 /// One material of the library.
@@ -16,8 +16,23 @@ pub(super) struct MaterialDoc {
     roughness: f32,
     emission: [f32; 3],
     emission_strength: f32,
+    /// Format version 12; older files hold a plain dielectric without coat.
+    #[serde(default = "default_specular")]
+    specular: f32,
+    #[serde(default)]
+    clearcoat: f32,
+    #[serde(default = "default_coat_roughness")]
+    clearcoat_roughness: f32,
     checker: bool,
     uv_scale: f32,
+}
+
+fn default_specular() -> f32 {
+    DEFAULT_SPECULAR
+}
+
+fn default_coat_roughness() -> f32 {
+    DEFAULT_COAT_ROUGHNESS
 }
 
 impl MaterialDoc {
@@ -37,6 +52,9 @@ impl MaterialDoc {
                     roughness: m.roughness,
                     emission: m.emission,
                     emission_strength: m.emission_strength,
+                    specular: m.specular,
+                    clearcoat: m.clearcoat,
+                    clearcoat_roughness: m.clearcoat_roughness,
                     checker: m.checker,
                     uv_scale: m.uv_scale,
                 })
@@ -52,6 +70,9 @@ impl MaterialDoc {
             roughness: self.roughness,
             emission: self.emission,
             emission_strength: self.emission_strength,
+            specular: self.specular,
+            clearcoat: self.clearcoat,
+            clearcoat_roughness: self.clearcoat_roughness,
             checker: self.checker,
             uv_scale: self.uv_scale,
         };

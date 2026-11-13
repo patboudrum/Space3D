@@ -1,6 +1,6 @@
-// Scene meshes: hemisphere ambient + one directional light (both from the world's sky) with a Blinn-Phong highlight, flat
-// shading, per-object / per-face materials, selection tint, highlighted face, and an
-// inflated-hull outline pass for the selected object.
+// Scene meshes: hemisphere ambient + one directional light (both from the world's sky), PBR (GGX,
+// Smith, Schlick, sky reflection, clear coat), flat shading, per-object / per-face materials,
+// selection tint, highlighted face, and an inflated-hull outline pass for the selected object.
 
 struct Object {
     model: mat4x4<f32>, // local -> camera-relative world
@@ -23,7 +23,8 @@ struct Object {
 struct Material {
     base: vec4<f32>,     // rgb = base colour, w = metallic
     emission: vec4<f32>, // rgb = emitted colour, w = strength
-    params: vec4<f32>,   // x = roughness, y = UV scale, z = checker (0/1)
+    params: vec4<f32>,   // x = roughness, y = UV scale, z = checker (0/1), w = specular level
+    coat: vec4<f32>,     // x = clear coat strength, y = clear coat roughness
 }
 
 @group(1) @binding(0) var<uniform> obj: Object;
@@ -101,20 +102,101 @@ fn material_of_face(face: u32) -> Material {
     return materials[index];
 }
 
-// Blinn-Phong with the sky's ambient and key light, shared by meshes and planets.
-fn shade(n: vec3<f32>, albedo: vec3<f32>, metallic: f32, roughness: f32, rel: vec3<f32>) -> vec3<f32> {
+const PI: f32 = 3.14159265;
+
+// A surface as the lighting sees it (metallic / roughness model + clear coat).
+struct Pbr {
+    albedo: vec3<f32>,
+    metallic: f32,
+    roughness: f32,
+    specular: f32,       // dielectric F0 = 0.08 * specular
+    coat: f32,
+    coat_roughness: f32,
+}
+
+fn plain_surface(albedo: vec3<f32>, metallic: f32, roughness: f32) -> Pbr {
+    return Pbr(albedo, metallic, roughness, 0.5, 0.0, 0.1);
+}
+
+// GGX normal distribution (alpha = roughness^2).
+fn d_ggx(ndh: f32, alpha: f32) -> f32 {
+    let a2 = alpha * alpha;
+    let d = ndh * ndh * (a2 - 1.0) + 1.0;
+    return a2 / (PI * d * d);
+}
+
+// Height-correlated Smith visibility, already divided by 4 * n.l * n.v.
+fn v_smith(ndl: f32, ndv: f32, alpha: f32) -> f32 {
+    let a2 = alpha * alpha;
+    let gv = ndl * sqrt(ndv * ndv * (1.0 - a2) + a2);
+    let gl = ndv * sqrt(ndl * ndl * (1.0 - a2) + a2);
+    return 0.5 / max(gv + gl, 1e-4);
+}
+
+fn fresnel(f0: vec3<f32>, vdh: f32) -> vec3<f32> {
+    let f = pow(1.0 - vdh, 5.0);
+    return f0 + (vec3<f32>(1.0) - f0) * f;
+}
+
+// Split-sum environment BRDF, analytic fit (Karis): scale and bias applied to F0.
+fn env_brdf(ndv: f32, roughness: f32) -> vec2<f32> {
+    let c0 = vec4<f32>(-1.0, -0.0275, -0.572, 0.022);
+    let c1 = vec4<f32>(1.0, 0.0425, 1.04, -0.04);
+    let r = roughness * c0 + c1;
+    let a004 = min(r.x * r.x, exp2(-9.28 * ndv)) * r.x + r.y;
+    return vec2<f32>(-1.04, 1.04) * a004 + r.zw;
+}
+
+// What the sky sends from direction `r` to a surface of this roughness: the hemisphere
+// gradient, with a sharper horizon the smoother the surface.
+fn environment(r: vec3<f32>, roughness: f32) -> vec3<f32> {
+    let t = r.y * 0.5 + 0.5;
+    let sharp = smoothstep(0.47, 0.53, t);
+    return mix(g.ambient_down.rgb, g.ambient_up.rgb, mix(sharp, t, roughness));
+}
+
+// Physically based shading with the sky's ambient and key light, shared by meshes and planets.
+// Light colours follow the Lambert convention of the sky (no 1/pi), hence the `PI` on the
+// specular lobes.
+fn shade_pbr(n: vec3<f32>, s: Pbr, rel: vec3<f32>) -> vec3<f32> {
     let l = normalize(g.light.xyz);
     let v = normalize(-rel);
+    let ndv = max(dot(n, v), 1e-3);
     let ndl = max(dot(n, l), 0.0);
-    let ambient = mix(g.ambient_down.rgb, g.ambient_up.rgb, n.y * 0.5 + 0.5);
+    let h = normalize(l + v);
+    let ndh = max(dot(n, h), 0.0);
+    let vdh = max(dot(v, h), 0.0);
     let light = g.key_color.rgb;
-    let diffuse_color = albedo * (1.0 - metallic);
-    let specular_color = mix(vec3<f32>(0.04), albedo, metallic);
-    let shininess = clamp(2.0 / (roughness * roughness * roughness * roughness) - 2.0, 1.0, 512.0);
-    let half_dir = normalize(l + v);
-    let highlight = pow(max(dot(n, half_dir), 0.0), shininess) * (shininess + 8.0) / 25.13 * ndl;
-    return diffuse_color * (ambient + ndl * light)
-        + specular_color * (ambient * 0.6 + highlight * light);
+    let roughness = clamp(s.roughness, 0.05, 1.0);
+    let alpha = roughness * roughness;
+
+    let f0 = mix(vec3<f32>(0.08 * s.specular), s.albedo, s.metallic);
+    let diffuse_color = s.albedo * (1.0 - s.metallic);
+    let eb = env_brdf(ndv, roughness);
+    let spec_albedo = f0 * eb.x + eb.y;
+
+    // Base layer: energy-conserving diffuse, GGX highlight, reflected sky.
+    let ambient = mix(g.ambient_down.rgb, g.ambient_up.rgb, n.y * 0.5 + 0.5);
+    let diffuse = diffuse_color * (vec3<f32>(1.0) - spec_albedo) * (ambient + ndl * light);
+    let highlight = d_ggx(ndh, alpha) * v_smith(ndl, ndv, alpha) * fresnel(f0, vdh) * ndl * PI;
+    let reflected = environment(reflect(-v, n), roughness) * spec_albedo;
+    var base = diffuse + reflected + highlight * light;
+
+    // Clear coat: a second dielectric layer (F0 = 4 %) that also dims what is below it.
+    if s.coat > 0.0 {
+        let c_rough = clamp(s.coat_roughness, 0.03, 1.0);
+        let c_alpha = c_rough * c_rough;
+        let fc = s.coat * (0.04 + 0.96 * pow(1.0 - vdh, 5.0));
+        let c_highlight = d_ggx(ndh, c_alpha) * (0.25 / max(vdh * vdh, 1e-3)) * fc * ndl * PI;
+        let c_eb = env_brdf(ndv, c_rough);
+        let c_reflected = environment(reflect(-v, n), c_rough) * s.coat * (0.04 * c_eb.x + c_eb.y);
+        base = base * (1.0 - fc) + c_highlight * light + c_reflected;
+    }
+    return base;
+}
+
+fn shade(n: vec3<f32>, albedo: vec3<f32>, metallic: f32, roughness: f32, rel: vec3<f32>) -> vec3<f32> {
+    return shade_pbr(n, plain_surface(albedo, metallic, roughness), rel);
 }
 
 @fragment
@@ -135,7 +217,8 @@ fn fs_main(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f
         albedo = mix(albedo, vec3<f32>(0.80, 0.52, 0.28), 0.18);
     }
 
-    var rgb = shade(n, albedo, metallic, roughness, in.rel) + m.emission.rgb * m.emission.w;
+    let surface = Pbr(albedo, metallic, roughness, m.params.w, m.coat.x, m.coat.y);
+    var rgb = shade_pbr(n, surface, in.rel) + m.emission.rgb * m.emission.w;
     if i32(in.face) == i32(obj.params.y) {
         rgb = mix(rgb, vec3<f32>(1.0, 0.55, 0.12), 0.75);
     }

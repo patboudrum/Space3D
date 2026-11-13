@@ -2,10 +2,10 @@
 
 use glam::DVec3;
 use space3d_core::{
-    AddMaterial, AddNode, AssignMaterial, BooleanNodes, Material, MaterialId, NodeKind,
-    RemoveMaterial, RemoveNode, RenameNode, ReparentNode, SceneError, SetGenerated, SetMaterial,
-    SetMesh, SetModifiers, SetPlanet, SetStar, SetTransform, SetWorld, Transform, WorldParams,
-    edit_face, generate_mesh, scatter_greebles, transform_face,
+    AddNode, AssignMaterial, BooleanNodes, Material, MaterialId, NodeKind, RemoveMaterial,
+    RemoveNode, RenameNode, ReparentNode, SceneError, SetGenerated, SetMaterial, SetMesh,
+    SetModifiers, SetPlanet, SetStar, SetTransform, SetWorld, Transform, WorldParams, edit_face,
+    generate_mesh, scatter_greebles, transform_face,
 };
 
 use space3d_core::{PlanetParams, PrimitiveKind, Recipe, StarParams};
@@ -139,15 +139,10 @@ impl Shell {
                 self.history.execute(scene, SetMaterial::new(id, material))
             }
             EditRequest::AddMaterial(target) => {
-                let id = scene.allocate_material_id();
-                let mut command = AddMaterial::new(
-                    id,
-                    Material::new(strings::new_name(scene.material_count() + 1)),
-                );
-                if let Some(target) = target {
-                    command = command.assigned_to(target);
-                }
-                self.history.execute(scene, command)
+                super::material_add::add_material(scene, &mut self.history, None, target)
+            }
+            EditRequest::AddPreset { preset, target } => {
+                super::material_add::add_material(scene, &mut self.history, Some(preset), target)
             }
             EditRequest::AssignMaterial { target, material } => self
                 .history

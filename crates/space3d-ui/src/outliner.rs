@@ -131,6 +131,14 @@ pub(crate) enum EditRequest {
     },
     /// Create a material and assign it to `target` if there is one (one undo-able step).
     AddMaterial(Option<MaterialTarget>),
+    /// Create a material from the library preset `preset` (an id of
+    /// [`space3d_core::PRESETS`]) and assign it to `target` if there is one (one undo-able step).
+    AddPreset {
+        /// Id of the preset.
+        preset: &'static str,
+        /// Where to assign the new material.
+        target: Option<MaterialTarget>,
+    },
     /// Give a material new parameters (one undo-able step).
     SetMaterial {
         /// The edited material.

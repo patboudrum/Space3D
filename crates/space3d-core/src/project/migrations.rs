@@ -9,7 +9,7 @@ pub(super) type Migration = fn(&mut Value) -> Result<(), String>;
 /// One function per format change.
 pub(super) const MIGRATIONS: &[Migration] = &[
     v1_to_v2, v2_to_v3, v3_to_v4, v4_to_v5, v5_to_v6, v6_to_v7, v7_to_v8, v8_to_v9, v9_to_v10,
-    v10_to_v11,
+    v10_to_v11, v11_to_v12,
 ];
 
 /// Version 2 added the optional `mesh` field of a node (an edited mesh). Version 1 documents are
@@ -83,5 +83,12 @@ fn v9_to_v10(_doc: &mut Value) -> Result<(), String> {
 /// Version 11 added the optional `star` of a node. Version 10 documents are valid version 11
 /// documents as they are (a version 10 build cannot read a star, hence the new version).
 fn v10_to_v11(_doc: &mut Value) -> Result<(), String> {
+    Ok(())
+}
+
+/// Version 12 added `specular`, `clearcoat` and `clearcoat_roughness` to materials. A material
+/// saved before has none of them: the reader gives it the plain dielectric values (4 % reflectance,
+/// no coat), so version 11 documents are valid version 12 documents as they are.
+fn v11_to_v12(_doc: &mut Value) -> Result<(), String> {
     Ok(())
 }

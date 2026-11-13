@@ -284,3 +284,53 @@ fn a_draft_for_a_deleted_material_is_dropped_quietly() {
     assert!(sets(&requests).is_empty(), "{requests:?}");
     assert!(h.panel.material_draft.is_none());
 }
+
+#[test]
+fn the_presets_menu_is_next_to_the_new_button_with_or_without_a_material() {
+    let mut h = Harness::cube(vec![]);
+    h.frame(vec![]);
+    h.frame(vec![]);
+    assert!(has(&h, "material-presets") && has(&h, "material-new"));
+    add_material(&mut h, "Alpha", true);
+    h.frame(vec![]);
+    h.frame(vec![]);
+    assert!(has(&h, "material-presets"));
+    assert!(h.rect("material-presets").width() > 20.0);
+}
+
+#[test]
+fn the_pbr_fields_show_up_and_the_coat_roughness_only_with_a_coat() {
+    let mut h = Harness::cube(vec![]);
+    let id = add_material(&mut h, "Peinture", true);
+    h.frame(vec![]);
+    h.frame(vec![]);
+    assert!(has(&h, "material-specular") && has(&h, "material-clearcoat"));
+    assert!(
+        !has(&h, "material-coat-roughness"),
+        "no coat, no coat roughness"
+    );
+
+    let mut coated = stored(&h, id);
+    coated.clearcoat = 0.8;
+    h.history
+        .execute(&mut h.scene, SetMaterial::new(id, coated))
+        .unwrap();
+    h.frame(vec![]);
+    h.frame(vec![]);
+    assert!(has(&h, "material-coat-roughness"));
+}
+
+#[test]
+fn dragging_the_specular_field_is_one_undoable_edit() {
+    let mut h = Harness::cube(vec![]);
+    let id = add_material(&mut h, "Plastique", true);
+    let at = h.centre("material-specular");
+    let requests = drag(&mut h, at, 12.0);
+    let sets = sets(&requests);
+    assert_eq!(sets.len(), 1, "{requests:?}");
+    let EditRequest::SetMaterial { material, .. } = sets[0] else {
+        unreachable!()
+    };
+    assert!(material.specular > 0.5, "{}", material.specular);
+    assert_eq!(material.metallic, stored(&h, id).metallic);
+}

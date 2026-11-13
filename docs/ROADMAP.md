@@ -48,7 +48,7 @@ Phases marquées *(ajoutée)* : détail non précisé dans le prompt initial, à
 - [x] **P4.7** Grandes échelles (vaisseau ↔ planète : rendu relatif caméra, f64, reversed-Z). DoD : zoom continu sans jitter. Objectif : 20+ assets au total. *(ADR-0031 ; relatif caméra / `f64` / reversed-Z existaient déjà ; planètes, étoiles et atmosphères deviennent des impostors sphériques analytiques (`sphere.wgsl`, altitude de l'œil en `f64`), atmosphère en 2ᵉ passe qui lit la profondeur ; test : image identique à 10⁹ de l'origine, zoom 1,5 → 10⁶. Catalogue ≈ 22 assets ; **stations spatiales et débris** de la liste du kit restent à faire)*
 
 ## Step 5 — Matériaux & éclairage (`step-5-materials`)
-- [ ] **P5.1** Système PBR + bibliothèque de presets. DoD : métal/rugosité/émissif.
+- [x] **P5.1** Système PBR + bibliothèque de presets. DoD : métal/rugosité/émissif. *(ADR-0032 ; GGX + Smith + Schlick + reflet du ciel + vernis dans `mesh_lit.wgsl`, `specular` / `clearcoat` / `clearcoat_roughness`, projet v12, 24 préréglages dans `material_presets.rs`, menu « Préréglages »)*
 - [ ] **P5.2** Shaders de coque procéduraux (plaques, panel lines, usure, saleté). DoD : coque « hard-surface » en un clic.
 - [ ] **P5.3** Workflow émissif (lumières, cartes d'émission). DoD : bandes de fenêtres orange.
 - [ ] **P5.4** Lumières, caméra, profondeur de champ. DoD : soleil/area/point ; focale + DOF.

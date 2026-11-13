@@ -2,8 +2,9 @@
 //!
 //! The library lives in the [`Scene`](crate::Scene); a node points at a material for the whole
 //! object and may override it face by face. Parameters are the minimum a real-time viewport and
-//! a later path tracer both understand (base colour, metallic, roughness, emission); procedural
-//! hull shaders and presets come with the Step 5 material system.
+//! a later path tracer both understand: a metallic / roughness PBR model (base colour, metallic,
+//! roughness, specular level, clear coat) plus emission. Ready-made looks live in
+//! [`material_presets`](crate::material_presets); procedural hull shaders come later in Step 5.
 
 use crate::scene::{NodeId, SceneError};
 
@@ -32,6 +33,11 @@ pub const MAX_EMISSION_STRENGTH: f32 = 1000.0;
 /// Range of the UV scale (checker cells per local unit).
 pub const UV_SCALE_RANGE: std::ops::RangeInclusive<f32> = 0.001..=1000.0;
 
+/// Specular level of a plain dielectric (F0 = 4 %).
+pub const DEFAULT_SPECULAR: f32 = 0.5;
+/// Clear coat roughness of a new material.
+pub const DEFAULT_COAT_ROUGHNESS: f32 = 0.1;
+
 /// A surface look.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Material {
@@ -47,6 +53,13 @@ pub struct Material {
     pub emission: [f32; 3],
     /// Multiplier of `emission` (`0..=`[`MAX_EMISSION_STRENGTH`]).
     pub emission_strength: f32,
+    /// Reflectance of dielectrics at normal incidence: `0.08 * specular`, so the default 0.5 is
+    /// the usual 4 % (`0..=1`; ignored by pure metals, which reflect their base colour).
+    pub specular: f32,
+    /// Strength of a glossy clear coat over the surface (lacquer, car paint), `0..=1`.
+    pub clearcoat: f32,
+    /// Roughness of the clear coat, `0..=1`.
+    pub clearcoat_roughness: f32,
     /// Show a test checkerboard on the object's triplanar UVs instead of a plain colour.
     pub checker: bool,
     /// Checker cells per UV unit, which are local units of the object ([`UV_SCALE_RANGE`]).
@@ -63,6 +76,9 @@ impl Material {
             roughness: 0.6,
             emission: [0.0; 3],
             emission_strength: 1.0,
+            specular: DEFAULT_SPECULAR,
+            clearcoat: 0.0,
+            clearcoat_roughness: DEFAULT_COAT_ROUGHNESS,
             checker: false,
             uv_scale: 1.0,
         }
@@ -82,6 +98,9 @@ impl Material {
         }
         if !unit(self.metallic) || !unit(self.roughness) {
             return Err("metallic and roughness must be in 0..1".into());
+        }
+        if !unit(self.specular) || !unit(self.clearcoat) || !unit(self.clearcoat_roughness) {
+            return Err("specular, clear coat and clear coat roughness must be in 0..1".into());
         }
         if !(0.0..=MAX_EMISSION_STRENGTH).contains(&self.emission_strength) {
             return Err(format!(
@@ -148,6 +167,9 @@ mod tests {
             Box::new(|m| m.roughness = f32::INFINITY),
             Box::new(|m| m.emission_strength = -1.0),
             Box::new(|m| m.emission_strength = 1.0e9),
+            Box::new(|m| m.specular = 1.2),
+            Box::new(|m| m.clearcoat = f32::NAN),
+            Box::new(|m| m.clearcoat_roughness = -0.5),
             Box::new(|m| m.uv_scale = 0.0),
             Box::new(|m| m.uv_scale = f32::NAN),
             Box::new(|m| m.name = "x".repeat(MAX_MATERIAL_NAME + 1)),

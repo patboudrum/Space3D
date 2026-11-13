@@ -11,6 +11,7 @@ mod generated;
 mod import;
 mod material;
 mod material_commands;
+mod material_presets;
 mod mesh_ops;
 mod modifiers;
 mod pick;
@@ -31,10 +32,11 @@ pub use commands::{
 pub use generated::{SetGenerated, generate_mesh};
 pub use import::{ImportNodes, ImportedNode, MAX_IMPORTED_NODES};
 pub use material::{
-    MAX_EMISSION_STRENGTH, MAX_MATERIAL_NAME, MAX_MATERIALS, Material, MaterialId, MaterialTarget,
-    UV_SCALE_RANGE,
+    DEFAULT_COAT_ROUGHNESS, DEFAULT_SPECULAR, MAX_EMISSION_STRENGTH, MAX_MATERIAL_NAME,
+    MAX_MATERIALS, Material, MaterialId, MaterialTarget, UV_SCALE_RANGE,
 };
 pub use material_commands::{AddMaterial, AssignMaterial, RemoveMaterial, SetMaterial};
+pub use material_presets::{MaterialPreset, PRESETS, PresetCategory, preset, presets_in};
 pub use mesh_ops::{GreebleEdit, MeshEdit, MeshOp, edit_face, scatter_greebles, transform_face};
 pub use modifiers::{Evaluated, evaluate_modifiers};
 pub use pick::{Pick, Ray, pick};

@@ -358,6 +358,7 @@ mod edit;
 mod exchange;
 mod file_util;
 mod files;
+mod material_add;
 mod session;
 
 #[cfg(test)]

@@ -264,9 +264,9 @@ fn write_the_demo_project() {
 }
 
 #[test]
-fn the_format_version_is_the_one_that_introduced_stars() {
+fn the_format_version_is_at_least_the_one_that_introduced_stars() {
     let text = scene_to_json(&Scene::new()).unwrap();
     let doc: Value = serde_json::from_str(&text).unwrap();
-    assert_eq!(doc["version"], 11);
-    assert_eq!(PROJECT_VERSION, 11);
+    assert_eq!(doc["version"], PROJECT_VERSION);
+    const { assert!(PROJECT_VERSION >= 11) };
 }

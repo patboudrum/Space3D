@@ -8,8 +8,8 @@
 
 use egui::{Align, ComboBox, DragValue, Frame, Layout, Margin, RichText, TextEdit, Ui};
 use space3d_core::{
-    MAX_EMISSION_STRENGTH, MAX_MATERIAL_NAME, Material, MaterialId, MaterialTarget, Node, Scene,
-    UV_SCALE_RANGE,
+    MAX_EMISSION_STRENGTH, MAX_MATERIAL_NAME, Material, MaterialId, MaterialTarget, Node,
+    PresetCategory, Scene, UV_SCALE_RANGE, presets_in,
 };
 
 use super::PropertiesPanel;
@@ -90,15 +90,15 @@ impl PropertiesPanel {
         ui.horizontal(|ui| {
             ui.label(RichText::new(strings::material(MatText::Title)).strong());
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                let target = face_target.unwrap_or(object);
                 let new = ui
                     .button(strings::material(MatText::New))
                     .on_hover_text(strings::material(MatText::NewHint));
                 self.mark("material-new", &new);
                 if new.clicked() {
-                    requests.push(EditRequest::AddMaterial(Some(
-                        face_target.unwrap_or(object),
-                    )));
+                    requests.push(EditRequest::AddMaterial(Some(target)));
                 }
+                self.presets_menu(ui, target, requests);
             });
         });
         self.slot(
@@ -132,6 +132,37 @@ impl PropertiesPanel {
                 );
             }
         }
+    }
+
+    /// The "Presets" menu: one submenu per category; picking a look creates a material from it
+    /// and assigns it to `target`.
+    fn presets_menu(
+        &mut self,
+        ui: &mut Ui,
+        target: MaterialTarget,
+        requests: &mut Vec<EditRequest>,
+    ) {
+        let menu = ui.menu_button(strings::material(MatText::Presets), |ui| {
+            for category in PresetCategory::ALL {
+                ui.menu_button(strings::preset_category(category), |ui| {
+                    for preset in presets_in(category) {
+                        let item = ui.button(strings::preset_name(preset.id));
+                        self.mark(&format!("preset-{}", preset.id), &item);
+                        if item.clicked() {
+                            requests.push(EditRequest::AddPreset {
+                                preset: preset.id,
+                                target: Some(target),
+                            });
+                            ui.close();
+                        }
+                    }
+                });
+            }
+        });
+        let response = menu
+            .response
+            .on_hover_text(strings::material(MatText::PresetsHint));
+        self.mark("material-presets", &response);
     }
 
     /// One slot (the object's or a face's): a list of the library with the current choice.
@@ -234,6 +265,14 @@ impl PropertiesPanel {
                 });
                 edited |= self.unit_field(ui, MatText::Metallic, "metallic", &mut m.metallic);
                 edited |= self.unit_field(ui, MatText::Roughness, "roughness", &mut m.roughness);
+                let (label, hint) = (MatText::Specular, Some(MatText::SpecularHint));
+                edited |= self.unit_field_hint(ui, (label, hint), "specular", &mut m.specular);
+                let (label, hint) = (MatText::Clearcoat, Some(MatText::ClearcoatHint));
+                edited |= self.unit_field_hint(ui, (label, hint), "clearcoat", &mut m.clearcoat);
+                if m.clearcoat > 0.0 {
+                    let rough = &mut m.clearcoat_roughness;
+                    edited |= self.unit_field(ui, MatText::CoatRoughness, "coat-roughness", rough);
+                }
                 ui.horizontal(|ui| {
                     ui.label(strings::material(MatText::Emission));
                     let (changed, response) = color_picker(ui, &mut m.emission);
@@ -293,8 +332,22 @@ impl PropertiesPanel {
 
     /// A 0..1 number field; `true` if it changed.
     fn unit_field(&mut self, ui: &mut Ui, label: MatText, name: &str, value: &mut f32) -> bool {
+        self.unit_field_hint(ui, (label, None), name, value)
+    }
+
+    /// A 0..1 number field with an optional hover text; `true` if it changed.
+    fn unit_field_hint(
+        &mut self,
+        ui: &mut Ui,
+        (label, hint): (MatText, Option<MatText>),
+        name: &str,
+        value: &mut f32,
+    ) -> bool {
         ui.horizontal(|ui| {
-            ui.label(strings::material(label));
+            let text = ui.label(strings::material(label));
+            if let Some(hint) = hint {
+                text.on_hover_text(strings::material(hint));
+            }
             let field = ui.add(
                 DragValue::new(value)
                     .speed(0.005)

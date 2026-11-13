@@ -196,6 +196,7 @@ fn belt_screenshot() {
         emission_strength: 0.0,
         checker: false,
         uv_scale: 1.0,
+        ..space3d_render::MaterialParams::DEFAULT
     }]);
     let (radius, batches) = belt(200_000, &mut renderer, 1);
     let camera = Camera {

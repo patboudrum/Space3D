@@ -184,6 +184,9 @@ fn material_params(material: &Material) -> MaterialParams {
         roughness: material.roughness,
         emission: material.emission,
         emission_strength: material.emission_strength,
+        specular: material.specular,
+        clearcoat: material.clearcoat,
+        clearcoat_roughness: material.clearcoat_roughness,
         checker: material.checker,
         uv_scale: material.uv_scale,
     }

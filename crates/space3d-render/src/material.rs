@@ -11,8 +11,8 @@ use wgpu::{
 
 use crate::mesh::{f32_bytes, u32_bytes};
 
-/// Size in bytes of one palette entry in the shader (`base`, `emission`, `params`: 3 x `vec4`).
-pub const MATERIAL_SIZE: usize = 48;
+/// Size in bytes of one palette entry in the shader (`base`, `emission`, `params`, `coat`: 4 x `vec4`).
+pub const MATERIAL_SIZE: usize = 64;
 
 /// A material for the real-time viewport (a subset of the scene's materials: no names).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -27,6 +27,12 @@ pub struct MaterialParams {
     pub emission: [f32; 3],
     /// Multiplier of `emission`.
     pub emission_strength: f32,
+    /// Dielectric reflectance at normal incidence is `0.08 * specular` (0.5 = 4 %).
+    pub specular: f32,
+    /// Strength of the glossy clear coat (0 = none).
+    pub clearcoat: f32,
+    /// Roughness of the clear coat.
+    pub clearcoat_roughness: f32,
     /// Multiply the colour by a checkerboard of the object's triplanar UVs.
     pub checker: bool,
     /// Checker cells per UV unit.
@@ -41,6 +47,9 @@ impl MaterialParams {
         roughness: 0.6,
         emission: [0.0; 3],
         emission_strength: 1.0,
+        specular: 0.5,
+        clearcoat: 0.0,
+        clearcoat_roughness: 0.1,
         checker: false,
         uv_scale: 1.0,
     };
@@ -60,6 +69,10 @@ impl MaterialParams {
             self.roughness,
             self.uv_scale,
             if self.checker { 1.0 } else { 0.0 },
+            self.specular,
+            self.clearcoat,
+            self.clearcoat_roughness,
+            0.0,
             0.0,
         ])
     }
@@ -189,6 +202,9 @@ mod tests {
             roughness: 0.5,
             emission: [0.6, 0.7, 0.8],
             emission_strength: 9.0,
+            specular: 0.25,
+            clearcoat: 0.75,
+            clearcoat_roughness: 0.125,
             checker: true,
             uv_scale: 2.0,
         }
@@ -197,6 +213,7 @@ mod tests {
         let f = |i: usize| f32::from_le_bytes(bytes[i * 4..i * 4 + 4].try_into().unwrap());
         assert_eq!([f(0), f(1), f(2), f(3)], [0.1, 0.2, 0.3, 0.4]);
         assert_eq!([f(4), f(5), f(6), f(7)], [0.6, 0.7, 0.8, 9.0]);
-        assert_eq!([f(8), f(9), f(10)], [0.5, 2.0, 1.0]);
+        assert_eq!([f(8), f(9), f(10), f(11)], [0.5, 2.0, 1.0, 0.25]);
+        assert_eq!([f(12), f(13), f(14)], [0.75, 0.125, 0.0]);
     }
 }

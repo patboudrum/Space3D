@@ -216,6 +216,7 @@ fn city_screenshot() {
         emission_strength: 0.0,
         checker: false,
         uv_scale: 1.0,
+        ..space3d_render::MaterialParams::DEFAULT
     }]);
     for (key, mesh) in &meshes {
         renderer.upload_mesh(*key, mesh);
