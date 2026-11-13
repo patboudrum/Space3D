@@ -25,6 +25,9 @@
 //! City node (P3.7b): the `city` generator (its mesh is the ground) and [`city_model`], which
 //! builds the building prototypes and placements a viewport instances.
 //!
+//! Robots (P3.8): the `robot` generator — humanoid, mech and drone assembled from a part library
+//! (limbs, heads, hands, thrusters), with glowing eyes, cockpit and navigation lights.
+//!
 //! Headless and deterministic (CLAUDE.md): randomness comes only from [`GenRng`].
 
 mod building;
@@ -42,6 +45,10 @@ mod preset;
 mod pylon;
 mod recipe;
 mod rng;
+mod robot;
+mod robot_body;
+mod robot_drone;
+mod robot_parts;
 mod scatter;
 mod ship;
 mod ship_details;

@@ -502,3 +502,27 @@ P3.7 a livré le moteur (plan de ville + rendu instancié, ADR-0022) mais rien d
 - Pas de sélection ni de contour des bâtiments (un clic sélectionne la ville par son sol), pas d'ombres ; le niveau « nu » et la boîte perdent les fenêtres éclairées (une ville lointaine est sombre).
 - Pas encore de progression ni d'annulation explicite du calcul (le dernier changement gagne ; les anciens calculs se terminent en tâche de fond).
 - Le tampon d'instances est toujours reconstruit à chaque image (ADR-0022).
+
+
+## ADR-0024 — Robots : un générateur `robot`, trois types, bibliothèque de pièces
+
+- **Date** : 2026-11-13
+- **Statut** : Accepté (aucune dépendance ajoutée ; aucun changement de `core`/`ui`/format projet)
+
+### Contexte
+P3.8 : humanoïde, mécha et drone « depuis une bibliothèque de pièces », déterministes par graine, avec le panneau auto-construit (ADR-0016) et les étiquettes `Surface` (ADR-0019) pour que « Ajouter → Robot » sorte avec des yeux et des feux éclairés.
+
+### Décision
+- **Un seul générateur `robot`** (comme `building`, ADR-0021) : paramètre `kind` (humanoïde / mécha / drone), `height`, `bulk`, `head` (dôme / boîte / visière / cyclope), `hands` (poings / pinces / canons), `limbs`, `armor`, `details`, `asymmetry`, `lights`. Pas de nouveau widget : le menu, le panneau, le re-roll et les verrous viennent du schéma ; textes `gen-robot-*` FR/EN.
+- **Bibliothèque de pièces** (`robot_parts`) : tige effilée (`rod`, cylindre à rayons bas/haut), boule, bloc, jambe (`leg` : hanche → genou → cheville + pied), bras, main (3 types), tête (4 types, hauteur exacte), propulseur. Chaque pièce est une coque fermée poussée dans un `MeshBuilder` ; les constructeurs de corps ne décident que de leur emplacement. Humanoïde et mécha partagent **un seul constructeur** (`biped`) piloté par un `Profile` (proportions en fractions de la hauteur) ; le drone a le sien.
+- **Couronne de membres** : `ring(n)` donne `n` directions horizontales **symétriques gauche/droite pour tout `n`** ; elle sert aux jambes du mécha (2 = bipède, 3 à 6 = araignée), aux bras de rotor et aux patins du drone. `limbs` n'a d'effet que sur le mécha (2–6) et le drone (≥ 3) ; l'humanoïde l'ignore.
+- **Repère** : sol à `y = 0`, centré, face à `+Z`, `+Y` en haut. La hauteur demandée est la hauteur réelle (tête = reste au-dessus du cou ; le corps du drone culmine à `H`), **sauf** l'antenne ajoutée par `details`.
+- **Symétrie** : les pièces hors axe sont construites des deux côtés à partir des **mêmes valeurs aléatoires** ; le robot est donc symétrique à 1e-9 près tant que `asymmetry = 0`. `asymmetry` donne au bras droit une chance d'avoir une autre main et grossit son épaulière.
+- **Variété** : les proportions varient un peu avec la graine (largeur ±8 %, hauteur des hanches ±3 %) ; sous-flux nommés (`proportions`, `armor`, `details`, `asymmetry`, `panel`) pour qu'un réglage ne bouge pas les autres.
+- **Surfaces** : `Glow` (yeux, canons, propulseurs, ventre du drone), `Window` (cockpit du mécha), `Beacon` (voyant de torse, antenne), `Port`/`Starboard` (feux du drone), `Trim` (articulations, plaques). `lights = false` retire tout ce qui émet (les yeux deviennent des pièces sombres).
+- **Pas de presets de style** (non demandés par la phase ; le type + tête + mains jouent ce rôle).
+
+### Conséquences
+- Un fichier projet avec un robot ne se relit que dans une version qui connaît `robot` (« générateur inconnu » sinon), comme pour le vaisseau ou le bâtiment : pas de nouvelle version de format.
+- Robots faits de boîtes et de tiges à 8 pans : lisibles mais anguleux ; pas de squelette, de pose ni d'animation (hors périmètre) ; parties non soudées.
+- `sin`/`cos` de la couronne et des primitives : égalité binaire entre OS non vérifiée (comme l'arche de P3.6).

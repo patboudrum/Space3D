@@ -8,6 +8,7 @@ use crate::city_generator::City;
 use crate::params::{ParamDef, ParamError, Params};
 use crate::pylon::Pylon;
 use crate::rng::GenRng;
+use crate::robot::Robot;
 use crate::ship::Ship;
 use crate::surface::{Generated, Surface};
 
@@ -66,10 +67,11 @@ static PYLON: Pylon = Pylon;
 static SHIP: Ship = Ship;
 static BUILDING: Building = Building;
 static CITY: City = City;
+static ROBOT: Robot = Robot;
 
 /// Every built-in generator, in menu order.
 pub fn generators() -> &'static [&'static dyn Generator] {
-    static ALL: [&dyn Generator; 4] = [&PYLON, &SHIP, &BUILDING, &CITY];
+    static ALL: [&dyn Generator; 5] = [&PYLON, &SHIP, &BUILDING, &CITY, &ROBOT];
     &ALL
 }
 
