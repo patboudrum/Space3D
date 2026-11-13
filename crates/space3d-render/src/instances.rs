@@ -96,6 +96,9 @@ pub struct InstanceStats {
     pub per_level: Vec<usize>,
     /// Triangles submitted for the instances.
     pub triangles: u64,
+    /// Instances sent to each shadow cascade (empty with shadows off). They include instances
+    /// outside the view, which can still cast into it.
+    pub shadow_drawn: Vec<usize>,
 }
 
 impl InstanceStats {
@@ -124,6 +127,42 @@ pub(crate) struct Prepared {
     pub stats: InstanceStats,
 }
 
+/// The levels of `batch` whose mesh is uploaded, most detailed first.
+pub(crate) fn levels_of<'b, 'm>(
+    batch: &'b InstanceBatch,
+    meshes: &'m HashMap<MeshKey, GpuMesh>,
+) -> Vec<(&'b LodLevel, &'m GpuMesh)> {
+    batch
+        .levels
+        .iter()
+        .filter_map(|l| meshes.get(&l.mesh).map(|m| (l, m)))
+        .collect()
+}
+
+/// Bounding sphere of `instance` in the world, and its rotation matrix; `local` is the sphere of
+/// the batch's first mesh.
+pub(crate) fn world_sphere(local: (Vec3, f32), instance: &Instance) -> (DVec3, f64, Mat3) {
+    let linear = Mat3::from_quat(instance.rotation);
+    let centre = instance.position + (linear * (local.0 * instance.scale)).as_dvec3();
+    let radius = f64::from(local.1 * instance.scale.abs().max_element());
+    (centre, radius, linear)
+}
+
+/// Bucket of an instance covering `pixels`: the level index, `levels.len()` for the bounding box,
+/// `None` when too small to draw.
+pub(crate) fn bucket_of(
+    batch: &InstanceBatch,
+    levels: &[(&LodLevel, &GpuMesh)],
+    pixels: f32,
+) -> Option<usize> {
+    let boxes = levels.first().is_some_and(|(_, m)| m.proxy.is_some());
+    match levels.iter().position(|(l, _)| pixels >= l.min_pixels) {
+        Some(i) => Some(i),
+        None if boxes && pixels >= batch.box_pixels => Some(levels.len()),
+        None => None,
+    }
+}
+
 /// Culls and sorts the instances of `batches` into draws.
 pub(crate) fn prepare(
     batches: &[InstanceBatch],
@@ -136,36 +175,23 @@ pub(crate) fn prepare(
         stats: InstanceStats::default(),
     };
     for batch in batches {
-        let levels: Vec<(&LodLevel, &GpuMesh)> = batch
-            .levels
-            .iter()
-            .filter_map(|l| meshes.get(&l.mesh).map(|m| (l, m)))
-            .collect();
+        let levels = levels_of(batch, meshes);
         out.stats.total += batch.instances.len();
         let Some(&(first_level, first)) = levels.first() else {
             continue;
         };
-        let (local_centre, local_radius) = first.sphere();
+        let local = first.sphere();
         // One bucket per level, plus the bounding box.
         let mut buckets: Vec<Vec<u8>> = vec![Vec::new(); levels.len() + 1];
-        let boxes = first.proxy.is_some();
         for instance in batch.instances.iter() {
-            let linear = Mat3::from_quat(instance.rotation);
-            let centre = instance.position + (linear * (local_centre * instance.scale)).as_dvec3();
-            let radius = f64::from(local_radius * instance.scale.abs().max_element());
+            let (centre, radius, linear) = world_sphere(local, instance);
             let Some(pixels) = view.pixel_size(centre, radius) else {
                 out.stats.culled += 1;
                 continue;
             };
-            let pixels = pixels as f32;
-            let level = levels.iter().position(|(l, _)| pixels >= l.min_pixels);
-            let bucket = match level {
-                Some(i) => i,
-                None if boxes && pixels >= batch.box_pixels => levels.len(),
-                None => {
-                    out.stats.too_small += 1;
-                    continue;
-                }
+            let Some(bucket) = bucket_of(batch, &levels, pixels as f32) else {
+                out.stats.too_small += 1;
+                continue;
             };
             push_instance(&mut buckets[bucket], instance, linear, view);
         }
@@ -211,7 +237,7 @@ pub(crate) fn prepare(
 }
 
 /// Appends the rows of the camera-relative model matrix of `instance`.
-fn push_instance(out: &mut Vec<u8>, instance: &Instance, rotation: Mat3, view: &View) {
+pub(crate) fn push_instance(out: &mut Vec<u8>, instance: &Instance, rotation: Mat3, view: &View) {
     let s = instance.scale;
     let (x, y, z) = (
         rotation.x_axis * s.x,
@@ -251,15 +277,17 @@ impl InstanceBuffer {
         })
     }
 
-    /// Replaces the content with `bytes`, growing the buffer if needed.
-    pub fn upload(&mut self, device: &Device, queue: &Queue, bytes: &[u8]) {
-        let size = bytes.len() as u64;
+    /// Replaces the content with `parts` laid end to end, growing the buffer if needed.
+    pub fn upload(&mut self, device: &Device, queue: &Queue, parts: &[&[u8]]) {
+        let size: u64 = parts.iter().map(|p| p.len() as u64).sum();
         if size > self.capacity {
             self.capacity = size.next_power_of_two();
             self.buffer = Self::allocate(device, self.capacity);
         }
-        if size > 0 {
-            queue.write_buffer(&self.buffer, 0, bytes);
+        let mut at = 0;
+        for part in parts.iter().filter(|p| !p.is_empty()) {
+            queue.write_buffer(&self.buffer, at, part);
+            at += part.len() as u64;
         }
     }
 

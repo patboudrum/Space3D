@@ -9,6 +9,7 @@ mod flare;
 mod fog;
 mod globals;
 mod gpu_mesh;
+mod instance_shadow;
 mod instances;
 mod lights;
 mod material;

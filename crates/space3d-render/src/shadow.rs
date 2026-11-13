@@ -32,7 +32,35 @@ pub(crate) struct Cascade {
     pub texel: f32,
     /// Depth range covered by the map, in world units.
     pub range: f32,
+    /// The box the map covers, to leave out what cannot reach it.
+    pub bounds: Bounds,
 }
+
+/// The volume a cascade's map covers, in the light's axes and relative to the eye (f64).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Bounds {
+    axes: [DVec3; 2],
+    /// Centre of the map along `axes`, and its half side plus the filter's reach.
+    centre: [f64; 2],
+    half: f64,
+    /// Smallest position along the light direction the map covers (its far end from the light).
+    floor: f64,
+    light: DVec3,
+}
+
+impl Bounds {
+    /// Whether the sphere (`centre` relative to the eye, `radius`) may put depth in the map: it
+    /// overlaps the map's footprint and is not entirely behind it, seen from the light. What is
+    /// nearer the light than the map still casts into it, so there is no upper limit.
+    pub fn reaches(&self, centre: DVec3, radius: f64) -> bool {
+        let reach = self.half + radius;
+        (0..2).all(|k| (centre.dot(self.axes[k]) - self.centre[k]).abs() <= reach)
+            && centre.dot(self.light) + radius >= self.floor
+    }
+}
+
+/// Texels beyond the map's edge that the soft filter still samples.
+const FILTER_TEXELS: f64 = 4.0;
 
 /// Every cascade of a frame.
 #[derive(Debug, Clone, PartialEq)]
@@ -121,6 +149,13 @@ pub(crate) fn fit(
             view_proj: matrix.as_mat4(),
             texel: texel as f32,
             range: range as f32,
+            bounds: Bounds {
+                axes: [lx, ly],
+                centre: [-ox, -oy],
+                half: radius + FILTER_TEXELS * texel,
+                floor: cz - radius,
+                light: lz,
+            },
         });
     }
     CascadeSet {
@@ -211,6 +246,35 @@ mod tests {
             );
             near = far;
         }
+    }
+
+    #[test]
+    fn a_cascade_reaches_what_overlaps_its_footprint_and_is_not_behind_it() {
+        let camera = Camera::default();
+        let set = fit(&camera, 1.5, &params(), sun(), &[]);
+        let b = set.cascades[0].bounds;
+        let (_, _, forward) = camera.basis_f64();
+        let (lx, ly, lz) = light_basis(sun());
+        let here = forward * 0.5 * (camera.near() + set.splits[0]);
+        assert!(b.reaches(here, 0.1), "the slice's own middle");
+        // Far to the side, in either light axis: out.
+        assert!(!b.reaches(here + lx * 1e4, 1.0));
+        assert!(!b.reaches(here - ly * 1e4, 1.0));
+        // Between the light and the map: still reaches, however high (it shades the map).
+        assert!(b.reaches(here + lz * 1e4, 1.0));
+        // Deep behind the map as seen from the light: cannot put depth in it.
+        assert!(!b.reaches(here - lz * 1e4, 1.0));
+        // A big sphere whose edge touches the footprint counts, a small one beside it does not.
+        let edge = here + lx * (b.half + 5.0);
+        assert!(b.reaches(edge, 6.0) && !b.reaches(edge, 4.0));
+    }
+
+    #[test]
+    fn nearer_cascades_cover_less_than_farther_ones() {
+        let camera = Camera::default();
+        let set = fit(&camera, 1.5, &params(), sun(), &[]);
+        let halves: Vec<f64> = set.cascades.iter().map(|c| c.bounds.half).collect();
+        assert!(halves.windows(2).all(|w| w[0] < w[1]), "{halves:?}");
     }
 
     #[test]

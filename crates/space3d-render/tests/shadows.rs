@@ -412,3 +412,106 @@ fn a_lone_slab_does_not_shadow_itself() {
         }
     }
 }
+
+/// Stats of one frame with `batches` and the ground, shadows set to `params`.
+fn instance_stats(
+    rig: &mut Rig,
+    params: &ShadowParams,
+    batches: &[space3d_render::InstanceBatch],
+) -> space3d_render::InstanceStats {
+    rig.renderer.set_shadows(params);
+    rig.renderer
+        .render_instanced(&camera_at(DVec3::ZERO), &[ground(DVec3::ZERO)], batches)
+}
+
+fn cubes_at(points: &[DVec3]) -> Vec<space3d_render::InstanceBatch> {
+    let all = points
+        .iter()
+        .map(|&p| instance(p, Quat::IDENTITY, Vec3::splat(0.5)))
+        .collect();
+    vec![batch(vec![level(CUBE, 0.0)], all)]
+}
+
+#[test]
+fn an_instanced_tower_out_of_view_still_shadows_the_ground() {
+    let Some(mut rig) = Rig::new() else { return };
+    let camera = camera_at(DVec3::ZERO);
+    let tower = to_light() * (40.0 / to_light().y);
+    assert!(project(&camera, tower).is_none(), "out of the picture");
+    let batches = cubes_at(&[tower]);
+    let objects = [ground(DVec3::ZERO)];
+    let mut shoot = |shadows: &ShadowParams| {
+        rig.renderer.set_shadows(shadows);
+        let stats = rig.renderer.render_instanced(&camera, &objects, &batches);
+        let img = read_rgba(
+            &rig.device,
+            &rig.queue,
+            rig.renderer.color_texture().unwrap(),
+        );
+        (stats, img)
+    };
+    let (_, lit) = shoot(&ShadowParams::default());
+    let (stats, shaded) = shoot(&on());
+    assert_eq!(stats.culled, 1, "not in the main pass");
+    assert_eq!(stats.drawn(), 0);
+    assert!(stats.shadow_drawn.iter().sum::<usize>() >= 1, "{stats:?}");
+    let at = project(&camera, DVec3::ZERO).expect("on screen");
+    assert!(
+        lum(&shaded, at) * 10 < lum(&lit, at) * 6,
+        "{} -> {}",
+        lum(&lit, at),
+        lum(&shaded, at)
+    );
+}
+
+#[test]
+fn each_cascade_only_gets_the_instances_that_can_reach_its_map() {
+    let Some(mut rig) = Rig::new() else { return };
+    let params = ShadowParams {
+        distance: 80.0,
+        ..on()
+    };
+    let cascades = params.cascades as usize;
+    let near = DVec3::new(0.0, 1.0, 0.0);
+    let far = DVec3::new(-30.0, 1.0, -30.0);
+    let too_far = DVec3::new(5000.0, 1.0, 5000.0);
+    let below = near - to_light() * 5000.0;
+
+    let one = |rig: &mut Rig, p: DVec3| instance_stats(rig, &params, &cubes_at(&[p])).shadow_drawn;
+    let near_counts = one(&mut rig, near);
+    assert_eq!(near_counts.len(), cascades);
+    assert_eq!(near_counts[0], 1, "the nearest cascade covers the target");
+    let far_counts = one(&mut rig, far);
+    assert_eq!(
+        far_counts[0], 0,
+        "{far_counts:?}: too far for the first map"
+    );
+    assert!(far_counts.contains(&1), "{far_counts:?}");
+    assert_eq!(
+        one(&mut rig, too_far),
+        vec![0; cascades],
+        "beyond every map"
+    );
+    assert_eq!(one(&mut rig, below), vec![0; cascades], "behind every map");
+
+    // Together: each cascade counts its own, nothing is sent twice to the same one.
+    let all = instance_stats(&mut rig, &params, &cubes_at(&[near, far, too_far, below]));
+    assert!(
+        all.shadow_drawn.iter().all(|&n| n <= 2),
+        "{:?}",
+        all.shadow_drawn
+    );
+    assert_eq!(all.shadow_drawn[0], 1);
+}
+
+#[test]
+fn shadows_off_send_no_instance_to_the_maps() {
+    let Some(mut rig) = Rig::new() else { return };
+    let stats = instance_stats(
+        &mut rig,
+        &ShadowParams::default(),
+        &cubes_at(&[DVec3::new(0.0, 1.0, 0.0)]),
+    );
+    assert!(stats.shadow_drawn.is_empty());
+    assert_eq!(stats.drawn(), 1);
+}

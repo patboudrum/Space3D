@@ -39,6 +39,13 @@ impl View {
         (p - self.eye).as_vec3()
     }
 
+    /// Like [`Self::pixel_size`] without the frustum test, from the distance to the eye: for what
+    /// is out of view but still matters, such as shadow casters.
+    pub fn pixel_size_anywhere(&self, centre: DVec3, radius: f64) -> f64 {
+        let distance = (centre - self.eye).length();
+        2.0 * radius * self.pixels_per_unit / distance.max(self.near).max(radius)
+    }
+
     /// `None` if the sphere (`centre`, `radius`, world space) is entirely outside the view
     /// frustum; otherwise the diameter in pixels it covers on screen (an upper estimate, from the
     /// distance along the view axis).

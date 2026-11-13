@@ -17,12 +17,12 @@ use crate::flare::{self, FlareBinds};
 use crate::fog::FogUniform;
 use crate::globals::{GLOBALS_SIZE, globals_bytes};
 use crate::gpu_mesh::GpuMesh;
-use crate::instances::{InstanceBatch, InstanceBuffer, InstanceStats, prepare};
+use crate::instances::{INSTANCE_STRIDE, InstanceBatch, InstanceBuffer, InstanceStats, prepare};
 use crate::lights::DrawLight;
 use crate::material::{MaterialBuffers, MaterialParams};
 use crate::mesh::{DrawObject, MeshKey, OBJECT_SIZE, object_bytes};
 use crate::pipelines::Pipelines;
-use crate::shadow::{self, CascadeSet};
+use crate::shadow::CascadeSet;
 use crate::shadow_pass::{self, Draws, ShadowMaps};
 use crate::slots::ObjectSlots;
 use crate::target::Target;
@@ -270,7 +270,8 @@ impl ViewportRenderer {
                 self.meshes.get(&key).map(|m| (o, m))
             })
             .collect();
-        let prepared = prepare(batches, &self.meshes, &View::new(camera, target.size));
+        let view = View::new(camera, target.size);
+        let prepared = prepare(batches, &self.meshes, &view);
         // The mesh and box proxy of every instanced draw, in draw order.
         let instanced: Vec<&GpuMesh> = prepared
             .draws
@@ -286,12 +287,20 @@ impl ViewportRenderer {
             .collect();
         // The key light, and with shadows on the cascades that fit the view and what casts.
         let world_light = lighting(&self.world);
-        let shadow_set = self.shadows.enabled.then(|| {
+        let shadow = self.shadows.enabled.then(|| {
             let to_light = glam::DVec3::from_array(world_light.key_dir.map(f64::from));
             let aspect = f64::from(target.size[0]) / f64::from(target.size[1].max(1));
-            let casters = shadow_pass::casters(&drawable, (&prepared, &instanced), camera.eye());
-            shadow::fit(camera, aspect, &self.shadows, to_light, &casters)
+            let base = u32::try_from(prepared.bytes.len() / INSTANCE_STRIDE as usize)
+                .expect("instance count fits u32");
+            shadow_pass::plan(
+                (camera, aspect),
+                (&self.shadows, to_light),
+                &drawable,
+                (batches, &self.meshes, &view),
+                base,
+            )
         });
+        let shadow_set = shadow.as_ref().map(|(set, _)| set);
         self.queue.write_buffer(
             &self.globals,
             0,
@@ -303,7 +312,7 @@ impl ViewportRenderer {
                 (
                     crate::dof::lens_uniform(&self.lens, camera.distance, target.size[1] as f32),
                     FogUniform::new(&self.fog, camera.eye().y),
-                    &CascadeSet::floats(shadow_set.as_ref().map(|set| (set, &self.shadows))),
+                    &CascadeSet::floats(shadow_set.map(|set| (set, &self.shadows))),
                 ),
             ),
         );
@@ -345,19 +354,19 @@ impl ViewportRenderer {
         if !block.is_empty() {
             self.queue.write_buffer(&self.slots.buffer, 0, &block);
         }
+        let cast_bytes = shadow.as_ref().map_or(&[][..], |(_, inst)| &inst.bytes[..]);
         self.instance_buffer
-            .upload(&self.device, &self.queue, &prepared.bytes);
+            .upload(&self.device, &self.queue, &[&prepared.bytes, cast_bytes]);
 
         let mut encoder = self
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
                 label: Some("viewport"),
             });
-        if let Some(set) = &shadow_set {
+        if let Some((set, cast)) = &shadow {
             let draws = Draws {
                 objects: &drawable,
-                instanced: &instanced,
-                prepared: &prepared,
+                shadow: cast,
                 slots: &self.slots,
                 stride,
                 instances: &self.instance_buffer,
@@ -481,6 +490,10 @@ impl ViewportRenderer {
             );
         }
         self.queue.submit([encoder.finish()]);
-        prepared.stats
+        let mut stats = prepared.stats;
+        if let Some((_, cast)) = &shadow {
+            stats.shadow_drawn = cast.counts();
+        }
+        stats
     }
 }

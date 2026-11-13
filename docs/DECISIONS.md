@@ -825,7 +825,26 @@ P6.1 : « ombres stables sur grandes scènes ». Jusqu'ici rien ne projetait d'o
 - **Format v17** : bloc `shadows` facultatif au niveau de la scène ; migration 16 → 17 = identité.
 
 ### Conséquences
-- Les instances **hors du champ de la caméra** sont élaguées avant la passe d'ombre (`prepare` ne garde que le tronc de vue) : une tour instanciée derrière la caméra ne projette pas, contrairement à un objet ordinaire. À corriger avec un élagage propre à chaque cascade.
-- Coût : une passe par cascade redessine tous les casseurs (pas d'élagage par cascade) ; pas de cache entre images (la carte est refaite à chaque image même si rien ne bouge) ; non chronométré sur GPU réel.
+- ~~Les instances hors du champ de la caméra ne projettent pas~~ → corrigé par ADR-0038.
+- Coût : ~~une passe par cascade redessine tous les casseurs~~ (corrigé par ADR-0038 pour les instances ; les objets ordinaires restent tous dessinés dans chaque cascade) ; pas de cache entre images (la carte est refaite à chaque image même si rien ne bouge) ; non chronométré sur GPU réel.
 - Pas de rayons de lumière dans le brouillard (les ombres existent maintenant : possible plus tard), pas de fondu entre cascades (une couture légère est possible), le flou du bord est de largeur constante en texels donc plus large en monde sur les cascades lointaines.
 - Rien dans le path tracer (Step 7, qui aura de vraies ombres) ni dans glTF (Step 9).
+
+## ADR-0038 — Élagage des instances par cascade (suite P6.1)
+- **Date** : 2026-11-13
+- **Statut** : Accepté (aucune dépendance ajoutée ; aucun changement de format)
+
+### Contexte
+ADR-0037 laissait deux défauts : les instances hors du tronc de vue étaient écartées avant la passe d'ombre (une tour instanciée derrière la caméra ne projetait pas), et chaque cascade redessinait toutes les instances visibles, y compris celles qui ne peuvent rien déposer dans sa carte. Sur une ville de 100 000 bâtiments, c'est le coût dominant de la passe.
+
+### Décision
+- **Tous les casseurs candidats**, vus ou non (`instance_shadow::casters`) : niveau de détail identique à la vue pour une instance visible, niveau donné par la distance (`View::pixel_size_anywhere`) pour une instance hors champ. Trop petite pour être dessinée = trop petite pour projeter. La sélection des niveaux est partagée avec la passe principale (`levels_of`, `bucket_of`, `world_sphere`), donc les deux ne peuvent pas diverger.
+- **Ordre** : casseurs → ajustement des cascades (`shadow::fit` voit les sphères des objets et de toutes les instances pour la plage de profondeur) → tri par cascade (`instance_shadow::prepare`). `shadow_pass::plan` enchaîne le tout.
+- **Test d'atteinte** (`shadow::Bounds::reaches`, `f64`, relatif à l'œil) : la sphère recouvre l'empreinte de la carte dans les axes de la lumière (demi-côté + 4 texels de filtre) et n'est pas entièrement derrière la carte vue de la lumière ; **pas de borne côté lumière** (ce qui est entre la lumière et la carte projette dedans).
+- **Données** : chaque cascade a ses propres draws (un par niveau) ; les octets sont ajoutés après ceux de la passe principale dans le même tampon d'instances (`InstanceBuffer::upload` prend des morceaux). Une instance atteignant plusieurs cascades est écrite une fois par cascade. La passe d'ombre n'utilise plus d'emplacement d'objet pour les instances.
+- **Mesure** : `InstanceStats::shadow_drawn` (instances envoyées à chaque cascade, vide ombres éteintes).
+
+### Conséquences
+- Mémoire CPU transitoire : une entrée par instance (≈ 48 octets) à chaque image avec ombres, pour 200 000 instances ≈ 10 Mo ; coût CPU = un test de sphère par instance et par cascade. Non chronométré sur GPU / CPU réels.
+- Les **objets ordinaires** ne sont pas élagués par cascade (peu nombreux ; reste possible).
+- L'élagage est conservateur sur la hauteur : la plage de profondeur est toujours plafonnée à 64 rayons (ADR-0037), un casseur plus haut ne projette rien.

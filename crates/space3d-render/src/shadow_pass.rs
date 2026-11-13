@@ -1,8 +1,10 @@
 //! The GPU side of the shadows: the shadow-map array, its depth-only pipelines and the passes
 //! that fill it (one per cascade). The maths is in `shadow.rs`, the lookup in `mesh_lit.wgsl`.
 
+use std::collections::HashMap;
+
 use glam::{DMat4, DVec3};
-use space3d_spacekit::MAX_CASCADES;
+use space3d_spacekit::{MAX_CASCADES, ShadowParams};
 use wgpu::{
     BindGroup, BindGroupLayout, Buffer, BufferUsages, CommandEncoder, CompareFunction,
     DepthBiasState, DepthStencilState, Device, Extent3d, FilterMode, LoadOp, Operations,
@@ -12,10 +14,13 @@ use wgpu::{
     TextureViewDimension, VertexState,
 };
 
+use crate::camera::Camera;
+use crate::cull::View;
 use crate::gpu_mesh::GpuMesh;
-use crate::instances::{INSTANCE_LAYOUT, INSTANCE_STRIDE, InstanceBuffer, Prepared};
-use crate::mesh::{DrawObject, VERTEX_LAYOUT};
-use crate::shadow::{CascadeSet, Sphere};
+use crate::instance_shadow::{self, ShadowInstances};
+use crate::instances::{INSTANCE_LAYOUT, InstanceBatch, InstanceBuffer};
+use crate::mesh::{DrawObject, MeshKey, VERTEX_LAYOUT};
+use crate::shadow::{self, CascadeSet, Sphere};
 use crate::slots::ObjectSlots;
 use crate::viewport::DEPTH_FORMAT;
 
@@ -211,11 +216,11 @@ impl ShadowMaps {
     }
 }
 
-/// What the passes draw: the frame's objects and instanced draws with their uniform slots.
+/// What the passes draw: the frame's objects with their uniform slots, and the instanced draws
+/// each cascade received.
 pub(crate) struct Draws<'a> {
     pub objects: &'a [(&'a DrawObject, &'a GpuMesh)],
-    pub instanced: &'a [&'a GpuMesh],
-    pub prepared: &'a Prepared,
+    pub shadow: &'a ShadowInstances<'a>,
     pub slots: &'a ObjectSlots,
     pub stride: usize,
     pub instances: &'a InstanceBuffer,
@@ -228,43 +233,38 @@ impl Draws<'_> {
     }
 }
 
-/// Bounding spheres of everything that casts, relative to `eye`: the plain objects, then every
-/// instance of the instanced draws (`meshes[k]` is the mesh of `prepared.draws[k]`).
-pub(crate) fn casters(
+/// Fits the cascades to the camera and to what casts (the plain objects and every instance, in
+/// view or not), then sorts the instances into the cascades they reach. `base` is the number of
+/// instances the main pass already put in the buffer.
+pub(crate) fn plan<'a>(
+    (camera, aspect): (&Camera, f64),
+    (params, to_light): (&ShadowParams, DVec3),
     objects: &[(&DrawObject, &GpuMesh)],
-    (prepared, meshes): (&Prepared, &[&GpuMesh]),
-    eye: DVec3,
-) -> Vec<Sphere> {
-    let mut out = Vec::new();
-    for (object, mesh) in objects.iter().filter(|(o, _)| Draws::casts(o)) {
-        let (centre, radius) = mesh.sphere();
-        out.push((
-            object.world.transform_point3(centre.as_dvec3()) - eye,
-            f64::from(radius) * scale_of(&object.world),
-        ));
-    }
-    let stride = INSTANCE_STRIDE as usize;
-    for (draw, mesh) in prepared.draws.iter().zip(meshes) {
-        let (centre, radius) = mesh.sphere();
-        let c = centre.as_dvec3();
-        let start = draw.first as usize * stride;
-        for chunk in
-            prepared.bytes[start..start + draw.count as usize * stride].chunks_exact(stride)
-        {
-            let m: Vec<f64> = chunk
-                .as_chunks::<4>()
-                .0
-                .iter()
-                .map(|b| f64::from(f32::from_le_bytes(*b)))
-                .collect();
-            let at =
-                |r: usize| m[r * 4] * c.x + m[r * 4 + 1] * c.y + m[r * 4 + 2] * c.z + m[r * 4 + 3];
-            let column = |j: usize| DVec3::new(m[j], m[4 + j], m[8 + j]).length();
-            let scale = column(0).max(column(1)).max(column(2));
-            out.push((DVec3::new(at(0), at(1), at(2)), f64::from(radius) * scale));
-        }
-    }
-    out
+    (batches, meshes, view): (&[InstanceBatch], &'a HashMap<MeshKey, GpuMesh>, &View),
+    base: u32,
+) -> (CascadeSet, ShadowInstances<'a>) {
+    let eye = camera.eye();
+    let found = instance_shadow::casters(batches, meshes, view, eye);
+    let mut spheres = casters(objects, eye);
+    spheres.extend(found.iter().map(|c| c.sphere));
+    let set = shadow::fit(camera, aspect, params, to_light, &spheres);
+    let instances = instance_shadow::prepare(batches, meshes, view, (&found, &set.cascades), base);
+    (set, instances)
+}
+
+/// Bounding spheres of the plain objects that cast, relative to `eye`.
+fn casters(objects: &[(&DrawObject, &GpuMesh)], eye: DVec3) -> Vec<Sphere> {
+    objects
+        .iter()
+        .filter(|(o, _)| Draws::casts(o))
+        .map(|(object, mesh)| {
+            let (centre, radius) = mesh.sphere();
+            (
+                object.world.transform_point3(centre.as_dvec3()) - eye,
+                f64::from(radius) * scale_of(&object.world),
+            )
+        })
+        .collect()
 }
 
 /// Largest stretch of a transform along an axis.
@@ -318,10 +318,10 @@ pub(crate) fn encode(
             pass.draw_indexed(0..mesh.index_count, 0, 0..1);
         }
         pass.set_pipeline(instanced);
-        for (k, (draw, mesh)) in draws.prepared.draws.iter().zip(draws.instanced).enumerate() {
-            let offset = u32::try_from((draws.objects.len() + k) * draws.stride)
-                .expect("object offset fits u32");
-            pass.set_bind_group(1, &draws.slots.bind_group, &[offset]);
+        // The instanced shader reads no object slot, but the layout wants one bound.
+        pass.set_bind_group(1, &draws.slots.bind_group, &[0]);
+        for draw in &draws.shadow.cascades[i] {
+            let mesh = draw.mesh;
             pass.set_vertex_buffer(0, mesh.vertices.slice(..));
             pass.set_vertex_buffer(1, draws.instances.slice(draw.first, draw.count));
             pass.set_index_buffer(mesh.indices.slice(..), wgpu::IndexFormat::Uint32);
