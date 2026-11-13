@@ -397,3 +397,22 @@ P3.3 : un blockout de vaisseau aux formes variées, symétrique gauche/droite. L
 - Les ailes sont plates (pas de dièdre, pas d'effilement en épaisseur) et le profil de coque est limité à cinq familles ; le reste viendra avec P3.4/P3.5.
 - La symétrie est testée (distance miroir < 1e-9) sur toutes les combinaisons coque × ailes × moteurs et sur 150 tirages de « Relancer ».
 - Changer l'algorithme d'une silhouette change ce que produit une recette existante (pas de version de générateur, comme pour le pylône).
+
+## ADR-0019 — Vaisseau v2 : détails sur la coque et faces étiquetées → matériaux
+
+- **Date** : 2026-11-12
+- **Statut** : Accepté (aucune dépendance ajoutée)
+
+### Contexte
+P3.4 : « rendu convaincant en un clic ». Des lumières et des hublots n'ont de sens que s'ils sont **émissifs**, or un générateur ne rend qu'un maillage et les matériaux vivent dans la scène (par objet et par face de base, ADR-0015).
+
+### Décision
+- **Détails** (`ship_details.rs`) construits sur les quads de la coque : panneaux en relief (boîte posée sur un quad rétréci, haut et côtés), rangées de hublots sur les flancs, 0–4 antennes sur l'axe avec balise, feux de navigation (rouge à bâbord = `+X`, vert à tribord) au bout d'aile ou au point le plus large, bande de verrière sur la passerelle, anneau et disque de lueur sur chaque moteur. Hors axe = paire miroir (`push_pair_as`) ; sur l'axe = symétrie exacte. Quatre paramètres ajoutés **en fin de schéma** (`panels`, `windows`, `antennas`, `lights`) : les recettes existantes reçoivent leurs défauts et la coque ne bouge pas (sous-flux nommés propres à chaque détail ; test).
+- **`Surface`** (`space3d-gen`) : étiquette de chaque face (`Hull`, `Trim`, `Window`, `Port`, `Starboard`, `Glow`, `Beacon`). `Generator::generate` renvoie `Generated { mesh, surfaces }` (`MeshBuilder::push_as` / `build_surfaces`, le pylône reste tout `Hull`) ; `Recipe::generate()` garde sa signature, `generate_surfaces()` rend les étiquettes. Le crate ne connaît toujours ni scène ni matériau.
+- **Matériaux** (`space3d-core::surface_style`) : `generate_mesh` rend un `GeneratedMesh` (maillage + étiquettes + noms fournis par l'UI, donc traduits) ; `AddNode` et `SetGenerated` **cherchent chaque matériau par nom** dans la bibliothèque et créent les manquants avec un aspect par défaut (hublots ambrés, feux, lueur bleue…). Coque → matériau de l'objet (sauf si l'utilisateur en a mis un), autres surfaces → surcharges de face. Tout dans **le même pas d'annulation** ; l'annulation retire les matériaux créés, le rétablissement leur rend les mêmes ids. Un maillage sans étiquette (pylône, `From<SharedMesh>`) ne crée rien.
+
+### Conséquences
+- Une retouche faite par l'utilisateur à un de ces matériaux (autre couleur de lueur) **survit** à « Relancer » tant que le nom est inchangé ; renommé, un nouveau est recréé.
+- Les matériaux sont partagés entre vaisseaux d'une même scène (modifier la lueur change tous les moteurs).
+- Le coût est d'une recherche par nom par surface (≤ 7) ; aucun changement du format projet (v5 : matériaux et faces y sont déjà).
+- Les panneaux sont des boîtes posées, pas des rainures : pas de booléen, donc pas de risque d'échec, mais un relief simple.

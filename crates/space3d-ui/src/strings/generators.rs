@@ -4,7 +4,7 @@
 //! the schema (see `space3d_gen::ParamDef::label_key`), so adding a generator only means adding
 //! its keys to the `.ftl` files; a test checks that none is missing.
 
-use space3d_core::ParamDef;
+use space3d_core::{ParamDef, Surface};
 use space3d_i18n::{t, t_args};
 
 /// A Generator-section text in the current language.
@@ -35,6 +35,15 @@ pub fn generator_text(text: GenText) -> String {
 /// Menu entry and default node name of generator `id`.
 pub fn generator_name(id: &str) -> String {
     t(&format!("gen-{id}"))
+}
+
+/// Names for the materials a generator's surface labels turn into (see
+/// `GeneratedMesh::named`).
+pub fn surface_names() -> Vec<(Surface, String)> {
+    Surface::ALL
+        .iter()
+        .map(|&s| (s, t(&format!("surface-{}", s.id()))))
+        .collect()
 }
 
 /// Label of a parameter of generator `generator`.

@@ -1,17 +1,19 @@
 //! "Ship": a blockout of a spacecraft — a lofted hull plus wings, engines and a bridge.
 //!
 //! Nose towards `+Z`, up is `+Y`, centred on the hull's length. The ship is left/right
-//! symmetric by construction (see `ship_hull` and `ship_parts`). Details, panels and lights
-//! come in P3.4.
+//! symmetric by construction (see `ship_hull` and `ship_parts`). `ship_details` adds panels,
+//! windows, antennas and navigation lights; faces carry a `Surface` label for the materials.
 
-use space3d_mesh::HalfEdgeMesh;
+use glam::DVec3;
 
 use crate::generator::{GenError, Generator};
 use crate::params::{ParamDef, ParamKind, Params};
 use crate::parts::MeshBuilder;
 use crate::rng::GenRng;
+use crate::ship_details::{antennas, nav_lights, panels, windows};
 use crate::ship_hull::{HULLS, Hull, HullParams};
 use crate::ship_parts::{WINGS, bridge, engines, wings};
+use crate::surface::Generated;
 
 /// The built-in ship generator.
 pub(crate) struct Ship;
@@ -115,6 +117,34 @@ const SCHEMA: &[ParamDef] = &[
         id: "bridge",
         kind: ParamKind::Bool { default: true },
     },
+    ParamDef {
+        id: "panels",
+        kind: ParamKind::Float {
+            min: 0.0,
+            max: 1.0,
+            default: 0.6,
+        },
+    },
+    ParamDef {
+        id: "windows",
+        kind: ParamKind::Float {
+            min: 0.0,
+            max: 1.0,
+            default: 0.5,
+        },
+    },
+    ParamDef {
+        id: "antennas",
+        kind: ParamKind::Int {
+            min: 0,
+            max: 4,
+            default: 1,
+        },
+    },
+    ParamDef {
+        id: "lights",
+        kind: ParamKind::Bool { default: true },
+    },
 ];
 
 impl Generator for Ship {
@@ -126,7 +156,7 @@ impl Generator for Ship {
         SCHEMA
     }
 
-    fn generate(&self, p: &Params, rng: &mut GenRng) -> Result<HalfEdgeMesh, GenError> {
+    fn generate(&self, p: &Params, rng: &mut GenRng) -> Result<Generated, GenError> {
         let hull = Hull::new(
             &HullParams {
                 kind: p.choice("hull"),
@@ -142,7 +172,7 @@ impl Generator for Ship {
         );
         let mut builder = MeshBuilder::new();
         builder.push(&hull.mesh()?, glam::DMat4::IDENTITY);
-        wings(
+        let wing_tip = wings(
             &mut builder,
             &hull,
             p.choice("wings"),
@@ -159,6 +189,17 @@ impl Generator for Ship {
         if p.bool("bridge") {
             bridge(&mut builder, &hull, rng)?;
         }
-        Ok(builder.build()?)
+        panels(&mut builder, &hull, p.float("panels"), rng)?;
+        windows(&mut builder, &hull, p.float("windows"), rng)?;
+        antennas(&mut builder, &hull, p.int("antennas") as u64, rng)?;
+        if p.bool("lights") {
+            // On the wing tip, else on the flank at the widest point.
+            let at = wing_tip.unwrap_or_else(|| {
+                let s = hull.at(0.5);
+                DVec3::new(s.hw, (s.top + s.bottom) * 0.5, s.z)
+            });
+            nav_lights(&mut builder, &hull, at)?;
+        }
+        Ok(builder.build_surfaces()?)
     }
 }

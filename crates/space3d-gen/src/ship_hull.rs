@@ -59,7 +59,7 @@ impl Section {
     }
 
     /// The eight ring vertices, counter-clockwise seen from `+Z`.
-    fn ring(&self) -> [DVec3; 8] {
+    pub(crate) fn ring(&self) -> [DVec3; 8] {
         let k = self.chamfer;
         let (a, hw) = (self.hw * (1.0 - k), self.hw);
         // Corners are cut by the same fraction of the half-height on top and bottom.

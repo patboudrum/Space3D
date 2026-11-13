@@ -163,7 +163,9 @@ impl Shell {
                 let id = scene.allocate_id();
                 let built = Recipe::new(generator, default_seed(id))
                     .map_err(|e| SceneError::Generation(e.to_string()))
-                    .and_then(|recipe| generate_mesh(&recipe).map(|mesh| (recipe, mesh)));
+                    .and_then(|recipe| {
+                        generate_mesh(&recipe).map(|g| (recipe, g.named(strings::surface_names())))
+                    });
                 let result = built.and_then(|(recipe, mesh)| {
                     // Generated models stand on the ground plane (y = 0) by construction.
                     let command = AddNode::new(
@@ -182,7 +184,8 @@ impl Shell {
                 result
             }
             EditRequest::SetGenerator { node, recipe } => {
-                let result = generate_mesh(&recipe).and_then(|mesh| {
+                let result = generate_mesh(&recipe).and_then(|g| {
+                    let mesh = g.named(strings::surface_names());
                     self.history
                         .execute(scene, SetGenerated::new(node, recipe, mesh))
                 });

@@ -11,6 +11,7 @@ use space3d_mesh::HalfEdgeMesh;
 use crate::generator::{GenError, Generator, find};
 use crate::params::Params;
 use crate::rng::{GenRng, fnv1a};
+use crate::surface::Generated;
 
 /// Generator id + seed + parameters + which of them re-roll must leave alone.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -69,12 +70,22 @@ impl Recipe {
 
     /// Builds the model. A pure function of the recipe (see [`Generator`]).
     pub fn generate(&self) -> Result<HalfEdgeMesh, GenError> {
+        self.generate_surfaces().map(|g| g.mesh)
+    }
+
+    /// Like [`Recipe::generate`], also returning the [`Surface`](crate::Surface) of every face.
+    pub fn generate_surfaces(&self) -> Result<Generated, GenError> {
         let recipe = self.validated()?;
-        let mesh = recipe
+        let generated = recipe
             .definition()?
             .generate(&recipe.params, &mut GenRng::new(recipe.seed))?;
-        mesh.validate()?;
-        Ok(mesh)
+        generated.mesh.validate()?;
+        if generated.surfaces.len() != generated.mesh.face_count() {
+            return Err(GenError::Recipe(
+                "the generator labelled the wrong number of faces".into(),
+            ));
+        }
+        Ok(generated)
     }
 
     /// The next variation: a new seed (unless locked) and new random values for every unlocked

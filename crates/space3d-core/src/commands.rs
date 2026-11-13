@@ -7,6 +7,7 @@ use crate::command::Command;
 use crate::modifiers::Evaluated;
 use crate::scene::{Node, NodeId, NodeKind, Scene, SceneError, Subtree, Transform};
 use crate::shared_mesh::SharedMesh;
+use crate::surface_style::{GeneratedMesh, Styled};
 
 /// Creates a node (id reserved beforehand with [`Scene::allocate_id`] so the caller knows it).
 #[derive(Debug, Clone)]
@@ -16,7 +17,8 @@ pub struct AddNode {
     kind: NodeKind,
     transform: Transform,
     parent: Option<NodeId>,
-    generated: Option<(Recipe, SharedMesh)>,
+    generated: Option<(Recipe, GeneratedMesh)>,
+    styled: Styled,
 }
 
 impl AddNode {
@@ -29,14 +31,15 @@ impl AddNode {
             transform: Transform::IDENTITY,
             parent: None,
             generated: None,
+            styled: Styled::default(),
         }
     }
 
     /// Makes the node a generated object: `mesh` (built from `recipe`, see
     /// [`generate_mesh`](crate::generate_mesh)) is its geometry and `recipe` stays attached so
     /// it can be re-rolled. The node must be a mesh node.
-    pub fn with_generated(mut self, recipe: Recipe, mesh: SharedMesh) -> Self {
-        self.generated = Some((recipe, mesh));
+    pub fn with_generated(mut self, recipe: Recipe, mesh: impl Into<GeneratedMesh>) -> Self {
+        self.generated = Some((recipe, mesh.into()));
         self
     }
 
@@ -61,18 +64,26 @@ impl Command for AddNode {
     fn apply(&mut self, scene: &mut Scene) -> Result<(), SceneError> {
         let mut node = Node::new(self.id, self.name.clone(), self.kind);
         node.transform = self.transform;
-        if let Some((recipe, mesh)) = &self.generated {
+        if let Some((recipe, generated)) = &self.generated {
             if !matches!(self.kind, NodeKind::Mesh(_)) {
                 return Err(SceneError::NotAMesh(self.id));
             }
-            node.edited = Some(mesh.clone());
+            node.edited = Some(generated.mesh.clone());
             node.generator = Some(recipe.clone());
+            node.face_materials = self.styled.apply(scene, generated)?;
+            node.material = self.styled.hull();
         }
-        scene.insert_subtree(self.parent, usize::MAX, vec![node])
+        let inserted = scene.insert_subtree(self.parent, usize::MAX, vec![node]);
+        if inserted.is_err() {
+            self.styled.undo(scene);
+        }
+        inserted
     }
 
     fn undo(&mut self, scene: &mut Scene) -> Result<(), SceneError> {
-        scene.remove_subtree(self.id).map(drop)
+        scene.remove_subtree(self.id).map(drop)?;
+        self.styled.undo(scene);
+        Ok(())
     }
 }
 

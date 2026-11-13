@@ -2,13 +2,13 @@
 //! generator — small, but it uses every kind of parameter and one random sub-stream per tier.
 
 use glam::{DMat4, DQuat, DVec3};
-use space3d_mesh::HalfEdgeMesh;
 use space3d_mesh::primitives::{cone, cuboid, cylinder};
 
 use crate::generator::{GenError, Generator};
 use crate::params::{ParamDef, ParamKind, Params};
 use crate::parts::MeshBuilder;
 use crate::rng::GenRng;
+use crate::surface::Generated;
 
 /// The built-in pylon generator.
 pub(crate) struct Pylon;
@@ -78,7 +78,7 @@ impl Generator for Pylon {
         SCHEMA
     }
 
-    fn generate(&self, p: &Params, rng: &mut GenRng) -> Result<HalfEdgeMesh, GenError> {
+    fn generate(&self, p: &Params, rng: &mut GenRng) -> Result<Generated, GenError> {
         let (tiers, height) = (p.int("tiers") as u64, p.float("tier_height"));
         let (taper, twist) = (p.float("taper"), p.float("twist").to_radians());
         let mut width = p.float("base_width");
@@ -124,6 +124,6 @@ impl Generator for Pylon {
             &cone(width * 0.3, spire_h, 8)?,
             DMat4::from_translation(DVec3::new(0.0, y + spire_h * 0.5, 0.0)),
         );
-        Ok(builder.build()?)
+        Ok(builder.build()?.into())
     }
 }

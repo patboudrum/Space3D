@@ -10,6 +10,9 @@
 //! Ship v1 (P3.3): the `ship` generator, a lofted hull with wings, engines and a bridge, symmetric
 //! left/right.
 //!
+//! Ship v2 (P3.4): panels, windows, antennas, navigation lights and engine glow; faces carry a
+//! [`Surface`] label the editor turns into materials.
+//!
 //! Headless and deterministic (CLAUDE.md): randomness comes only from [`GenRng`].
 
 mod generator;
@@ -21,8 +24,10 @@ mod recipe;
 mod rng;
 mod scatter;
 mod ship;
+mod ship_details;
 mod ship_hull;
 mod ship_parts;
+mod surface;
 
 pub use generator::{GenError, Generator, find, generators};
 pub use greeble_parts::GreebleStyle;
@@ -31,3 +36,4 @@ pub use parts::MeshBuilder;
 pub use recipe::Recipe;
 pub use rng::GenRng;
 pub use scatter::{MAX_PARTS, ScatterParams, Scattered, scatter};
+pub use surface::{Generated, Surface};

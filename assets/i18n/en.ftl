@@ -235,6 +235,17 @@ gen-ship-wing-span = Wing span
 gen-ship-engines = Engines
 gen-ship-engine-size = Engine size
 gen-ship-bridge = Bridge
+gen-ship-panels = Panels
+gen-ship-windows = Windows
+gen-ship-antennas = Antennas
+gen-ship-lights = Navigation lights
+surface-hull = Hull
+surface-trim = Panels and trim
+surface-window = Lit windows
+surface-port = Port light
+surface-starboard = Starboard light
+surface-glow = Engine glow
+surface-beacon = Beacon
 
 # Greebles / kitbash (P3.2)
 greeble-title = Greebles

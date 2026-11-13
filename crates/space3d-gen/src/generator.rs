@@ -1,12 +1,13 @@
 //! The [`Generator`] trait and the registry of built-in generators.
 
-use space3d_mesh::{HalfEdgeMesh, MeshError};
+use space3d_mesh::MeshError;
 use thiserror::Error;
 
 use crate::params::{ParamDef, ParamError, Params};
 use crate::pylon::Pylon;
 use crate::rng::GenRng;
 use crate::ship::Ship;
+use crate::surface::Generated;
 
 /// Why a generation failed. Never a panic: the editor reports it and keeps the scene as it was.
 #[derive(Debug, Error, Clone, PartialEq)]
@@ -50,7 +51,7 @@ pub trait Generator: Sync {
     fn schema(&self) -> &'static [ParamDef];
 
     /// Builds the model. `params` is already normalised against [`Generator::schema`].
-    fn generate(&self, params: &Params, rng: &mut GenRng) -> Result<HalfEdgeMesh, GenError>;
+    fn generate(&self, params: &Params, rng: &mut GenRng) -> Result<Generated, GenError>;
 }
 
 static PYLON: Pylon = Pylon;

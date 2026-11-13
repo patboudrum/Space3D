@@ -9,14 +9,15 @@ use crate::material::MaterialId;
 use crate::modifiers::Evaluated;
 use crate::scene::{NodeId, NodeKind, Scene, SceneError};
 use crate::shared_mesh::SharedMesh;
+use crate::surface_style::{GeneratedMesh, Styled};
 
 /// Runs the generator of `recipe` and wraps the result for the scene. The scene is not touched:
 /// pass the result to [`AddNode::with_generated`](crate::AddNode::with_generated) or
 /// [`SetGenerated`].
-pub fn generate_mesh(recipe: &Recipe) -> Result<SharedMesh, SceneError> {
+pub fn generate_mesh(recipe: &Recipe) -> Result<GeneratedMesh, SceneError> {
     recipe
-        .generate()
-        .map(SharedMesh::new)
+        .generate_surfaces()
+        .map(|g| GeneratedMesh::new(SharedMesh::new(g.mesh), g.surfaces))
         .map_err(|e| SceneError::Generation(e.to_string()))
 }
 
@@ -27,11 +28,13 @@ struct Replaced {
     mesh: Option<SharedMesh>,
     evaluated: Option<Evaluated>,
     face_materials: BTreeMap<u32, MaterialId>,
+    material: Option<MaterialId>,
 }
 
 /// Replaces a generated node's recipe and mesh (re-roll, parameter change). The modifier stack
 /// and the object's material are kept; per-face materials are dropped because the faces of the
-/// new mesh are unrelated to the old ones.
+/// new mesh are unrelated to the old ones, then rebuilt from the new mesh's surface labels (see
+/// [`GeneratedMesh`]).
 ///
 /// Refused, leaving the scene untouched, if the node is missing or does not come from a generator
 /// (turning a hand-made object into a generated one would silently destroy it).
@@ -39,17 +42,19 @@ struct Replaced {
 pub struct SetGenerated {
     id: NodeId,
     recipe: Recipe,
-    mesh: SharedMesh,
+    generated: GeneratedMesh,
+    styled: Styled,
     old: Option<Replaced>,
 }
 
 impl SetGenerated {
     /// Makes `recipe` / `mesh` (see [`generate_mesh`]) the content of node `id`.
-    pub fn new(id: NodeId, recipe: Recipe, mesh: SharedMesh) -> Self {
+    pub fn new(id: NodeId, recipe: Recipe, mesh: impl Into<GeneratedMesh>) -> Self {
         Self {
             id,
             recipe,
-            mesh,
+            generated: mesh.into(),
+            styled: Styled::default(),
             old: None,
         }
     }
@@ -68,15 +73,34 @@ impl Command for SetGenerated {
         let old_recipe = node.generator.take().ok_or_else(|| {
             SceneError::Generation("the object does not come from a generator".into())
         })?;
-        self.old = Some(Replaced {
+        let old = Replaced {
             recipe: old_recipe,
-            mesh: node.edited.replace(self.mesh.clone()),
+            mesh: node.edited.replace(self.generated.mesh.clone()),
             evaluated: node.evaluated.take(),
             face_materials: std::mem::take(&mut node.face_materials),
-        });
+            material: node.material,
+        };
         node.generator = Some(self.recipe.clone());
         node.refresh_evaluation();
-        Ok(())
+        // Materials are added after the node is borrowed; a failure puts everything back.
+        match self.styled.apply(scene, &self.generated) {
+            Ok(faces) => {
+                let node = scene.node_mut(self.id)?;
+                node.face_materials = faces;
+                // The user's own choice of object material wins over the hull look.
+                node.material = old.material.or(self.styled.hull());
+                self.old = Some(old);
+                Ok(())
+            }
+            Err(e) => {
+                let node = scene.node_mut(self.id)?;
+                node.generator = Some(old.recipe);
+                node.edited = old.mesh;
+                node.evaluated = old.evaluated;
+                node.face_materials = old.face_materials;
+                Err(e)
+            }
+        }
     }
 
     fn undo(&mut self, scene: &mut Scene) -> Result<(), SceneError> {
@@ -86,6 +110,8 @@ impl Command for SetGenerated {
         node.edited = old.mesh;
         node.evaluated = old.evaluated;
         node.face_materials = old.face_materials;
+        node.material = old.material;
+        self.styled.undo(scene);
         Ok(())
     }
 }
