@@ -22,6 +22,9 @@
 //! City layout (P3.7): [`city_layout`] places thousands of buildings as [`Placement`]s (position,
 //! turn, scale, prototype index) for GPU instancing.
 //!
+//! City node (P3.7b): the `city` generator (its mesh is the ground) and [`city_model`], which
+//! builds the building prototypes and placements a viewport instances.
+//!
 //! Headless and deterministic (CLAUDE.md): randomness comes only from [`GenRng`].
 
 mod building;
@@ -29,6 +32,8 @@ mod building_facade;
 mod building_span;
 mod building_tower;
 mod city;
+mod city_generator;
+mod city_model;
 mod generator;
 mod greeble_parts;
 mod params;
@@ -45,6 +50,8 @@ mod ship_parts;
 mod surface;
 
 pub use city::{CityParams, MAX_PLACEMENTS, Placement, city_layout};
+pub use city_generator::CITY_ID;
+pub use city_model::{CityModel, CityVariant, city_model};
 pub use generator::{GenError, Generator, find, generators};
 pub use greeble_parts::GreebleStyle;
 pub use params::{ParamDef, ParamError, ParamKind, ParamValue, Params};

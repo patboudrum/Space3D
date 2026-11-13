@@ -5,7 +5,8 @@ use std::sync::Arc;
 
 use glam::DMat4;
 use space3d_core::{
-    Evaluated, MaterialId, Node, NodeId, Scene, SharedMesh, Transform, evaluate_modifiers,
+    Evaluated, MaterialId, Node, NodeId, Recipe, Scene, SharedMesh, Surface, Transform,
+    evaluate_modifiers,
 };
 
 /// A transform being dragged: shown immediately, committed to the history on release.
@@ -32,6 +33,44 @@ pub struct SceneObject {
     pub material: Option<MaterialId>,
     /// Material override of each face of `mesh`, for objects that paint faces differently.
     pub face_materials: Option<Arc<[Option<MaterialId>]>>,
+}
+
+/// A city node: the viewport draws its buildings by instancing (its ground is a normal
+/// [`SceneObject`]). The buildings are rebuilt from `recipe` only when it changes.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SceneCity {
+    /// The scene node.
+    pub node: NodeId,
+    /// What to build: generator `city`, seed and parameters.
+    pub recipe: Recipe,
+    /// Local-to-world matrix of the city (with the live gizmo preview).
+    pub world: DMat4,
+    /// Material of the building hulls (the node's own).
+    pub material: Option<MaterialId>,
+    /// Material of every other surface of the buildings (windows, beacons...).
+    pub surfaces: Vec<(Surface, MaterialId)>,
+}
+
+/// Every city node of the scene, in hierarchy order.
+pub(crate) fn collect_cities(scene: &Scene, preview: Preview) -> Vec<SceneCity> {
+    scene
+        .walk()
+        .into_iter()
+        .filter_map(|(id, _)| {
+            let node = scene.node(id)?;
+            let recipe = node
+                .generator
+                .as_ref()
+                .filter(|r| r.generator == space3d_core::CITY_ID)?;
+            Some(SceneCity {
+                node: id,
+                recipe: recipe.clone(),
+                world: world_with_preview(scene, id, preview)?,
+                material: node.material,
+                surfaces: node.surface_materials.clone(),
+            })
+        })
+        .collect()
 }
 
 /// The per-face overrides of `node`, one entry per face of the *drawn* mesh (a modifier's copies

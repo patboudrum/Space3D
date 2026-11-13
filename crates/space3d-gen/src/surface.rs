@@ -37,6 +37,11 @@ impl Surface {
         Surface::Beacon,
     ];
 
+    /// The kind whose [`Surface::id`] is `id`.
+    pub fn from_id(id: &str) -> Option<Surface> {
+        Self::ALL.into_iter().find(|s| s.id() == id)
+    }
+
     /// Stable lowercase id (`snake_case`), the stem of the UI names of the matching materials.
     pub fn id(self) -> &'static str {
         match self {

@@ -165,3 +165,64 @@ fn a_generated_scene_survives_save_and_reload() {
         shell.scene().node(id).unwrap().generator
     );
 }
+
+#[test]
+fn adding_a_city_gives_a_ground_object_a_city_for_the_viewport_and_named_materials() {
+    let mut shell = shell();
+    shell.apply(EditRequest::AddGenerated {
+        generator: space3d_core::CITY_ID,
+        parent: None,
+    });
+    let id = shell.selection().unwrap();
+    assert_eq!(shell.scene().node(id).unwrap().name, "City");
+    assert!(shell.scene_objects().iter().any(|o| o.node == id), "ground");
+    let cities = shell.scene_cities();
+    assert_eq!(cities.len(), 1);
+    assert_eq!(cities[0].node, id);
+    assert!(cities[0].material.is_some(), "hull look");
+    let windows = cities[0]
+        .surfaces
+        .iter()
+        .find(|(s, _)| *s == space3d_core::Surface::Window)
+        .expect("window material")
+        .1;
+    let library = shell.materials();
+    let (_, material) = library.iter().find(|(m, _)| *m == windows).unwrap();
+    assert_eq!(
+        material.name, "Lit windows",
+        "named in the current language"
+    );
+
+    // The same city as a plain mesh node is not instanced, and undo takes the city away.
+    shell.undo();
+    assert!(shell.scene_cities().is_empty());
+    shell.redo();
+    assert_eq!(shell.scene_cities().len(), 1);
+}
+
+#[test]
+fn a_city_follows_its_node_while_it_is_dragged_and_stops_with_the_generator() {
+    let mut shell = shell();
+    shell.apply(EditRequest::AddGenerated {
+        generator: space3d_core::CITY_ID,
+        parent: None,
+    });
+    let id = shell.selection().unwrap();
+    let moved = space3d_core::Transform::from_translation(glam::DVec3::new(50.0, 0.0, 0.0));
+    shell.preview = Some((id, moved));
+    assert_eq!(shell.scene_cities()[0].world.w_axis.x, 50.0);
+    shell.preview = None;
+    // Editing the ground by hand detaches the recipe: no more buildings.
+    let mesh = shell
+        .scene()
+        .node(id)
+        .unwrap()
+        .base_shared_mesh()
+        .unwrap()
+        .clone();
+    shell
+        .history
+        .execute(&mut shell.scene, space3d_core::SetMesh::new(id, mesh))
+        .unwrap();
+    assert!(shell.scene_cities().is_empty());
+}

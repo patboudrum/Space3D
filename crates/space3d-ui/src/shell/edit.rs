@@ -12,7 +12,7 @@ use space3d_core::{PrimitiveKind, Recipe};
 
 use super::Shell;
 use crate::outliner::EditRequest;
-use crate::scene_objects::{self, SceneObject};
+use crate::scene_objects::{self, SceneCity, SceneObject};
 use crate::strings;
 use crate::viewport::ViewportView;
 
@@ -244,6 +244,11 @@ impl Shell {
             self.preview,
             &self.face_preview,
         )
+    }
+
+    /// City nodes whose buildings the viewport draws by instancing.
+    pub fn scene_cities(&self) -> Vec<SceneCity> {
+        scene_objects::collect_cities(&self.scene, self.preview)
     }
 
     /// The material library as the viewport must draw it (with the live edit applied), by id.

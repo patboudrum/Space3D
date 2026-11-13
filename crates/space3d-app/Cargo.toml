@@ -15,12 +15,14 @@ name = "space3d"
 path = "src/main.rs"
 
 [dependencies]
+space3d-gen = { path = "../space3d-gen" }
 space3d-io = { path = "../space3d-io" }
 space3d-platform = { path = "../space3d-platform" }
 space3d-render = { path = "../space3d-render" }
 space3d-ui = { path = "../space3d-ui" }
 anyhow.workspace = true
 egui.workspace = true
+glam.workspace = true
 egui-wgpu.workspace = true
 egui-winit.workspace = true
 pollster.workspace = true
@@ -29,3 +31,6 @@ tracing-subscriber.workspace = true
 wgpu.workspace = true
 winit.workspace = true
 png.workspace = true
+
+[dev-dependencies]
+space3d-core = { path = "../space3d-core" }

@@ -4,11 +4,12 @@ use space3d_mesh::MeshError;
 use thiserror::Error;
 
 use crate::building::Building;
+use crate::city_generator::City;
 use crate::params::{ParamDef, ParamError, Params};
 use crate::pylon::Pylon;
 use crate::rng::GenRng;
 use crate::ship::Ship;
-use crate::surface::Generated;
+use crate::surface::{Generated, Surface};
 
 /// Why a generation failed. Never a panic: the editor reports it and keeps the scene as it was.
 #[derive(Debug, Error, Clone, PartialEq)]
@@ -53,15 +54,22 @@ pub trait Generator: Sync {
 
     /// Builds the model. `params` is already normalised against [`Generator::schema`].
     fn generate(&self, params: &Params, rng: &mut GenRng) -> Result<Generated, GenError>;
+
+    /// Surfaces the editor must have materials for even though no face of the generated mesh
+    /// carries them (a city's mesh is its ground, its buildings are drawn separately).
+    fn extra_surfaces(&self) -> &'static [Surface] {
+        &[]
+    }
 }
 
 static PYLON: Pylon = Pylon;
 static SHIP: Ship = Ship;
 static BUILDING: Building = Building;
+static CITY: City = City;
 
 /// Every built-in generator, in menu order.
 pub fn generators() -> &'static [&'static dyn Generator] {
-    static ALL: [&dyn Generator; 3] = [&PYLON, &SHIP, &BUILDING];
+    static ALL: [&dyn Generator; 4] = [&PYLON, &SHIP, &BUILDING, &CITY];
     &ALL
 }
 

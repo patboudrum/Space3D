@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use space3d_gen::Recipe;
+use space3d_gen::{Recipe, Surface};
 
 use crate::command::Command;
 use crate::material::MaterialId;
@@ -15,10 +15,12 @@ use crate::surface_style::{GeneratedMesh, Styled};
 /// pass the result to [`AddNode::with_generated`](crate::AddNode::with_generated) or
 /// [`SetGenerated`].
 pub fn generate_mesh(recipe: &Recipe) -> Result<GeneratedMesh, SceneError> {
+    let fail = |e: space3d_gen::GenError| SceneError::Generation(e.to_string());
+    let extra = recipe.definition().map_err(fail)?.extra_surfaces();
     recipe
         .generate_surfaces()
-        .map(|g| GeneratedMesh::new(SharedMesh::new(g.mesh), g.surfaces))
-        .map_err(|e| SceneError::Generation(e.to_string()))
+        .map(|g| GeneratedMesh::new(SharedMesh::new(g.mesh), g.surfaces).with_extra(extra))
+        .map_err(fail)
 }
 
 /// What [`SetGenerated`] replaced, to put it back on undo.
@@ -29,6 +31,7 @@ struct Replaced {
     evaluated: Option<Evaluated>,
     face_materials: BTreeMap<u32, MaterialId>,
     material: Option<MaterialId>,
+    surface_materials: Vec<(Surface, MaterialId)>,
 }
 
 /// Replaces a generated node's recipe and mesh (re-roll, parameter change). The modifier stack
@@ -79,6 +82,7 @@ impl Command for SetGenerated {
             evaluated: node.evaluated.take(),
             face_materials: std::mem::take(&mut node.face_materials),
             material: node.material,
+            surface_materials: std::mem::take(&mut node.surface_materials),
         };
         node.generator = Some(self.recipe.clone());
         node.refresh_evaluation();
@@ -87,6 +91,7 @@ impl Command for SetGenerated {
             Ok(faces) => {
                 let node = scene.node_mut(self.id)?;
                 node.face_materials = faces;
+                node.surface_materials = self.styled.by_surface();
                 // The user's own choice of object material wins over the hull look.
                 node.material = old.material.or(self.styled.hull());
                 self.old = Some(old);
@@ -98,6 +103,7 @@ impl Command for SetGenerated {
                 node.edited = old.mesh;
                 node.evaluated = old.evaluated;
                 node.face_materials = old.face_materials;
+                node.surface_materials = old.surface_materials;
                 Err(e)
             }
         }
@@ -111,6 +117,7 @@ impl Command for SetGenerated {
         node.evaluated = old.evaluated;
         node.face_materials = old.face_materials;
         node.material = old.material;
+        node.surface_materials = old.surface_materials;
         self.styled.undo(scene);
         Ok(())
     }

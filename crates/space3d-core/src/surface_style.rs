@@ -21,6 +21,7 @@ pub struct GeneratedMesh {
     pub mesh: SharedMesh,
     surfaces: Arc<[Surface]>,
     names: Arc<[(Surface, String)]>,
+    extra: Arc<[Surface]>,
 }
 
 impl GeneratedMesh {
@@ -30,7 +31,15 @@ impl GeneratedMesh {
             mesh,
             surfaces: surfaces.into(),
             names: Arc::new([]),
+            extra: Arc::new([]),
         }
+    }
+
+    /// Also asks for the materials of `surfaces`, though no face of the mesh carries them (the
+    /// buildings of a city are drawn apart from its ground).
+    pub fn with_extra(mut self, surfaces: &[Surface]) -> Self {
+        self.extra = surfaces.into();
+        self
     }
 
     /// Sets the display name of the material of each surface (user-facing text, so the caller
@@ -53,7 +62,10 @@ impl GeneratedMesh {
     }
 
     fn needs_materials(&self) -> bool {
-        self.surfaces.iter().any(|&s| s != Surface::Hull)
+        self.surfaces
+            .iter()
+            .chain(&*self.extra)
+            .any(|&s| s != Surface::Hull)
     }
 }
 
@@ -127,6 +139,11 @@ impl Styled {
             .collect())
     }
 
+    /// Material of each surface the style resolved (empty when the mesh needs none).
+    pub fn by_surface(&self) -> Vec<(Surface, MaterialId)> {
+        self.by_surface.clone()
+    }
+
     /// The material of the hull, if the style has one.
     pub fn hull(&self) -> Option<MaterialId> {
         self.by_surface
@@ -143,7 +160,12 @@ impl Styled {
     }
 
     fn resolve(&mut self, scene: &mut Scene, generated: &GeneratedMesh) -> Result<(), SceneError> {
-        let mut used: Vec<Surface> = generated.surfaces().to_vec();
+        let mut used: Vec<Surface> = generated
+            .surfaces()
+            .iter()
+            .chain(&*generated.extra)
+            .copied()
+            .collect();
         used.sort();
         used.dedup();
         for surface in used {

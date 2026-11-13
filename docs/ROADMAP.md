@@ -35,7 +35,7 @@ Phases marquées *(ajoutée)* : détail non précisé dans le prompt initial, à
 - [x] **P3.5** Presets de style (militaire, cargo, élégant/rétro, alien). DoD : 4 presets reconnaissables. *(ADR-0020 ; `Recipe::with_preset`, 4 boutons « Style » dans le panneau Générateur)*
 - [x] **P3.6** Bâtiments / mégastructures. DoD : tours, arches, ponts, blocs modulaires. *(ADR-0021 ; générateur `building` : 4 types, fenêtres éclairées, bandeaux, balises)*
 - [x] **P3.7** Ville par instanciation + LOD. DoD : 100k+ instances fluides. *(ADR-0022 ; `city_layout` dans `space3d-gen`, `render_instanced` avec culling + LOD dans `space3d-render` ; 110 000 bâtiments en ≈ 3 ms/image sur RADV ; moteur seulement, sans nœud de scène)*
-- [ ] **P3.7b** Ville dans la scène *(mini-phase ajoutée à la demande de l'utilisateur lors du découpage de P3.7)*. DoD : Ajouter → Ville depuis l'app ; nœud « Ville » (paramètres + graine, format projet v6), variantes de bâtiments + LOD générés, panneau de paramètres FR/EN, 100k+ bâtiments visibles et fluides dans le viewport.
+- [x] **P3.7b** Ville dans la scène *(mini-phase ajoutée à la demande de l'utilisateur lors du découpage de P3.7)*. DoD : Ajouter → Ville depuis l'app ; nœud « Ville » (paramètres + graine, format projet v6), variantes de bâtiments + LOD générés, panneau de paramètres FR/EN, 100k+ bâtiments visibles et fluides dans le viewport. *(ADR-0023 ; générateur `city` dont le maillage est le sol, bâtiments instanciés par `CityLayer` dans `space3d-app`, projet v6)*
 - [ ] **P3.8** Générateur de robots. DoD : humanoïde/mécha/drone depuis bibliothèque de pièces.
 
 ## Step 4 — Space kit (`step-4-spacekit`)

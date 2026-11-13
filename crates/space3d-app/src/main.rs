@@ -2,6 +2,7 @@
 
 mod app;
 mod autosave;
+mod city;
 mod fsutil;
 mod gpu;
 mod layout_store;

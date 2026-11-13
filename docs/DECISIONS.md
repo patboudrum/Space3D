@@ -480,3 +480,25 @@ P3.7 : « ville par instanciation + LOD, 100k+ instances fluides ». Un bâtimen
 - Le LOD « boîte » perd les matériaux par face (un seul matériau) ; le LOD intermédiaire est un maillage généré sans fenêtres.
 - Le seuil en pixels dépend de la hauteur de la fenêtre : l'appelant règle `min_pixels` pour une fenêtre normale (≈ 1 000 px).
 - Les instances n'ont pas encore de tampon persistant : tout est reconstruit chaque image (suffisant jusqu'à ≈ 10⁵–10⁶).
+
+
+## ADR-0023 — Nœud « Ville » : une recette `city` dont le maillage est le sol, bâtiments instanciés dans le viewport
+
+- **Date** : 2026-11-13
+- **Statut** : Accepté (aucune dépendance ajoutée ; `space3d-app` dépend maintenant de `space3d-gen` et de `glam`, crates internes / déjà vérifiées)
+
+### Contexte
+P3.7 a livré le moteur (plan de ville + rendu instancié, ADR-0022) mais rien dans la scène. P3.7b doit permettre « Ajouter → Ville », un projet qui se sauvegarde et se recharge (paramètres + graine, jamais 100 000 positions), un panneau FR/EN et un viewport fluide.
+
+### Décision
+- **La ville est un générateur comme les autres** (`city`, dans `generators()`), donc recette (`Recipe`), graine, verrous, re-roll, panneau Générateur **construit depuis le schéma**, annulation et textes `gen-city-*` sans nouveau widget ni nouvelle commande. Son **maillage est le sol** : une dalle sous la ville (6 faces, quelle que soit la taille) qui sert de support à la sélection, au gizmo, au surlignage et à la sauvegarde. Modifier le maillage à la main détache la recette (comportement général) : le sol reste, les bâtiments disparaissent.
+- **Les bâtiments ne sont pas dans le maillage** : `space3d_gen::city_model(&recipe)` construit les prototypes (`CityVariant` : niveau complet avec fenêtres / bandeaux / balises étiquetés, niveau « nu » de même silhouette) et les `Placement`s. Le prototype `i` a sa propre hauteur (de `min_height` à `max_height`, plafonnée à 120 comme le générateur de bâtiments), et l'échelle verticale de chaque placement est recalculée par rapport à elle, pour que les fenêtres gardent leurs proportions. Schéma : `blocks` (1–250), `lots` (1–4), `variants` (1–16), `lot_size`, `street_width`, `min_height`, `max_height`, `vacancy` ; 250 × 250 × 4 × 4 = 10⁶ parcelles = le garde-fou de P3.7, donc **toute combinaison du schéma est valide** (une relance tire chaque paramètre indépendamment ; les deux hauteurs peuvent se croiser, la plus basse est le minimum). La largeur du prototype (0,76 × la parcelle) est dérivée, pas exposée.
+- **Matériaux** : `Generator::extra_surfaces()` demande les matériaux de surfaces qu'aucune face du sol ne porte (Hull, Trim, Window, Beacon) ; ils sont créés **par nom** dans la même étape d'annulation, comme pour les vaisseaux. Le lien surface → matériau est désormais **conservé sur le nœud** (`Node::surface_materials`) : le viewport ne cherche pas les matériaux par leur nom (renommer un matériau ou changer de langue ne doit pas casser une ville).
+- **Format projet v6** : nouvelle recette `city` (illisible pour une v5 : « générateur inconnu ») + champ optionnel `surface_materials` (`[["window", 3], …]`, refusé si surface ou matériau inconnu, ou sans générateur). Migration 5 → 6 sans changement de structure. Un fichier de ville fait ≈ 5 Ko.
+- **Viewport (`space3d-app::city`)** : un `CityLayer` garde, par nœud, le modèle construit **hors du fil d'interface** (`std::thread`, résultat par canal ; remplacer le récepteur abandonne le calcul en cours), téléversé une fois (clés de maillage dans un espace à part `≥ 2⁶²`) ; la scène précédente reste affichée pendant le calcul (pas de clignotement) ; seule la matrice du nœud recalcule les instances (déplacement au gizmo, ≈ 10 ms pour 10⁵). Seuils de LOD en **fraction de la hauteur de la fenêtre** (complet ≥ 18 %, nu ≥ 3 %, boîte ≥ 1,5 px) donc indépendants de la résolution. Une ville vue pour la première fois cadre la caméra de l'extérieur (sinon 1 500 unités de large resteraient hors du champ par défaut).
+- Le calcul coûte ≈ 25 ms pour 97 000 bâtiments (6 prototypes × 2 niveaux, mode `dev` optimisé) : le fil séparé protège surtout les très grandes villes (≈ 10⁶).
+
+### Conséquences
+- Pas de sélection ni de contour des bâtiments (un clic sélectionne la ville par son sol), pas d'ombres ; le niveau « nu » et la boîte perdent les fenêtres éclairées (une ville lointaine est sombre).
+- Pas encore de progression ni d'annulation explicite du calcul (le dernier changement gagne ; les anciens calculs se terminent en tâche de fond).
+- Le tampon d'instances est toujours reconstruit à chaque image (ADR-0022).

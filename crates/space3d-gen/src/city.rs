@@ -73,11 +73,11 @@ impl CityParams {
     }
 
     /// Distance between the centres of two neighbouring blocks.
-    fn block_pitch(&self) -> f64 {
+    pub(crate) fn block_pitch(&self) -> f64 {
         f64::from(self.lots) * self.lot_size + self.street_width
     }
 
-    fn check(&self) -> Result<(), GenError> {
+    pub(crate) fn check(&self) -> Result<(), GenError> {
         let bad = |what: &str| Err(GenError::Recipe(format!("invalid city: {what}")));
         if !(1..=512).contains(&self.blocks) {
             return bad("blocks must be in 1..=512");

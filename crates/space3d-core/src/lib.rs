@@ -42,7 +42,7 @@ pub use project::{
 };
 pub use scene::{Node, NodeId, NodeKind, Scene, SceneError, Subtree, Transform};
 pub use shared_mesh::SharedMesh;
-pub use space3d_gen::Surface;
+pub use space3d_gen::{CITY_ID, Surface};
 pub use space3d_gen::{Generator, ParamDef, ParamKind, ParamValue, Params, Recipe, generators};
 pub use space3d_gen::{GreebleStyle, MAX_PARTS, ScatterParams};
 pub use space3d_gen::{Preset, presets_for};

@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use glam::{DMat4, DQuat, DVec3};
 use thiserror::Error;
 
-use space3d_gen::Recipe;
+use space3d_gen::{Recipe, Surface};
 use space3d_mesh::{HalfEdgeMesh, Modifier};
 
 use crate::material::{Material, MaterialId};
@@ -113,6 +113,10 @@ pub struct Node {
     /// How the base mesh was generated, if it still is the output of a generator. Editing the
     /// mesh by hand (or a boolean) detaches it: the recipe would no longer describe the mesh.
     pub generator: Option<Recipe>,
+    /// Material the generator's surface labels turned into, as chosen when the object was
+    /// generated. Objects drawn apart from their mesh (a city's buildings) look their materials
+    /// up here; renaming a material does not break the link.
+    pub surface_materials: Vec<(Surface, MaterialId)>,
 }
 
 impl Node {
@@ -131,6 +135,7 @@ impl Node {
             material: None,
             face_materials: BTreeMap::new(),
             generator: None,
+            surface_materials: Vec::new(),
         }
     }
 

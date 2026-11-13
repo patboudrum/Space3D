@@ -168,8 +168,12 @@ impl App {
         if let Some(frame) = shell.take_viewport_frame() {
             let first_render = !run.viewport.has_texture();
             let objects = shell.scene_objects();
+            let cities = shell.scene_cities();
             let materials = shell.materials();
-            shell.set_viewport_texture(run.viewport.update(&frame, &objects, &materials));
+            shell.set_viewport_texture(run.viewport.update(&frame, &objects, &cities, &materials));
+            if run.viewport.city_busy() {
+                self.ctx.request_repaint(); // a city is being built: look again when it lands
+            }
             // The panel learns the texture id and the camera (picking, gizmos) after this frame.
             if shell.set_viewport_view(run.viewport.view()) || first_render {
                 self.ctx.request_repaint();

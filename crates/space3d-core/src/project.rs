@@ -5,7 +5,7 @@
 //! Layout of a file (pretty-printed JSON, UTF-8):
 //!
 //! ```json
-//! { "format": "space3d-project", "version": 5, "app_version": "0.1.0",
+//! { "format": "space3d-project", "version": 6, "app_version": "0.1.0",
 //!   "scene": { "next_id": 3, "nodes": [ { "id": 0, "parent": null, ... } ] } }
 //! ```
 //!
@@ -32,7 +32,7 @@ use crate::shared_mesh::SharedMesh;
 /// Value of the `format` field of every project file.
 pub const PROJECT_FORMAT: &str = "space3d-project";
 /// Version written by this build.
-pub const PROJECT_VERSION: u32 = 5;
+pub const PROJECT_VERSION: u32 = 6;
 /// Oldest version this build can still read (older ones are rejected, see [`ProjectError::TooOld`]).
 pub const MIN_SUPPORTED_VERSION: u32 = 1;
 
@@ -85,7 +85,7 @@ type Migration = fn(&mut Value) -> Result<(), String>;
 
 /// `MIGRATIONS[i]` upgrades version `MIN_SUPPORTED_VERSION + i` to the next one.
 /// One function per format change.
-const MIGRATIONS: &[Migration] = &[v1_to_v2, v2_to_v3, v3_to_v4, v4_to_v5];
+const MIGRATIONS: &[Migration] = &[v1_to_v2, v2_to_v3, v3_to_v4, v4_to_v5, v5_to_v6];
 
 /// Version 2 added the optional `mesh` field of a node (an edited mesh). Version 1 documents are
 /// valid version 2 documents as they are.
@@ -109,6 +109,13 @@ fn v3_to_v4(_doc: &mut Value) -> Result<(), String> {
 /// Version 5 added the optional `generator` recipe of a node. Version 4 documents are valid
 /// version 5 documents as they are.
 fn v4_to_v5(_doc: &mut Value) -> Result<(), String> {
+    Ok(())
+}
+
+/// Version 6 added the `city` generator and the optional `surface_materials` of a node. Version 5
+/// documents are valid version 6 documents as they are (a version 5 build cannot read a city,
+/// hence the new version).
+fn v5_to_v6(_doc: &mut Value) -> Result<(), String> {
     Ok(())
 }
 
@@ -161,6 +168,9 @@ struct NodeDoc {
     /// How the mesh was generated (format version 5); the mesh itself is stored in `mesh`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     generator: Option<Recipe>,
+    /// Materials the generator's surface labels turned into (format version 6).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    surface_materials: Vec<SurfaceDoc>,
 }
 
 /// An edited mesh as polygons: positions and faces (vertex indices, counter-clockwise).
@@ -251,6 +261,7 @@ pub fn scene_to_json(scene: &Scene) -> Result<String, ProjectError> {
                 .map(|(&face, id)| [face, id.raw()])
                 .collect(),
             generator: node.generator.clone(),
+            surface_materials: surface_doc::to_doc(&node.surface_materials),
         });
     }
     let file = File {
@@ -390,6 +401,15 @@ fn build_scene(data: SceneDoc) -> Result<Scene, ProjectError> {
             );
         }
         assign_materials(&scene, &mut node, &n)?;
+        if !n.surface_materials.is_empty() {
+            if node.generator.is_none() {
+                return Err(ProjectError::Invalid(format!(
+                    "node {} has surface materials but no generator",
+                    n.id
+                )));
+            }
+            node.surface_materials = surface_doc::from_doc(&scene, n.id, &n.surface_materials)?;
+        }
         node.transform = Transform {
             translation: DVec3::from_array(n.translation),
             rotation,
@@ -435,6 +455,8 @@ fn assign_materials(scene: &Scene, node: &mut Node, doc: &NodeDoc) -> Result<(),
 
 mod material_doc;
 mod modifier_doc;
+mod surface_doc;
+use surface_doc::SurfaceDoc;
 
 #[cfg(test)]
 mod tests;

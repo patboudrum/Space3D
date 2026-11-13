@@ -72,6 +72,7 @@ impl Command for AddNode {
             node.generator = Some(recipe.clone());
             node.face_materials = self.styled.apply(scene, generated)?;
             node.material = self.styled.hull();
+            node.surface_materials = self.styled.by_surface();
         }
         let inserted = scene.insert_subtree(self.parent, usize::MAX, vec![node]);
         if inserted.is_err() {

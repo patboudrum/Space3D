@@ -5,7 +5,11 @@ use std::collections::HashMap;
 
 use egui_wgpu::RenderState;
 use space3d_render::{Camera, DrawObject, MaterialParams, MeshKey, ViewportRenderer};
-use space3d_ui::{Material, MaterialId, SceneObject, TextureId, ViewportFrame, ViewportView};
+use space3d_ui::{
+    Material, MaterialId, SceneCity, SceneObject, TextureId, ViewportFrame, ViewportView,
+};
+
+use crate::city::CityLayer;
 
 /// Owns the camera and the offscreen renderer of the (single, shared) 3D viewport.
 pub struct ViewportBridge {
@@ -13,6 +17,7 @@ pub struct ViewportBridge {
     renderer: ViewportRenderer,
     camera: Camera,
     texture: Option<TextureId>,
+    cities: CityLayer,
 }
 
 impl ViewportBridge {
@@ -24,12 +29,18 @@ impl ViewportBridge {
             renderer,
             camera: Camera::default(),
             texture: None,
+            cities: CityLayer::default(),
         }
     }
 
     /// Whether an egui texture is bound yet (false before the first render).
     pub fn has_texture(&self) -> bool {
         self.texture.is_some()
+    }
+
+    /// Whether a city is still being built (the view must be redrawn when it is ready).
+    pub fn city_busy(&self) -> bool {
+        self.cities.busy()
     }
 
     /// The camera as the UI needs it for picking and gizmos.
@@ -50,6 +61,7 @@ impl ViewportBridge {
         &mut self,
         frame: &ViewportFrame,
         objects: &[SceneObject],
+        cities: &[SceneCity],
         materials: &[(MaterialId, Material)],
     ) -> Option<TextureId> {
         if frame.reset {
@@ -101,11 +113,21 @@ impl ViewportBridge {
                 }
             })
             .collect();
+        let city_frame =
+            self.cities
+                .update(&mut self.renderer, cities, &index_of, frame.size_px[1]);
+        if let Some(focus) = city_frame.focus {
+            // A city is far larger than the default view: look at it from outside.
+            self.camera.target = focus.center;
+            self.camera.distance = focus.extent * 1.5;
+        }
         // Meshes nobody draws any more (replaced by an edit, deleted) free their GPU buffers;
         // an undo uploads them again.
+        self.renderer.retain_meshes(|key| {
+            draw.iter().any(|d| d.mesh == key) || city_frame.keep.contains(&key)
+        });
         self.renderer
-            .retain_meshes(|key| draw.iter().any(|d| d.mesh == key));
-        self.renderer.render(&self.camera, &draw);
+            .render_instanced(&self.camera, &draw, &city_frame.batches);
         self.texture
     }
 
