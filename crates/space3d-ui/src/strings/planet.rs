@@ -26,6 +26,12 @@ pub enum PlanetText {
     CloudsHint,
     CityLights,
     CityLightsHint,
+    Ring,
+    RingHint,
+    RingInner,
+    RingOuter,
+    RingRadiusHint,
+    RingColour,
 }
 
 /// The text for `text`.
@@ -51,6 +57,12 @@ pub fn planet(text: PlanetText) -> String {
         PlanetText::CloudsHint => "planet-clouds-hint",
         PlanetText::CityLights => "planet-city-lights",
         PlanetText::CityLightsHint => "planet-city-lights-hint",
+        PlanetText::Ring => "planet-ring",
+        PlanetText::RingHint => "planet-ring-hint",
+        PlanetText::RingInner => "planet-ring-inner",
+        PlanetText::RingOuter => "planet-ring-outer",
+        PlanetText::RingRadiusHint => "planet-ring-radius-hint",
+        PlanetText::RingColour => "planet-ring-colour",
     })
 }
 

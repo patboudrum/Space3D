@@ -1,7 +1,7 @@
 //! Planets in the scene (P4.2): added with a node, edited by one undoable command, saved in
-//! format v9, and refused when inconsistent.
+//! format v10, and refused when inconsistent.
 
-use glam::DVec3;
+use glam::{DQuat, DVec3};
 use serde_json::{Value, json};
 use space3d_core::{
     AddNode, History, NodeKind, PROJECT_VERSION, PlanetKind, PlanetParams, PrimitiveKind,
@@ -137,17 +137,21 @@ fn adding_an_invalid_planet_or_a_planet_group_is_refused() {
 }
 
 #[test]
-fn the_project_round_trips_every_kind_in_format_v9() {
+fn the_project_round_trips_every_kind_in_format_v10() {
     for kind in PlanetKind::ALL {
         let params = PlanetParams {
             relief: 0.123,
+            ring: 0.7,
+            ring_inner: 1.4,
+            ring_outer: 3.1,
+            ring_color: [0.9, 0.8, 0.1],
             ..PlanetParams::new(kind, 99).reroll()
         };
         let (scene, _, id) = with_planet(params);
         let text = scene_to_json(&scene).unwrap();
         let doc: Value = serde_json::from_str(&text).unwrap();
         assert_eq!(doc["version"], PROJECT_VERSION);
-        assert_eq!(PROJECT_VERSION, 9);
+        assert_eq!(PROJECT_VERSION, 10);
         assert_eq!(doc["scene"]["nodes"][0]["planet"]["kind"], kind.id());
         let back = scene_from_json(&text).unwrap();
         assert_eq!(planet(&back, id), Some(params), "{kind:?}");
@@ -157,7 +161,7 @@ fn the_project_round_trips_every_kind_in_format_v9() {
 
 fn document(planet: Value, kind: &str) -> String {
     json!({
-        "format": "space3d-project", "version": 9,
+        "format": "space3d-project", "version": 10,
         "scene": { "next_id": 1, "nodes": [{
             "id": 0, "parent": null, "name": "P", "kind": kind,
             "translation": [0.0, 0.0, 0.0], "rotation": [0.0, 0.0, 0.0, 1.0],
@@ -201,6 +205,32 @@ fn a_partial_planet_gets_defaults_and_a_bad_one_is_refused() {
         invalid(json!({ "kind": "gas", "clouds": -1.0 }), "sphere"),
         "clouds out of range"
     );
+    assert!(
+        invalid(json!({ "kind": "gas", "ring": 2.0 }), "sphere"),
+        "ring out of range"
+    );
+    assert!(
+        invalid(
+            json!({ "kind": "gas", "ring_inner": 2.0, "ring_outer": 2.05 }),
+            "sphere"
+        ),
+        "a ring needs some width"
+    );
+}
+
+#[test]
+fn a_version_9_planet_has_no_ring_and_a_moon_is_a_kind() {
+    let (scene, _, id) = with_planet(custom());
+    let mut doc: Value = serde_json::from_str(&scene_to_json(&scene).unwrap()).unwrap();
+    doc["version"] = json!(9);
+    let node = doc["scene"]["nodes"][0]["planet"].as_object_mut().unwrap();
+    for field in ["ring", "ring_inner", "ring_outer", "ring_color"] {
+        node.remove(field);
+    }
+    let old = planet(&scene_from_json(&doc.to_string()).unwrap(), id).unwrap();
+    assert_eq!(old.ring, 0.0, "no ring appears on an old planet");
+    assert_eq!(old.palette, custom().palette);
+    assert_eq!(PlanetKind::from_id("moon"), Some(PlanetKind::Moon));
 }
 
 #[test]
@@ -242,7 +272,8 @@ fn a_version_7_file_without_planets_still_loads() {
     assert_eq!(planet(&back, id), None, "an ordinary sphere");
 }
 
-/// Writes a demo project (one planet of each kind) to `$SPACE3D_DEMO_OUT`:
+/// Writes a demo project (a planet of each kind, a ringed giant and its moon) to
+/// `$SPACE3D_DEMO_OUT`:
 /// `SPACE3D_DEMO_OUT=/tmp/planetes.s3d cargo test -p space3d-core --test planet -- --ignored`.
 #[test]
 #[ignore = "writes a file"]
@@ -251,18 +282,38 @@ fn write_the_demo_project() {
         return;
     };
     let (mut scene, mut history) = (Scene::new(), History::default());
-    for (kind, seed, at, radius) in [
-        (PlanetKind::Terrestrial, 5, -2.5, 1.0),
-        (PlanetKind::Gas, 11, 0.0, 1.3),
-        (PlanetKind::Ice, 2, 2.5, 1.0),
+    let ringed = PlanetParams {
+        ring: 0.9,
+        ..PlanetParams::new(PlanetKind::Gas, 11)
+    };
+    for (planet, at, radius, tilt) in [
+        (
+            PlanetParams::new(PlanetKind::Terrestrial, 5),
+            (-4.2, 1.0, 0.0),
+            1.0,
+            0.0,
+        ),
+        (ringed, (0.0, 1.3, 0.0), 1.3, 0.45),
+        (
+            PlanetParams::new(PlanetKind::Ice, 2),
+            (4.2, 1.0, 0.0),
+            1.0,
+            0.0,
+        ),
+        (
+            PlanetParams::new(PlanetKind::Moon, 8),
+            (-2.5, 1.8, 1.2),
+            0.35,
+            0.0,
+        ),
     ] {
         let id = scene.allocate_id();
-        let add = AddNode::new(id, kind.id(), SPHERE)
-            .with_planet(PlanetParams::new(kind, seed))
+        let add = AddNode::new(id, planet.kind.id(), SPHERE)
+            .with_planet(planet)
             .with_transform(Transform {
-                translation: DVec3::new(at, radius, 0.0),
+                translation: DVec3::new(at.0, at.1, at.2),
+                rotation: DQuat::from_rotation_z(tilt),
                 scale: DVec3::splat(radius),
-                ..Transform::IDENTITY
             });
         history.execute(&mut scene, add).unwrap();
     }

@@ -15,10 +15,9 @@ pub fn atmosphere_shell(atmosphere: f32) -> f32 {
 }
 
 /// Density of the clouds along the unit vector `dir` (from the planet's centre, in its own
-/// space), in `0..=1`: 0 is clear sky, 1 is solid white. Gas giants have none (their bands are
-/// already clouds).
+/// space), in `0..=1`: 0 is clear sky, 1 is solid white. Gas giants and moons have none.
 pub fn cloud_density(planet: &PlanetParams, dir: [f32; 3]) -> f32 {
-    if planet.clouds <= 0.0 || !planet.kind.has_ground() {
+    if planet.clouds <= 0.0 || !planet.kind.has_clouds() {
         return 0.0;
     }
     let q = shifted(dir, planet.seed_offset(), planet.scale * 1.4, 31.0);

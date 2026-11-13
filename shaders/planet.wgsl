@@ -87,6 +87,53 @@ fn ice(dir: vec3<f32>) -> Surface {
     return s;
 }
 
+// Moon: craters of two sizes on a jittered grid, mirror of `moon_surface` in
+// `crates/space3d-spacekit/src/moon.rs`. Returns (height, rim brightness).
+fn halves(h: u32) -> vec2<f32> {
+    return vec2<f32>(f32(h & 0xFFFFu), f32(h >> 16u)) / 65535.0;
+}
+
+fn craters(q: vec3<f32>) -> vec2<f32> {
+    let base = vec3<i32>(floor(q - 0.5));
+    var height = 0.0;
+    var rim = 0.0;
+    for (var corner = 0; corner < 8; corner++) {
+        let cell = base + vec3<i32>(corner & 1, (corner >> 1u) & 1, (corner >> 2u) & 1);
+        let xy = halves(hash3(cell));
+        let zw = halves(hash3(cell + vec3<i32>(101, 211, 307)));
+        let centre = vec3<f32>(xy.x, xy.y, zw.x) * 0.6 + 0.2;
+        let radius = 0.1 + 0.32 * zw.y * zw.y;
+        let d = length(q - (vec3<f32>(cell) + centre)) / radius;
+        if d < 1.0 {
+            height -= 0.9 * (1.0 - d * d);
+        }
+        let ring = (d - 1.0) / 0.25;
+        let bump = exp(-ring * ring);
+        height += 0.35 * bump;
+        rim += bump;
+    }
+    return vec2<f32>(height, min(rim, 1.0));
+}
+
+fn moon(dir: vec3<f32>) -> Surface {
+    let scale = obj.planet1.x;
+    let coverage = obj.planet1.z;
+    let big = craters(shifted(dir, scale * 3.0, 0.0));
+    let small = craters(shifted(dir, scale * 9.0, 23.0));
+    let threshold = 0.72 - 0.4 * coverage;
+    let maria = smoothstep(threshold, threshold + 0.08, fbm(shifted(dir, scale * 0.6, 5.0)));
+    let bumps = big.x + 0.4 * small.x;
+    let tone = clamp(1.0 + 0.5 * bumps, 0.6, 1.15);
+    let rim = min(big.y + 0.5 * small.y, 1.0);
+    let ground = mix(obj.pal0.rgb, obj.pal1.rgb, maria);
+    var s: Surface;
+    s.albedo = min(mix(ground, obj.pal2.rgb, rim * 0.5) * tone, vec3<f32>(1.0));
+    s.roughness = 0.9;
+    s.height = clamp(0.55 + 0.45 * bumps - 0.05 * maria, 0.0, 1.0);
+    s.city = 0.0;
+    return s;
+}
+
 fn planet_surface(dir: vec3<f32>) -> Surface {
     let kind = i32(obj.planet0.x + 0.5);
     if kind == 2 {
@@ -95,13 +142,17 @@ fn planet_surface(dir: vec3<f32>) -> Surface {
     if kind == 3 {
         return ice(dir);
     }
+    if kind == 4 {
+        return moon(dir);
+    }
     return terrestrial(dir);
 }
 
 // Clouds: mirror of `cloud_density` in `crates/space3d-spacekit/src/atmosphere.rs`.
 fn cloud_density(dir: vec3<f32>) -> f32 {
     let clouds = obj.planet2.x;
-    if clouds <= 0.0 || i32(obj.planet0.x + 0.5) == 2 {
+    let kind = i32(obj.planet0.x + 0.5);
+    if clouds <= 0.0 || kind == 2 || kind == 4 {
         return 0.0;
     }
     let q = shifted(dir, obj.planet1.x * 1.4, 31.0);
@@ -154,9 +205,14 @@ fn fs_planet(in: PlanetVsOut) -> @location(0) vec4<f32> {
     if obj.params.x > 0.5 {
         albedo = mix(albedo, vec3<f32>(0.80, 0.52, 0.28), 0.18);
     }
-    let ground = shade(n, albedo, 0.0, s.roughness, in.rel);
+    // The ring blocks part of the light on the lit side.
+    var sun = 1.0;
+    if obj.ring0.x > 0.0 {
+        sun = 1.0 - 0.85 * ring_shadow_on_planet(dir, to_light);
+    }
+    let ground = shade(n, albedo, 0.0, s.roughness, in.rel) * sun;
     let night = 1.0 - smoothstep(-0.02, 0.12, dot(flat_n, l));
     let lights = vec3<f32>(1.0, 0.72, 0.38) * (2.0 * s.city * night);
-    let cloud_lit = shade(flat_n, vec3<f32>(0.95), 0.0, 0.9, in.rel);
+    let cloud_lit = shade(flat_n, vec3<f32>(0.95), 0.0, 0.9, in.rel) * sun;
     return vec4<f32>(mix(ground + lights, cloud_lit, cloud), 1.0);
 }

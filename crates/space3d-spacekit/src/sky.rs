@@ -7,7 +7,7 @@
 use crate::world::WorldParams;
 
 /// Hash of an integer lattice point, uniform over `u32`.
-fn hash3(x: i32, y: i32, z: i32) -> u32 {
+pub(crate) fn hash3(x: i32, y: i32, z: i32) -> u32 {
     let mut h = (x as u32).wrapping_mul(0x8DA6_B343)
         ^ (y as u32).wrapping_mul(0xD816_3841)
         ^ (z as u32).wrapping_mul(0xCB1A_B31F);

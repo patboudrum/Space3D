@@ -48,9 +48,9 @@ pub const VERTEX_LAYOUT: VertexBufferLayout<'static> = VertexBufferLayout {
     ],
 };
 
-/// Size in bytes of one [`object_bytes`] block: `mat4` + three `vec4` + two `vec4` + seven `vec4`
+/// Size in bytes of one [`object_bytes`] block: `mat4` + three `vec4` + two `vec4` + nine `vec4`
 /// of planet data.
-pub const OBJECT_SIZE: u64 = (16 + 12 + 4 + 4 + 28) * 4;
+pub const OBJECT_SIZE: u64 = (16 + 12 + 4 + 4 + 36) * 4;
 
 /// One mesh instance to draw.
 #[derive(Debug, Clone, PartialEq)]
@@ -136,9 +136,10 @@ pub fn object_bytes(
 
 /// The planet part of the object block: `(kind, seed offset)`, `(scale, relief, coverage, caps)`,
 /// the three palette colours, `(clouds, atmosphere, city lights, shell radius)` and the
-/// atmosphere colour; all zero for an ordinary mesh.
-fn planet_block(planet: Option<&PlanetParams>) -> [f32; 28] {
-    let mut block = [0.0; 28];
+/// atmosphere colour, `(ring opacity, inner, outer)` and the ring colour; all zero for an
+/// ordinary mesh.
+fn planet_block(planet: Option<&PlanetParams>) -> [f32; 36] {
+    let mut block = [0.0; 36];
     if let Some(p) = planet {
         let [x, y, z] = p.seed_offset();
         block[..4].copy_from_slice(&[p.kind.shader_code() as f32, x, y, z]);
@@ -149,6 +150,8 @@ fn planet_block(planet: Option<&PlanetParams>) -> [f32; 28] {
         let shell = atmosphere_shell(p.atmosphere);
         block[20..24].copy_from_slice(&[p.clouds, p.atmosphere, p.city_lights, shell]);
         block[24..27].copy_from_slice(&p.atmosphere_color);
+        block[28..31].copy_from_slice(&[p.ring, p.ring_inner, p.ring_outer]);
+        block[32..35].copy_from_slice(&p.ring_color);
     }
     block
 }

@@ -8,7 +8,7 @@ pub(super) type Migration = fn(&mut Value) -> Result<(), String>;
 /// `MIGRATIONS[i]` upgrades version `MIN_SUPPORTED_VERSION + i` to the next one.
 /// One function per format change.
 pub(super) const MIGRATIONS: &[Migration] = &[
-    v1_to_v2, v2_to_v3, v3_to_v4, v4_to_v5, v5_to_v6, v6_to_v7, v7_to_v8, v8_to_v9,
+    v1_to_v2, v2_to_v3, v3_to_v4, v4_to_v5, v5_to_v6, v6_to_v7, v7_to_v8, v8_to_v9, v9_to_v10,
 ];
 
 /// Version 2 added the optional `mesh` field of a node (an edited mesh). Version 1 documents are
@@ -69,5 +69,12 @@ fn v8_to_v9(doc: &mut Value) -> Result<(), String> {
             planet.entry(field).or_insert(Value::from(0.0));
         }
     }
+    Ok(())
+}
+
+/// Version 10 added the rings of a planet and the `moon` kind. Version 9 documents are valid
+/// version 10 documents as they are: a planet without ring fields has no ring (a version 9 build
+/// cannot read a moon, hence the new version).
+fn v9_to_v10(_doc: &mut Value) -> Result<(), String> {
     Ok(())
 }

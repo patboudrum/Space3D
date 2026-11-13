@@ -397,6 +397,16 @@ impl ViewportRenderer {
                 pass.set_index_buffer(mesh.indices.slice(..), wgpu::IndexFormat::Uint32);
                 pass.draw_indexed(0..mesh.index_count, 0, 0..draw.count);
             }
+            // Rings are blended over the planets (and hidden by them where they pass behind).
+            pass.set_pipeline(&self.pipelines.ring);
+            for (i, (object, _)) in drawable.iter().enumerate() {
+                if object.planet.is_none_or(|p| p.ring <= 0.0) {
+                    continue;
+                }
+                let offset = u32::try_from(i * stride).expect("object offset fits u32");
+                pass.set_bind_group(1, &self.slots.bind_group, &[offset]);
+                pass.draw(0..6, 0..1);
+            }
             // Atmospheres are blended over the finished planets (and under nothing nearer).
             pass.set_pipeline(&self.pipelines.atmosphere);
             for (i, (object, mesh)) in drawable.iter().enumerate() {

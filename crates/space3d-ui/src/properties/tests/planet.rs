@@ -61,13 +61,14 @@ fn a_planet_shows_its_settings_but_not_the_mesh_tools_in_both_languages() {
                 "planet-colour-2",
                 "planet-atmosphere",
                 "planet-atmosphere-colour",
+                "planet-ring",
             ] {
                 assert!(has(&h, name), "{kind:?}: {name}");
             }
             assert_eq!(
                 has(&h, "planet-clouds"),
-                kind != PlanetKind::Gas,
-                "clouds need a surface"
+                matches!(kind, PlanetKind::Terrestrial | PlanetKind::Ice),
+                "clouds need a surface and air"
             );
             assert_eq!(
                 has(&h, "planet-city-lights"),
@@ -109,6 +110,12 @@ fn every_text_exists_in_both_languages() {
         T::CloudsHint,
         T::CityLights,
         T::CityLightsHint,
+        T::Ring,
+        T::RingHint,
+        T::RingInner,
+        T::RingOuter,
+        T::RingRadiusHint,
+        T::RingColour,
     ];
     for language in Language::ALL {
         space3d_i18n::set_language(language);
@@ -235,4 +242,62 @@ fn dragging_the_atmosphere_records_one_step_and_undoes() {
     );
     h.history.undo(&mut h.scene).unwrap();
     assert_eq!(planet_of(&h), before);
+}
+
+#[test]
+fn rings_show_their_edges_and_colour_only_once_switched_on() {
+    let mut h = planet_harness(PlanetKind::Gas);
+    for _ in 0..3 {
+        h.frame(vec![]);
+    }
+    assert!(has(&h, "planet-ring"));
+    assert!(!has(&h, "planet-ring-inner") && !has(&h, "planet-ring-colour"));
+
+    let ringed = PlanetParams {
+        ring: 0.8,
+        ..planet_of(&h)
+    };
+    h.history
+        .execute(&mut h.scene, SetPlanet::new(h.node, ringed))
+        .unwrap();
+    for _ in 0..3 {
+        h.frame(vec![]);
+    }
+    for name in [
+        "planet-ring-inner",
+        "planet-ring-outer",
+        "planet-ring-colour",
+    ] {
+        assert!(has(&h, name), "{name}");
+    }
+}
+
+#[test]
+fn dragging_the_inner_edge_past_the_outer_one_pushes_it_out() {
+    let mut h = planet_harness(PlanetKind::Gas);
+    let ringed = PlanetParams {
+        ring: 0.8,
+        ring_inner: 1.5,
+        ring_outer: 1.7,
+        ..planet_of(&h)
+    };
+    h.history
+        .execute(&mut h.scene, SetPlanet::new(h.node, ringed))
+        .unwrap();
+    for _ in 0..3 {
+        h.frame(vec![]);
+    }
+    let at = h.centre("planet-ring-inner");
+    let mut frames = vec![h.frame(vec![Event::PointerMoved(at)])];
+    frames.push(h.frame(vec![press(at, true)]));
+    for step in [30.0, 60.0, 90.0] {
+        frames.push(h.frame(vec![Event::PointerMoved(at + Vec2::new(step, 0.0))]));
+    }
+    frames.push(h.frame(vec![press(at + Vec2::new(90.0, 0.0), false)]));
+    frames.push(h.frame(vec![]));
+    let recorded: Vec<PlanetParams> = frames.iter().flat_map(|f| sets(f)).collect();
+    assert_eq!(recorded.len(), 1, "one drag, one undo step: {recorded:?}");
+    let ring = recorded[0];
+    assert!(ring.ring_inner > 1.5, "the edge moved");
+    assert!(ring.validate().is_ok(), "still a valid ring: {ring:?}");
 }

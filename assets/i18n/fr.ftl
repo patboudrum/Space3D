@@ -373,3 +373,13 @@ planet-clouds = Nuages
 planet-clouds-hint = Part de la planète couverte de nuages (0 = ciel dégagé)
 planet-city-lights = Lumières des villes
 planet-city-lights-hint = Éclat des villes sur la face nuit, sur la terre ferme
+planet-kind-moon = Lune
+planet-relief-moon = Profondeur des cratères
+planet-coverage-moon = Plaines sombres
+planet-palette-moon = Hauts plateaux, plaines, bords de cratères
+planet-ring = Anneaux
+planet-ring-hint = Opacité des anneaux (0 = aucun). Ils suivent l'équateur : inclinez la planète pour les incliner.
+planet-ring-inner = Bord intérieur
+planet-ring-outer = Bord extérieur
+planet-ring-radius-hint = Distance au centre, en rayons de la planète
+planet-ring-colour = Couleur des anneaux

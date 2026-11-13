@@ -42,7 +42,7 @@ Phases marquées *(ajoutée)* : détail non précisé dans le prompt initial, à
 - [x] **P4.1** Champ d'étoiles + nébuleuse procédurale (shader monde). DoD : palette/seed/densité/glow éditables ; sert d'éclairage. *(ADR-0025 ; `WorldParams` + `SetWorld`, shader `sky.wgsl`, éclairage ambiant/principal tiré du ciel, projet v7, section « Monde »)*
 - [x] **P4.2** Planètes (surface). DoD : terrestre/gazeuse/glace. *(ADR-0026 ; `PlanetParams` + `planet_surface`, shader `planet.wgsl`, `Node::planet` + `SetPlanet`, projet v8, menu Ajouter → Planètes, section « Planète »)*
 - [x] **P4.3** Atmosphères + nuages (+ lumières de ville côté nuit). DoD : halo atmosphérique correct. *(ADR-0027 ; `cloud_density`, halo `atmosphere.wgsl` sur coquille, villes côté nuit, projet v9, réglages dans « Planète »)*
-- [ ] **P4.4** Anneaux + lunes. DoD : anneaux type Saturne avec ombres.
+- [x] **P4.4** Anneaux + lunes. DoD : anneaux type Saturne avec ombres. *(ADR-0028 ; `ring_density` + ombres analytiques dans les deux sens, pipeline `ring` (quad sans tampon), type `PlanetKind::Moon` à cratères, projet v10, réglages « Anneaux » dans « Planète »)*
 - [ ] **P4.5** Champs d'astéroïdes / ceintures. DoD : instanciation fluide.
 - [ ] **P4.6** Soleils/étoiles + lueurs d'objectif. DoD : flares réglables.
 - [ ] **P4.7** Grandes échelles (vaisseau ↔ planète : rendu relatif caméra, f64, reversed-Z). DoD : zoom continu sans jitter. Objectif : 20+ assets au total.

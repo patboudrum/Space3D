@@ -381,7 +381,8 @@ fn the_atmosphere_shell_grows_with_the_setting_and_is_checked() {
     }
     for kind in PlanetKind::ALL {
         let p = PlanetParams::new(kind, 1);
-        assert!(p.atmosphere > 0.0, "{kind:?} has an atmosphere by default");
+        // A moon is airless; every other kind has some air.
+        assert_eq!(p.atmosphere > 0.0, kind != PlanetKind::Moon, "{kind:?}");
         assert_eq!(p.reroll().atmosphere, p.atmosphere, "re-roll keeps it");
     }
 }

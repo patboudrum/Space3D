@@ -26,6 +26,8 @@ pub(crate) struct Pipelines {
     pub planet: RenderPipeline,
     /// Atmosphere halo, drawn on a shell sphere over the planet.
     pub atmosphere: RenderPipeline,
+    /// Planet rings, a blended quad in the equatorial plane.
+    pub ring: RenderPipeline,
 }
 
 fn uniform_layout(device: &Device, label: &str, dynamic: bool) -> BindGroupLayout {
@@ -115,6 +117,7 @@ impl Pipelines {
                 include_str!("../../../shaders/mesh_lit.wgsl"),
                 include_str!("../../../shaders/planet.wgsl"),
                 include_str!("../../../shaders/atmosphere.wgsl"),
+                include_str!("../../../shaders/ring.wgsl"),
             ],
         );
 
@@ -240,6 +243,22 @@ impl Pipelines {
                 cull: Some(Face::Back),
             },
         );
+        // The ring is blended and tested against the depth of the planets, but writes none: the
+        // quad is a flat disc seen from both sides.
+        let ring = build(
+            device,
+            Spec {
+                label: "ring",
+                module: &mesh_module,
+                entries: ("vs_ring", "fs_ring"),
+                layout: &mesh_layout,
+                vertex_buffers: &[],
+                depth_write: false,
+                depth_compare: CompareFunction::Greater,
+                blend: Some(BlendState::ALPHA_BLENDING),
+                cull: None,
+            },
+        );
         Self {
             globals_layout,
             object_layout,
@@ -251,6 +270,7 @@ impl Pipelines {
             instanced,
             planet,
             atmosphere,
+            ring,
         }
     }
 }

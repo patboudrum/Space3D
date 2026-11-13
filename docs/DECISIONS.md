@@ -596,3 +596,27 @@ P4.3 : donner aux planètes de P4.2 un halo atmosphérique correct, des nuages e
 - Le halo n'est dessiné que **vue de l'extérieur** de la coquille (faces avant) : caméra dans l'atmosphère = pas de halo (à traiter avec les grandes échelles, P4.7). Pas de diffusion multiple ni d'ombre de la planète sur son propre halo (le terminateur est un dégradé), pas de halo sur les nuages ni de nuages qui dépassent de la silhouette.
 - Les nuages sont peints sur la surface (pas de parallaxe, pas de silhouette) ; la lumière des villes ne passe pas dans le path tracer avant le Step 6 (il devra réutiliser `planet_surface`, `cloud_density` et la même loi de halo).
 - Coût : jusqu'à 3 fbm de plus par pixel de planète (nuage, ombre) + 14 pas de halo ; non mesuré sur GPU lent.
+
+## ADR-0028 — Anneaux et lunes
+
+- **Date** : 2026-11-13
+- **Statut** : Accepté (aucune dépendance externe ajoutée ; format projet v10)
+
+### Contexte
+P4.4 : des anneaux type Saturne **avec ombres** (dans les deux sens) et des lunes, sans maillage de plus ni texture, en gardant la règle « référence CPU + miroir WGSL ».
+
+### Décision
+- **Anneaux = propriétés de la planète** (`PlanetParams` : `ring` opacité 0..1 — 0 = aucun —, `ring_inner`, `ring_outer` en rayons de planète, `ring_color`). Ils sont dans le plan équatorial du nœud : on les incline en tournant la planète. Bornes : 1,1 ≤ intérieur ≤ 3, 1,2 ≤ extérieur ≤ 5, largeur ≥ 0,1.
+- **Densité** : `ring_density(planet, r)` (`space3d-spacekit/src/ring.rs`, miroir `shaders/ring.wgsl`) — fonction du seul rayon : bandes fines (bruit de valeur, 16 cellules sur la largeur) × ondes larges (5) × bords adoucis × **division** type Cassini à une place tirée de la graine. Basses fréquences voulues : à 40 cellules le motif était sous-pixel (scintillement, et comparaison CPU/GPU impossible).
+- **Dessin** : pipeline `ring`, un quad de 6 sommets **généré dans le vertex shader** (aucun tampon), dans le plan `y = 0` de la planète, mélange alpha classique, test de profondeur sans écriture (la planète cache la partie arrière). Éclairage des deux faces : lumière diffuse en `0,15 + 0,85·√|n·l|`, face non éclairée seulement translucide (`0,4·(1 − α)`). Dessiné après les objets opaques, avant les halos.
+- **Ombres** : la **planète sur l'anneau** = test analytique rayon (point → lumière) / sphère unité, bord adouci (`planet_shadow_on_ring`) ; l'**anneau sur la planète** = intersection du rayon (surface → lumière) avec le plan de l'anneau, densité au point touché, seulement côté éclairé (`ring_shadow_on_planet`), 85 % d'assombrissement maximum sur sol et nuages (pas sur les lumières de ville). Tout se calcule dans l'espace de la planète (direction de la lumière ramenée par la transposée de la partie linéaire du modèle).
+- **Lune** : nouveau `PlanetKind::Moon` (code shader 4) — cratères de deux tailles sur une **grille 3D jitterée** de la direction (les 8 cellules autour du pixel suffisent : rayon < ½ cellule, 2 hachages entiers par cellule → mêmes cratères sur toutes les plateformes), plaines sombres (fbm, réglage `coverage`), bords de cratère clairs. Sans air par défaut (`atmosphere` 0) ; `PlanetKind::has_clouds` (terrestre, glace) remplace `has_ground` pour les nuages. Une lune est donc un nœud planète comme les autres (Ajouter → Planètes → Lune, rayon = échelle du nœud) ; pas de lien d'orbite.
+- **Bloc objet** : 256 → 288 octets (`ring0` = opacité / bords, `ring1` = couleur).
+- **Format v10** : champs optionnels `ring`, `ring_inner`, `ring_outer`, `ring_color` ; type `moon`. Migration 9 → 10 sans changement (un champ absent = pas d'anneau) ; la version change parce qu'un build v9 ne sait pas lire une lune.
+- **UI** : section « Planète » — Anneaux (opacité) ; une fois > 0 : bords intérieur / extérieur (l'extérieur est repoussé si on dépasse) et couleur ; libellés Lune (profondeur des cratères, plaines sombres).
+
+### Conséquences
+- Les anneaux ne sont pas triés entre eux ni avec les halos (alpha non commutatif) : deux planètes à anneaux qui se recouvrent à l'écran peuvent se mélanger dans le mauvais ordre ; le halo se dessine par-dessus un anneau proche.
+- Pas d'ombre d'une lune sur sa planète (éclipses) ni de la planète sur ses lunes ; les lunes ne tournent pas autour de la planète (placement à la main).
+- Les anneaux n'ont pas d'épaisseur, de particules ni de lumière diffusée à contre-jour ; le path tracer (Step 6) devra réutiliser `ring_density` / les ombres analytiques.
+- Le sélecteur / contour ignore les anneaux (la sélection reste la sphère).

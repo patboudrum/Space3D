@@ -136,7 +136,7 @@ impl PropertiesPanel {
             self.mark("planet-atmosphere-colour", &response);
             out.edited |= changed;
         });
-        if kind.has_ground() {
+        if kind.has_clouds() {
             let hint = Some(PlanetText::CloudsHint);
             number(
                 ui,
@@ -157,6 +157,43 @@ impl PropertiesPanel {
                 "city-lights",
                 &mut out,
             );
+        }
+
+        let hint = Some(PlanetText::RingHint);
+        number(
+            ui,
+            (strings::planet(PlanetText::Ring), hint),
+            0.0..=1.0,
+            &mut p.ring,
+            "ring",
+            &mut out,
+        );
+        if p.ring > 0.0 {
+            let hint = Some(PlanetText::RingRadiusHint);
+            number(
+                ui,
+                (strings::planet(PlanetText::RingInner), hint),
+                1.1..=3.0,
+                &mut p.ring_inner,
+                "ring-inner",
+                &mut out,
+            );
+            number(
+                ui,
+                (strings::planet(PlanetText::RingOuter), hint),
+                1.2..=5.0,
+                &mut p.ring_outer,
+                "ring-outer",
+                &mut out,
+            );
+            // The ring keeps some width whichever edge was dragged last.
+            p.ring_outer = p.ring_outer.max(p.ring_inner + 0.1);
+            ui.horizontal(|ui| {
+                ui.label(strings::planet(PlanetText::RingColour));
+                let (changed, response) = color_picker(ui, &mut p.ring_color);
+                self.mark("planet-ring-colour", &response);
+                out.edited |= changed;
+            });
         }
 
         #[cfg(test)]

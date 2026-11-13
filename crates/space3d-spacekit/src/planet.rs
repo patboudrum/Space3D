@@ -26,11 +26,18 @@ pub enum PlanetKind {
     Gas,
     /// Frozen crust with cracks.
     Ice,
+    /// Airless and cratered.
+    Moon,
 }
 
 impl PlanetKind {
     /// Every kind, in menu order.
-    pub const ALL: [PlanetKind; 3] = [PlanetKind::Terrestrial, PlanetKind::Gas, PlanetKind::Ice];
+    pub const ALL: [PlanetKind; 4] = [
+        PlanetKind::Terrestrial,
+        PlanetKind::Gas,
+        PlanetKind::Ice,
+        PlanetKind::Moon,
+    ];
 
     /// Stable lowercase id (project files, i18n keys).
     pub fn id(self) -> &'static str {
@@ -38,6 +45,7 @@ impl PlanetKind {
             Self::Terrestrial => "terrestrial",
             Self::Gas => "gas",
             Self::Ice => "ice",
+            Self::Moon => "moon",
         }
     }
 
@@ -52,12 +60,19 @@ impl PlanetKind {
             Self::Terrestrial => 1,
             Self::Gas => 2,
             Self::Ice => 3,
+            Self::Moon => 4,
         }
     }
 
-    /// Whether the kind has a solid surface under a sky that can hold clouds and lights.
+    /// Whether the kind has a solid surface (under any clouds and city lights).
     pub fn has_ground(self) -> bool {
         !matches!(self, Self::Gas)
+    }
+
+    /// Whether the kind can have clouds: not a gas giant (its bands are its clouds) and not an
+    /// airless moon.
+    pub fn has_clouds(self) -> bool {
+        matches!(self, Self::Terrestrial | Self::Ice)
     }
 
     /// Usual `(atmosphere, atmosphere colour, clouds)` of a new planet of this kind.
@@ -66,6 +81,7 @@ impl PlanetKind {
             Self::Terrestrial => (0.5, [0.25, 0.50, 1.0], 0.5),
             Self::Gas => (0.4, [0.95, 0.72, 0.45], 0.0),
             Self::Ice => (0.3, [0.55, 0.78, 1.0], 0.2),
+            Self::Moon => (0.0, [0.6, 0.6, 0.6], 0.0),
         }
     }
 
@@ -75,6 +91,7 @@ impl PlanetKind {
             Self::Terrestrial => [[0.02, 0.10, 0.38], [0.10, 0.26, 0.06], [0.38, 0.31, 0.22]],
             Self::Gas => [[0.76, 0.56, 0.34], [0.50, 0.26, 0.15], [0.88, 0.82, 0.70]],
             Self::Ice => [[0.58, 0.74, 0.90], [0.08, 0.28, 0.55], [0.93, 0.97, 1.0]],
+            Self::Moon => [[0.52, 0.50, 0.47], [0.20, 0.20, 0.22], [0.78, 0.76, 0.72]],
         }
     }
 }
@@ -83,7 +100,7 @@ impl PlanetKind {
 /// undo-able command and the renderer turns it into a shader. The radius is the node's scale.
 ///
 /// The three colours mean, by kind: terrestrial = ocean, lowland, highland; gas = light band,
-/// dark band, storm; ice = ice, crack, frost.
+/// dark band, storm; ice = ice, crack, frost; moon = highland, plain, crater rim.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PlanetParams {
     /// Family of the planet.
@@ -108,6 +125,15 @@ pub struct PlanetParams {
     pub clouds: f32,
     /// Terrestrial: brightness of the city lights on the night side, `0..=1`.
     pub city_lights: f32,
+    /// Opacity of the ring system, `0..=1` (0 = no ring). The ring lies in the planet's equatorial
+    /// plane (tilt the node to tilt the ring).
+    pub ring: f32,
+    /// Inner edge of the ring, in planet radii, `1.1..=3.0`.
+    pub ring_inner: f32,
+    /// Outer edge of the ring, in planet radii, `1.2..=5.0` and at least 0.1 past the inner edge.
+    pub ring_outer: f32,
+    /// Linear RGB colour of the ring (each `0..=1`).
+    pub ring_color: [f32; 3],
 }
 
 impl PlanetParams {
@@ -117,6 +143,7 @@ impl PlanetParams {
             PlanetKind::Terrestrial => (2.0, 0.5),
             PlanetKind::Gas => (2.0, 0.3),
             PlanetKind::Ice => (2.0, 0.5),
+            PlanetKind::Moon => (2.0, 0.4),
         };
         Self {
             kind,
@@ -134,6 +161,10 @@ impl PlanetParams {
             } else {
                 0.0
             },
+            ring: 0.0,
+            ring_inner: 1.5,
+            ring_outer: 2.5,
+            ring_color: [0.78, 0.70, 0.58],
         }
     }
 
@@ -148,6 +179,17 @@ impl PlanetParams {
             ("atmosphere", in_range(self.atmosphere, 0.0, 1.0)),
             ("clouds", in_range(self.clouds, 0.0, 1.0)),
             ("city_lights", in_range(self.city_lights, 0.0, 1.0)),
+            ("ring", in_range(self.ring, 0.0, 1.0)),
+            ("ring_inner", in_range(self.ring_inner, 1.1, 3.0)),
+            ("ring_outer", in_range(self.ring_outer, 1.2, 5.0)),
+            (
+                "ring_outer",
+                self.ring_outer >= self.ring_inner + 0.1 - 1e-4,
+            ),
+            (
+                "ring_color",
+                self.ring_color.iter().all(|&c| in_range(c, 0.0, 1.0)),
+            ),
             (
                 "atmosphere_color",
                 self.atmosphere_color.iter().all(|&c| in_range(c, 0.0, 1.0)),
@@ -216,7 +258,7 @@ pub struct PlanetSurface {
 
 const SNOW: [f32; 3] = [0.88, 0.91, 0.95];
 
-fn mix3(a: [f32; 3], b: [f32; 3], t: f32) -> [f32; 3] {
+pub(crate) fn mix3(a: [f32; 3], b: [f32; 3], t: f32) -> [f32; 3] {
     [0, 1, 2].map(|i| mix(a[i], b[i], t))
 }
 
@@ -287,6 +329,7 @@ pub fn planet_surface(planet: &PlanetParams, dir: [f32; 3]) -> PlanetSurface {
                 city: 0.0,
             }
         }
+        PlanetKind::Moon => crate::moon::moon_surface(planet, dir),
         PlanetKind::Ice => {
             let h = fbm(q);
             let base = mix3(c0, c2, smoothstep(0.35, 0.65, h));

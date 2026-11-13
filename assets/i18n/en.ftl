@@ -373,3 +373,13 @@ planet-clouds = Clouds
 planet-clouds-hint = Share of the planet covered by clouds (0 = clear sky)
 planet-city-lights = City lights
 planet-city-lights-hint = Brightness of the cities on the night side, on dry land
+planet-kind-moon = Moon
+planet-relief-moon = Crater depth
+planet-coverage-moon = Dark plains
+planet-palette-moon = Highland, plains, crater rims
+planet-ring = Rings
+planet-ring-hint = Opacity of the rings (0 = none). They follow the equator: tilt the planet to tilt them.
+planet-ring-inner = Inner edge
+planet-ring-outer = Outer edge
+planet-ring-radius-hint = Distance from the centre, in planet radii
+planet-ring-colour = Ring colour
