@@ -20,6 +20,7 @@ use crate::gpu_mesh::GpuMesh;
 use crate::instance_shadow::{self, ShadowInstances};
 use crate::instances::{INSTANCE_LAYOUT, InstanceBatch, InstanceBuffer};
 use crate::mesh::{DrawObject, MeshKey, VERTEX_LAYOUT};
+use crate::pipelines::Pipelines;
 use crate::shadow::{self, CascadeSet, Sphere};
 use crate::slots::ObjectSlots;
 use crate::viewport::DEPTH_FORMAT;
@@ -125,6 +126,18 @@ pub(crate) struct ShadowMaps {
 }
 
 impl ShadowMaps {
+    /// Resizes to `size` x `size` texels (a no-op if they already are).
+    pub fn resize(&mut self, device: &Device, pipelines: &Pipelines, size: u32) {
+        if self.size != size {
+            *self = Self::new(
+                device,
+                &pipelines.shadow_map_layout,
+                &pipelines.shadow_matrix_layout,
+                size,
+            );
+        }
+    }
+
     /// Maps of `size` x `size` texels, `MAX_CASCADES` layers.
     pub fn new(
         device: &Device,

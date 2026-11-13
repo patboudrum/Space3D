@@ -5,11 +5,7 @@
 
 use std::collections::HashMap;
 
-use wgpu::{
-    BindGroup, Buffer, BufferUsages, Device, LoadOp, Operations, Queue, RenderPassColorAttachment,
-    RenderPassDepthStencilAttachment, RenderPassDescriptor, StoreOp, Texture, TextureFormat,
-    TextureView,
-};
+use wgpu::{BindGroup, Buffer, BufferUsages, Device, Queue, Texture, TextureFormat, TextureView};
 
 use crate::camera::Camera;
 use crate::cull::View;
@@ -17,14 +13,17 @@ use crate::flare::{self, FlareBinds};
 use crate::fog::FogUniform;
 use crate::globals::{GLOBALS_SIZE, globals_bytes};
 use crate::gpu_mesh::GpuMesh;
-use crate::instances::{INSTANCE_STRIDE, InstanceBatch, InstanceBuffer, InstanceStats, prepare};
+use crate::instances::{
+    Draw, INSTANCE_STRIDE, InstanceBatch, InstanceBuffer, InstanceStats, prepare,
+};
 use crate::lights::DrawLight;
 use crate::material::{MaterialBuffers, MaterialParams};
-use crate::mesh::{DrawObject, MeshKey, OBJECT_SIZE, object_bytes};
+use crate::mesh::{DrawObject, MeshKey, OBJECT_SIZE};
 use crate::pipelines::Pipelines;
+use crate::scene_pass::ScenePass;
 use crate::shadow::CascadeSet;
 use crate::shadow_pass::{self, Draws, ShadowMaps};
-use crate::slots::ObjectSlots;
+use crate::slots::{self, ObjectSlots};
 use crate::target::Target;
 use space3d_mesh::{FlatMesh, primitives};
 use space3d_spacekit::{FogParams, LensParams, ShadowParams, WorldParams, lighting};
@@ -39,14 +38,6 @@ pub const DEPTH_FORMAT: TextureFormat = TextureFormat::Depth32Float;
 /// Key of the unit sphere that serves as the selection hull of planets and stars, which are
 /// drawn as analytic impostors (reserved: callers' keys stay below `2^63`).
 pub const PLANET_MESH: MeshKey = 1 << 63;
-
-/// Linear clear colour, close to the UI's deepest background.
-const CLEAR: wgpu::Color = wgpu::Color {
-    r: 0.0056,
-    g: 0.0065,
-    b: 0.0098,
-    a: 1.0,
-};
 
 /// Renders the viewport scene into an offscreen texture.
 pub struct ViewportRenderer {
@@ -239,14 +230,7 @@ impl ViewportRenderer {
         } else {
             1
         };
-        if self.shadow_maps.size != side {
-            self.shadow_maps = ShadowMaps::new(
-                &self.device,
-                &self.pipelines.shadow_map_layout,
-                &self.pipelines.shadow_matrix_layout,
-                side,
-            );
-        }
+        self.shadow_maps.resize(&self.device, &self.pipelines, side);
         let Some(target) = &self.target else {
             return InstanceStats::default();
         };
@@ -273,16 +257,17 @@ impl ViewportRenderer {
         let view = View::new(camera, target.size);
         let prepared = prepare(batches, &self.meshes, &view);
         // The mesh and box proxy of every instanced draw, in draw order.
-        let instanced: Vec<&GpuMesh> = prepared
+        let instanced: Vec<(&Draw, &GpuMesh)> = prepared
             .draws
             .iter()
             .filter_map(|d| {
                 let mesh = self.meshes.get(&d.mesh)?;
-                if d.proxy {
-                    mesh.proxy.as_deref()
+                let mesh = if d.proxy {
+                    mesh.proxy.as_deref()?
                 } else {
-                    Some(mesh)
-                }
+                    mesh
+                };
+                Some((d, mesh))
             })
             .collect();
         // The key light, and with shadows on the cascades that fit the view and what casts.
@@ -316,35 +301,14 @@ impl ViewportRenderer {
                 ),
             ),
         );
-        let slot_count = drawable.len() + instanced.len();
-        if slot_count > self.slots.capacity {
-            let capacity = slot_count.next_power_of_two();
-            self.slots =
-                ObjectSlots::new(&self.device, &self.pipelines, self.slot_stride, capacity);
-        }
-        let eye = camera.eye();
+        self.slots.ensure(
+            &self.device,
+            &self.pipelines,
+            self.slot_stride,
+            drawable.len() + instanced.len(),
+        );
         let stride = self.slot_stride as usize;
-        let mut block = vec![0u8; stride * slot_count];
-        let mut face_table: Vec<u32> = Vec::new();
-        let mut write_slot = |i: usize, object: &DrawObject, open: bool| {
-            let faces = object.face_materials.as_deref().unwrap_or(&[]);
-            let offset = u32::try_from(face_table.len()).expect("face table fits u32");
-            face_table.extend_from_slice(faces);
-            let len = u32::try_from(faces.len()).expect("face table fits u32");
-            let bytes = object_bytes(object, eye, open, (offset, len));
-            block[i * stride..i * stride + bytes.len()].copy_from_slice(&bytes);
-        };
-        for (i, (object, mesh)) in drawable.iter().enumerate() {
-            write_slot(i, object, !mesh.closed);
-        }
-        for (k, (draw, mesh)) in prepared.draws.iter().zip(&instanced).enumerate() {
-            let object = DrawObject {
-                material: draw.material,
-                face_materials: draw.face_materials.clone(),
-                ..DrawObject::new(draw.mesh, glam::DMat4::IDENTITY)
-            };
-            write_slot(drawable.len() + k, &object, !mesh.closed);
-        }
+        let (block, face_table) = slots::blocks(&drawable, &instanced, camera.eye(), stride);
         self.material_buffers.update(
             (&self.device, &self.queue),
             &self.pipelines.material_layout,
@@ -381,86 +345,22 @@ impl ViewportRenderer {
                 &draws,
             );
         }
-        {
-            let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {
-                label: Some("viewport_pass"),
-                color_attachments: &[Some(RenderPassColorAttachment {
-                    view: scene_view,
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: Operations {
-                        load: LoadOp::Clear(CLEAR),
-                        store: StoreOp::Store,
-                    },
-                })],
-                depth_stencil_attachment: Some(RenderPassDepthStencilAttachment {
-                    view: &target.depth_view,
-                    depth_ops: Some(Operations {
-                        load: LoadOp::Clear(0.0),
-                        store: StoreOp::Store,
-                    }),
-                    stencil_ops: None,
-                }),
-                timestamp_writes: None,
-                occlusion_query_set: None,
-                multiview_mask: None,
-            });
-            pass.set_bind_group(0, &self.globals_bind, &[]);
-            pass.set_pipeline(&self.pipelines.sky);
-            pass.draw(0..3, 0..1);
-            pass.set_bind_group(2, self.material_buffers.bind_group(), &[]);
-            pass.set_bind_group(3, &self.shadow_maps.bind, &[]);
-            for outline in [false, true] {
-                for (i, (object, mesh)) in drawable.iter().enumerate() {
-                    if outline && !object.selected {
-                        continue;
-                    }
-                    pass.set_pipeline(
-                        match (outline, object.planet.is_some(), object.star.is_some()) {
-                            (true, _, _) => &self.pipelines.outline,
-                            (false, true, _) => &self.pipelines.planet,
-                            (false, false, true) => &self.pipelines.star,
-                            (false, false, false) => &self.pipelines.mesh,
-                        },
-                    );
-                    let offset = u32::try_from(i * stride).expect("object offset fits u32");
-                    pass.set_bind_group(1, &self.slots.bind_group, &[offset]);
-                    if !outline && (object.planet.is_some() || object.star.is_some()) {
-                        // Spheres are impostors: one full-screen triangle, no mesh.
-                        pass.draw(0..3, 0..1);
-                        continue;
-                    }
-                    pass.set_vertex_buffer(0, mesh.vertices.slice(..));
-                    pass.set_index_buffer(mesh.indices.slice(..), wgpu::IndexFormat::Uint32);
-                    pass.draw_indexed(0..mesh.index_count, 0, 0..1);
-                }
-            }
-            pass.set_pipeline(&self.pipelines.instanced);
-            for (k, (draw, mesh)) in prepared.draws.iter().zip(&instanced).enumerate() {
-                let offset = u32::try_from((drawable.len() + k) * stride).expect("offset fits u32");
-                pass.set_bind_group(1, &self.slots.bind_group, &[offset]);
-                pass.set_vertex_buffer(0, mesh.vertices.slice(..));
-                pass.set_vertex_buffer(1, self.instance_buffer.slice(draw.first, draw.count));
-                pass.set_index_buffer(mesh.indices.slice(..), wgpu::IndexFormat::Uint32);
-                pass.draw_indexed(0..mesh.index_count, 0, 0..draw.count);
-            }
-            // Rings are blended over the planets (and hidden by them where they pass behind).
-            pass.set_pipeline(&self.pipelines.ring);
-            for (i, (object, _)) in drawable.iter().enumerate() {
-                if object.planet.is_none_or(|p| p.ring <= 0.0) {
-                    continue;
-                }
-                let offset = u32::try_from(i * stride).expect("object offset fits u32");
-                pass.set_bind_group(1, &self.slots.bind_group, &[offset]);
-                pass.draw(0..6, 0..1);
-            }
-            // The grid draws after opaque geometry so the depth test hides it behind objects.
-            // With depth of field or fog it comes after them instead, to stay sharp and clear.
-            if !blur && !fog {
-                pass.set_pipeline(&self.pipelines.grid);
-                pass.draw(0..3, 0..1);
-            }
+        ScenePass {
+            pipelines: &self.pipelines,
+            globals: &self.globals_bind,
+            materials: self.material_buffers.bind_group(),
+            shadow_maps: &self.shadow_maps.bind,
+            slots: &self.slots,
+            stride,
+            instance_buffer: &self.instance_buffer,
+            drawable: &drawable,
+            instanced: &instanced,
+            color: scene_view,
+            depth: &target.depth_view,
+            // With depth of field or fog the grid comes after them instead, sharp and clear.
+            grid: !blur && !fog,
         }
+        .encode(&mut encoder);
         // Atmospheres are blended, then lens flares added, over the finished image.
         let (atmospheres, stars) = flare::draws(&drawable, stride);
         let binds = FlareBinds {

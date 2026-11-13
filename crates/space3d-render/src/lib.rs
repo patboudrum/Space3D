@@ -15,6 +15,7 @@ mod lights;
 mod material;
 mod mesh;
 mod pipelines;
+mod scene_pass;
 mod shadow;
 mod shadow_pass;
 mod slots;

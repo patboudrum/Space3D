@@ -57,7 +57,8 @@ Phases marquées *(ajoutée)* : détail non précisé dans le prompt initial, à
 ## Step 6 — Qualité temps réel (`step-6-realtime`) *(phases ajoutées)*
 - [x] **P6.1** Ombres. DoD : ombres stables sur grandes scènes. *(ADR-0037 ; `ShadowParams` + `SetShadows`, cascades de la lumière principale `shadow.rs` / `shadow_pass.rs` / `shaders/shadow.wgsl`, centre aimanté sur la grille des texels, portée automatique qui suit le zoom, projet v17, section « Ombres »)*
   - [x] *(suite P6.1)* Élagage des instances **par cascade**, y compris celles hors champ qui projettent désormais. *(ADR-0038 ; `instance_shadow.rs`, `shadow::Bounds`, `InstanceStats::shadow_drawn`)*
-  - [ ] *(suite P6.1)* Extraction de `viewport.rs` (~500 lignes, > 400), rayons de lumière dans le brouillard, élagage par cascade des objets ordinaires.
+  - [x] *(suite P6.1)* Extraction de `viewport.rs` (499 → 399 lignes). *(`scene_pass.rs` = passe principale, `slots::blocks` / `ObjectSlots::ensure`, `ShadowMaps::resize` ; aucun changement de rendu)*
+  - [ ] *(suite P6.1)* Rayons de lumière dans le brouillard, élagage par cascade des objets ordinaires.
 - [ ] **P6.2** AO. DoD : SSAO/GTAO activable.
 - [ ] **P6.3** Bloom + TAA. DoD : pas de scintillement ; bloom réglable.
 - [ ] **P6.4** Export haute résolution hors-écran (jusqu'à 8K, tuilé). DoD : PNG 8K sans crash mémoire.
