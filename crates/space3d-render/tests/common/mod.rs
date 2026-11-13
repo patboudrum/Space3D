@@ -3,8 +3,9 @@
 #![allow(dead_code)]
 
 use glam::{DMat4, DVec3};
+use glam::{Quat, Vec3};
 use space3d_mesh::primitives;
-use space3d_render::{Camera, DrawObject, ViewportRenderer};
+use space3d_render::{Camera, DrawObject, Instance, InstanceBatch, LodLevel, ViewportRenderer};
 
 pub const W: u32 = 128;
 pub const H: u32 = 96;
@@ -21,7 +22,13 @@ pub fn device() -> Option<(wgpu::Device, wgpu::Queue)> {
         descriptor.backends = wgpu::Backends::PRIMARY;
         wgpu::Instance::new(descriptor)
     });
-    for fallback in [true, false] {
+    // `SPACE3D_TEST_GPU=hardware` prefers the real GPU (frame-time measurements).
+    let order: &[bool] = if std::env::var_os("SPACE3D_TEST_GPU").is_some() {
+        &[false, true]
+    } else {
+        &[true, false]
+    };
+    for &fallback in order {
         let options = wgpu::RequestAdapterOptions {
             force_fallback_adapter: fallback,
             ..Default::default()
@@ -36,9 +43,20 @@ pub fn device() -> Option<(wgpu::Device, wgpu::Queue)> {
 }
 
 pub fn read_rgba(device: &wgpu::Device, queue: &wgpu::Queue, texture: &wgpu::Texture) -> Vec<u8> {
+    read_rgba_sized(device, queue, texture, W, H)
+}
+
+/// Like [`read_rgba`] for a `w` x `h` target (`w * 4` must be a multiple of 256).
+pub fn read_rgba_sized(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    texture: &wgpu::Texture,
+    w: u32,
+    h: u32,
+) -> Vec<u8> {
     let buffer = device.create_buffer(&wgpu::BufferDescriptor {
         label: None,
-        size: u64::from(W * H * 4),
+        size: u64::from(w * h * 4),
         usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
         mapped_at_creation: false,
     });
@@ -49,13 +67,13 @@ pub fn read_rgba(device: &wgpu::Device, queue: &wgpu::Queue, texture: &wgpu::Tex
             buffer: &buffer,
             layout: wgpu::TexelCopyBufferLayout {
                 offset: 0,
-                bytes_per_row: Some(W * 4), // 512, a multiple of 256
-                rows_per_image: Some(H),
+                bytes_per_row: Some(w * 4),
+                rows_per_image: Some(h),
             },
         },
         wgpu::Extent3d {
-            width: W,
-            height: H,
+            width: w,
+            height: h,
             depth_or_array_layers: 1,
         },
     );
@@ -120,4 +138,29 @@ pub fn shot(
 ) -> Vec<u8> {
     renderer.render(&Camera::default(), objects);
     read_rgba(device, queue, renderer.color_texture().expect("target"))
+}
+
+pub fn level(mesh: u64, min_pixels: f32) -> LodLevel {
+    LodLevel {
+        mesh,
+        material: 0,
+        face_materials: None,
+        min_pixels,
+    }
+}
+
+pub fn batch(levels: Vec<LodLevel>, instances: Vec<Instance>) -> InstanceBatch {
+    InstanceBatch {
+        levels,
+        box_pixels: 1.5,
+        instances: instances.into(),
+    }
+}
+
+pub fn instance(position: DVec3, rotation: Quat, scale: Vec3) -> Instance {
+    Instance {
+        position,
+        rotation,
+        scale,
+    }
 }

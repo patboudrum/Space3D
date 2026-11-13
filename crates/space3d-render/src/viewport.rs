@@ -5,7 +5,6 @@
 
 use std::collections::HashMap;
 
-use wgpu::util::{BufferInitDescriptor, DeviceExt};
 use wgpu::{
     BindGroup, Buffer, BufferUsages, Device, Extent3d, LoadOp, Operations, Queue,
     RenderPassColorAttachment, RenderPassDepthStencilAttachment, RenderPassDescriptor, StoreOp,
@@ -14,9 +13,12 @@ use wgpu::{
 };
 
 use crate::camera::Camera;
+use crate::cull::View;
 use crate::globals::{GLOBALS_SIZE, globals_bytes};
+use crate::gpu_mesh::GpuMesh;
+use crate::instances::{InstanceBatch, InstanceBuffer, InstanceStats, prepare};
 use crate::material::{MaterialBuffers, MaterialParams};
-use crate::mesh::{DrawObject, MeshKey, OBJECT_SIZE, object_bytes, u32_bytes, vertex_bytes};
+use crate::mesh::{DrawObject, MeshKey, OBJECT_SIZE, object_bytes};
 use crate::pipelines::Pipelines;
 use space3d_mesh::FlatMesh;
 
@@ -45,13 +47,6 @@ struct Target {
     depth_view: TextureView,
 }
 
-struct GpuMesh {
-    vertices: Buffer,
-    indices: Buffer,
-    index_count: u32,
-    closed: bool,
-}
-
 /// Per-object uniform blocks, one dynamic-offset slot each; grows on demand.
 struct ObjectSlots {
     buffer: Buffer,
@@ -71,6 +66,7 @@ pub struct ViewportRenderer {
     material_buffers: MaterialBuffers,
     slots: ObjectSlots,
     slot_stride: u64,
+    instance_buffer: InstanceBuffer,
     target: Option<Target>,
 }
 
@@ -107,6 +103,7 @@ impl ViewportRenderer {
             material_buffers,
             slots,
             slot_stride,
+            instance_buffer: InstanceBuffer::new(device),
             target: None,
         }
     }
@@ -159,26 +156,7 @@ impl ViewportRenderer {
             self.meshes.remove(&key);
             return;
         }
-        let vertices = self.device.create_buffer_init(&BufferInitDescriptor {
-            label: Some("mesh_vertices"),
-            contents: &vertex_bytes(mesh),
-            usage: BufferUsages::VERTEX,
-        });
-        let indices = self.device.create_buffer_init(&BufferInitDescriptor {
-            label: Some("mesh_indices"),
-            contents: &u32_bytes(&mesh.indices),
-            usage: BufferUsages::INDEX,
-        });
-        let index_count = u32::try_from(mesh.indices.len()).expect("index count fits u32");
-        self.meshes.insert(
-            key,
-            GpuMesh {
-                vertices,
-                indices,
-                index_count,
-                closed: mesh.closed,
-            },
-        );
+        self.meshes.insert(key, GpuMesh::upload(&self.device, mesh));
     }
 
     /// Frees the GPU buffers of every uploaded mesh for which `keep` returns `false`.
@@ -254,8 +232,19 @@ impl ViewportRenderer {
     /// Renders one frame from `camera` into the target and submits it. Objects whose mesh was
     /// not uploaded are skipped. No-op before `resize`.
     pub fn render(&mut self, camera: &Camera, objects: &[DrawObject]) {
+        self.render_instanced(camera, objects, &[]);
+    }
+
+    /// Like [`Self::render`], also drawing `batches` of instanced meshes with culling and level
+    /// of detail (see [`InstanceBatch`]). Returns what was drawn.
+    pub fn render_instanced(
+        &mut self,
+        camera: &Camera,
+        objects: &[DrawObject],
+        batches: &[InstanceBatch],
+    ) -> InstanceStats {
         let Some(target) = &self.target else {
-            return;
+            return InstanceStats::default();
         };
         self.queue.write_buffer(
             &self.globals,
@@ -267,25 +256,48 @@ impl ViewportRenderer {
             .iter()
             .filter_map(|o| self.meshes.get(&o.mesh).map(|m| (o, m)))
             .collect();
-        if drawable.len() > self.slots.capacity {
-            let capacity = drawable.len().next_power_of_two();
+        let prepared = prepare(batches, &self.meshes, &View::new(camera, target.size));
+        // The mesh and box proxy of every instanced draw, in draw order.
+        let instanced: Vec<&GpuMesh> = prepared
+            .draws
+            .iter()
+            .filter_map(|d| {
+                let mesh = self.meshes.get(&d.mesh)?;
+                if d.proxy {
+                    mesh.proxy.as_deref()
+                } else {
+                    Some(mesh)
+                }
+            })
+            .collect();
+        let slot_count = drawable.len() + instanced.len();
+        if slot_count > self.slots.capacity {
+            let capacity = slot_count.next_power_of_two();
             self.slots =
                 Self::make_slots(&self.device, &self.pipelines, self.slot_stride, capacity);
         }
         let eye = camera.eye();
         let stride = self.slot_stride as usize;
-        let mut block = vec![0u8; stride * drawable.len()];
+        let mut block = vec![0u8; stride * slot_count];
         let mut face_table: Vec<u32> = Vec::new();
-        for (i, (object, mesh)) in drawable.iter().enumerate() {
+        let mut write_slot = |i: usize, object: &DrawObject, open: bool| {
             let faces = object.face_materials.as_deref().unwrap_or(&[]);
             let offset = u32::try_from(face_table.len()).expect("face table fits u32");
             face_table.extend_from_slice(faces);
-            let table = (
-                offset,
-                u32::try_from(faces.len()).expect("face table fits u32"),
-            );
-            let bytes = object_bytes(object, eye, !mesh.closed, table);
+            let len = u32::try_from(faces.len()).expect("face table fits u32");
+            let bytes = object_bytes(object, eye, open, (offset, len));
             block[i * stride..i * stride + bytes.len()].copy_from_slice(&bytes);
+        };
+        for (i, (object, mesh)) in drawable.iter().enumerate() {
+            write_slot(i, object, !mesh.closed);
+        }
+        for (k, (draw, mesh)) in prepared.draws.iter().zip(&instanced).enumerate() {
+            let object = DrawObject {
+                material: draw.material,
+                face_materials: draw.face_materials.clone(),
+                ..DrawObject::new(draw.mesh, glam::DMat4::IDENTITY)
+            };
+            write_slot(drawable.len() + k, &object, !mesh.closed);
         }
         self.material_buffers.update(
             (&self.device, &self.queue),
@@ -296,6 +308,8 @@ impl ViewportRenderer {
         if !block.is_empty() {
             self.queue.write_buffer(&self.slots.buffer, 0, &block);
         }
+        self.instance_buffer
+            .upload(&self.device, &self.queue, &prepared.bytes);
 
         let mut encoder = self
             .device
@@ -345,10 +359,20 @@ impl ViewportRenderer {
                     pass.draw_indexed(0..mesh.index_count, 0, 0..1);
                 }
             }
+            pass.set_pipeline(&self.pipelines.instanced);
+            for (k, (draw, mesh)) in prepared.draws.iter().zip(&instanced).enumerate() {
+                let offset = u32::try_from((drawable.len() + k) * stride).expect("offset fits u32");
+                pass.set_bind_group(1, &self.slots.bind_group, &[offset]);
+                pass.set_vertex_buffer(0, mesh.vertices.slice(..));
+                pass.set_vertex_buffer(1, self.instance_buffer.slice(draw.first, draw.count));
+                pass.set_index_buffer(mesh.indices.slice(..), wgpu::IndexFormat::Uint32);
+                pass.draw_indexed(0..mesh.index_count, 0, 0..draw.count);
+            }
             // The grid draws after opaque geometry so the depth test hides it behind objects.
             pass.set_pipeline(&self.pipelines.grid);
             pass.draw(0..3, 0..1);
         }
         self.queue.submit([encoder.finish()]);
+        prepared.stats
     }
 }

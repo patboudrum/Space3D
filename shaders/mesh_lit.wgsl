@@ -55,6 +55,32 @@ fn vs_main(in: VsIn) -> VsOut {
     return o;
 }
 
+// Instanced draw: the model matrix comes per instance (three rows, camera-relative) instead of
+// the object block, which still supplies materials and flags.
+struct InstIn {
+    @location(5) row0: vec4<f32>,
+    @location(6) row1: vec4<f32>,
+    @location(7) row2: vec4<f32>,
+}
+
+@vertex
+fn vs_instanced(in: VsIn, inst: InstIn) -> VsOut {
+    var o: VsOut;
+    let p = vec4<f32>(in.pos, 1.0);
+    let rel = vec3<f32>(dot(inst.row0, p), dot(inst.row1, p), dot(inst.row2, p));
+    // Normal matrix = inverse transpose of the linear part = cofactor matrix / determinant.
+    let c0 = vec3<f32>(inst.row0.x, inst.row1.x, inst.row2.x);
+    let c1 = vec3<f32>(inst.row0.y, inst.row1.y, inst.row2.y);
+    let c2 = vec3<f32>(inst.row0.z, inst.row1.z, inst.row2.z);
+    let cof = cross(c1, c2) * in.normal.x + cross(c2, c0) * in.normal.y + cross(c0, c1) * in.normal.z;
+    o.pos = g.view_proj * vec4<f32>(rel, 1.0);
+    o.normal = cof * sign(dot(c0, cross(c1, c2)));
+    o.face = in.face;
+    o.uv = in.uv;
+    o.rel = rel;
+    return o;
+}
+
 fn material_of_face(face: u32) -> Material {
     var index = obj.slots.x;
     if face < obj.slots.z {

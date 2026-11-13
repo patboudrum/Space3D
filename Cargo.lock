@@ -2725,7 +2725,9 @@ name = "space3d-render"
 version = "0.0.1"
 dependencies = [
  "glam",
+ "png",
  "pollster",
+ "space3d-gen",
  "space3d-mesh",
  "tracing",
  "wgpu",

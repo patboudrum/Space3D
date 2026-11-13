@@ -454,3 +454,29 @@ P3.6 : tours, arches, ponts et blocs modulaires. Ils doivent rester déterminist
 ### Conséquences
 - Les ponts n'ont pas de câbles ni de pylônes, les blocs sont des boîtes ; ces raffinements (tours à couronnement, ponts suspendus, blocs en L) sont des pistes pour plus tard.
 - Pour P3.7, un bâtiment complet pèse de quelques centaines à ≈ 20 000 faces : l'instanciation devra partager le maillage entre copies.
+
+
+## ADR-0022 — Ville : un plan en données, instanciation GPU, LOD et culling côté CPU
+
+- **Date** : 2026-11-13
+- **Statut** : Accepté (aucune dépendance ajoutée en production ; `space3d-gen` et `png`, déjà vérifiée, en dev-dépendances de `space3d-render`)
+
+### Contexte
+P3.7 : « ville par instanciation + LOD, 100k+ instances fluides ». Un bâtiment pèse de quelques centaines à ≈ 20 000 faces (ADR-0021) : 100 000 copies en objets séparés (un emplacement uniforme + un draw chacun) ou en maillage fusionné sont hors de portée. Le modèle de scène (nœud, format projet, menu Ajouter) est traité à part, en P3.7b.
+
+### Décision
+- **Le plan est de la donnée, pas de la géométrie** (`space3d-gen::city_layout`) : une grille de blocs séparés par des rues, `lots × lots` parcelles par bloc ; chaque bâtiment est un `Placement` (position `x`/`z`, quart de tour, échelle **relative au prototype**, indice de variante). Profil « centre-ville » lisse (hauteurs fortes au centre, basses au bord) avec bruit ; les bâtiments hauts préfèrent les variantes hautes. **Déterministe** : un flux aléatoire `fork("block", n)` par bloc, donc un bloc ne dépend pas du nombre de blocs. Garde-fou : 1 000 000 de parcelles (≈ 56 Mo). `CityParams` est sérialisable : le projet stockera les paramètres + la graine, jamais les 100 000 positions.
+- **Instanciation** (`space3d-render::InstanceBatch`) : un lot = des niveaux de détail (maillages déjà téléversés) + une liste d'`Instance` (position f64, rotation, échelle). Une instance = **48 octets** (3 lignes `vec4` de la matrice modèle, **relative à la caméra** calculée en f64 sur le CPU) dans un tampon de sommets à pas « instance » ; un seul tampon grandit à la demande. Le shader `vs_instanced` calcule la matrice des normales par la matrice des cofacteurs (échelles non uniformes correctes). Les matériaux et tables de faces restent ceux du bloc objet (un emplacement par niveau et par lot).
+- **LOD par taille à l'écran**, choisi **sur le CPU** à chaque image : après un test de frustum (sphère englobante du premier maillage), le diamètre en pixels (`2 r · (H / 2 tan(fov/2)) / z`) range l'instance dans le premier niveau dont `min_pixels` est atteint ; en dessous, la **boîte englobante** (12 triangles, créée automatiquement au téléversement) tant que `box_pixels` est atteint, sinon rien. Les niveaux et seuils sont fournis par l'appelant (pour les bâtiments : complet → sans fenêtres → boîte).
+- **Pourquoi le CPU** : ≈ 100 000 instances coûtent quelques millisecondes en Rust, sans pipeline de calcul, sans indirect draw ni dépendance à des capacités GPU optionnelles (llvmpipe, vieux GPU Windows) ; la boucle est simple à tester (`View::pixel_size`). Le culling/LOD sur GPU (compute + `draw_indirect`) reste possible plus tard si le CPU devient le goulot (millions d'instances).
+- `render_instanced` renvoie des **statistiques** (instances vues / hors champ / trop petites / par niveau, triangles), utilisées par les tests et plus tard par l'UI.
+
+### Mesures (110 000 bâtiments, 6 variantes × 3 niveaux, fenêtre 128 × 96)
+- **AMD Radeon 890M (RADV)** : 2,7 à 3,7 ms par image selon la distance (≈ 250 000 à 1,6 M de triangles) ; **llvmpipe** (logiciel) : 25 à 40 ms.
+- Banc reproductible : `SPACE3D_TEST_GPU=hardware cargo test -p space3d-render --test city city_frame_times -- --ignored --nocapture`.
+
+### Conséquences
+- Pas d'ombre, de sélection ni de contour pour les instances ; pas de picking (une instance = un lot, pas un nœud).
+- Le LOD « boîte » perd les matériaux par face (un seul matériau) ; le LOD intermédiaire est un maillage généré sans fenêtres.
+- Le seuil en pixels dépend de la hauteur de la fenêtre : l'appelant règle `min_pixels` pour une fenêtre normale (≈ 1 000 px).
+- Les instances n'ont pas encore de tampon persistant : tout est reconstruit chaque image (suffisant jusqu'à ≈ 10⁵–10⁶).

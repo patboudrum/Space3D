@@ -3,13 +3,17 @@
 //! No UI toolkit here: the renderer draws into a texture that the UI layer displays.
 
 mod camera;
+mod cull;
 mod globals;
+mod gpu_mesh;
+mod instances;
 mod material;
 mod mesh;
 mod pipelines;
 mod viewport;
 
 pub use camera::Camera;
+pub use instances::{Instance, InstanceBatch, InstanceStats, LodLevel};
 pub use material::MaterialParams;
 pub use mesh::{DrawObject, MeshKey};
 pub use viewport::{COLOR_FORMAT, DEPTH_FORMAT, DISPLAY_FORMAT, ViewportRenderer};

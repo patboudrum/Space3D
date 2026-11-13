@@ -18,5 +18,7 @@ tracing.workspace = true
 
 [dev-dependencies]
 pollster.workspace = true
+space3d-gen = { path = "../space3d-gen" }
+png.workspace = true
 space3d-mesh = { path = "../space3d-mesh" }
 glam.workspace = true

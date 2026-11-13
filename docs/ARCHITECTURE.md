@@ -14,7 +14,7 @@ Workspace Cargo de crates découplées. Le **cœur** (mesh, gen, spacekit, core,
 | `space3d-mesh` | Maillage half-edge, primitives, opérateurs (extrude, inset, bevel, booléens via `manifold-rust`, ADR-0013), UV triplanaires (`triplanar_uv`) et modificateurs non destructifs (mirror, array ; pile portée par le nœud de `space3d-core`, ADR-0012). |
 | `space3d-gen` | Générateurs seedés : framework (`Generator`, schéma `ParamDef`, `Params`, `Recipe` avec re-roll et verrous, `GenRng` PCG à sous-flux nommés, ADR-0016) + générateur d'essai « pylône » ; greebles : `scatter` + bibliothèque de pièces / styles (ADR-0017) ; vaisseau v1/v2 (coque loftée, ailes, moteurs, détails, ADR-0018/0019) avec étiquettes de face `Surface` ; presets de style (`Preset`, `Recipe::with_preset`, ADR-0020) ; bâtiments / mégastructures (`building` : tour, arche, pont, blocs ; ADR-0021) ; à venir : villes, robots. Ne dépend que de `space3d-mesh`. |
 | `space3d-spacekit` | Planètes, anneaux, nébuleuses, astéroïdes, étoiles. |
-| `space3d-render` | Rendu temps réel wgpu, passes, export hors-écran ; palette de matériaux + table d'indices par face en tampons *storage* (ADR-0015). |
+| `space3d-render` | Rendu temps réel wgpu, passes, export hors-écran ; palette de matériaux + table d'indices par face en tampons *storage* (ADR-0015) ; instanciation GPU + LOD + culling CPU (`InstanceBatch`, ADR-0022). |
 | `space3d-pathtracer` | BVH, path tracer GPU (WGSL) + repli CPU, débruitage. |
 | `space3d-compositor` | Graphe de nœuds de compositing, effets, looks. |
 | `space3d-io` | Import/export glTF 2.0 (`gltf` en lecture, écriture maison) et OBJ (ADR-0014), PNG/JPEG/EXR, fichiers projet. Rend des `ImportedNode` de `space3d-core`, que la commande `ImportNodes` pose dans la scène. |

@@ -19,12 +19,16 @@
 //! Buildings (P3.6): the `building` generator — towers, arches, bridges and modular blocks, with
 //! lit windows, trim bands and beacons labelled as [`Surface`]s.
 //!
+//! City layout (P3.7): [`city_layout`] places thousands of buildings as [`Placement`]s (position,
+//! turn, scale, prototype index) for GPU instancing.
+//!
 //! Headless and deterministic (CLAUDE.md): randomness comes only from [`GenRng`].
 
 mod building;
 mod building_facade;
 mod building_span;
 mod building_tower;
+mod city;
 mod generator;
 mod greeble_parts;
 mod params;
@@ -40,6 +44,7 @@ mod ship_hull;
 mod ship_parts;
 mod surface;
 
+pub use city::{CityParams, MAX_PLACEMENTS, Placement, city_layout};
 pub use generator::{GenError, Generator, find, generators};
 pub use greeble_parts::GreebleStyle;
 pub use params::{ParamDef, ParamError, ParamKind, ParamValue, Params};

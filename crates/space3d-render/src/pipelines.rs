@@ -7,6 +7,7 @@ use wgpu::{
     ShaderStages, StencilState, VertexState,
 };
 
+use crate::instances::INSTANCE_LAYOUT;
 use crate::mesh::{OBJECT_SIZE, VERTEX_LAYOUT};
 use crate::viewport::{COLOR_FORMAT, DEPTH_FORMAT};
 
@@ -18,6 +19,8 @@ pub(crate) struct Pipelines {
     pub grid: RenderPipeline,
     pub mesh: RenderPipeline,
     pub outline: RenderPipeline,
+    /// Like `mesh`, with a per-instance model matrix.
+    pub instanced: RenderPipeline,
 }
 
 fn uniform_layout(device: &Device, label: &str, dynamic: bool) -> BindGroupLayout {
@@ -159,6 +162,19 @@ impl Pipelines {
                 cull: None,
             },
         );
+        let instanced = build(
+            device,
+            Spec {
+                label: "mesh_instanced",
+                module: &mesh_module,
+                entries: ("vs_instanced", "fs_main"),
+                layout: &mesh_layout,
+                vertex_buffers: &[Some(VERTEX_LAYOUT), Some(INSTANCE_LAYOUT)],
+                depth_write: true,
+                blend: None,
+                cull: None,
+            },
+        );
         Self {
             globals_layout,
             object_layout,
@@ -166,6 +182,7 @@ impl Pipelines {
             grid,
             mesh,
             outline,
+            instanced,
         }
     }
 }
