@@ -1,0 +1,46 @@
+//! Texts of the Fog section of the Properties panel.
+
+use space3d_i18n::t;
+
+/// A text of the Fog section in the current language.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FogText {
+    Title,
+    Hint,
+    Enabled,
+    EnabledHint,
+    Color,
+    Visibility,
+    VisibilityHint,
+    Height,
+    HeightHint,
+    Base,
+    BaseHint,
+    Glow,
+    GlowHint,
+    Sky,
+    SkyHint,
+    Reset,
+}
+
+/// The text for `text`.
+pub fn fog(text: FogText) -> String {
+    t(match text {
+        FogText::Title => "fog-title",
+        FogText::Hint => "fog-hint",
+        FogText::Enabled => "fog-enabled",
+        FogText::EnabledHint => "fog-enabled-hint",
+        FogText::Color => "fog-color",
+        FogText::Visibility => "fog-visibility",
+        FogText::VisibilityHint => "fog-visibility-hint",
+        FogText::Height => "fog-height",
+        FogText::HeightHint => "fog-height-hint",
+        FogText::Base => "fog-base",
+        FogText::BaseHint => "fog-base-hint",
+        FogText::Glow => "fog-glow",
+        FogText::GlowHint => "fog-glow-hint",
+        FogText::Sky => "fog-sky",
+        FogText::SkyHint => "fog-sky-hint",
+        FogText::Reset => "fog-reset",
+    })
+}

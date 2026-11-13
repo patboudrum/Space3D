@@ -14,6 +14,7 @@ use wgpu::{
 use crate::camera::Camera;
 use crate::cull::View;
 use crate::flare::{self, FlareBinds};
+use crate::fog::FogUniform;
 use crate::globals::{GLOBALS_SIZE, globals_bytes};
 use crate::gpu_mesh::GpuMesh;
 use crate::instances::{InstanceBatch, InstanceBuffer, InstanceStats, prepare};
@@ -24,7 +25,7 @@ use crate::pipelines::Pipelines;
 use crate::slots::ObjectSlots;
 use crate::target::Target;
 use space3d_mesh::{FlatMesh, primitives};
-use space3d_spacekit::{LensParams, WorldParams};
+use space3d_spacekit::{FogParams, LensParams, WorldParams};
 
 /// Format rendered into (sRGB: the GPU gamma-encodes on write).
 pub const COLOR_FORMAT: TextureFormat = TextureFormat::Rgba8UnormSrgb;
@@ -57,6 +58,7 @@ pub struct ViewportRenderer {
     world: WorldParams,
     lights: Vec<DrawLight>,
     lens: LensParams,
+    fog: FogParams,
     material_buffers: MaterialBuffers,
     slots: ObjectSlots,
     slot_stride: u64,
@@ -101,6 +103,7 @@ impl ViewportRenderer {
             world: WorldParams::default(),
             lights: Vec::new(),
             lens: LensParams::default(),
+            fog: FogParams::default(),
             material_buffers,
             slots,
             slot_stride,
@@ -137,6 +140,14 @@ impl ViewportRenderer {
         match lens.validate() {
             Ok(()) => self.lens = *lens,
             Err(err) => tracing::warn!("lens ignored: {err}"),
+        }
+    }
+
+    /// Sets the fog blended over the scene (off by default). An invalid fog is ignored.
+    pub fn set_fog(&mut self, fog: &FogParams) {
+        match fog.validate() {
+            Ok(()) => self.fog = *fog,
+            Err(err) => tracing::warn!("fog ignored: {err}"),
         }
     }
 
@@ -213,11 +224,15 @@ impl ViewportRenderer {
                 target.size,
                 &self.world,
                 &self.lights,
-                crate::dof::lens_uniform(&self.lens, camera.distance, target.size[1] as f32),
+                (
+                    crate::dof::lens_uniform(&self.lens, camera.distance, target.size[1] as f32),
+                    FogUniform::new(&self.fog, camera.eye().y),
+                ),
             ),
         );
         // With depth of field the scene goes to a texture that the blur reads.
         let blur = self.lens.dof;
+        let fog = self.fog.enabled;
         let scene_view = if blur {
             &target.scene_view
         } else {
@@ -368,8 +383,8 @@ impl ViewportRenderer {
                 pass.draw(0..6, 0..1);
             }
             // The grid draws after opaque geometry so the depth test hides it behind objects.
-            // With depth of field it comes after the blur instead, to stay sharp.
-            if !blur {
+            // With depth of field or fog it comes after them instead, to stay sharp and clear.
+            if !blur && !fog {
                 pass.set_pipeline(&self.pipelines.grid);
                 pass.draw(0..3, 0..1);
             }
@@ -389,9 +404,18 @@ impl ViewportRenderer {
             &binds,
             &atmospheres,
             &stars,
+            fog,
         );
         if blur {
             crate::dof::finish(&mut encoder, &self.pipelines, &self.globals_bind, target);
+        } else if fog {
+            crate::dof::encode_grid(
+                &mut encoder,
+                &self.pipelines.grid,
+                &self.globals_bind,
+                scene_view,
+                &target.depth_view,
+            );
         }
         self.queue.submit([encoder.finish()]);
         prepared.stats

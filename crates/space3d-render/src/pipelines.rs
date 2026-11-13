@@ -38,6 +38,8 @@ pub(crate) struct Pipelines {
     pub dof: RenderPipeline,
     /// Layout of the scene colour and depth bound for it (group 1).
     pub dof_layout: BindGroupLayout,
+    /// Fog blended over the finished scene (second pass, reads the scene depth).
+    pub fog: RenderPipeline,
 }
 
 fn uniform_layout(device: &Device, label: &str, dynamic: bool) -> BindGroupLayout {
@@ -288,6 +290,12 @@ impl Pipelines {
         let dof_module = module("dof", &[include_str!("../../../shaders/dof.wgsl")]);
         let dof_pipeline_layout = layout("dof_layout", &[Some(&globals_layout), Some(&dof_layout)]);
         let dof = crate::dof::pipeline(device, &dof_module, &dof_pipeline_layout);
+        let fog_module = module("fog", &[include_str!("../../../shaders/fog.wgsl")]);
+        let fog_layout = layout(
+            "fog_layout",
+            &[Some(&globals_layout), None, None, Some(&depth_layout)],
+        );
+        let fog = crate::fog::pipeline(device, &fog_module, &fog_layout);
         Self {
             globals_layout,
             object_layout,
@@ -305,6 +313,7 @@ impl Pipelines {
             depth_layout,
             dof,
             dof_layout,
+            fog,
         }
     }
 }

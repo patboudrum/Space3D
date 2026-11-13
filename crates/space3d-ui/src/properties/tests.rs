@@ -11,6 +11,7 @@ use space3d_i18n::Language;
 use super::*;
 
 mod boolean;
+mod fog;
 mod generator;
 mod greebles;
 mod lens;
@@ -160,6 +161,10 @@ impl Harness {
                 EditRequest::SetLens(lens) => self
                     .history
                     .execute(&mut self.scene, space3d_core::SetLens::new(*lens))
+                    .unwrap(),
+                EditRequest::SetFog(fog) => self
+                    .history
+                    .execute(&mut self.scene, space3d_core::SetFog::new(*fog))
                     .unwrap(),
                 EditRequest::SetStar(node, star) => self
                     .history

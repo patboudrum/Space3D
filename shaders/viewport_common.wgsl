@@ -19,6 +19,8 @@ struct Globals {
     pal1: vec4<f32>,
     pal2: vec4<f32>,
     lens: vec4<f32>,        // x = focus distance, y = blur radius at infinity (px), z = largest blur (px), w = depth of field on
+    fog0: vec4<f32>,        // rgb = fog colour, w = glow towards the key light
+    fog1: vec4<f32>,        // x = density at the eye, y = 1 / scale height, z = share over the sky, w = fog on
     light_count: vec4<f32>, // x = number of scene lights
     lights: array<SceneLight, 8>,
 }

@@ -541,3 +541,22 @@ lens-auto-focus-hint = Met au point sur le point autour duquel la caméra tourne
 lens-focus = Distance de netteté
 lens-focus-hint = En unités de scène (mètres), quand la netteté sur la cible est désactivée.
 lens-reset = Réinitialiser l'objectif
+
+# Fog (P5.5)
+cmd-scene-set-fog = Modifier le brouillard
+fog-title = Brouillard
+fog-hint = Une brume qui s'épaissit près du sol et s'éclaircit en hauteur. Une unité de scène vaut un mètre.
+fog-enabled = Brouillard
+fog-enabled-hint = Voile les objets lointains, plus vite près du sol. Éteint, l'image est exactement la même qu'avant.
+fog-color = Couleur
+fog-visibility = Visibilité
+fog-visibility-hint = Distance, en unités de scène, à laquelle 98 % de la lumière est perdue en regardant à l'horizontale au niveau du sol.
+fog-height = Hauteur
+fog-height-hint = Épaisseur de la couche : la brume est 2,7 fois moins dense à chaque fois que l'on monte de cette hauteur. Une très grande valeur donne un brouillard uniforme.
+fog-base = Altitude du sol
+fog-base-hint = Altitude à laquelle la brume est la plus dense.
+fog-glow = Lueur
+fog-glow-hint = La brume s'éclaire du côté de la lumière principale du monde (0 = brume simple).
+fog-sky = Voile sur le ciel
+fog-sky-hint = Part de la brume qui recouvre aussi le ciel et ses étoiles (0 = ciel net derrière la brume).
+fog-reset = Réinitialiser le brouillard

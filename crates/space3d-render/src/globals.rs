@@ -3,12 +3,13 @@
 use space3d_spacekit::{WorldParams, lighting};
 
 use crate::camera::Camera;
+use crate::fog::FogUniform;
 use crate::lights::{DrawLight, LIGHTS_BYTES, lights_floats};
 use crate::mesh::f32_bytes;
 
-/// Size in bytes of the uniform block: one `mat4x4`, sixteen `vec4` (the last is the lens) and
-/// the lights.
-pub const GLOBALS_SIZE: u64 = (16 + 16 * 4) * 4 + LIGHTS_BYTES;
+/// Size in bytes of the uniform block: one `mat4x4`, eighteen `vec4` (the last two are the fog)
+/// and the lights.
+pub const GLOBALS_SIZE: u64 = (16 + 18 * 4) * 4 + LIGHTS_BYTES;
 
 /// What the depth-of-field pass needs, already worked out for this frame.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -40,7 +41,7 @@ pub(crate) fn globals_bytes(
     size: [u32; 2],
     world: &WorldParams,
     lights: &[DrawLight],
-    lens: LensUniform,
+    (lens, fog): (LensUniform, FogUniform),
 ) -> Vec<u8> {
     let aspect = size[0] as f32 / size[1].max(1) as f32;
     let (right, up, forward) = camera.basis();
@@ -92,6 +93,7 @@ pub(crate) fn globals_bytes(
         f.extend(vec4(colour, 0.0));
     }
     f.extend([lens.focus, lens.far_px, lens.cap_px, f32::from(lens.dof)]);
+    f.extend(fog.floats());
     f.extend(lights_floats(camera, lights));
     f32_bytes(&f)
 }
@@ -107,7 +109,7 @@ mod tests {
             [150, 100],
             &WorldParams::default(),
             &[],
-            LensUniform::default(),
+            (LensUniform::default(), FogUniform::default()),
         );
         assert_eq!(bytes.len() as u64, GLOBALS_SIZE);
     }

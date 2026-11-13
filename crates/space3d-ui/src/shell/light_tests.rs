@@ -161,6 +161,45 @@ fn an_invalid_lens_is_reported_and_changes_nothing() {
 }
 
 #[test]
+fn the_fog_previews_then_records_one_undoable_step() {
+    use space3d_core::FogParams;
+    let mut shell = shell();
+    assert_eq!(shell.fog(), FogParams::default());
+    let fog = FogParams {
+        enabled: true,
+        visibility: 90.0,
+        ..FogParams::default()
+    };
+    let undo_before = shell.history.undo_len();
+    shell.apply(EditRequest::PreviewFog(fog));
+    assert_eq!(shell.fog(), fog);
+    assert_eq!(*shell.scene().fog(), FogParams::default());
+    assert_eq!(shell.history.undo_len(), undo_before);
+
+    shell.apply(EditRequest::SetFog(fog));
+    assert!(shell.fog_preview.is_none());
+    assert_eq!(*shell.scene().fog(), fog);
+    shell.undo();
+    assert_eq!(shell.fog(), FogParams::default());
+    // Undo also drops a preview in progress.
+    shell.apply(EditRequest::PreviewFog(fog));
+    shell.undo();
+    assert_eq!(shell.fog(), FogParams::default());
+}
+
+#[test]
+fn an_invalid_fog_is_reported_and_changes_nothing() {
+    use space3d_core::FogParams;
+    let mut shell = shell();
+    shell.apply(EditRequest::SetFog(FogParams {
+        visibility: 0.0,
+        ..FogParams::default()
+    }));
+    assert!(shell.edit_error.is_some());
+    assert_eq!(shell.fog(), FogParams::default());
+}
+
+#[test]
 fn a_star_lights_the_scene_as_a_point_light_of_its_colour_after_the_light_nodes() {
     use space3d_core::{StarKind, StarParams};
     let mut shell = shell();

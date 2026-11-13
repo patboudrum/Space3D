@@ -8,6 +8,7 @@ use space3d_i18n::{t, t_args};
 
 use crate::workspace::{Panel, Workspace};
 
+mod fog;
 mod generators;
 mod greebles;
 mod light;
@@ -15,6 +16,7 @@ mod materials;
 mod planet;
 mod star;
 mod world;
+pub use fog::{FogText, fog};
 pub use generators::{
     GenText, generator_name, generator_text, option_label, param_label, preset_label,
     surface_names, unknown_generator,

@@ -1,8 +1,8 @@
-//! Applying the light and lens requests of the editor.
+//! Applying the light, lens and fog requests of the editor.
 
 use glam::DVec3;
 use space3d_core::{
-    AddNode, LightKind, LightParams, NodeKind, SceneError, SetLens, SetLight, Transform,
+    AddNode, LightKind, LightParams, NodeKind, SceneError, SetFog, SetLens, SetLight, Transform,
 };
 
 use super::Shell;
@@ -10,7 +10,7 @@ use crate::outliner::EditRequest;
 use crate::strings;
 
 impl Shell {
-    /// Applies a light or lens request. `None` for a live preview (nothing recorded, nothing to
+    /// Applies a light, lens or fog request. `None` for a live preview (nothing recorded, nothing to
     /// report), otherwise the result of the undo-able command.
     pub(super) fn apply_light(&mut self, request: EditRequest) -> Option<Result<(), SceneError>> {
         let scene = &mut self.scene;
@@ -43,6 +43,14 @@ impl Shell {
             EditRequest::SetLens(lens) => {
                 self.lens_preview = None;
                 self.history.execute(scene, SetLens::new(lens))
+            }
+            EditRequest::PreviewFog(fog) => {
+                self.fog_preview = Some(fog);
+                return None;
+            }
+            EditRequest::SetFog(fog) => {
+                self.fog_preview = None;
+                self.history.execute(scene, SetFog::new(fog))
             }
             _ => return None,
         })

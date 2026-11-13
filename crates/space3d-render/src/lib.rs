@@ -6,6 +6,7 @@ mod camera;
 mod cull;
 mod dof;
 mod flare;
+mod fog;
 mod globals;
 mod gpu_mesh;
 mod instances;

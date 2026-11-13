@@ -20,6 +20,7 @@ use outcome::Outcome;
 
 mod boolean;
 mod emission;
+mod fog;
 mod generator;
 mod greebles;
 mod hull;
@@ -54,6 +55,8 @@ pub(crate) struct PropertiesPanel {
     light_draft: Option<(NodeId, space3d_core::LightParams)>,
     /// Lens being edited by a drag or typing, not yet recorded.
     lens_draft: Option<space3d_core::LensParams>,
+    /// Fog being edited by a drag or typing, not yet recorded.
+    fog_draft: Option<space3d_core::FogParams>,
     /// Where the widgets of the last frame were (tests click on them).
     #[cfg(test)]
     pub(crate) marks: Vec<(String, egui::Rect)>,
@@ -82,6 +85,9 @@ impl PropertiesPanel {
                 );
                 ui.add_space(8.0);
                 self.lens(ui, scene, requests);
+                ui.add_space(6.0);
+                ui.separator();
+                self.fog(ui, scene, requests);
                 ui.add_space(6.0);
                 ui.separator();
                 self.world(ui, scene, requests);
@@ -161,6 +167,14 @@ impl PropertiesPanel {
             .id_salt("lens-section")
             .show(ui, |ui| self.lens(ui, scene, requests));
             self.mark("lens-header", &camera.header_response);
+            ui.add_space(6.0);
+            ui.separator();
+            let fog = CollapsingHeader::new(
+                RichText::new(strings::fog(crate::strings::FogText::Title)).strong(),
+            )
+            .id_salt("fog-section")
+            .show(ui, |ui| self.fog(ui, scene, requests));
+            self.mark("fog-header", &fog.header_response);
             ui.add_space(6.0);
             ui.separator();
             let header =

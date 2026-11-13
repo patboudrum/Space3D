@@ -59,6 +59,10 @@ pub(crate) enum EditRequest {
     PreviewLens(space3d_core::LensParams),
     /// Replace the camera's lens (one undo step).
     SetLens(space3d_core::LensParams),
+    /// Show this fog while it is being edited; nothing is recorded.
+    PreviewFog(space3d_core::FogParams),
+    /// Replace the scene's fog (one undo step).
+    SetFog(space3d_core::FogParams),
     /// Show these planet settings while they are being edited; nothing is recorded.
     PreviewPlanet(NodeId, space3d_core::PlanetParams),
     /// Replace the settings of a planet (one undo step).

@@ -6,6 +6,7 @@
 
 mod asteroids;
 mod atmosphere;
+mod fog;
 mod lens;
 mod light;
 mod moon;
@@ -20,6 +21,9 @@ pub use asteroids::{
     FieldError, FieldParams, FieldShape, MAX_ROCKS, RockPlacement, asteroid_layout,
 };
 pub use atmosphere::{atmosphere_shell, cloud_density};
+pub use fog::{
+    FOG_BASE_RANGE, FOG_HEIGHT_RANGE, FogError, FogParams, MAX_FOG_GLOW, VISIBILITY_RANGE,
+};
 pub use lens::{
     F_STOP_RANGE, FOCAL_RANGE, FOCUS_RANGE, LensError, LensParams, MAX_COC_PIXELS, SENSOR_HEIGHT_MM,
 };

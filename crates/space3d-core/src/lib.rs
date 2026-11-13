@@ -8,6 +8,7 @@ mod boolean;
 mod command;
 mod commands;
 mod emission_map;
+mod fog_command;
 mod generated;
 mod hull;
 mod import;
@@ -35,6 +36,7 @@ pub use commands::{
 pub use emission_map::{
     ASPECT_RANGE, CELL_SIZE_RANGE, EmissionMap, EmissionPattern, FILL_RANGE, MAX_EMISSION_SEED,
 };
+pub use fog_command::SetFog;
 pub use generated::{SetGenerated, generate_mesh};
 pub use hull::{Hull, MAX_HULL_SEED, MAX_LINE_WIDTH, PLATE_SIZE_RANGE};
 pub use import::{ImportNodes, ImportedNode, MAX_IMPORTED_NODES};
@@ -65,9 +67,9 @@ pub use space3d_mesh::{
     ModifierKind,
 };
 pub use space3d_spacekit::{
-    F_STOP_RANGE, FOCAL_RANGE, FOCUS_RANGE, LensError, LensParams, LightError, LightKind,
-    LightParams, MAX_LIGHT_SIZE, MAX_LIGHTS, MAX_LOCAL_INTENSITY, MAX_SUN_DIAMETER,
-    SENSOR_HEIGHT_MM,
+    F_STOP_RANGE, FOCAL_RANGE, FOCUS_RANGE, FOG_BASE_RANGE, FOG_HEIGHT_RANGE, FogError, FogParams,
+    LensError, LensParams, LightError, LightKind, LightParams, MAX_FOG_GLOW, MAX_LIGHT_SIZE,
+    MAX_LIGHTS, MAX_LOCAL_INTENSITY, MAX_SUN_DIAMETER, SENSOR_HEIGHT_MM, VISIBILITY_RANGE,
 };
 pub use space3d_spacekit::{PlanetError, PlanetKind, PlanetParams, PlanetSurface, planet_surface};
 pub use space3d_spacekit::{StarError, StarKind, StarParams, TEMPERATURE_RANGE, star_color};

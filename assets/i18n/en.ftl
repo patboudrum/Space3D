@@ -541,3 +541,22 @@ lens-auto-focus-hint = Focuses on the point the camera orbits around.
 lens-focus = Focus distance
 lens-focus-hint = In scene units (metres), when focusing on the target is off.
 lens-reset = Reset lens
+
+# Fog (P5.5)
+cmd-scene-set-fog = Edit fog
+fog-title = Fog
+fog-hint = A haze that thickens near the ground and thins out higher up. One scene unit is one metre.
+fog-enabled = Fog
+fog-enabled-hint = Veils distant objects, faster near the ground. Off, the picture is exactly the one without fog.
+fog-color = Colour
+fog-visibility = Visibility
+fog-visibility-hint = Distance, in scene units, at which 98% of the light is lost looking horizontally at ground level.
+fog-height = Height
+fog-height-hint = Thickness of the layer: the haze is 2.7 times thinner every time you climb by this height. A very large value gives a uniform fog.
+fog-base = Ground altitude
+fog-base-hint = Altitude where the haze is densest.
+fog-glow = Glow
+fog-glow-hint = The haze lights up towards the world's key light (0 = plain haze).
+fog-sky = Sky veil
+fog-sky-hint = Share of the haze that also covers the sky and its stars (0 = clear sky behind the haze).
+fog-reset = Reset fog

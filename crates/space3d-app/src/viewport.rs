@@ -9,8 +9,8 @@ use space3d_render::{
     ViewportRenderer,
 };
 use space3d_ui::{
-    EmissionPattern, LensParams, Material, MaterialId, SceneCity, SceneField, SceneLight,
-    SceneObject, TextureId, ViewportFrame, ViewportView, WorldParams,
+    EmissionPattern, FogParams, LensParams, Material, MaterialId, SceneCity, SceneField,
+    SceneLight, SceneObject, TextureId, ViewportFrame, ViewportView, WorldParams,
 };
 
 use crate::asteroids::FieldLayer;
@@ -72,7 +72,7 @@ impl ViewportBridge {
         cities: &[SceneCity],
         fields: &[SceneField],
         materials: &[(MaterialId, Material)],
-        (world, lights, lens): (&WorldParams, &[SceneLight], &LensParams),
+        (world, lights, lens, fog): (&WorldParams, &[SceneLight], &LensParams, &FogParams),
     ) -> Option<TextureId> {
         if frame.reset {
             self.camera.reset();
@@ -111,6 +111,7 @@ impl ViewportBridge {
             .collect();
         self.renderer.set_lights(&lights);
         self.renderer.set_lens(lens);
+        self.renderer.set_fog(fog);
         let draw: Vec<DrawObject> = objects
             .iter()
             .map(|object| {

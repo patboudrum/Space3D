@@ -52,7 +52,7 @@ Phases marquées *(ajoutée)* : détail non précisé dans le prompt initial, à
 - [x] **P5.2** Shaders de coque procéduraux (plaques, panel lines, usure, saleté). DoD : coque « hard-surface » en un clic. *(ADR-0033 ; bloc `Hull` du matériau, `shaders/hull.wgsl`, projet v13, catégorie de préréglages « Coques procédurales », section repliable dans Propriétés)*
 - [x] **P5.3** Workflow émissif (lumières, cartes d'émission). DoD : bandes de fenêtres orange. *(ADR-0034 ; bloc `EmissionMap` du matériau (uniforme / bandes / fenêtres), `shaders/emission.wgsl`, écrêtage doux qui garde la teinte, projet v14, catégorie de préréglages « Fenêtres et bandes lumineuses », section repliable « Carte d'émission »)*
 - [x] **P5.4** Lumières, caméra, profondeur de champ. DoD : soleil/area/point ; focale + DOF. *(ADR-0035 ; nœuds lumière (soleil / ponctuelle / zone) + `SetLight`, `shade_lights` (point représentatif), objectif `LensParams` + `SetLens`, `dof.rs` / `dof.wgsl`, les étoiles éclairent la scène, projet v15, repères dans la vue, sections « Lumière » et « Caméra »)*
-- [ ] **P5.5** Brouillard / atmosphère / volumétrie. DoD : haze visible dans le viewport.
+- [x] **P5.5** Brouillard / atmosphère / volumétrie. DoD : haze visible dans le viewport. *(ADR-0036 ; `FogParams` + `SetFog`, passe plein écran `fog.rs` / `shaders/fog.wgsl` (brouillard de hauteur analytique, lueur vers la lumière principale, voile sur le ciel), projet v16, section « Brouillard » ; rayons de lumière et volumes hétérogènes reportés à P6.1 / P7.3)*
 
 ## Step 6 — Qualité temps réel (`step-6-realtime`) *(phases ajoutées)*
 - [ ] **P6.1** Ombres. DoD : ombres stables sur grandes scènes.

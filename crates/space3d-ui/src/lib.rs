@@ -18,8 +18,8 @@ pub use scene_objects::{SceneCity, SceneField, SceneLight, SceneObject};
 pub use settings::{AUTOSAVE_MINUTES, SETTINGS_FORMAT_VERSION, Settings, SettingsError};
 pub use shell::{FileOp, FileRequest, Shell};
 pub use space3d_core::{
-    EmissionPattern, LensParams, Material, MaterialId, NodeId, PlanetParams, PrimitiveKind, Recipe,
-    StarParams, Surface, WorldParams,
+    EmissionPattern, FogParams, LensParams, Material, MaterialId, NodeId, PlanetParams,
+    PrimitiveKind, Recipe, StarParams, Surface, WorldParams,
 };
 pub use theme::apply_theme;
 pub use viewport::{ViewportFrame, ViewportView};

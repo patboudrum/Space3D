@@ -10,7 +10,7 @@ use thiserror::Error;
 
 use space3d_gen::{Recipe, Surface};
 use space3d_mesh::{HalfEdgeMesh, Modifier};
-use space3d_spacekit::{LensParams, LightParams, PlanetParams, StarParams, WorldParams};
+use space3d_spacekit::{FogParams, LensParams, LightParams, PlanetParams, StarParams, WorldParams};
 
 use crate::material::{Material, MaterialId};
 use crate::modifiers::{Evaluated, evaluate_modifiers};
@@ -261,6 +261,9 @@ pub enum SceneError {
     /// The lens parameters are out of range (message from the check).
     #[error("invalid lens: {0}")]
     InvalidLens(String),
+    /// The fog parameters are out of range (message from the check).
+    #[error("invalid fog: {0}")]
+    InvalidFog(String),
     /// The material does not exist (any more).
     #[error("material {0} not found")]
     MaterialNotFound(u32),
@@ -299,6 +302,8 @@ pub struct Scene {
     pub(crate) world: WorldParams,
     /// The camera's lens (see `light_command.rs`).
     pub(crate) lens: LensParams,
+    /// The fog (see `fog_command.rs`).
+    pub(crate) fog: FogParams,
 }
 
 impl Scene {

@@ -782,3 +782,25 @@ P5.4 : « soleil / area / point ; focale + DOF ». Jusqu'ici la seule lumière �
 - Le flou d'avant-plan est borné (3 × le rayon à l'infini, 24 px max) : un objet très proche du plan de netteté sur un grand sujet ne se floute pas tout à fait comme une vraie optique.
 - Les 8 lumières maximum sont celles de la hiérarchie dans l'ordre (nœuds lumière puis étoiles) : les suivantes sont ignorées sans message.
 - Le path tracer (Step 7) devra lire les mêmes blocs `LightParams` / `LensParams` (lumières de zone réelles, vrai flou de lentille) ; rien n'est exporté en glTF (Step 9).
+
+## ADR-0036 — Brouillard de hauteur analytique (P5.5)
+- **Date** : 2026-11-13
+- **Statut** : Accepté (aucune dépendance ajoutée ; format projet **v16**)
+
+### Contexte
+P5.5 : « brouillard / atmosphère / volumétrie ; haze visible dans le viewport ». Les planètes ont déjà leur halo (ADR-0029, P4.3) mais la scène n'avait aucune brume : un grand vaisseau sur un désert, une mégapole au couchant n'ont aucune perspective atmosphérique.
+
+### Décision
+- **Un brouillard par scène**, comme l'objectif : `FogParams` (`space3d-spacekit/src/fog.rs`) = `enabled`, `color`, `visibility`, `height`, `base`, `glow`, `sky`. Commande `SetFog` (un pas d'annulation), `Scene::fog()`.
+- **Modèle** : densité `sigma(y) = sigma0 · exp(-(y - base) / height)` avec `sigma0 = ln(50) / visibility` (la « visibilité » est la distance où 98 % de la lumière est perdue à l'horizontale au sol : un réglage que l'on sait estimer à l'œil, contrairement à une densité). Pour un rayon droit l'**épaisseur optique a une forme fermée** `tau = sigma_oeil · (1 - exp(-k t)) / k`, `k = dir.y / height` (`FogParams::optical_depth`, référence CPU testée contre une intégrale numérique). La densité à l'œil est calculée en **f64** côté CPU (`density_at`) : le shader, relatif à la caméra, ne soustrait jamais deux altitudes `f32`, donc rien ne saute à 10⁹ de l'origine. Exposants bornés à ±60 : aucun NaN, quelles que soient la caméra et la distance.
+- **Passe** (`fog.rs`, `shaders/fog.wgsl`) : triangle plein écran en mélange alpha prémultiplié, dans la 2ᵉ passe (`flare.rs`) **après les halos d'atmosphère et avant les lueurs d'étoiles** (une lueur ne doit pas être voilée), avant la profondeur de champ. Elle lit la profondeur : distance du rayon = `profondeur de vue / (profondeur · cos)`. Le ciel (profondeur 0) est infiniment loin : on lui applique la brume multipliée par `sky` (0 = ciel net derrière la brume). Lumière ajoutée : `color · (1 - T)` plus une **lueur** `glow · key_color · phase(cos)` (Henyey-Greenstein g = 0,55, normalisée à moyenne 1) du côté de la lumière principale du monde.
+- **Bloc globals** : 848 → 880 octets (`fog0`, `fog1` : couleur + lueur ; densité à l'œil, 1/hauteur, `sky`, actif). Brouillard éteint : rien n'est dessiné, **image identique** (testé pixel pour pixel).
+- **Grille** : redessinée **après** le brouillard (comme avec la DOF) : c'est une aide d'édition, pas l'image. Sans brouillard ni DOF elle reste dans la passe principale.
+- **UI** : section « Brouillard » (case, couleur, visibilité, hauteur, altitude du sol, lueur, voile sur le ciel, réinitialiser), sans sélection et repliable sous l'objet sélectionné ; aperçu en direct puis un seul pas d'annulation au relâchement.
+- **Format v16** : bloc `fog` facultatif au niveau de la scène, champs absents = défauts ; migration 15 → 16 = identité (absent = éteint).
+
+### Conséquences
+- **Pas de volumétrie vraie** : pas de rayons de lumière (il faut des ombres : P6.1), pas de nuages de brume ni de bruit de densité ; reporté au path tracer (P7.3) pour la diffusion multiple et les volumes hétérogènes. Le brouillard est une brume **homogène en x / z**, ne dépend que de l'altitude.
+- La brume ne dépend pas de la lumière ambiante du monde : la couleur est celle que l'on règle (de nuit, il faut l'assombrir à la main) ; seule la lueur suit la lumière principale.
+- Les planètes sont voilées selon leur distance comme tout objet : un brouillard dense plein ciel cache aussi la planète (réglage `sky` / hauteur).
+- Le brouillard n'est pas dans le path tracer ni exporté en glTF (Steps 7 et 9). Coût GPU d'un triangle plein écran avec une seule lecture de profondeur et un `exp` : non chronométré sur GPU réel.

@@ -143,8 +143,9 @@ pub(crate) struct FlareBinds<'a> {
     pub depth: &'a BindGroup,
 }
 
-/// Blends the halos of the planets at the object-block offsets `atmospheres`, then adds the
-/// flares of `stars`, onto `color`. Does nothing when both lists are empty.
+/// Blends the halos of the planets at the object-block offsets `atmospheres`, then the fog (when
+/// `fog` is on), then adds the flares of `stars`, onto `color`. Does nothing when there is
+/// nothing to draw.
 pub(crate) fn encode(
     encoder: &mut CommandEncoder,
     color: &TextureView,
@@ -152,8 +153,9 @@ pub(crate) fn encode(
     binds: &FlareBinds,
     atmospheres: &[u32],
     stars: &[FlareDraw],
+    fog: bool,
 ) {
-    if stars.is_empty() && atmospheres.is_empty() {
+    if stars.is_empty() && atmospheres.is_empty() && !fog {
         return;
     }
     let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {
@@ -178,6 +180,10 @@ pub(crate) fn encode(
     pass.set_pipeline(&pipelines.atmosphere);
     for &offset in atmospheres {
         pass.set_bind_group(1, binds.objects, &[offset]);
+        pass.draw(0..3, 0..1);
+    }
+    if fog {
+        pass.set_pipeline(&pipelines.fog);
         pass.draw(0..3, 0..1);
     }
     pass.set_pipeline(&pipelines.flare);
