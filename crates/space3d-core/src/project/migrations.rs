@@ -9,7 +9,7 @@ pub(super) type Migration = fn(&mut Value) -> Result<(), String>;
 /// One function per format change.
 pub(super) const MIGRATIONS: &[Migration] = &[
     v1_to_v2, v2_to_v3, v3_to_v4, v4_to_v5, v5_to_v6, v6_to_v7, v7_to_v8, v8_to_v9, v9_to_v10,
-    v10_to_v11, v11_to_v12, v12_to_v13, v13_to_v14, v14_to_v15, v15_to_v16,
+    v10_to_v11, v11_to_v12, v12_to_v13, v13_to_v14, v14_to_v15, v15_to_v16, v16_to_v17,
 ];
 
 /// Version 2 added the optional `mesh` field of a node (an edited mesh). Version 1 documents are
@@ -115,5 +115,11 @@ fn v14_to_v15(_doc: &mut Value) -> Result<(), String> {
 /// Version 16 added the scene's `fog`. A document saved before has none: the default fog, which is
 /// off, so version 15 documents are valid version 16 documents as they are.
 fn v15_to_v16(_doc: &mut Value) -> Result<(), String> {
+    Ok(())
+}
+
+/// Version 17 added the scene's `shadows`. A document saved before has none: the default, which is
+/// off, so version 16 documents are valid version 17 documents as they are.
+fn v16_to_v17(_doc: &mut Value) -> Result<(), String> {
     Ok(())
 }

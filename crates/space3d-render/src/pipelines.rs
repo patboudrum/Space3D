@@ -1,4 +1,5 @@
-//! Render pipelines of the viewport: sky, grid, lit meshes, planets, stars, selection outline.
+//! Render pipelines of the viewport: sky, grid, lit meshes, planets, stars, selection outline,
+//! shadow maps.
 
 use wgpu::{
     BindGroupLayout, BlendState, BufferBindingType, ColorTargetState, ColorWrites, CompareFunction,
@@ -40,6 +41,13 @@ pub(crate) struct Pipelines {
     pub dof_layout: BindGroupLayout,
     /// Fog blended over the finished scene (second pass, reads the scene depth).
     pub fog: RenderPipeline,
+    /// Depth-only passes of the shadow maps: plain and instanced meshes.
+    pub shadow: RenderPipeline,
+    pub shadow_instanced: RenderPipeline,
+    /// Layout of a cascade's matrix (group 0 of the shadow passes).
+    pub shadow_matrix_layout: BindGroupLayout,
+    /// Layout of the shadow maps as the lit pipelines read them (group 3).
+    pub shadow_map_layout: BindGroupLayout,
 }
 
 fn uniform_layout(device: &Device, label: &str, dynamic: bool) -> BindGroupLayout {
@@ -148,14 +156,22 @@ impl Pipelines {
             })
         };
         let grid_layout = layout("grid_layout", &[Some(&globals_layout)]);
+        let shadow_map_layout = crate::shadow_pass::map_layout(device);
+        let shadow_matrix_layout = crate::shadow_pass::matrix_layout(device);
         let mesh_layout = layout(
             "mesh_layout",
             &[
                 Some(&globals_layout),
                 Some(&object_layout),
                 Some(&material_layout),
+                Some(&shadow_map_layout),
             ],
         );
+        let shadow_layout = layout(
+            "shadow_layout",
+            &[Some(&shadow_matrix_layout), Some(&object_layout)],
+        );
+        let (shadow, shadow_instanced) = crate::shadow_pass::pipelines(device, &shadow_layout);
 
         // The sky covers the whole target and sits behind everything: no depth test or write.
         let sky = build(
@@ -314,6 +330,10 @@ impl Pipelines {
             dof,
             dof_layout,
             fog,
+            shadow,
+            shadow_instanced,
+            shadow_matrix_layout,
+            shadow_map_layout,
         }
     }
 }

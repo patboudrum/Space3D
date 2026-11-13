@@ -18,6 +18,7 @@ mod lens;
 mod light;
 mod materials;
 mod planet;
+mod shadows;
 mod star;
 mod world;
 
@@ -165,6 +166,10 @@ impl Harness {
                 EditRequest::SetFog(fog) => self
                     .history
                     .execute(&mut self.scene, space3d_core::SetFog::new(*fog))
+                    .unwrap(),
+                EditRequest::SetShadows(shadows) => self
+                    .history
+                    .execute(&mut self.scene, space3d_core::SetShadows::new(*shadows))
                     .unwrap(),
                 EditRequest::SetStar(node, star) => self
                     .history

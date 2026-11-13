@@ -37,6 +37,10 @@ struct Material {
 // faces differently, one palette index per face.
 @group(2) @binding(0) var<storage, read> materials: array<Material>;
 @group(2) @binding(1) var<storage, read> face_materials: array<u32>;
+// Cascaded shadow maps of the key light (see `shadow.rs`); bindings 1 and 2 of group 3 (binding
+// 0 is the scene depth of the second pass, which does not use this module's lit pipelines).
+@group(3) @binding(1) var shadow_map: texture_depth_2d_array;
+@group(3) @binding(2) var shadow_sampler: sampler_comparison;
 
 struct VsIn {
     @location(0) pos: vec3<f32>,
@@ -160,6 +164,56 @@ fn environment(r: vec3<f32>, roughness: f32) -> vec3<f32> {
     return mix(g.ambient_down.rgb, g.ambient_up.rgb, mix(sharp, t, roughness));
 }
 
+// Share of the key light that reaches the point `rel` (camera-relative) whose normal is `n`
+// and whose cosine to the light is `ndl`: 1 = lit, 0 = in full shadow. The cascade is picked by
+// distance along the view axis. The receiver is pushed along its normal by about a texel (more
+// at grazing angles) and given a slope-scaled depth bias, against acne. The map is read through
+// a comparison sampler (bilinear 2 x 2) over 3 x 3 taps whose spacing is the softness, and the
+// shadow fades out at the end of the last cascade. The "level" sampler is valid in any control
+// flow.
+fn key_shadow(n: vec3<f32>, rel: vec3<f32>, ndl: f32) -> f32 {
+    if g.shadow0.x < 0.5 || ndl <= 0.0 {
+        return 1.0;
+    }
+    let count = u32(g.shadow1.x);
+    let z = dot(rel, g.forward.xyz);
+    let last = g.shadow_splits[count - 1u];
+    if z > last {
+        return 1.0;
+    }
+    var ci = 0u;
+    while ci + 1u < count && z > g.shadow_splits[ci] {
+        ci = ci + 1u;
+    }
+    let texel = g.shadow_texel[ci];
+    let offset = n * (texel * g.shadow0.w * (clamp(1.0 - ndl, 0.0, 1.0) + 0.25));
+    let clip = g.cascades[ci] * vec4<f32>(rel + offset, 1.0);
+    let uv = vec2<f32>(clip.x * 0.5 + 0.5, 0.5 - clip.y * 0.5);
+    if any(uv < vec2<f32>(0.0)) || any(uv > vec2<f32>(1.0)) {
+        return 1.0;
+    }
+    // Reversed Z: a texel holds the depth of the caster nearest to the light, larger = nearer.
+    // The bias also grows with the slope of the receiver as seen from the light and with the
+    // width of the filter: a tilted plane is deeper at the edge of the kernel than at its centre.
+    let slope = min(sqrt(max(1.0 - ndl * ndl, 0.0)) / ndl, 3.0);
+    let reference = clip.z + texel * (g.shadow0.w * 0.5 + (g.shadow0.z + 1.0) * slope) / g.shadow_range[ci];
+    var lit = 0.0;
+    if g.shadow0.z < 0.01 {
+        lit = textureSampleCompareLevel(shadow_map, shadow_sampler, uv, ci, reference);
+    } else {
+        let step = g.shadow0.z * g.shadow1.y;
+        for (var dy = -1; dy <= 1; dy = dy + 1) {
+            for (var dx = -1; dx <= 1; dx = dx + 1) {
+                let at = uv + vec2<f32>(f32(dx), f32(dy)) * step;
+                lit = lit + textureSampleCompareLevel(shadow_map, shadow_sampler, at, ci, reference);
+            }
+        }
+        lit = lit / 9.0;
+    }
+    let fade = smoothstep(g.shadow1.z * last, last, z);
+    return mix(1.0, mix(lit, 1.0, fade), g.shadow0.y);
+}
+
 // Physically based shading with the sky's ambient and key light, shared by meshes and planets.
 // Light colours follow the Lambert convention of the sky (no 1/pi), hence the `PI` on the
 // specular lobes.
@@ -171,7 +225,7 @@ fn shade_pbr(n: vec3<f32>, s: Pbr, rel: vec3<f32>) -> vec3<f32> {
     let h = normalize(l + v);
     let ndh = max(dot(n, h), 0.0);
     let vdh = max(dot(v, h), 0.0);
-    let light = g.key_color.rgb;
+    let light = g.key_color.rgb * key_shadow(n, rel, ndl);
     let roughness = clamp(s.roughness, 0.05, 1.0);
     let alpha = roughness * roughness;
 
@@ -203,7 +257,7 @@ fn shade_pbr(n: vec3<f32>, s: Pbr, rel: vec3<f32>) -> vec3<f32> {
 // The scene's own lights (sun, point, area), added to the sky's key light. Point and area
 // lights are shaded as small spheres / rectangles by the representative-point method (Karis):
 // the highlight comes from the point of the source closest to the mirror direction, and the
-// lobe is widened and renormalised by the source size. No shadows (see P6.1).
+// lobe is widened and renormalised by the source size. They cast no shadows (only the key light does).
 fn shade_lights(n: vec3<f32>, v: vec3<f32>, ndv: f32, s: Pbr, rel: vec3<f32>) -> vec3<f32> {
     let count = min(u32(g.light_count.x), 8u);
     if count == 0u {

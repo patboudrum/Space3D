@@ -5,7 +5,7 @@
 //! Layout of a file (pretty-printed JSON, UTF-8):
 //!
 //! ```json
-//! { "format": "space3d-project", "version": 16, "app_version": "0.1.0",
+//! { "format": "space3d-project", "version": 17, "app_version": "0.1.0",
 //!   "scene": { "next_id": 3, "nodes": [ { "id": 0, "parent": null, ... } ] } }
 //! ```
 //!
@@ -33,7 +33,7 @@ use crate::shared_mesh::SharedMesh;
 /// Value of the `format` field of every project file.
 pub const PROJECT_FORMAT: &str = "space3d-project";
 /// Version written by this build.
-pub const PROJECT_VERSION: u32 = 16;
+pub const PROJECT_VERSION: u32 = 17;
 /// Oldest version this build can still read (older ones are rejected, see [`ProjectError::TooOld`]).
 pub const MIN_SUPPORTED_VERSION: u32 = 1;
 
@@ -108,6 +108,9 @@ struct SceneDoc {
     /// Fog (format version 16).
     #[serde(default)]
     fog: FogDoc,
+    /// Shadows (format version 17).
+    #[serde(default)]
+    shadows: ShadowDoc,
 }
 
 fn is_zero(n: &u32) -> bool {
@@ -259,6 +262,7 @@ pub fn scene_to_json(scene: &Scene) -> Result<String, ProjectError> {
             world: WorldDoc::from_world(&scene.world),
             lens: LensDoc::from_lens(&scene.lens),
             fog: FogDoc::from_fog(&scene.fog),
+            shadows: ShadowDoc::from_shadows(&scene.shadows),
         },
     };
     let mut text =
@@ -334,6 +338,7 @@ fn build_scene(data: SceneDoc) -> Result<Scene, ProjectError> {
     scene.world = data.world.to_world()?;
     scene.lens = data.lens.to_lens()?;
     scene.fog = data.fog.to_fog()?;
+    scene.shadows = data.shadows.to_shadows()?;
     for n in data.nodes {
         let numbers = [&n.translation[..], &n.rotation[..], &n.scale[..]].concat();
         if numbers.iter().any(|v| !v.is_finite()) {
@@ -475,12 +480,14 @@ mod material_doc;
 mod migrations;
 mod modifier_doc;
 mod planet_doc;
+mod shadow_doc;
 mod star_doc;
 mod surface_doc;
 mod world_doc;
 use fog_doc::FogDoc;
 use light_doc::{LensDoc, LightDoc};
 use planet_doc::PlanetDoc;
+use shadow_doc::ShadowDoc;
 use star_doc::StarDoc;
 use surface_doc::SurfaceDoc;
 use world_doc::WorldDoc;

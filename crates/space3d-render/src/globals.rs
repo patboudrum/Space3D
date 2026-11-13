@@ -1,15 +1,18 @@
 //! Per-frame uniform block shared by the viewport shaders (`Globals` in the WGSL files).
 
-use space3d_spacekit::{WorldParams, lighting};
+use space3d_spacekit::{WorldLight, WorldParams};
 
 use crate::camera::Camera;
 use crate::fog::FogUniform;
 use crate::lights::{DrawLight, LIGHTS_BYTES, lights_floats};
 use crate::mesh::f32_bytes;
 
-/// Size in bytes of the uniform block: one `mat4x4`, eighteen `vec4` (the last two are the fog)
-/// and the lights.
-pub const GLOBALS_SIZE: u64 = (16 + 18 * 4) * 4 + LIGHTS_BYTES;
+/// Size in bytes of the uniform block: one `mat4x4`, eighteen `vec4` (the last two are the fog),
+/// the lights, then the shadows (five `vec4` and four `mat4x4`).
+pub const GLOBALS_SIZE: u64 = (16 + 18 * 4) * 4 + LIGHTS_BYTES + SHADOW_BYTES;
+
+/// Bytes of the shadow part of the block.
+const SHADOW_BYTES: u64 = (5 * 4 + 4 * 16) * 4;
 
 /// What the depth-of-field pass needs, already worked out for this frame.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -39,9 +42,9 @@ fn grid_lod(distance: f64) -> (f64, f32) {
 pub(crate) fn globals_bytes(
     camera: &Camera,
     size: [u32; 2],
-    world: &WorldParams,
+    (world, light): (&WorldParams, &WorldLight),
     lights: &[DrawLight],
-    (lens, fog): (LensUniform, FogUniform),
+    (lens, fog, shadow): (LensUniform, FogUniform, &[f32]),
 ) -> Vec<u8> {
     let aspect = size[0] as f32 / size[1].max(1) as f32;
     let (right, up, forward) = camera.basis();
@@ -76,7 +79,6 @@ pub(crate) fn globals_bytes(
         0.0,
     ]);
     // The world: key light, ambient light, then the sky parameters (see `shaders/sky.wgsl`).
-    let light = lighting(world);
     let vec4 = |v: [f32; 3], w: f32| [v[0], v[1], v[2], w];
     f.extend(vec4(light.key_dir, 0.0));
     f.extend(vec4(light.key_color, 0.0));
@@ -95,21 +97,28 @@ pub(crate) fn globals_bytes(
     f.extend([lens.focus, lens.far_px, lens.cap_px, f32::from(lens.dof)]);
     f.extend(fog.floats());
     f.extend(lights_floats(camera, lights));
+    f.extend_from_slice(shadow);
     f32_bytes(&f)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::shadow::CascadeSet;
+    use space3d_spacekit::lighting;
 
     #[test]
     fn block_has_the_declared_size() {
         let bytes = globals_bytes(
             &Camera::default(),
             [150, 100],
-            &WorldParams::default(),
+            (&WorldParams::default(), &lighting(&WorldParams::default())),
             &[],
-            (LensUniform::default(), FogUniform::default()),
+            (
+                LensUniform::default(),
+                FogUniform::default(),
+                &CascadeSet::floats(None),
+            ),
         );
         assert_eq!(bytes.len() as u64, GLOBALS_SIZE);
     }

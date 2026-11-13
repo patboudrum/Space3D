@@ -23,6 +23,7 @@ mod planet_command;
 mod primitive;
 mod project;
 mod scene;
+mod shadow_command;
 mod shared_mesh;
 mod star_command;
 mod surface_style;
@@ -57,6 +58,7 @@ pub use project::{
     scene_to_json,
 };
 pub use scene::{Node, NodeId, NodeKind, Scene, SceneError, Subtree, Transform};
+pub use shadow_command::SetShadows;
 pub use shared_mesh::SharedMesh;
 pub use space3d_gen::{ASTEROIDS_ID, CITY_ID, Surface};
 pub use space3d_gen::{Generator, ParamDef, ParamKind, ParamValue, Params, Recipe, generators};
@@ -69,8 +71,10 @@ pub use space3d_mesh::{
 pub use space3d_spacekit::{
     F_STOP_RANGE, FOCAL_RANGE, FOCUS_RANGE, FOG_BASE_RANGE, FOG_HEIGHT_RANGE, FogError, FogParams,
     LensError, LensParams, LightError, LightKind, LightParams, MAX_FOG_GLOW, MAX_LIGHT_SIZE,
-    MAX_LIGHTS, MAX_LOCAL_INTENSITY, MAX_SUN_DIAMETER, SENSOR_HEIGHT_MM, VISIBILITY_RANGE,
+    MAX_LIGHTS, MAX_LOCAL_INTENSITY, MAX_SUN_DIAMETER, SENSOR_HEIGHT_MM, SHADOW_RESOLUTIONS,
+    ShadowError, ShadowParams, VISIBILITY_RANGE,
 };
+pub use space3d_spacekit::{MAX_CASCADES, MAX_SHADOW_BIAS, MAX_SHADOW_DISTANCE};
 pub use space3d_spacekit::{PlanetError, PlanetKind, PlanetParams, PlanetSurface, planet_surface};
 pub use space3d_spacekit::{StarError, StarKind, StarParams, TEMPERATURE_RANGE, star_color};
 pub use space3d_spacekit::{WorldError, WorldLight, WorldParams, lighting};

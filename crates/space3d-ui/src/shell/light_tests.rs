@@ -200,6 +200,45 @@ fn an_invalid_fog_is_reported_and_changes_nothing() {
 }
 
 #[test]
+fn the_shadows_preview_then_record_one_undoable_step() {
+    use space3d_core::ShadowParams;
+    let mut shell = shell();
+    assert_eq!(shell.shadows(), ShadowParams::default());
+    let shadows = ShadowParams {
+        enabled: true,
+        cascades: 2,
+        ..ShadowParams::default()
+    };
+    let undo_before = shell.history.undo_len();
+    shell.apply(EditRequest::PreviewShadows(shadows));
+    assert_eq!(shell.shadows(), shadows);
+    assert_eq!(*shell.scene().shadows(), ShadowParams::default());
+    assert_eq!(shell.history.undo_len(), undo_before);
+
+    shell.apply(EditRequest::SetShadows(shadows));
+    assert!(shell.shadow_preview.is_none());
+    assert_eq!(*shell.scene().shadows(), shadows);
+    shell.undo();
+    assert_eq!(shell.shadows(), ShadowParams::default());
+    // Undo also drops a preview in progress.
+    shell.apply(EditRequest::PreviewShadows(shadows));
+    shell.undo();
+    assert_eq!(shell.shadows(), ShadowParams::default());
+}
+
+#[test]
+fn invalid_shadows_are_reported_and_change_nothing() {
+    use space3d_core::ShadowParams;
+    let mut shell = shell();
+    shell.apply(EditRequest::SetShadows(ShadowParams {
+        resolution: 3,
+        ..ShadowParams::default()
+    }));
+    assert!(shell.edit_error.is_some());
+    assert_eq!(shell.shadows(), ShadowParams::default());
+}
+
+#[test]
 fn a_star_lights_the_scene_as_a_point_light_of_its_colour_after_the_light_nodes() {
     use space3d_core::{StarKind, StarParams};
     let mut shell = shell();

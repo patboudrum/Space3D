@@ -804,3 +804,28 @@ P5.5 : « brouillard / atmosphère / volumétrie ; haze visible dans le viewport
 - La brume ne dépend pas de la lumière ambiante du monde : la couleur est celle que l'on règle (de nuit, il faut l'assombrir à la main) ; seule la lueur suit la lumière principale.
 - Les planètes sont voilées selon leur distance comme tout objet : un brouillard dense plein ciel cache aussi la planète (réglage `sky` / hauteur).
 - Le brouillard n'est pas dans le path tracer ni exporté en glTF (Steps 7 et 9). Coût GPU d'un triangle plein écran avec une seule lecture de profondeur et un `exp` : non chronométré sur GPU réel.
+
+## ADR-0037 — Ombres en cascade pour la lumière principale (P6.1)
+- **Date** : 2026-11-13
+- **Statut** : Accepté (aucune dépendance ajoutée ; format projet **v17**)
+
+### Contexte
+P6.1 : « ombres stables sur grandes scènes ». Jusqu'ici rien ne projetait d'ombre (ADR-0035 : « pas d'ombres portées »). Contraintes du projet : positions en `f64` côté CPU, rendu relatif à la caméra, Z inversé, scènes allant d'un objet de quelques mètres à des villes de plusieurs kilomètres et des planètes à des échelles astronomiques.
+
+### Décision
+- **Une seule lumière projette : la lumière principale du monde** (celle de `lighting(world).key_dir`, qui éclaire déjà tout). Les lumières de la scène (soleil, ponctuelle, zone) n'ont pas d'ombre : des cartes cubiques pour les ponctuelles et un choix de « quel soleil » dépassent la phase.
+- **Cascaded shadow maps** : la vue est coupée en 1 à 4 tranches (schéma « pratique » : 75 % logarithmique, 25 % uniforme, `cascade_splits` dans `space3d-spacekit`), chacune a sa carte orthographique `Depth32Float` (tableau de 4 couches ; 512 à 4096 texels de côté). Une passe de profondeur par cascade (`shadow_pass.rs`, `shaders/shadow.wgsl`), sans fragment, sans culling (les plans projettent), même test Z inversé (« le plus proche de la lumière gagne »).
+- **Stabilité** (`shadow.rs`, en `f64` et relatif à l'œil) : chaque tranche est enveloppée dans une **sphère** dont le rayon ne dépend pas de l'orientation de la caméra (tourner ne redimensionne jamais une carte ; arrondi au 1/8 d'octave pour qu'un zoom ne le fasse varier que par paliers) et le **centre de la carte est aimanté sur des texels entiers d'une grille fixée dans le monde** (base de la lumière indépendante de la caméra) : un bord d'ombre ne « rampe » pas quand on bouge. Testé : déplacer la caméra décale la position d'un point en texels d'un **entier**.
+- **Profondeur** : la plage de chaque carte monte jusqu'au plus haut casseur qui peut tomber dessus (sphères englobantes des objets et des instances, test de recouvrement en x / y de la lumière) : une tour hors champ projette dans la vue. Plafonnée à 64 rayons pour qu'un casseur absurde ne ruine pas la précision (il ne projette alors rien).
+- **Portée** : `distance` en unités de scène, **0 = automatique = 8 × la distance d'orbite de la caméra** : les ombres suivent le zoom d'un objet à une ville. Au-delà, ou au bord de la dernière cascade (fondu sur les 15 derniers %), pas d'ombre.
+- **Lecture** (`key_shadow` dans `mesh_lit.wgsl`) : cascade choisie par profondeur de vue ; récepteur décalé le long de sa normale d'environ un texel (plus aux angles rasants) + biais de profondeur proportionnel à la pente et à la largeur du filtre (sinon un plan incliné se fait de l'acné aux bords du noyau) ; échantillonneur de comparaison (bilinéaire 2 × 2) sur 3 × 3 prises dont l'écart est la « douceur » ; `textureSampleCompareLevel` pour rester valide hors flot de contrôle uniforme (les planètes appellent `shade`). Ne coupe que le terme direct de la lumière principale (diffus, reflet, vernis), jamais l'ambiant ni les lumières de la scène.
+- **Casseurs** : maillages et instances (batches). Les planètes et les étoiles, impostors analytiques, ne projettent pas ; elles reçoivent.
+- **Bloc globals** : 880 → 1216 octets (`shadow0`, splits, tailles de texel, plages, `shadow1`, 4 matrices). Bind group 3 des pipelines lit-mesh : tableau + sampler (liaisons 1 et 2 ; la liaison 0 du groupe 3 reste la profondeur de la 2ᵉ passe, d'un autre layout). Ombres éteintes : aucune passe, une carte de 1 texel liée, **image identique** (testé pixel pour pixel).
+- **Réglages** : `ShadowParams` (`enabled`, `resolution`, `cascades`, `distance`, `strength`, `softness`, `bias`), commande `SetShadows`, section « Ombres » (repliable sous un objet ; aperçu en direct puis un seul pas d'annulation). **Éteintes par défaut** (une scène existante ne change pas d'image).
+- **Format v17** : bloc `shadows` facultatif au niveau de la scène ; migration 16 → 17 = identité.
+
+### Conséquences
+- Les instances **hors du champ de la caméra** sont élaguées avant la passe d'ombre (`prepare` ne garde que le tronc de vue) : une tour instanciée derrière la caméra ne projette pas, contrairement à un objet ordinaire. À corriger avec un élagage propre à chaque cascade.
+- Coût : une passe par cascade redessine tous les casseurs (pas d'élagage par cascade) ; pas de cache entre images (la carte est refaite à chaque image même si rien ne bouge) ; non chronométré sur GPU réel.
+- Pas de rayons de lumière dans le brouillard (les ombres existent maintenant : possible plus tard), pas de fondu entre cascades (une couture légère est possible), le flou du bord est de largeur constante en texels donc plus large en monde sur les cascades lointaines.
+- Rien dans le path tracer (Step 7, qui aura de vraies ombres) ni dans glTF (Step 9).

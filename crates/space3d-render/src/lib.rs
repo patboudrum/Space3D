@@ -14,6 +14,8 @@ mod lights;
 mod material;
 mod mesh;
 mod pipelines;
+mod shadow;
+mod shadow_pass;
 mod slots;
 mod target;
 mod viewport;

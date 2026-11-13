@@ -55,7 +55,8 @@ Phases marquées *(ajoutée)* : détail non précisé dans le prompt initial, à
 - [x] **P5.5** Brouillard / atmosphère / volumétrie. DoD : haze visible dans le viewport. *(ADR-0036 ; `FogParams` + `SetFog`, passe plein écran `fog.rs` / `shaders/fog.wgsl` (brouillard de hauteur analytique, lueur vers la lumière principale, voile sur le ciel), projet v16, section « Brouillard » ; rayons de lumière et volumes hétérogènes reportés à P6.1 / P7.3)*
 
 ## Step 6 — Qualité temps réel (`step-6-realtime`) *(phases ajoutées)*
-- [ ] **P6.1** Ombres. DoD : ombres stables sur grandes scènes.
+- [x] **P6.1** Ombres. DoD : ombres stables sur grandes scènes. *(ADR-0037 ; `ShadowParams` + `SetShadows`, cascades de la lumière principale `shadow.rs` / `shadow_pass.rs` / `shaders/shadow.wgsl`, centre aimanté sur la grille des texels, portée automatique qui suit le zoom, projet v17, section « Ombres »)*
+  - [ ] *(suite P6.1)* Élagage des instances **par cascade** (celles hors du champ de la caméra ne projettent pas encore), extraction de `viewport.rs` (> 400 lignes), rayons de lumière dans le brouillard.
 - [ ] **P6.2** AO. DoD : SSAO/GTAO activable.
 - [ ] **P6.3** Bloom + TAA. DoD : pas de scintillement ; bloom réglable.
 - [ ] **P6.4** Export haute résolution hors-écran (jusqu'à 8K, tuilé). DoD : PNG 8K sans crash mémoire.

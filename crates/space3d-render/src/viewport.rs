@@ -22,10 +22,12 @@ use crate::lights::DrawLight;
 use crate::material::{MaterialBuffers, MaterialParams};
 use crate::mesh::{DrawObject, MeshKey, OBJECT_SIZE, object_bytes};
 use crate::pipelines::Pipelines;
+use crate::shadow::{self, CascadeSet};
+use crate::shadow_pass::{self, Draws, ShadowMaps};
 use crate::slots::ObjectSlots;
 use crate::target::Target;
 use space3d_mesh::{FlatMesh, primitives};
-use space3d_spacekit::{FogParams, LensParams, WorldParams};
+use space3d_spacekit::{FogParams, LensParams, ShadowParams, WorldParams, lighting};
 
 /// Format rendered into (sRGB: the GPU gamma-encodes on write).
 pub const COLOR_FORMAT: TextureFormat = TextureFormat::Rgba8UnormSrgb;
@@ -59,6 +61,8 @@ pub struct ViewportRenderer {
     lights: Vec<DrawLight>,
     lens: LensParams,
     fog: FogParams,
+    shadows: ShadowParams,
+    shadow_maps: ShadowMaps,
     material_buffers: MaterialBuffers,
     slots: ObjectSlots,
     slot_stride: u64,
@@ -88,6 +92,12 @@ impl ViewportRenderer {
         let slot_stride = OBJECT_SIZE.div_ceil(alignment) * alignment;
         let slots = ObjectSlots::new(device, &pipelines, slot_stride, 16);
         let material_buffers = MaterialBuffers::new(device, &pipelines.material_layout);
+        let shadow_maps = ShadowMaps::new(
+            device,
+            &pipelines.shadow_map_layout,
+            &pipelines.shadow_matrix_layout,
+            1,
+        );
         let mut meshes = HashMap::new();
         if let Ok(sphere) = primitives::uv_sphere(1.0, 96, 48) {
             meshes.insert(PLANET_MESH, GpuMesh::upload(device, &sphere.flat_mesh()));
@@ -104,6 +114,8 @@ impl ViewportRenderer {
             lights: Vec::new(),
             lens: LensParams::default(),
             fog: FogParams::default(),
+            shadows: ShadowParams::default(),
+            shadow_maps,
             material_buffers,
             slots,
             slot_stride,
@@ -148,6 +160,14 @@ impl ViewportRenderer {
         match fog.validate() {
             Ok(()) => self.fog = *fog,
             Err(err) => tracing::warn!("fog ignored: {err}"),
+        }
+    }
+
+    /// Sets the shadows of the key light (off by default). Invalid ones are ignored.
+    pub fn set_shadows(&mut self, shadows: &ShadowParams) {
+        match shadows.validate() {
+            Ok(()) => self.shadows = *shadows,
+            Err(err) => tracing::warn!("shadows ignored: {err}"),
         }
     }
 
@@ -213,23 +233,23 @@ impl ViewportRenderer {
         objects: &[DrawObject],
         batches: &[InstanceBatch],
     ) -> InstanceStats {
+        // The maps are one texel while shadows are off: the lit pipelines still bind them.
+        let side = if self.shadows.enabled {
+            self.shadows.resolution
+        } else {
+            1
+        };
+        if self.shadow_maps.size != side {
+            self.shadow_maps = ShadowMaps::new(
+                &self.device,
+                &self.pipelines.shadow_map_layout,
+                &self.pipelines.shadow_matrix_layout,
+                side,
+            );
+        }
         let Some(target) = &self.target else {
             return InstanceStats::default();
         };
-        self.queue.write_buffer(
-            &self.globals,
-            0,
-            &globals_bytes(
-                camera,
-                target.size,
-                &self.world,
-                &self.lights,
-                (
-                    crate::dof::lens_uniform(&self.lens, camera.distance, target.size[1] as f32),
-                    FogUniform::new(&self.fog, camera.eye().y),
-                ),
-            ),
-        );
         // With depth of field the scene goes to a texture that the blur reads.
         let blur = self.lens.dof;
         let fog = self.fog.enabled;
@@ -264,6 +284,29 @@ impl ViewportRenderer {
                 }
             })
             .collect();
+        // The key light, and with shadows on the cascades that fit the view and what casts.
+        let world_light = lighting(&self.world);
+        let shadow_set = self.shadows.enabled.then(|| {
+            let to_light = glam::DVec3::from_array(world_light.key_dir.map(f64::from));
+            let aspect = f64::from(target.size[0]) / f64::from(target.size[1].max(1));
+            let casters = shadow_pass::casters(&drawable, (&prepared, &instanced), camera.eye());
+            shadow::fit(camera, aspect, &self.shadows, to_light, &casters)
+        });
+        self.queue.write_buffer(
+            &self.globals,
+            0,
+            &globals_bytes(
+                camera,
+                target.size,
+                (&self.world, &world_light),
+                &self.lights,
+                (
+                    crate::dof::lens_uniform(&self.lens, camera.distance, target.size[1] as f32),
+                    FogUniform::new(&self.fog, camera.eye().y),
+                    &CascadeSet::floats(shadow_set.as_ref().map(|set| (set, &self.shadows))),
+                ),
+            ),
+        );
         let slot_count = drawable.len() + instanced.len();
         if slot_count > self.slots.capacity {
             let capacity = slot_count.next_power_of_two();
@@ -310,6 +353,25 @@ impl ViewportRenderer {
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
                 label: Some("viewport"),
             });
+        if let Some(set) = &shadow_set {
+            let draws = Draws {
+                objects: &drawable,
+                instanced: &instanced,
+                prepared: &prepared,
+                slots: &self.slots,
+                stride,
+                instances: &self.instance_buffer,
+            };
+            let pipelines = (&self.pipelines.shadow, &self.pipelines.shadow_instanced);
+            shadow_pass::encode(
+                &mut encoder,
+                &self.queue,
+                pipelines,
+                &self.shadow_maps,
+                set,
+                &draws,
+            );
+        }
         {
             let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {
                 label: Some("viewport_pass"),
@@ -338,6 +400,7 @@ impl ViewportRenderer {
             pass.set_pipeline(&self.pipelines.sky);
             pass.draw(0..3, 0..1);
             pass.set_bind_group(2, self.material_buffers.bind_group(), &[]);
+            pass.set_bind_group(3, &self.shadow_maps.bind, &[]);
             for outline in [false, true] {
                 for (i, (object, mesh)) in drawable.iter().enumerate() {
                     if outline && !object.selected {

@@ -23,6 +23,12 @@ struct Globals {
     fog1: vec4<f32>,        // x = density at the eye, y = 1 / scale height, z = share over the sky, w = fog on
     light_count: vec4<f32>, // x = number of scene lights
     lights: array<SceneLight, 8>,
+    shadow0: vec4<f32>,     // x = shadows on, y = strength, z = filter radius (texels), w = bias (texels)
+    shadow_splits: vec4<f32>, // far edge of each cascade, along the view axis
+    shadow_texel: vec4<f32>,  // side of a texel of each cascade, in world units
+    shadow_range: vec4<f32>,  // depth range of each cascade, in world units
+    shadow1: vec4<f32>,     // x = number of cascades, y = 1 / map size, z = where the fade-out starts (share of the last split)
+    cascades: array<mat4x4<f32>, 4>, // camera-relative position -> clip space of each map
 }
 
 // A scene light (see `lights.rs`).

@@ -19,7 +19,7 @@ pub use settings::{AUTOSAVE_MINUTES, SETTINGS_FORMAT_VERSION, Settings, Settings
 pub use shell::{FileOp, FileRequest, Shell};
 pub use space3d_core::{
     EmissionPattern, FogParams, LensParams, Material, MaterialId, NodeId, PlanetParams,
-    PrimitiveKind, Recipe, StarParams, Surface, WorldParams,
+    PrimitiveKind, Recipe, ShadowParams, StarParams, Surface, WorldParams,
 };
 pub use theme::apply_theme;
 pub use viewport::{ViewportFrame, ViewportView};

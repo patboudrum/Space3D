@@ -560,3 +560,23 @@ fog-glow-hint = The haze lights up towards the world's key light (0 = plain haze
 fog-sky = Sky veil
 fog-sky-hint = Share of the haze that also covers the sky and its stars (0 = clear sky behind the haze).
 fog-reset = Reset fog
+
+# Shadows (P6.1)
+cmd-scene-set-shadows = Edit shadows
+shadow-title = Shadows
+shadow-hint = Shadows cast by objects under the world's key light, in cascades: sharp near the camera, wider farther away.
+shadow-enabled = Shadows
+shadow-enabled-hint = Off, the picture is exactly the one without shadows. Planets and stars cast no shadow.
+shadow-resolution = Resolution
+shadow-resolution-hint = Side of a shadow map, in texels. Larger = sharper shadows, more memory.
+shadow-cascades = Cascades
+shadow-cascades-hint = Number of slices of the view that each get their own map (1 to 4). More cascades = sharper nearby shadows.
+shadow-distance = Range
+shadow-distance-hint = How far shadows are drawn, in scene units. 0 = automatic: it follows the zoom.
+shadow-strength = Strength
+shadow-strength-hint = 1 = the key light is fully blocked in shadow; less = lighter shadows.
+shadow-softness = Softness
+shadow-softness-hint = Width of the shadow's edge (0 = hard).
+shadow-bias = Bias
+shadow-bias-hint = Fixes stray shadows on surfaces (in texels). Too large detaches the shadow from its object.
+shadow-reset = Reset shadows

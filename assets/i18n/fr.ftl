@@ -560,3 +560,23 @@ fog-glow-hint = La brume s'éclaire du côté de la lumière principale du monde
 fog-sky = Voile sur le ciel
 fog-sky-hint = Part de la brume qui recouvre aussi le ciel et ses étoiles (0 = ciel net derrière la brume).
 fog-reset = Réinitialiser le brouillard
+
+# Shadows (P6.1)
+cmd-scene-set-shadows = Modifier les ombres
+shadow-title = Ombres
+shadow-hint = Ombres portées par les objets sous la lumière principale du monde, en cascades : nettes près de la caméra, plus larges au loin.
+shadow-enabled = Ombres
+shadow-enabled-hint = Éteintes, l'image est exactement la même qu'avant. Les planètes et les étoiles ne projettent pas d'ombre.
+shadow-resolution = Résolution
+shadow-resolution-hint = Côté d'une carte d'ombre, en texels. Plus grand = ombres plus nettes, plus de mémoire.
+shadow-cascades = Cascades
+shadow-cascades-hint = Nombre de tranches de la vue qui ont chacune leur carte (1 à 4). Plus il y en a, plus les ombres proches sont nettes.
+shadow-distance = Portée
+shadow-distance-hint = Distance, en unités de scène, jusqu'où l'on voit des ombres. 0 = automatique : elle suit le zoom.
+shadow-strength = Intensité
+shadow-strength-hint = 1 = la lumière principale est entièrement bloquée à l'ombre ; moins = ombres plus claires.
+shadow-softness = Douceur
+shadow-softness-hint = Largeur du bord de l'ombre (0 = net).
+shadow-bias = Décalage
+shadow-bias-hint = Corrige les ombres parasites sur les surfaces (en texels). Trop grand décolle l'ombre de son objet.
+shadow-reset = Réinitialiser les ombres

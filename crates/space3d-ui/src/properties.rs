@@ -29,6 +29,7 @@ mod light;
 mod materials;
 mod outcome;
 mod planet;
+mod shadows;
 mod star;
 mod world;
 
@@ -57,6 +58,8 @@ pub(crate) struct PropertiesPanel {
     lens_draft: Option<space3d_core::LensParams>,
     /// Fog being edited by a drag or typing, not yet recorded.
     fog_draft: Option<space3d_core::FogParams>,
+    /// Shadows being edited by a drag or typing, not yet recorded.
+    shadow_draft: Option<space3d_core::ShadowParams>,
     /// Where the widgets of the last frame were (tests click on them).
     #[cfg(test)]
     pub(crate) marks: Vec<(String, egui::Rect)>,
@@ -88,6 +91,9 @@ impl PropertiesPanel {
                 ui.add_space(6.0);
                 ui.separator();
                 self.fog(ui, scene, requests);
+                ui.add_space(6.0);
+                ui.separator();
+                self.shadows(ui, scene, requests);
                 ui.add_space(6.0);
                 ui.separator();
                 self.world(ui, scene, requests);
@@ -175,6 +181,14 @@ impl PropertiesPanel {
             .id_salt("fog-section")
             .show(ui, |ui| self.fog(ui, scene, requests));
             self.mark("fog-header", &fog.header_response);
+            ui.add_space(6.0);
+            ui.separator();
+            let shadows = CollapsingHeader::new(
+                RichText::new(strings::shadows(crate::strings::ShadowText::Title)).strong(),
+            )
+            .id_salt("shadows-section")
+            .show(ui, |ui| self.shadows(ui, scene, requests));
+            self.mark("shadows-header", &shadows.header_response);
             ui.add_space(6.0);
             ui.separator();
             let header =

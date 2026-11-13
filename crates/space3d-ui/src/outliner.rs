@@ -63,6 +63,10 @@ pub(crate) enum EditRequest {
     PreviewFog(space3d_core::FogParams),
     /// Replace the scene's fog (one undo step).
     SetFog(space3d_core::FogParams),
+    /// Show these shadows while they are being edited; nothing is recorded.
+    PreviewShadows(space3d_core::ShadowParams),
+    /// Replace the scene's shadows (one undo step).
+    SetShadows(space3d_core::ShadowParams),
     /// Show these planet settings while they are being edited; nothing is recorded.
     PreviewPlanet(NodeId, space3d_core::PlanetParams),
     /// Replace the settings of a planet (one undo step).

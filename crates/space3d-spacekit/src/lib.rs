@@ -13,6 +13,7 @@ mod moon;
 mod planet;
 mod ring;
 mod rock;
+mod shadow;
 mod sky;
 mod star;
 mod world;
@@ -34,6 +35,10 @@ pub use light::{
 pub use planet::{PlanetError, PlanetKind, PlanetParams, PlanetSurface, planet_surface};
 pub use ring::{planet_shadow_on_ring, ring_color_at, ring_density, ring_shadow_on_planet};
 pub use rock::{MAX_ROCK_DETAIL, RockGeometry, rock_geometry, rock_radius};
+pub use shadow::{
+    AUTO_DISTANCE_FACTOR, MAX_CASCADES, MAX_SHADOW_BIAS, MAX_SHADOW_DISTANCE, SHADOW_RESOLUTIONS,
+    ShadowError, ShadowParams, cascade_splits,
+};
 pub use sky::{WorldLight, lighting, nebula_color, value_noise};
 pub use star::{
     Ghost, MAX_GHOSTS, MAX_STREAKS, StarError, StarKind, StarParams, TEMPERATURE_RANGE,

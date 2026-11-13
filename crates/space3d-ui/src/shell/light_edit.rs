@@ -1,8 +1,9 @@
-//! Applying the light, lens and fog requests of the editor.
+//! Applying the light, lens, fog and shadow requests of the editor.
 
 use glam::DVec3;
 use space3d_core::{
-    AddNode, LightKind, LightParams, NodeKind, SceneError, SetFog, SetLens, SetLight, Transform,
+    AddNode, LightKind, LightParams, NodeKind, SceneError, SetFog, SetLens, SetLight, SetShadows,
+    Transform,
 };
 
 use super::Shell;
@@ -51,6 +52,14 @@ impl Shell {
             EditRequest::SetFog(fog) => {
                 self.fog_preview = None;
                 self.history.execute(scene, SetFog::new(fog))
+            }
+            EditRequest::PreviewShadows(shadows) => {
+                self.shadow_preview = Some(shadows);
+                return None;
+            }
+            EditRequest::SetShadows(shadows) => {
+                self.shadow_preview = None;
+                self.history.execute(scene, SetShadows::new(shadows))
             }
             _ => return None,
         })
