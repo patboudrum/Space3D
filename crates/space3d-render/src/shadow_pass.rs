@@ -229,11 +229,11 @@ impl ShadowMaps {
     }
 }
 
-/// What the passes draw: the frame's objects with their uniform slots, and the instanced draws
-/// each cascade received.
+/// What the passes draw: the frame's objects with their uniform slots, and the plan saying what
+/// each cascade received (`plan.objects` indexes `objects`).
 pub(crate) struct Draws<'a> {
     pub objects: &'a [(&'a DrawObject, &'a GpuMesh)],
-    pub shadow: &'a ShadowInstances<'a>,
+    pub plan: &'a Plan<'a>,
     pub slots: &'a ObjectSlots,
     pub stride: usize,
     pub instances: &'a InstanceBuffer,
@@ -246,8 +246,16 @@ impl Draws<'_> {
     }
 }
 
+/// The shadow work of a frame: the cascades, and what each one receives.
+pub(crate) struct Plan<'a> {
+    pub set: CascadeSet,
+    pub instances: ShadowInstances<'a>,
+    /// For each cascade, the indices of the plain objects that can reach its map.
+    pub objects: Vec<Vec<usize>>,
+}
+
 /// Fits the cascades to the camera and to what casts (the plain objects and every instance, in
-/// view or not), then sorts the instances into the cascades they reach. `base` is the number of
+/// view or not), then sorts both into the cascades they reach. `base` is the number of
 /// instances the main pass already put in the buffer.
 pub(crate) fn plan<'a>(
     (camera, aspect): (&Camera, f64),
@@ -255,27 +263,43 @@ pub(crate) fn plan<'a>(
     objects: &[(&DrawObject, &GpuMesh)],
     (batches, meshes, view): (&[InstanceBatch], &'a HashMap<MeshKey, GpuMesh>, &View),
     base: u32,
-) -> (CascadeSet, ShadowInstances<'a>) {
+) -> Plan<'a> {
     let eye = camera.eye();
     let found = instance_shadow::casters(batches, meshes, view, eye);
-    let mut spheres = casters(objects, eye);
+    let plain = casters(objects, eye);
+    let mut spheres: Vec<Sphere> = plain.iter().flatten().copied().collect();
     spheres.extend(found.iter().map(|c| c.sphere));
     let set = shadow::fit(camera, aspect, params, to_light, &spheres);
     let instances = instance_shadow::prepare(batches, meshes, view, (&found, &set.cascades), base);
-    (set, instances)
+    let objects = set
+        .cascades
+        .iter()
+        .map(|cascade| {
+            let reached =
+                |sphere: &Option<Sphere>| sphere.is_some_and(|(c, r)| cascade.bounds.reaches(c, r));
+            (0..plain.len()).filter(|&k| reached(&plain[k])).collect()
+        })
+        .collect();
+    Plan {
+        set,
+        instances,
+        objects,
+    }
 }
 
-/// Bounding spheres of the plain objects that cast, relative to `eye`.
-fn casters(objects: &[(&DrawObject, &GpuMesh)], eye: DVec3) -> Vec<Sphere> {
+/// Bounding sphere of each plain object relative to `eye`, `None` for the ones that do not cast
+/// (planets and stars), in the order of `objects`.
+fn casters(objects: &[(&DrawObject, &GpuMesh)], eye: DVec3) -> Vec<Option<Sphere>> {
     objects
         .iter()
-        .filter(|(o, _)| Draws::casts(o))
         .map(|(object, mesh)| {
-            let (centre, radius) = mesh.sphere();
-            (
-                object.world.transform_point3(centre.as_dvec3()) - eye,
-                f64::from(radius) * scale_of(&object.world),
-            )
+            Draws::casts(object).then(|| {
+                let (centre, radius) = mesh.sphere();
+                (
+                    object.world.transform_point3(centre.as_dvec3()) - eye,
+                    f64::from(radius) * scale_of(&object.world),
+                )
+            })
         })
         .collect()
 }
@@ -288,16 +312,15 @@ fn scale_of(world: &DMat4) -> f64 {
         .fold(0.0, f64::max)
 }
 
-/// Renders every cascade of `set` into `maps`.
+/// Renders every cascade of the plan into `maps`.
 pub(crate) fn encode(
     encoder: &mut CommandEncoder,
     queue: &Queue,
     (plain, instanced): (&RenderPipeline, &RenderPipeline),
     maps: &ShadowMaps,
-    set: &CascadeSet,
     draws: &Draws,
 ) {
-    for (i, cascade) in set.cascades.iter().enumerate() {
+    for (i, cascade) in draws.plan.set.cascades.iter().enumerate() {
         queue.write_buffer(
             &maps.matrices[i],
             0,
@@ -320,10 +343,8 @@ pub(crate) fn encode(
         });
         pass.set_bind_group(0, &maps.matrix_binds[i], &[]);
         pass.set_pipeline(plain);
-        for (k, (object, mesh)) in draws.objects.iter().enumerate() {
-            if !Draws::casts(object) {
-                continue;
-            }
+        for &k in &draws.plan.objects[i] {
+            let mesh = draws.objects[k].1;
             let offset = u32::try_from(k * draws.stride).expect("object offset fits u32");
             pass.set_bind_group(1, &draws.slots.bind_group, &[offset]);
             pass.set_vertex_buffer(0, mesh.vertices.slice(..));
@@ -333,7 +354,7 @@ pub(crate) fn encode(
         pass.set_pipeline(instanced);
         // The instanced shader reads no object slot, but the layout wants one bound.
         pass.set_bind_group(1, &draws.slots.bind_group, &[0]);
-        for draw in &draws.shadow.cascades[i] {
+        for draw in &draws.plan.instances.cascades[i] {
             let mesh = draw.mesh;
             pass.set_vertex_buffer(0, mesh.vertices.slice(..));
             pass.set_vertex_buffer(1, draws.instances.slice(draw.first, draw.count));

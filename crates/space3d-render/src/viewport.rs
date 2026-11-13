@@ -285,7 +285,7 @@ impl ViewportRenderer {
                 base,
             )
         });
-        let shadow_set = shadow.as_ref().map(|(set, _)| set);
+        let shadow_set = shadow.as_ref().map(|plan| &plan.set);
         self.queue.write_buffer(
             &self.globals,
             0,
@@ -318,7 +318,9 @@ impl ViewportRenderer {
         if !block.is_empty() {
             self.queue.write_buffer(&self.slots.buffer, 0, &block);
         }
-        let cast_bytes = shadow.as_ref().map_or(&[][..], |(_, inst)| &inst.bytes[..]);
+        let cast_bytes = shadow
+            .as_ref()
+            .map_or(&[][..], |plan| &plan.instances.bytes[..]);
         self.instance_buffer
             .upload(&self.device, &self.queue, &[&prepared.bytes, cast_bytes]);
 
@@ -327,23 +329,17 @@ impl ViewportRenderer {
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
                 label: Some("viewport"),
             });
-        if let Some((set, cast)) = &shadow {
+        if let Some(plan) = &shadow {
             let draws = Draws {
                 objects: &drawable,
-                shadow: cast,
+                plan,
                 slots: &self.slots,
                 stride,
                 instances: &self.instance_buffer,
             };
-            let pipelines = (&self.pipelines.shadow, &self.pipelines.shadow_instanced);
-            shadow_pass::encode(
-                &mut encoder,
-                &self.queue,
-                pipelines,
-                &self.shadow_maps,
-                set,
-                &draws,
-            );
+            let (plain, inst) = (&self.pipelines.shadow, &self.pipelines.shadow_instanced);
+            let maps = &self.shadow_maps;
+            shadow_pass::encode(&mut encoder, &self.queue, (plain, inst), maps, &draws);
         }
         ScenePass {
             pipelines: &self.pipelines,
@@ -392,8 +388,9 @@ impl ViewportRenderer {
         }
         self.queue.submit([encoder.finish()]);
         let mut stats = prepared.stats;
-        if let Some((_, cast)) = &shadow {
-            stats.shadow_drawn = cast.counts();
+        if let Some(plan) = &shadow {
+            stats.shadow_drawn = plan.instances.counts();
+            stats.shadow_objects = plan.objects.iter().map(Vec::len).collect();
         }
         stats
     }

@@ -59,7 +59,7 @@ Phases marquées *(ajoutée)* : détail non précisé dans le prompt initial, à
   - [x] *(suite P6.1)* Élagage des instances **par cascade**, y compris celles hors champ qui projettent désormais. *(ADR-0038 ; `instance_shadow.rs`, `shadow::Bounds`, `InstanceStats::shadow_drawn`)*
   - [x] *(suite P6.1)* Extraction de `viewport.rs` (499 → 399 lignes). *(`scene_pass.rs` = passe principale, `slots::blocks` / `ObjectSlots::ensure`, `ShadowMaps::resize` ; aucun changement de rendu)*
   - [x] *(suite P6.1)* Rayons de lumière dans le brouillard. *(ADR-0039 ; `FogParams::rays`, lueur coupée par les cartes d'ombre dans `fog.wgsl`, 32 segments + bruit par pixel ; champ « Rayons de lumière »)*
-  - [ ] *(suite P6.1)* Élagage par cascade des objets ordinaires (reste de l'ancienne ligne).
+  - [x] *(suite P6.1)* Élagage par cascade des objets ordinaires. *(ADR-0040 ; `shadow_pass::Plan`, `Bounds::reaches` sur la sphère de chaque objet, `InstanceStats::shadow_objects`)* — **P6.1 terminée**
 - [ ] **P6.2** AO. DoD : SSAO/GTAO activable.
 - [ ] **P6.3** Bloom + TAA. DoD : pas de scintillement ; bloom réglable.
 - [ ] **P6.4** Export haute résolution hors-écran (jusqu'à 8K, tuilé). DoD : PNG 8K sans crash mémoire.

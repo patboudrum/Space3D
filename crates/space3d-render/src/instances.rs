@@ -99,6 +99,9 @@ pub struct InstanceStats {
     /// Instances sent to each shadow cascade (empty with shadows off). They include instances
     /// outside the view, which can still cast into it.
     pub shadow_drawn: Vec<usize>,
+    /// Plain objects sent to each shadow cascade (empty with shadows off). Like the instances,
+    /// they include objects outside the view.
+    pub shadow_objects: Vec<usize>,
 }
 
 impl InstanceStats {

@@ -867,3 +867,19 @@ ADR-0036 laissait la lueur du brouillard (diffusion vers la lumière principale)
 - Coût : jusqu'à 32 lectures de carte + 32 `exp` par pixel de brume, seulement quand `rays > 0`, ombres allumées. Non chronométré sur GPU réels.
 - Un seul tap (filtre 2 × 2 matériel) et pas de TAA (P6.3) : un grain fin reste visible sur les rayons forts ; le TAA le lissera.
 - Seule la lumière principale coupe la lueur (comme pour les ombres). Pas de brume hétérogène (P7.3).
+
+## ADR-0040 — Élagage par cascade des objets ordinaires (suite P6.1)
+- **Date** : 2026-11-13
+- **Statut** : Accepté (aucune dépendance ajoutée ; aucun changement de format ni de rendu)
+
+### Contexte
+ADR-0038 n'élaguait par cascade que les instances ; chaque objet ordinaire était redessiné dans toutes les cascades (jusqu'à 4 fois), même s'il était loin de leur carte.
+
+### Décision
+- **Même test que les instances** : `shadow::Bounds::reaches` (boîte de la carte en axes de lumière, `f64`, relatif à l'œil, filtre compris, sans borne côté lumière) sur la sphère englobante de l'objet (`mesh.sphere()` × plus grand étirement du monde, déjà utilisée pour ajuster les cascades).
+- **`shadow_pass::plan`** renvoie un `Plan` (cascades, instances, et pour chaque cascade les indices des objets qui l'atteignent) ; `encode` ne dessine que ceux-là. Les index restent ceux du tableau des objets (même décalage de bloc d'uniformes). Planètes et étoiles ne projettent toujours pas.
+- **Mesure** : `InstanceStats::shadow_objects` (objets envoyés à chaque cascade, vide ombres éteintes).
+
+### Conséquences
+- Un test de sphère par objet et par cascade (CPU, négligeable) ; gain GPU non chronométré (établi par les compteurs).
+- Conservateur : un objet dont la sphère touche la carte est dessiné en entier ; la sphère d'un maillage très allongé peut le faire entrer dans une cascade pour rien (jamais l'inverse).
