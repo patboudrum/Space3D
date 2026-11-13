@@ -1,5 +1,6 @@
-//! Lens flares of the stars: a second pass over the finished image that adds light quads in
-//! screen space (`shaders/star.wgsl`), reading the depth of the scene to know what hides each star.
+//! The second pass over the finished image, which reads the depth of the scene: atmosphere halos
+//! (`shaders/atmosphere.wgsl`, blended, their rays stop at nearer geometry) and then the lens
+//! flares of the stars (light quads in screen space, `shaders/star.wgsl`, added).
 
 use wgpu::{
     BindGroup, BindGroupLayout, BlendComponent, BlendFactor, BlendOperation, BlendState,
@@ -88,6 +89,40 @@ pub(crate) fn pipeline(
     })
 }
 
+/// The atmosphere pipeline: premultiplied blending over the image, no depth attachment (the
+/// shader reads the scene depth to cut its rays short at nearer objects).
+pub(crate) fn atmosphere_pipeline(
+    device: &Device,
+    module: &wgpu::ShaderModule,
+    layout: &wgpu::PipelineLayout,
+) -> RenderPipeline {
+    device.create_render_pipeline(&RenderPipelineDescriptor {
+        label: Some("atmosphere"),
+        layout: Some(layout),
+        vertex: VertexState {
+            module,
+            entry_point: Some("vs_sphere"),
+            compilation_options: Default::default(),
+            buffers: &[],
+        },
+        primitive: PrimitiveState::default(),
+        depth_stencil: None,
+        multisample: MultisampleState::default(),
+        fragment: Some(FragmentState {
+            module,
+            entry_point: Some("fs_atmosphere"),
+            compilation_options: Default::default(),
+            targets: &[Some(ColorTargetState {
+                format: COLOR_FORMAT,
+                blend: Some(BlendState::PREMULTIPLIED_ALPHA_BLENDING),
+                write_mask: ColorWrites::ALL,
+            })],
+        }),
+        multiview_mask: None,
+        cache: None,
+    })
+}
+
 /// One star to draw: its dynamic offset in the object slots and its flare settings.
 pub(crate) struct FlareDraw {
     /// Byte offset of the object block.
@@ -106,15 +141,17 @@ pub(crate) struct FlareBinds<'a> {
     pub depth: &'a BindGroup,
 }
 
-/// Adds the flares of `stars` onto `color`. Does nothing for an empty list.
+/// Blends the halos of the planets at the object-block offsets `atmospheres`, then adds the
+/// flares of `stars`, onto `color`. Does nothing when both lists are empty.
 pub(crate) fn encode(
     encoder: &mut CommandEncoder,
     color: &TextureView,
     pipelines: &Pipelines,
     binds: &FlareBinds,
+    atmospheres: &[u32],
     stars: &[FlareDraw],
 ) {
-    if stars.is_empty() {
+    if stars.is_empty() && atmospheres.is_empty() {
         return;
     }
     let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {
@@ -133,10 +170,15 @@ pub(crate) fn encode(
         occlusion_query_set: None,
         multiview_mask: None,
     });
-    pass.set_pipeline(&pipelines.flare);
     pass.set_bind_group(0, binds.globals, &[]);
     pass.set_bind_group(2, binds.materials, &[]);
     pass.set_bind_group(3, binds.depth, &[]);
+    pass.set_pipeline(&pipelines.atmosphere);
+    for &offset in atmospheres {
+        pass.set_bind_group(1, binds.objects, &[offset]);
+        pass.draw(0..3, 0..1);
+    }
+    pass.set_pipeline(&pipelines.flare);
     for star in stars {
         let elements = if star.flare > 0.0 {
             BASE_ELEMENTS + star.ghosts

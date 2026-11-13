@@ -162,25 +162,13 @@ fn cloud_density(dir: vec3<f32>) -> f32 {
     return smoothstep(threshold, threshold + 0.18, n);
 }
 
-struct PlanetVsOut {
-    @builtin(position) pos: vec4<f32>,
-    @location(0) dir: vec3<f32>, // direction from the centre, planet space
-    @location(1) rel: vec3<f32>, // camera-relative world position
-}
-
-@vertex
-fn vs_planet(in: VsIn) -> PlanetVsOut {
-    var o: PlanetVsOut;
-    let rel = obj.model * vec4<f32>(in.pos, 1.0);
-    o.pos = g.view_proj * rel;
-    o.dir = normalize(in.pos);
-    o.rel = rel.xyz;
-    return o;
-}
-
 @fragment
-fn fs_planet(in: PlanetVsOut) -> @location(0) vec4<f32> {
-    let dir = normalize(in.dir);
+fn fs_planet(in: SphereVsOut) -> SphereOut {
+    let px = sphere_pixel(in.pos.xy);
+    if !px.hit {
+        discard;
+    }
+    let dir = px.dir;
     let s = planet_surface(dir);
     // Bend the normal along the slope of the relief (finite differences on the sphere).
     let up = select(vec3<f32>(0.0, 1.0, 0.0), vec3<f32>(1.0, 0.0, 0.0), abs(dir.y) > 0.99);
@@ -210,9 +198,9 @@ fn fs_planet(in: PlanetVsOut) -> @location(0) vec4<f32> {
     if obj.ring0.x > 0.0 {
         sun = 1.0 - 0.85 * ring_shadow_on_planet(dir, to_light);
     }
-    let ground = shade(n, albedo, 0.0, s.roughness, in.rel) * sun;
+    let ground = shade(n, albedo, 0.0, s.roughness, px.rel) * sun;
     let night = 1.0 - smoothstep(-0.02, 0.12, dot(flat_n, l));
     let lights = vec3<f32>(1.0, 0.72, 0.38) * (2.0 * s.city * night);
-    let cloud_lit = shade(flat_n, vec3<f32>(0.95), 0.0, 0.9, in.rel) * sun;
-    return vec4<f32>(mix(ground + lights, cloud_lit, cloud), 1.0);
+    let cloud_lit = shade(flat_n, vec3<f32>(0.95), 0.0, 0.9, px.rel) * sun;
+    return SphereOut(vec4<f32>(mix(ground + lights, cloud_lit, cloud), 1.0), depth_of(px.rel));
 }

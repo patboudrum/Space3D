@@ -11,6 +11,7 @@ mod instances;
 mod material;
 mod mesh;
 mod pipelines;
+mod slots;
 mod target;
 mod viewport;
 

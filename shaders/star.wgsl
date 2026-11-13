@@ -1,16 +1,19 @@
-// Stars: the glowing body (drawn on the planet sphere) and its lens flare (screen-space quads).
+// Stars: the glowing body (drawn as a sphere impostor, see sphere.wgsl) and its lens flare (screen-space quads).
 // The star block reuses the planet slots of the object block (a node is never both):
 //   planet0 = (1, seed offset)      planet1 = (intensity, granulation, corona, flare)
 //   pal0    = (light rgb, ghosts)   pal1    = (streaks, streak length, halo, dispersion)
 //   pal2    = (flare phase, 0, 0, 0)
 // The ghost layout mirrors `flare_ghosts` of `crates/space3d-spacekit/src/star.rs`: keep in step.
-// Appended to mesh_lit.wgsl (object block, PlanetVsOut) and noise.wgsl.
+// Appended to mesh_lit.wgsl (object block, SphereVsOut) and noise.wgsl.
 
 @fragment
-fn fs_star(in: PlanetVsOut) -> @location(0) vec4<f32> {
-    let dir = normalize(in.dir);
-    let n = normalize(in.rel - obj.model[3].xyz);
-    let mu = clamp(dot(n, -normalize(in.rel)), 0.0, 1.0);
+fn fs_star(in: SphereVsOut) -> SphereOut {
+    let px = sphere_pixel(in.pos.xy);
+    if !px.hit {
+        discard;
+    }
+    let dir = px.dir;
+    let mu = clamp(dot(px.normal, -normalize(px.rel)), 0.0, 1.0);
     let gran = obj.planet1.y;
     // Boiling surface: granules (fast noise) and cool spots (slow noise above a threshold).
     let cells = fbm(dir * 9.0 + obj.planet0.yzw);
@@ -25,7 +28,7 @@ fn fs_star(in: PlanetVsOut) -> @location(0) vec4<f32> {
     let k = max(max(base.r, max(base.g, base.b)), 1.0);
     var emit = base * (surface * limb / k);
     emit = mix(emit, vec3<f32>(max(emit.r, max(emit.g, emit.b))), clamp((k - 1.0) * 0.1, 0.0, 0.3));
-    return vec4<f32>(emit, 1.0);
+    return SphereOut(vec4<f32>(emit, 1.0), depth_of(px.rel));
 }
 
 // Depth of the scene, read by the flare pass to know what hides the star.

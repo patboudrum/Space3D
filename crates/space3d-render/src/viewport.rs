@@ -20,6 +20,7 @@ use crate::instances::{InstanceBatch, InstanceBuffer, InstanceStats, prepare};
 use crate::material::{MaterialBuffers, MaterialParams};
 use crate::mesh::{DrawObject, MeshKey, OBJECT_SIZE, object_bytes};
 use crate::pipelines::Pipelines;
+use crate::slots::ObjectSlots;
 use crate::target::Target;
 use space3d_mesh::{FlatMesh, primitives};
 use space3d_spacekit::WorldParams;
@@ -31,7 +32,8 @@ pub const DISPLAY_FORMAT: TextureFormat = TextureFormat::Rgba8Unorm;
 /// Reversed-Z depth buffer: cleared to 0 (far), nearer fragments have larger values.
 pub const DEPTH_FORMAT: TextureFormat = TextureFormat::Depth32Float;
 
-/// Key of the smooth sphere every planet is drawn on (reserved: callers' keys stay below `2^63`).
+/// Key of the unit sphere that serves as the selection hull of planets and stars, which are
+/// drawn as analytic impostors (reserved: callers' keys stay below `2^63`).
 pub const PLANET_MESH: MeshKey = 1 << 63;
 
 /// Linear clear colour, close to the UI's deepest background.
@@ -41,13 +43,6 @@ const CLEAR: wgpu::Color = wgpu::Color {
     b: 0.0098,
     a: 1.0,
 };
-
-/// Per-object uniform blocks, one dynamic-offset slot each; grows on demand.
-struct ObjectSlots {
-    buffer: Buffer,
-    bind_group: BindGroup,
-    capacity: usize,
-}
 
 /// Renders the viewport scene into an offscreen texture.
 pub struct ViewportRenderer {
@@ -86,7 +81,7 @@ impl ViewportRenderer {
         });
         let alignment = u64::from(device.limits().min_uniform_buffer_offset_alignment);
         let slot_stride = OBJECT_SIZE.div_ceil(alignment) * alignment;
-        let slots = Self::make_slots(device, &pipelines, slot_stride, 16);
+        let slots = ObjectSlots::new(device, &pipelines, slot_stride, 16);
         let material_buffers = MaterialBuffers::new(device, &pipelines.material_layout);
         let mut meshes = HashMap::new();
         if let Ok(sphere) = primitives::uv_sphere(1.0, 96, 48) {
@@ -106,37 +101,6 @@ impl ViewportRenderer {
             slot_stride,
             instance_buffer: InstanceBuffer::new(device),
             target: None,
-        }
-    }
-
-    fn make_slots(
-        device: &Device,
-        pipelines: &Pipelines,
-        stride: u64,
-        capacity: usize,
-    ) -> ObjectSlots {
-        let buffer = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("viewport_objects"),
-            size: stride * capacity as u64,
-            usage: BufferUsages::UNIFORM | BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
-        let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("viewport_objects_bind"),
-            layout: &pipelines.object_layout,
-            entries: &[wgpu::BindGroupEntry {
-                binding: 0,
-                resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
-                    buffer: &buffer,
-                    offset: 0,
-                    size: wgpu::BufferSize::new(OBJECT_SIZE),
-                }),
-            }],
-        });
-        ObjectSlots {
-            buffer,
-            bind_group,
-            capacity,
         }
     }
 
@@ -256,7 +220,7 @@ impl ViewportRenderer {
         if slot_count > self.slots.capacity {
             let capacity = slot_count.next_power_of_two();
             self.slots =
-                Self::make_slots(&self.device, &self.pipelines, self.slot_stride, capacity);
+                ObjectSlots::new(&self.device, &self.pipelines, self.slot_stride, capacity);
         }
         let eye = camera.eye();
         let stride = self.slot_stride as usize;
@@ -341,6 +305,11 @@ impl ViewportRenderer {
                     );
                     let offset = u32::try_from(i * stride).expect("object offset fits u32");
                     pass.set_bind_group(1, &self.slots.bind_group, &[offset]);
+                    if !outline && (object.planet.is_some() || object.star.is_some()) {
+                        // Spheres are impostors: one full-screen triangle, no mesh.
+                        pass.draw(0..3, 0..1);
+                        continue;
+                    }
                     pass.set_vertex_buffer(0, mesh.vertices.slice(..));
                     pass.set_index_buffer(mesh.indices.slice(..), wgpu::IndexFormat::Uint32);
                     pass.draw_indexed(0..mesh.index_count, 0, 0..1);
@@ -365,23 +334,17 @@ impl ViewportRenderer {
                 pass.set_bind_group(1, &self.slots.bind_group, &[offset]);
                 pass.draw(0..6, 0..1);
             }
-            // Atmospheres are blended over the finished planets (and under nothing nearer).
-            pass.set_pipeline(&self.pipelines.atmosphere);
-            for (i, (object, mesh)) in drawable.iter().enumerate() {
-                if object.planet.is_none_or(|p| p.atmosphere <= 0.0) {
-                    continue;
-                }
-                let offset = u32::try_from(i * stride).expect("object offset fits u32");
-                pass.set_bind_group(1, &self.slots.bind_group, &[offset]);
-                pass.set_vertex_buffer(0, mesh.vertices.slice(..));
-                pass.set_index_buffer(mesh.indices.slice(..), wgpu::IndexFormat::Uint32);
-                pass.draw_indexed(0..mesh.index_count, 0, 0..1);
-            }
             // The grid draws after opaque geometry so the depth test hides it behind objects.
             pass.set_pipeline(&self.pipelines.grid);
             pass.draw(0..3, 0..1);
         }
-        // Lens flares are added over the finished image.
+        // Atmospheres are blended, then lens flares added, over the finished image.
+        let atmospheres: Vec<u32> = drawable
+            .iter()
+            .enumerate()
+            .filter(|(_, (object, _))| object.planet.is_some_and(|p| p.atmosphere > 0.0))
+            .map(|(i, _)| u32::try_from(i * stride).expect("object offset fits u32"))
+            .collect();
         let stars: Vec<FlareDraw> = drawable
             .iter()
             .enumerate()
@@ -405,6 +368,7 @@ impl ViewportRenderer {
             &target.color_view,
             &self.pipelines,
             &binds,
+            &atmospheres,
             &stars,
         );
         self.queue.submit([encoder.finish()]);

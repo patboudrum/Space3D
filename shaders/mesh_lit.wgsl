@@ -7,7 +7,7 @@ struct Object {
     nrm0: vec4<f32>,    // normal matrix columns
     nrm1: vec4<f32>,
     nrm2: vec4<f32>,
-    params: vec4<f32>,  // x = selected (0/1), y = highlighted face (-1 = none), z = open surface (0/1)
+    params: vec4<f32>,  // x = selected (0/1), y = highlighted face (-1 = none), z = open surface (0/1), w = eye altitude above the node's sphere
     slots: vec4<u32>,   // x = material index, y = offset in `face_materials`, z = its length
     planet0: vec4<f32>, // x = planet kind (0 = not a planet), yzw = seed offset
     planet1: vec4<f32>, // x = scale, y = relief, z = coverage, w = polar caps

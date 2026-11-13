@@ -130,7 +130,7 @@ pub fn object_bytes(
         if object.selected { 1.0 } else { 0.0 },
         object.face.map_or(-1.0, |face| face as f32),
         if open_surface { 1.0 } else { 0.0 },
-        0.0,
+        eye_altitude(object, eye),
     ]);
     let mut bytes = f32_bytes(&f);
     bytes.extend(u32_bytes(&[object.material, face_table.0, face_table.1, 0]));
@@ -141,6 +141,15 @@ pub fn object_bytes(
     };
     bytes.extend(f32_bytes(&block));
     bytes
+}
+
+/// Height of the eye above the object's sphere (its radius is the length of the first matrix
+/// column), in `f64` so a few units above a planet thousands of units wide stay exact: the
+/// sphere impostors rely on it (see `shaders/sphere.wgsl`). Negative inside the sphere.
+fn eye_altitude(object: &DrawObject, eye: DVec3) -> f32 {
+    let centre = object.world.w_axis.truncate();
+    let radius = object.world.x_axis.truncate().length();
+    ((eye - centre).length() - radius) as f32
 }
 
 /// The planet part of the object block: `(kind, seed offset)`, `(scale, relief, coverage, caps)`,

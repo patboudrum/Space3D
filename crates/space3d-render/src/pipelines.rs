@@ -121,6 +121,7 @@ impl Pipelines {
             &[
                 noise,
                 include_str!("../../../shaders/mesh_lit.wgsl"),
+                include_str!("../../../shaders/sphere.wgsl"),
                 include_str!("../../../shaders/planet.wgsl"),
                 include_str!("../../../shaders/atmosphere.wgsl"),
                 include_str!("../../../shaders/ring.wgsl"),
@@ -225,29 +226,13 @@ impl Pipelines {
             Spec {
                 label: "planet",
                 module: &mesh_module,
-                entries: ("vs_planet", "fs_planet"),
+                entries: ("vs_sphere", "fs_planet"),
                 layout: &mesh_layout,
-                vertex_buffers: &[Some(VERTEX_LAYOUT)],
+                vertex_buffers: &[],
                 depth_write: true,
                 depth_compare: CompareFunction::Greater,
                 blend: None,
                 cull: None,
-            },
-        );
-        // The halo is blended over what is drawn (premultiplied) and hidden by nearer objects. It
-        // is drawn from outside the shell only: inside, the front faces are behind the camera.
-        let atmosphere = build(
-            device,
-            Spec {
-                label: "atmosphere",
-                module: &mesh_module,
-                entries: ("vs_atmosphere", "fs_atmosphere"),
-                layout: &mesh_layout,
-                vertex_buffers: &[Some(VERTEX_LAYOUT)],
-                depth_write: false,
-                depth_compare: CompareFunction::Greater,
-                blend: Some(BlendState::PREMULTIPLIED_ALPHA_BLENDING),
-                cull: Some(Face::Back),
             },
         );
         // The ring is blended and tested against the depth of the planets, but writes none: the
@@ -271,9 +256,9 @@ impl Pipelines {
             Spec {
                 label: "star",
                 module: &mesh_module,
-                entries: ("vs_planet", "fs_star"),
+                entries: ("vs_sphere", "fs_star"),
                 layout: &mesh_layout,
-                vertex_buffers: &[Some(VERTEX_LAYOUT)],
+                vertex_buffers: &[],
                 depth_write: true,
                 depth_compare: CompareFunction::Greater,
                 blend: None,
@@ -291,6 +276,8 @@ impl Pipelines {
             ],
         );
         let flare = crate::flare::pipeline(device, &mesh_module, &flare_layout);
+        // The halos belong to the second pass too (see `flare.rs`): they read the scene depth.
+        let atmosphere = crate::flare::atmosphere_pipeline(device, &mesh_module, &flare_layout);
         Self {
             globals_layout,
             object_layout,

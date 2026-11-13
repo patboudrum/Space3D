@@ -671,3 +671,25 @@ P4.6 : des soleils / étoiles et des lueurs d'objectif **réglables**. Le rendu 
 - Les lueurs sont des motifs procéduraux (disque hexagonal, trait en cos^80, anneau gaussien) — pas de texture de poussière / de rayures de l'objectif.
 - Le sélecteur / contour reste la sphère ; le path tracer (Step 6) devra traiter l'étoile comme une source émissive et refaire les lueurs en post-traitement.
 - Le halo atmosphérique d'une planète n'est pas teinté par la couleur d'une étoile proche (il suit la lumière du monde).
+
+## ADR-0031 — Grandes échelles : sphères en impostors analytiques
+
+- **Date** : 2026-11-13
+- **Statut** : Accepté (aucune dépendance ajoutée ; format projet inchangé, v11)
+
+### Contexte
+P4.7 : zoom continu entre un vaisseau (quelques unités) et une planète (milliers à millions d'unités), sans jitter. La base existait déjà : caméra et scène en `f64`, tout ce qui part au GPU est **relatif à la caméra** (`object_bytes` soustrait l'œil en `f64`), projection **reversed-Z à plan lointain infini**, profondeur `Depth32Float`. Mesuré (llvmpipe, scène à 10⁹ de l'origine, rayon 6 000 et 6·10⁶) : la géométrie ordinaire est correcte à toutes les échelles. Ce qui cassait : les **planètes, étoiles et atmosphères dessinées sur un maillage de sphère** — un maillage de 96 × 48 s'affaisse de plusieurs unités sous une sphère de rayon 6 000 (horizon 3 lignes trop bas à 2 unités d'altitude, triangles visibles, vaisseau « sous » le sol), et la coquille d'atmosphère (faces avant seulement) disparaissait dès que la caméra était dans l'air.
+
+### Décision
+- **Impostors sphériques** (`shaders/sphere.wgsl`) : planète, étoile et atmosphère ne sont plus des maillages mais **un triangle plein écran** (`vs_sphere`, sans tampon) dont chaque pixel lance son rayon contre la sphère exacte (`pixel_ray`, `sphere_near`). La géométrie ne dépend plus d'aucune tessellation : silhouette, normale, direction de surface (`dir`) et **profondeur** (`frag_depth = proche / profondeur de vue`, reversed-Z) sont exactes à n'importe quelle distance.
+- **Précision** : l'**altitude de l'œil** au-dessus de la sphère (`|œil − centre| − rayon`) est calculée en **`f64` côté CPU** (`eye_altitude`, `obj.params.w`). Le shader n'a donc jamais à soustraire deux grands nombres : intersection proche = `alt·(2r + alt) / (b + √disc)` avec `disc = (r − h)(r + h)`, `h = |c × d|`. Le centre relatif à la caméra reste en `f32` : son erreur est angulaire (≤ 10⁻⁷ rad), invisible tant que la sphère fait ≥ 1 pixel.
+- **Atmosphère en 2ᵉ passe** (`flare.rs`, avant les lueurs) : elle lit la **profondeur de la scène** (texture, groupe 3) pour **arrêter son rayon** à l'objet le plus proche — un vaisseau dans l'air n'est plus noyé dans la brume — et fonctionne **de l'extérieur comme de l'intérieur** de la coquille (départ du rayon à l'œil ; distances sans annulation : `t0 = q/(b+√d)`, `t1 = −q/(√d − b)` pour `b < 0`). Elle n'écrit pas de profondeur.
+- **Maillage conservé pour la sélection** : le contour d'un objet sélectionné et le gizmo utilisent toujours la sphère de `PLANET_MESH` / le maillage du nœud.
+- **Tests** (`render/tests/scales.rs`, llvmpipe) : horizon à la ligne analytique (rayon 6 000 à 2 unités, 6 000 à 40, 6·10⁶ à 3·10³ ; planète tournée pour éviter les pôles du maillage), cube à 2 unités du sol jamais recouvert, **image identique à 10⁹ et −2·10⁹ de l'origine** pendant un zoom continu de 1,5 à 10⁶ (24 pas, 3 couples rayon / altitude : 0 pixel de différence), zoom par pas de 2 % sans saut, atmosphère vue de l'intérieur et qui s'arrête à un objet proche. Cœur : positions de 10⁹ et rayons de 6·10⁶ exacts dans le fichier projet.
+- **Découpage** : `ObjectSlots` sort de `viewport.rs` vers `slots.rs` (413 → 377 lignes).
+
+### Conséquences
+- Le triangle plein écran est dessiné une fois par planète, étoile et atmosphère : coût en remplissage (sortie anticipée sur les pixels hors sphère), non mesuré sur GPU réel au-delà de quelques objets ; un quad englobant serait la suite si besoin.
+- La caméra orbite : plan proche = 1 % de la distance à la cible, donc un objet plus proche que cela est coupé ; en zoom extrême sur un vaisseau, une planète géante derrière reste correcte (plan lointain infini).
+- Vue de l'intérieur, l'atmosphère s'arrête à l'objet le plus proche de chaque pixel : un objet *dans* la brume reçoit la brume entre lui et l'œil (correct), pas celle qui est derrière lui.
+- Le contour de sélection d'une planète reste sur le maillage (facettes visibles à très faible altitude).
