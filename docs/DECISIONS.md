@@ -435,3 +435,22 @@ P3.5 : quatre styles de vaisseau reconnaissables (militaire, cargo, élégant/r�
 - « Relancer » après un preset tire **tous** les paramètres non verrouillés : le style est perdu sauf si l'utilisateur verrouille (ex. la coque). Un « Relancer dans le style » (plages par style) est noté en suite possible.
 - Les valeurs sont choisies à l'œil ; changer un preset ne casse aucun fichier (les projets stockent les paramètres, pas le preset).
 
+## ADR-0021 — Bâtiments : un générateur, quatre types, parties fermées séparées
+
+- **Date** : 2026-11-13
+- **Statut** : Accepté (aucune dépendance ajoutée)
+
+### Contexte
+P3.6 : tours, arches, ponts et blocs modulaires. Ils doivent rester déterministes par graine, utiliser le panneau auto-construit (ADR-0016) et les étiquettes `Surface` (ADR-0019), et préparer P3.7 (ville par instanciation : un bâtiment = un modèle à instancier).
+
+### Décision
+- **Un seul générateur `building`**, un paramètre `kind` (tour / arche / pont / blocs) plutôt que quatre générateurs : un seul menu, un seul schéma, « Relancer » peut changer de type (verrouillable). Largeur, hauteur, effilement, irrégularité, bandeaux, fenêtres et balises sont partagés ; **`modules`** compte l'unité répétée (étages de la tour, arches de l'arcade, travées du pont, blocs par côté de la grille). Un paramètre sans effet sur un type est toléré (comme les ailes « aucune » du vaisseau).
+- **Repère** : sol à `y = 0`, centré sur l'origine, `+Y` en haut ; la hauteur demandée est la hauteur réelle (testée pour les 4 types).
+- **Parties fermées séparées** (`MeshBuilder`, comme le vaisseau) : étages, piles, fenêtres, bandeaux sont des coques distinctes, non soudées. L'arche est un anneau demi-elliptique construit à partir de **deux ellipses** (intérieure / extérieure) et non d'un décalage de normales : il ne se replie jamais, même très aplati.
+- **Fenêtres** : grille par face verticale, chaque cellule allumée avec la probabilité `windows`, rez-de-chaussée sombre. **Budget global de 2 400 fenêtres** réparti entre les faces (la grille grossit au lieu de s'étendre) : un bâtiment de 40 × 120 × 8 modules reste à ≈ 15 000 faces de fenêtres. Un sous-flux aléatoire par face, par étage, par bloc, par pile.
+- **Étiquettes** : `Window` (fenêtres, lampes du pont), `Trim` (bandeaux, corniches, rambardes, passerelles, mâts), `Beacon` (pointe de flèche, clé de voûte, bout de pile, antennes) ; aucune nouvelle `Surface`, aucun changement de `core`/`ui`.
+- **Pas de presets** pour l'instant (le sélecteur de type en tient lieu).
+
+### Conséquences
+- Les ponts n'ont pas de câbles ni de pylônes, les blocs sont des boîtes ; ces raffinements (tours à couronnement, ponts suspendus, blocs en L) sont des pistes pour plus tard.
+- Pour P3.7, un bâtiment complet pèse de quelques centaines à ≈ 20 000 faces : l'instanciation devra partager le maillage entre copies.

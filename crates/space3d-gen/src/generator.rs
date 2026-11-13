@@ -3,6 +3,7 @@
 use space3d_mesh::MeshError;
 use thiserror::Error;
 
+use crate::building::Building;
 use crate::params::{ParamDef, ParamError, Params};
 use crate::pylon::Pylon;
 use crate::rng::GenRng;
@@ -56,10 +57,11 @@ pub trait Generator: Sync {
 
 static PYLON: Pylon = Pylon;
 static SHIP: Ship = Ship;
+static BUILDING: Building = Building;
 
 /// Every built-in generator, in menu order.
 pub fn generators() -> &'static [&'static dyn Generator] {
-    static ALL: [&dyn Generator; 2] = [&PYLON, &SHIP];
+    static ALL: [&dyn Generator; 3] = [&PYLON, &SHIP, &BUILDING];
     &ALL
 }
 

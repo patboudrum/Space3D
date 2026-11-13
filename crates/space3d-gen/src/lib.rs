@@ -16,8 +16,15 @@
 //! Ship style presets (P3.5): [`presets_for`] and [`Recipe::with_preset`] switch the ship to a
 //! named look (military, cargo, sleek, alien) by setting its parameters.
 //!
+//! Buildings (P3.6): the `building` generator — towers, arches, bridges and modular blocks, with
+//! lit windows, trim bands and beacons labelled as [`Surface`]s.
+//!
 //! Headless and deterministic (CLAUDE.md): randomness comes only from [`GenRng`].
 
+mod building;
+mod building_facade;
+mod building_span;
+mod building_tower;
 mod generator;
 mod greeble_parts;
 mod params;
