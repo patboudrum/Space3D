@@ -4,6 +4,7 @@
 //! (`shaders/sky.wgsl`) mirrors the noise of [`sky`] so the CPU can light a scene with the very
 //! sky the viewport shows.
 
+mod ao;
 mod asteroids;
 mod atmosphere;
 mod fog;
@@ -18,6 +19,9 @@ mod sky;
 mod star;
 mod world;
 
+pub use ao::{
+    AO_QUALITIES, AUTO_AO_RADIUS_FACTOR, AoError, AoParams, MAX_AO_INTENSITY, MAX_AO_RADIUS,
+};
 pub use asteroids::{
     FieldError, FieldParams, FieldShape, MAX_ROCKS, RockPlacement, asteroid_layout,
 };

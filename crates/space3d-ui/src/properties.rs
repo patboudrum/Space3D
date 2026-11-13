@@ -18,6 +18,7 @@ use crate::strings::{self, PropText, WorldText};
 use crate::theme;
 use outcome::Outcome;
 
+mod ao;
 mod boolean;
 mod emission;
 mod fog;
@@ -60,6 +61,8 @@ pub(crate) struct PropertiesPanel {
     fog_draft: Option<space3d_core::FogParams>,
     /// Shadows being edited by a drag or typing, not yet recorded.
     shadow_draft: Option<space3d_core::ShadowParams>,
+    /// Ambient occlusion being edited by a drag or typing, not yet recorded.
+    ao_draft: Option<space3d_core::AoParams>,
     /// Where the widgets of the last frame were (tests click on them).
     #[cfg(test)]
     pub(crate) marks: Vec<(String, egui::Rect)>,
@@ -94,6 +97,9 @@ impl PropertiesPanel {
                 ui.add_space(6.0);
                 ui.separator();
                 self.shadows(ui, scene, requests);
+                ui.add_space(6.0);
+                ui.separator();
+                self.ao(ui, scene, requests);
                 ui.add_space(6.0);
                 ui.separator();
                 self.world(ui, scene, requests);
@@ -189,6 +195,14 @@ impl PropertiesPanel {
             .id_salt("shadows-section")
             .show(ui, |ui| self.shadows(ui, scene, requests));
             self.mark("shadows-header", &shadows.header_response);
+            ui.add_space(6.0);
+            ui.separator();
+            let ao = CollapsingHeader::new(
+                RichText::new(strings::ao(crate::strings::AoText::Title)).strong(),
+            )
+            .id_salt("ao-section")
+            .show(ui, |ui| self.ao(ui, scene, requests));
+            self.mark("ao-header", &ao.header_response);
             ui.add_space(6.0);
             ui.separator();
             let header =

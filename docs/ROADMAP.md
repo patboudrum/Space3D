@@ -60,7 +60,7 @@ Phases marquées *(ajoutée)* : détail non précisé dans le prompt initial, à
   - [x] *(suite P6.1)* Extraction de `viewport.rs` (499 → 399 lignes). *(`scene_pass.rs` = passe principale, `slots::blocks` / `ObjectSlots::ensure`, `ShadowMaps::resize` ; aucun changement de rendu)*
   - [x] *(suite P6.1)* Rayons de lumière dans le brouillard. *(ADR-0039 ; `FogParams::rays`, lueur coupée par les cartes d'ombre dans `fog.wgsl`, 32 segments + bruit par pixel ; champ « Rayons de lumière »)*
   - [x] *(suite P6.1)* Élagage par cascade des objets ordinaires. *(ADR-0040 ; `shadow_pass::Plan`, `Bounds::reaches` sur la sphère de chaque objet, `InstanceStats::shadow_objects`)* — **P6.1 terminée**
-- [ ] **P6.2** AO. DoD : SSAO/GTAO activable.
+- [x] **P6.2** AO. DoD : SSAO/GTAO activable. *(ADR-0041 ; `AoParams` + `SetAo`, passe plein écran sur la profondeur `ao.rs` / `shaders/ao.wgsl` (estimateur Alchemy, rayon automatique qui suit le zoom, qualité 1–3), projet v18, section « Occlusion ambiante »)*
 - [ ] **P6.3** Bloom + TAA. DoD : pas de scintillement ; bloom réglable.
 - [ ] **P6.4** Export haute résolution hors-écran (jusqu'à 8K, tuilé). DoD : PNG 8K sans crash mémoire.
 - [ ] **P6.5** Passes de rendu (beauty, depth, normal, emission, ID, AO). DoD : passes exportables.

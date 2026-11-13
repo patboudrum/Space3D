@@ -7,9 +7,10 @@ use std::collections::HashMap;
 
 use wgpu::{BindGroup, Buffer, BufferUsages, Device, Queue, Texture, TextureFormat, TextureView};
 
+use crate::ao::AoUniform;
 use crate::camera::Camera;
 use crate::cull::View;
-use crate::flare::{self, FlareBinds};
+use crate::flare::{self, FlareBinds, Overlays};
 use crate::fog::FogUniform;
 use crate::globals::{GLOBALS_SIZE, globals_bytes};
 use crate::gpu_mesh::GpuMesh;
@@ -26,7 +27,7 @@ use crate::shadow_pass::{self, Draws, ShadowMaps};
 use crate::slots::{self, ObjectSlots};
 use crate::target::Target;
 use space3d_mesh::{FlatMesh, primitives};
-use space3d_spacekit::{FogParams, LensParams, ShadowParams, WorldParams, lighting};
+use space3d_spacekit::{AoParams, FogParams, LensParams, ShadowParams, WorldParams, lighting};
 
 /// Format rendered into (sRGB: the GPU gamma-encodes on write).
 pub const COLOR_FORMAT: TextureFormat = TextureFormat::Rgba8UnormSrgb;
@@ -38,6 +39,8 @@ pub const DEPTH_FORMAT: TextureFormat = TextureFormat::Depth32Float;
 /// Key of the unit sphere that serves as the selection hull of planets and stars, which are
 /// drawn as analytic impostors (reserved: callers' keys stay below `2^63`).
 pub const PLANET_MESH: MeshKey = 1 << 63;
+
+mod settings;
 
 /// Renders the viewport scene into an offscreen texture.
 pub struct ViewportRenderer {
@@ -53,6 +56,7 @@ pub struct ViewportRenderer {
     lens: LensParams,
     fog: FogParams,
     shadows: ShadowParams,
+    ao: AoParams,
     shadow_maps: ShadowMaps,
     material_buffers: MaterialBuffers,
     slots: ObjectSlots,
@@ -106,59 +110,13 @@ impl ViewportRenderer {
             lens: LensParams::default(),
             fog: FogParams::default(),
             shadows: ShadowParams::default(),
+            ao: AoParams::default(),
             shadow_maps,
             material_buffers,
             slots,
             slot_stride,
             instance_buffer: InstanceBuffer::new(device),
             target: None,
-        }
-    }
-
-    /// Sets the materials objects can refer to: [`DrawObject::material`] `i` (from 1) is
-    /// `materials[i - 1]`; 0 and any index past the end are the built-in default material.
-    pub fn set_materials(&mut self, materials: &[MaterialParams]) {
-        self.materials = materials.to_vec();
-    }
-
-    /// Sets the world: the starfield and nebula drawn behind the scene, which also set the
-    /// ambient and key light of every object. Invalid parameters are ignored (the previous
-    /// world stays), so a bad value can never blank the view.
-    pub fn set_world(&mut self, world: &WorldParams) {
-        match world.validate() {
-            Ok(()) => self.world = *world,
-            Err(err) => tracing::warn!("world ignored: {err}"),
-        }
-    }
-
-    /// Sets the scene's lights, added to the sky's key light. Invalid ones are dropped, and only
-    /// the first [`space3d_spacekit::MAX_LIGHTS`] shade.
-    pub fn set_lights(&mut self, lights: &[DrawLight]) {
-        self.lights = crate::lights::valid(lights);
-    }
-
-    /// Sets the camera's lens: with depth of field on, what is out of focus is blurred. An invalid
-    /// lens is ignored. The caller sets [`Camera::fov_y`] itself (see [`LensParams::fov_y`]).
-    pub fn set_lens(&mut self, lens: &LensParams) {
-        match lens.validate() {
-            Ok(()) => self.lens = *lens,
-            Err(err) => tracing::warn!("lens ignored: {err}"),
-        }
-    }
-
-    /// Sets the fog blended over the scene (off by default). An invalid fog is ignored.
-    pub fn set_fog(&mut self, fog: &FogParams) {
-        match fog.validate() {
-            Ok(()) => self.fog = *fog,
-            Err(err) => tracing::warn!("fog ignored: {err}"),
-        }
-    }
-
-    /// Sets the shadows of the key light (off by default). Invalid ones are ignored.
-    pub fn set_shadows(&mut self, shadows: &ShadowParams) {
-        match shadows.validate() {
-            Ok(()) => self.shadows = *shadows,
-            Err(err) => tracing::warn!("shadows ignored: {err}"),
         }
     }
 
@@ -237,6 +195,8 @@ impl ViewportRenderer {
         // With depth of field the scene goes to a texture that the blur reads.
         let blur = self.lens.dof;
         let fog = self.fog.enabled;
+        let ao = self.ao.enabled;
+        let post = fog || ao;
         let scene_view = if blur {
             &target.scene_view
         } else {
@@ -298,6 +258,7 @@ impl ViewportRenderer {
                     crate::dof::lens_uniform(&self.lens, camera.distance, target.size[1] as f32),
                     FogUniform::new(&self.fog, camera.eye().y),
                     &CascadeSet::floats(shadow_set.map(|set| (set, &self.shadows))),
+                    AoUniform::new(&self.ao, camera.distance),
                 ),
             ),
         );
@@ -353,8 +314,9 @@ impl ViewportRenderer {
             instanced: &instanced,
             color: scene_view,
             depth: &target.depth_view,
-            // With depth of field or fog the grid comes after them instead, sharp and clear.
-            grid: !blur && !fog,
+            // With depth of field, fog or occlusion the grid comes after them instead, sharp and
+            // clear.
+            grid: !blur && !post,
         }
         .encode(&mut encoder);
         // Atmospheres are blended, then lens flares added, over the finished image.
@@ -373,11 +335,11 @@ impl ViewportRenderer {
             &binds,
             &atmospheres,
             &stars,
-            fog,
+            Overlays { ao, fog },
         );
         if blur {
             crate::dof::finish(&mut encoder, &self.pipelines, &self.globals_bind, target);
-        } else if fog {
+        } else if post {
             crate::dof::encode_grid(
                 &mut encoder,
                 &self.pipelines.grid,

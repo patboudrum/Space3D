@@ -1,7 +1,9 @@
 //! What the 3D viewport gets from the shell: the objects, lights, lens, world and materials, each
 //! with the live (not yet recorded) edits applied.
 
-use space3d_core::{FogParams, LensParams, Material, MaterialId, ShadowParams, WorldParams};
+use space3d_core::{
+    AoParams, FogParams, LensParams, Material, MaterialId, ShadowParams, WorldParams,
+};
 
 use super::Shell;
 use crate::scene_objects::{self, SceneCity, SceneField, SceneLight, SceneObject};
@@ -55,6 +57,11 @@ impl Shell {
     /// The shadows as the viewport must draw them, with the live edit applied.
     pub fn shadows(&self) -> ShadowParams {
         self.shadow_preview.unwrap_or(*self.scene.shadows())
+    }
+
+    /// The ambient occlusion as the viewport must draw it, with the live edit applied.
+    pub fn ao(&self) -> AoParams {
+        self.ao_preview.unwrap_or(*self.scene.ao())
     }
 
     /// City nodes whose buildings the viewport draws by instancing.

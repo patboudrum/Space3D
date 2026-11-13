@@ -1,4 +1,5 @@
-//! The second pass over the finished image, which reads the depth of the scene: atmosphere halos
+//! The second pass over the finished image, which reads the depth of the scene: ambient occlusion
+//! (`shaders/ao.wgsl`, multiplied), atmosphere halos
 //! (`shaders/atmosphere.wgsl`, blended, their rays stop at nearer geometry) and then the lens
 //! flares of the stars (light quads in screen space, `shaders/star.wgsl`, added).
 
@@ -145,9 +146,18 @@ pub(crate) struct FlareBinds<'a> {
     pub shadow_maps: &'a BindGroup,
 }
 
-/// Blends the halos of the planets at the object-block offsets `atmospheres`, then the fog (when
-/// `fog` is on), then adds the flares of `stars`, onto `color`. Does nothing when there is
-/// nothing to draw.
+/// The full-screen effects of the second pass.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct Overlays {
+    /// Ambient occlusion, multiplied over the scene before anything else.
+    pub ao: bool,
+    /// Fog, blended after the halos.
+    pub fog: bool,
+}
+
+/// Multiplies the ambient occlusion (when on), blends the halos of the planets at the
+/// object-block offsets `atmospheres`, then the fog (when on), then adds the flares of `stars`,
+/// onto `color`. Does nothing when there is nothing to draw.
 pub(crate) fn encode(
     encoder: &mut CommandEncoder,
     color: &TextureView,
@@ -155,9 +165,9 @@ pub(crate) fn encode(
     binds: &FlareBinds,
     atmospheres: &[u32],
     stars: &[FlareDraw],
-    fog: bool,
+    overlays: Overlays,
 ) {
-    if stars.is_empty() && atmospheres.is_empty() && !fog {
+    if stars.is_empty() && atmospheres.is_empty() && !overlays.fog && !overlays.ao {
         return;
     }
     let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {
@@ -179,12 +189,16 @@ pub(crate) fn encode(
     pass.set_bind_group(0, binds.globals, &[]);
     pass.set_bind_group(2, binds.materials, &[]);
     pass.set_bind_group(3, binds.depth, &[]);
+    if overlays.ao {
+        pass.set_pipeline(&pipelines.ao);
+        pass.draw(0..3, 0..1);
+    }
     pass.set_pipeline(&pipelines.atmosphere);
     for &offset in atmospheres {
         pass.set_bind_group(1, binds.objects, &[offset]);
         pass.draw(0..3, 0..1);
     }
-    if fog {
+    if overlays.fog {
         pass.set_pipeline(&pipelines.fog);
         pass.set_bind_group(1, binds.shadow_maps, &[]);
         pass.draw(0..3, 0..1);

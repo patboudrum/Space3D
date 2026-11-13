@@ -41,6 +41,8 @@ pub(crate) struct Pipelines {
     pub dof_layout: BindGroupLayout,
     /// Fog blended over the finished scene (second pass, reads the scene depth).
     pub fog: RenderPipeline,
+    /// Ambient occlusion multiplied over the finished scene (second pass, reads the scene depth).
+    pub ao: RenderPipeline,
     /// Depth-only passes of the shadow maps: plain and instanced meshes.
     pub shadow: RenderPipeline,
     pub shadow_instanced: RenderPipeline,
@@ -317,6 +319,12 @@ impl Pipelines {
             ],
         );
         let fog = crate::fog::pipeline(device, &fog_module, &fog_layout);
+        let ao_module = module("ao", &[include_str!("../../../shaders/ao.wgsl")]);
+        let ao_layout = layout(
+            "ao_layout",
+            &[Some(&globals_layout), None, None, Some(&depth_layout)],
+        );
+        let ao = crate::ao::pipeline(device, &ao_module, &ao_layout);
         Self {
             globals_layout,
             object_layout,
@@ -335,6 +343,7 @@ impl Pipelines {
             dof,
             dof_layout,
             fog,
+            ao,
             shadow,
             shadow_instanced,
             shadow_matrix_layout,

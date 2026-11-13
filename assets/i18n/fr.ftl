@@ -582,3 +582,17 @@ shadow-softness-hint = Largeur du bord de l'ombre (0 = net).
 shadow-bias = Décalage
 shadow-bias-hint = Corrige les ombres parasites sur les surfaces (en texels). Trop grand décolle l'ombre de son objet.
 shadow-reset = Réinitialiser les ombres
+
+# Ambient occlusion (P6.2)
+cmd-scene-set-ao = Modifier l'occlusion ambiante
+ao-title = Occlusion ambiante
+ao-hint = Assombrit les creux et les contacts où les surfaces se rejoignent, comme si le ciel y était caché. Calculée à partir de la profondeur de la vue.
+ao-enabled = Occlusion ambiante
+ao-enabled-hint = Éteinte, l'image est exactement la même qu'avant. Le ciel et les sources de lumière ne sont pas assombris.
+ao-radius = Rayon
+ao-radius-hint = Distance, en unités de scène, jusqu'où un objet assombrit encore une surface. 0 = automatique : elle suit le zoom.
+ao-intensity = Intensité
+ao-intensity-hint = Force de l'assombrissement (1 = naturel, 0 = aucun).
+ao-quality = Qualité
+ao-quality-hint = Échantillons par pixel (1 à 3). Plus = plus lisse, plus lent.
+ao-reset = Réinitialiser l'occlusion ambiante

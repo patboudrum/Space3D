@@ -9,7 +9,7 @@ use space3d_render::{
     ViewportRenderer,
 };
 use space3d_ui::{
-    EmissionPattern, FogParams, LensParams, Material, MaterialId, SceneCity, SceneField,
+    AoParams, EmissionPattern, FogParams, LensParams, Material, MaterialId, SceneCity, SceneField,
     SceneLight, SceneObject, ShadowParams, TextureId, ViewportFrame, ViewportView, WorldParams,
 };
 
@@ -72,12 +72,13 @@ impl ViewportBridge {
         cities: &[SceneCity],
         fields: &[SceneField],
         materials: &[(MaterialId, Material)],
-        (world, lights, lens, fog, shadows): (
+        (world, lights, lens, fog, shadows, ao): (
             &WorldParams,
             &[SceneLight],
             &LensParams,
             &FogParams,
             &ShadowParams,
+            &AoParams,
         ),
     ) -> Option<TextureId> {
         if frame.reset {
@@ -119,6 +120,7 @@ impl ViewportBridge {
         self.renderer.set_lens(lens);
         self.renderer.set_fog(fog);
         self.renderer.set_shadows(shadows);
+        self.renderer.set_ao(ao);
         let draw: Vec<DrawObject> = objects
             .iter()
             .map(|object| {

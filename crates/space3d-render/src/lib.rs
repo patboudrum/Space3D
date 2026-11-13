@@ -2,6 +2,7 @@
 //!
 //! No UI toolkit here: the renderer draws into a texture that the UI layer displays.
 
+mod ao;
 mod camera;
 mod cull;
 mod dof;

@@ -67,6 +67,10 @@ pub(crate) enum EditRequest {
     PreviewShadows(space3d_core::ShadowParams),
     /// Replace the scene's shadows (one undo step).
     SetShadows(space3d_core::ShadowParams),
+    /// Show this ambient occlusion while it is being edited; nothing is recorded.
+    PreviewAo(space3d_core::AoParams),
+    /// Replace the scene's ambient occlusion (one undo step).
+    SetAo(space3d_core::AoParams),
     /// Show these planet settings while they are being edited; nothing is recorded.
     PreviewPlanet(NodeId, space3d_core::PlanetParams),
     /// Replace the settings of a planet (one undo step).

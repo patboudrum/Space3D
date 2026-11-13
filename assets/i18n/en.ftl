@@ -582,3 +582,17 @@ shadow-softness-hint = Width of the shadow's edge (0 = hard).
 shadow-bias = Bias
 shadow-bias-hint = Fixes stray shadows on surfaces (in texels). Too large detaches the shadow from its object.
 shadow-reset = Reset shadows
+
+# Ambient occlusion (P6.2)
+cmd-scene-set-ao = Edit ambient occlusion
+ao-title = Ambient occlusion
+ao-hint = Darkens creases and contacts where surfaces meet, as if the sky were hidden there. Computed from the depth of the view.
+ao-enabled = Ambient occlusion
+ao-enabled-hint = Off, the picture is exactly the one without it. Sky and light sources are not darkened.
+ao-radius = Radius
+ao-radius-hint = How far from a surface something still darkens it, in scene units. 0 = automatic: it follows the zoom.
+ao-intensity = Intensity
+ao-intensity-hint = Darkness of the effect (1 = natural, 0 = none).
+ao-quality = Quality
+ao-quality-hint = Samples per pixel (1 to 3). More = smoother, slower.
+ao-reset = Reset ambient occlusion

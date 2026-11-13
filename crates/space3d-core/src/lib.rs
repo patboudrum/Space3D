@@ -4,6 +4,7 @@
 //! [`Command`]s executed by a [`History`]; reading goes through [`Scene`]. Mesh nodes reference
 //! a [`PrimitiveKind`] and may carry an edited [`SharedMesh`]; [`pick`] finds the mesh face under a world-space [`Ray`].
 
+mod ao_command;
 mod boolean;
 mod command;
 mod commands;
@@ -29,6 +30,7 @@ mod star_command;
 mod surface_style;
 mod world_command;
 
+pub use ao_command::SetAo;
 pub use boolean::{BooleanNodes, boolean_nodes};
 pub use command::{Command, DEFAULT_MAX_DEPTH, History};
 pub use commands::{
@@ -68,6 +70,7 @@ pub use space3d_mesh::{
     ArrayParams, Axis, BooleanOp, HalfEdgeMesh, MAX_ARRAY_COUNT, MeshError, MirrorParams, Modifier,
     ModifierKind,
 };
+pub use space3d_spacekit::{AO_QUALITIES, AoError, AoParams, MAX_AO_INTENSITY, MAX_AO_RADIUS};
 pub use space3d_spacekit::{
     F_STOP_RANGE, FOCAL_RANGE, FOCUS_RANGE, FOG_BASE_RANGE, FOG_HEIGHT_RANGE, FogError, FogParams,
     LensError, LensParams, LightError, LightKind, LightParams, MAX_FOG_GLOW, MAX_LIGHT_SIZE,

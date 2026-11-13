@@ -10,6 +10,7 @@ use space3d_i18n::Language;
 
 use super::*;
 
+mod ao;
 mod boolean;
 mod fog;
 mod generator;
@@ -166,6 +167,10 @@ impl Harness {
                 EditRequest::SetFog(fog) => self
                     .history
                     .execute(&mut self.scene, space3d_core::SetFog::new(*fog))
+                    .unwrap(),
+                EditRequest::SetAo(ao) => self
+                    .history
+                    .execute(&mut self.scene, space3d_core::SetAo::new(*ao))
                     .unwrap(),
                 EditRequest::SetShadows(shadows) => self
                     .history

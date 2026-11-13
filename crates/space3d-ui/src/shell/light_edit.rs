@@ -1,9 +1,9 @@
-//! Applying the light, lens, fog and shadow requests of the editor.
+//! Applying the light, lens, fog, shadow and ambient occlusion requests of the editor.
 
 use glam::DVec3;
 use space3d_core::{
-    AddNode, LightKind, LightParams, NodeKind, SceneError, SetFog, SetLens, SetLight, SetShadows,
-    Transform,
+    AddNode, LightKind, LightParams, NodeKind, SceneError, SetAo, SetFog, SetLens, SetLight,
+    SetShadows, Transform,
 };
 
 use super::Shell;
@@ -60,6 +60,14 @@ impl Shell {
             EditRequest::SetShadows(shadows) => {
                 self.shadow_preview = None;
                 self.history.execute(scene, SetShadows::new(shadows))
+            }
+            EditRequest::PreviewAo(ao) => {
+                self.ao_preview = Some(ao);
+                return None;
+            }
+            EditRequest::SetAo(ao) => {
+                self.ao_preview = None;
+                self.history.execute(scene, SetAo::new(ao))
             }
             _ => return None,
         })

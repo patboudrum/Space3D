@@ -239,6 +239,45 @@ fn invalid_shadows_are_reported_and_change_nothing() {
 }
 
 #[test]
+fn the_occlusion_previews_then_records_one_undoable_step() {
+    use space3d_core::AoParams;
+    let mut shell = shell();
+    assert_eq!(shell.ao(), AoParams::default());
+    let ao = AoParams {
+        enabled: true,
+        quality: 3,
+        ..AoParams::default()
+    };
+    let undo_before = shell.history.undo_len();
+    shell.apply(EditRequest::PreviewAo(ao));
+    assert_eq!(shell.ao(), ao);
+    assert_eq!(*shell.scene().ao(), AoParams::default());
+    assert_eq!(shell.history.undo_len(), undo_before);
+
+    shell.apply(EditRequest::SetAo(ao));
+    assert!(shell.ao_preview.is_none());
+    assert_eq!(*shell.scene().ao(), ao);
+    shell.undo();
+    assert_eq!(shell.ao(), AoParams::default());
+    // Undo also drops a preview in progress.
+    shell.apply(EditRequest::PreviewAo(ao));
+    shell.undo();
+    assert_eq!(shell.ao(), AoParams::default());
+}
+
+#[test]
+fn invalid_occlusion_is_reported_and_changes_nothing() {
+    use space3d_core::AoParams;
+    let mut shell = shell();
+    shell.apply(EditRequest::SetAo(AoParams {
+        quality: 0,
+        ..AoParams::default()
+    }));
+    assert!(shell.edit_error.is_some());
+    assert_eq!(shell.ao(), AoParams::default());
+}
+
+#[test]
 fn a_star_lights_the_scene_as_a_point_light_of_its_colour_after_the_light_nodes() {
     use space3d_core::{StarKind, StarParams};
     let mut shell = shell();

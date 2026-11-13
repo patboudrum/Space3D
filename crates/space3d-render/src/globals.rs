@@ -2,14 +2,15 @@
 
 use space3d_spacekit::{WorldLight, WorldParams};
 
+use crate::ao::AoUniform;
 use crate::camera::Camera;
 use crate::fog::FogUniform;
 use crate::lights::{DrawLight, LIGHTS_BYTES, lights_floats};
 use crate::mesh::f32_bytes;
 
 /// Size in bytes of the uniform block: one `mat4x4`, nineteen `vec4` (the last three are the fog),
-/// the lights, then the shadows (five `vec4` and four `mat4x4`).
-pub const GLOBALS_SIZE: u64 = (16 + 19 * 4) * 4 + LIGHTS_BYTES + SHADOW_BYTES;
+/// the lights, then the shadows (five `vec4` and four `mat4x4`) and the occlusion (one `vec4`).
+pub const GLOBALS_SIZE: u64 = (16 + 19 * 4) * 4 + LIGHTS_BYTES + SHADOW_BYTES + 16;
 
 /// Bytes of the shadow part of the block.
 const SHADOW_BYTES: u64 = (5 * 4 + 4 * 16) * 4;
@@ -44,7 +45,7 @@ pub(crate) fn globals_bytes(
     size: [u32; 2],
     (world, light): (&WorldParams, &WorldLight),
     lights: &[DrawLight],
-    (lens, fog, shadow): (LensUniform, FogUniform, &[f32]),
+    (lens, fog, shadow, ao): (LensUniform, FogUniform, &[f32], AoUniform),
 ) -> Vec<u8> {
     let aspect = size[0] as f32 / size[1].max(1) as f32;
     let (right, up, forward) = camera.basis();
@@ -98,6 +99,7 @@ pub(crate) fn globals_bytes(
     f.extend(fog.floats());
     f.extend(lights_floats(camera, lights));
     f.extend_from_slice(shadow);
+    f.extend(ao.floats());
     f32_bytes(&f)
 }
 
@@ -118,6 +120,7 @@ mod tests {
                 LensUniform::default(),
                 FogUniform::default(),
                 &CascadeSet::floats(None),
+                AoUniform::default(),
             ),
         );
         assert_eq!(bytes.len() as u64, GLOBALS_SIZE);

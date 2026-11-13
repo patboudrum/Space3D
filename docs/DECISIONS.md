@@ -883,3 +883,23 @@ ADR-0038 n'élaguait par cascade que les instances ; chaque objet ordinaire éta
 ### Conséquences
 - Un test de sphère par objet et par cascade (CPU, négligeable) ; gain GPU non chronométré (établi par les compteurs).
 - Conservateur : un objet dont la sphère touche la carte est dessiné en entier ; la sphère d'un maillage très allongé peut le faire entrer dans une cascade pour rien (jamais l'inverse).
+
+## ADR-0041 — Occlusion ambiante en espace écran (P6.2)
+- **Date** : 2026-11-13
+- **Statut** : Accepté (aucune dépendance ajoutée ; projet v18)
+
+### Contexte
+P6.2 demande une AO (SSAO/GTAO) activable. Le viewport n'a pas de tampon de normales ni de passe de géométrie dédiée : les objets, les instances, les impostors de planètes et les coques procédurales écrivent seulement la couleur et la profondeur (reversed-Z, `Depth32Float`), et le brouillard, la DOF et les halos relisent déjà cette profondeur dans la 2ᵉ passe.
+
+### Décision
+- **Passe plein écran qui ne lit que la profondeur** (`ao.rs` + `shaders/ao.wgsl`), la première de la 2ᵉ passe (avant halos et brouillard, donc la brume les recouvre). Elle **multiplie** l'image par une visibilité (`dst × src`, alpha conservé), si bien que rien n'est réécrit et que `enabled = false` ne dessine rien : image identique.
+- **Position et normale reconstruites** : position en espace vue depuis la profondeur (`near / depth`, mêmes constantes que le brouillard) ; normale par différences finies sur le voisin le plus proche en profondeur (côté de l'arête), orientée vers l'œil.
+- **Estimateur « Alchemy »** plutôt que GTAO complet : `2 + 2q` directions tournées par un bruit de gradient entrelacé, `3 + q` pas répartis jusqu'au rayon ; chaque point `v` compte `max(dot(n, v̂) − 0,12, 0)` × `1 − |v|²/R²`, moyenne × gain 4, puis `visibilité^intensité`. Plan = 0 (le biais absorbe le bruit de profondeur), coin concave = fort, arête convexe = 0. Le ciel (profondeur 0) et le hors-écran n'occultent jamais.
+- **Rayon en unités de scène**, 0 = automatique = 10 % de la distance d'orbite (suit le zoom, comme la portée des ombres) ; rayon en pixels plafonné à 96 (coût borné), pas de calcul sous 1,5 px.
+- **Paramètres** `AoParams` (activation, rayon, intensité 0–4, qualité 1–3), commande `SetAo`, **projet v18** (`ao` absent = éteint, migration 17 → 18 identité), section « Occlusion ambiante », globals +1 `vec4` (`ao0`).
+- La grille est redessinée après l'AO (comme pour le brouillard et la DOF) ; `viewport.rs` perd ses setters dans `viewport/settings.rs` pour rester sous 400 lignes.
+
+### Conséquences
+- **Post-traitement sur l'image finie** : l'AO assombrit aussi la lumière directe (pas seulement l'ambiante) et les émissifs proches d'une surface ; un vrai terme ambiant occulté viendra avec le path tracer (P7) ou des passes séparées (P6.5).
+- **Grain** : un seul jeu de directions par pixel, sans flou ni accumulation ; il se lisse avec TAA (P6.3). Les halos aux silhouettes sont limités par la décroissance en `|v|²/R²`, pas supprimés.
+- Coût GPU ≈ `directions × pas` lectures de profondeur par pixel (16 / 30 / 48), non chronométré.
