@@ -1,5 +1,5 @@
 //! The "Fog" section of the Properties panel: a height fog (colour, visibility, height, base,
-//! glow towards the light, veil over the sky).
+//! glow towards the light, veil over the sky, light shafts).
 //!
 //! Same editing model as the lens: a value being edited is kept in a draft and shown live
 //! ([`EditRequest::PreviewFog`]) while the mouse button or a text field is held; when it is
@@ -106,6 +106,13 @@ impl PropertiesPanel {
                 (FogText::Sky, FogText::SkyHint),
                 (&mut f.sky, 0.0..=1.0, 2),
                 "sky",
+                &mut out,
+            );
+            field(
+                ui,
+                (FogText::Rays, FogText::RaysHint),
+                (&mut f.rays, 0.0..=1.0, 2),
+                "rays",
                 &mut out,
             );
         }

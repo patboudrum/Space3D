@@ -368,6 +368,7 @@ impl ViewportRenderer {
             objects: &self.slots.bind_group,
             materials: self.material_buffers.bind_group(),
             depth: &target.depth_bind,
+            shadow_maps: &self.shadow_maps.bind,
         };
         flare::encode(
             &mut encoder,

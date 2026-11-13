@@ -76,6 +76,7 @@ fn the_settings_only_show_when_the_fog_is_on() {
         "fog-base",
         "fog-glow",
         "fog-sky",
+        "fog-rays",
     ] {
         assert!(has(&h, name), "{name}");
     }

@@ -141,6 +141,8 @@ pub(crate) struct FlareBinds<'a> {
     pub objects: &'a BindGroup,
     pub materials: &'a BindGroup,
     pub depth: &'a BindGroup,
+    /// The shadow maps, which the light shafts of the fog read.
+    pub shadow_maps: &'a BindGroup,
 }
 
 /// Blends the halos of the planets at the object-block offsets `atmospheres`, then the fog (when
@@ -184,6 +186,7 @@ pub(crate) fn encode(
     }
     if fog {
         pass.set_pipeline(&pipelines.fog);
+        pass.set_bind_group(1, binds.shadow_maps, &[]);
         pass.draw(0..3, 0..1);
     }
     pass.set_pipeline(&pipelines.flare);

@@ -559,6 +559,8 @@ fog-glow = Lueur
 fog-glow-hint = La brume s'éclaire du côté de la lumière principale du monde (0 = brume simple).
 fog-sky = Voile sur le ciel
 fog-sky-hint = Part de la brume qui recouvre aussi le ciel et ses étoiles (0 = ciel net derrière la brume).
+fog-rays = Rayons de lumière
+fog-rays-hint = Part de la lueur que les ombres de la lumière principale coupent : les trouées dans les ombres dessinent des rayons dans la brume (0 = aucun). Demande les ombres (Propriétés → Ombres) et de la lueur.
 fog-reset = Réinitialiser le brouillard
 
 # Shadows (P6.1)

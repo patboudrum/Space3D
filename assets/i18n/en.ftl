@@ -559,6 +559,8 @@ fog-glow = Glow
 fog-glow-hint = The haze lights up towards the world's key light (0 = plain haze).
 fog-sky = Sky veil
 fog-sky-hint = Share of the haze that also covers the sky and its stars (0 = clear sky behind the haze).
+fog-rays = Light shafts
+fog-rays-hint = Share of the glow that the shadows of the main light cut: gaps in the shadows draw shafts in the haze (0 = none). Needs shadows (Properties → Shadows) and some glow.
 fog-reset = Reset fog
 
 # Shadows (P6.1)

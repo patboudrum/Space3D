@@ -309,7 +309,12 @@ impl Pipelines {
         let fog_module = module("fog", &[include_str!("../../../shaders/fog.wgsl")]);
         let fog_layout = layout(
             "fog_layout",
-            &[Some(&globals_layout), None, None, Some(&depth_layout)],
+            &[
+                Some(&globals_layout),
+                Some(&shadow_map_layout),
+                None,
+                Some(&depth_layout),
+            ],
         );
         let fog = crate::fog::pipeline(device, &fog_module, &fog_layout);
         Self {

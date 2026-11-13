@@ -49,6 +49,10 @@ pub struct FogParams {
     pub glow: f32,
     /// How much of the fog covers the sky, `0..=1` (0 = a clear sky behind the haze).
     pub sky: f32,
+    /// How much of the glow is blocked by shadows, `0..=1`: 0 = the glow lights the whole haze
+    /// (no light shafts), 1 = only the haze the key light actually reaches glows, so a gap in
+    /// the shadows draws a shaft. Needs the shadows of the key light and some glow.
+    pub rays: f32,
 }
 
 impl Default for FogParams {
@@ -62,6 +66,7 @@ impl Default for FogParams {
             base: 0.0,
             glow: 0.5,
             sky: 1.0,
+            rays: 0.0,
         }
     }
 }
@@ -77,6 +82,7 @@ impl FogParams {
             ("base", in_range(self.base, FOG_BASE_RANGE)),
             ("glow", in_range(self.glow, (0.0, MAX_FOG_GLOW))),
             ("sky", in_range(self.sky, (0.0, 1.0))),
+            ("rays", in_range(self.rays, (0.0, 1.0))),
         ];
         match checks.iter().find(|(_, ok)| !ok) {
             Some((name, _)) => Err(FogError::OutOfRange(name)),

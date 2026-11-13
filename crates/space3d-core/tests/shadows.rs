@@ -127,7 +127,8 @@ fn partial_shadows_get_defaults_and_a_bad_block_is_refused() {
 /// default camera's target and a row of towers receding into the distance, all under the world's
 /// key light, with shadows on:
 /// `SPACE3D_DEMO_OUT=/tmp/ombres.s3d cargo test -p space3d-core --test shadows -- --ignored`
-/// (add `SPACE3D_DEMO_CLEAR=1` for the same scene without shadows).
+/// (add `SPACE3D_DEMO_CLEAR=1` for the same scene without shadows, `SPACE3D_DEMO_RAYS=1` for a
+/// haze with light shafts, or a number in 0..=1 for their strength).
 #[test]
 #[ignore = "writes a file"]
 fn write_the_demo_project() {
@@ -206,6 +207,17 @@ fn write_the_demo_project() {
             [0.45, 0.47, 0.52],
         );
     }
+    // `SPACE3D_DEMO_RAYS=1`: a row of louvres that let the sun through in stripes.
+    if std::env::var_os("SPACE3D_DEMO_RAYS").is_some() {
+        for i in 0..7 {
+            put(
+                "Persienne",
+                DVec3::new(-0.5, 5.0, -4.5 + 1.5 * f64::from(i)),
+                DVec3::new(4.0, 0.06, 0.4),
+                [0.5, 0.5, 0.55],
+            );
+        }
+    }
     if std::env::var_os("SPACE3D_DEMO_CLEAR").is_none() {
         let shadows = ShadowParams {
             enabled: true,
@@ -214,6 +226,24 @@ fn write_the_demo_project() {
         };
         history
             .execute(&mut scene, SetShadows::new(shadows))
+            .unwrap();
+    }
+    // ... and a haze whose glow the shadows cut into light shafts.
+    if std::env::var_os("SPACE3D_DEMO_RAYS").is_some() {
+        let fog = space3d_core::FogParams {
+            enabled: true,
+            color: [0.2, 0.25, 0.35],
+            visibility: 30.0,
+            height: 60.0,
+            glow: 1.0,
+            rays: std::env::var("SPACE3D_DEMO_RAYS")
+                .ok()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(1.0),
+            ..space3d_core::FogParams::default()
+        };
+        history
+            .execute(&mut scene, space3d_core::SetFog::new(fog))
             .unwrap();
     }
     std::fs::write(out, scene_to_json(&scene).unwrap()).unwrap();

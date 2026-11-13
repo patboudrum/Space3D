@@ -7,9 +7,9 @@ use crate::fog::FogUniform;
 use crate::lights::{DrawLight, LIGHTS_BYTES, lights_floats};
 use crate::mesh::f32_bytes;
 
-/// Size in bytes of the uniform block: one `mat4x4`, eighteen `vec4` (the last two are the fog),
+/// Size in bytes of the uniform block: one `mat4x4`, nineteen `vec4` (the last three are the fog),
 /// the lights, then the shadows (five `vec4` and four `mat4x4`).
-pub const GLOBALS_SIZE: u64 = (16 + 18 * 4) * 4 + LIGHTS_BYTES + SHADOW_BYTES;
+pub const GLOBALS_SIZE: u64 = (16 + 19 * 4) * 4 + LIGHTS_BYTES + SHADOW_BYTES;
 
 /// Bytes of the shadow part of the block.
 const SHADOW_BYTES: u64 = (5 * 4 + 4 * 16) * 4;

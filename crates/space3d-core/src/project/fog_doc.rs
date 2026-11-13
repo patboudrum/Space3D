@@ -1,4 +1,4 @@
-//! Storage of the fog (format version 16).
+//! Storage of the fog (format version 16; `rays` came later and defaults to 0, so no version bump).
 
 use serde::{Deserialize, Serialize};
 use space3d_spacekit::FogParams;
@@ -17,6 +17,7 @@ pub(super) struct FogDoc {
     base: f32,
     glow: f32,
     sky: f32,
+    rays: f32,
 }
 
 impl Default for FogDoc {
@@ -35,6 +36,7 @@ impl FogDoc {
             base: f.base,
             glow: f.glow,
             sky: f.sky,
+            rays: f.rays,
         }
     }
 
@@ -48,6 +50,7 @@ impl FogDoc {
             base: self.base,
             glow: self.glow,
             sky: self.sky,
+            rays: self.rays,
         };
         fog.validate()
             .map_err(|e| ProjectError::Invalid(e.to_string()))?;

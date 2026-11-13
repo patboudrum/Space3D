@@ -848,3 +848,22 @@ ADR-0037 laissait deux défauts : les instances hors du tronc de vue étaient é
 - Mémoire CPU transitoire : une entrée par instance (≈ 48 octets) à chaque image avec ombres, pour 200 000 instances ≈ 10 Mo ; coût CPU = un test de sphère par instance et par cascade. Non chronométré sur GPU / CPU réels.
 - Les **objets ordinaires** ne sont pas élagués par cascade (peu nombreux ; reste possible).
 - L'élagage est conservateur sur la hauteur : la plage de profondeur est toujours plafonnée à 64 rayons (ADR-0037), un casseur plus haut ne projette rien.
+
+## ADR-0039 — Rayons de lumière dans le brouillard (suite P6.1)
+- **Date** : 2026-11-13
+- **Statut** : Accepté (aucune dépendance ajoutée ; champ `rays` ajouté au bloc `fog`, **sans montée de version du format**)
+
+### Contexte
+ADR-0036 laissait la lueur du brouillard (diffusion vers la lumière principale) sans ombres : toute la brume sur le trajet d'un pixel brillait. Les ombres en cascade (ADR-0037) permettent maintenant de couper cette lueur là où la lumière n'arrive pas, ce qui dessine les rayons (« god rays »).
+
+### Décision
+- **Même passe plein écran** (`fog.wgsl`), pas de passe de plus : la lueur n'est plus `hidden × glow` mais `glow × Σ (T(début) − T(fin)) × V(point)`, où `T` est la transmittance de la forme fermée (ADR-0036), `V` la part de lumière principale qui atteint un point échantillonné du segment (cartes d'ombre lues par un seul tap du comparateur, cascade choisie par profondeur, même fondu en fin de portée et même intensité que `key_shadow`). Chaque segment contribue donc **exactement** la part de lumière qu'il cache : sans ombre le total vaut `hidden`, soit la lueur d'avant.
+- **32 segments**, resserrés vers l'œil (`s = portée × u²`), point échantillonné décalé par pixel (bruit de gradient entrelacé, déterministe) : le banding devient un grain fin. Le trajet s'arrête à la fin de la dernière cascade ; au-delà, et pour la brume jusqu'à la surface, la lumière n'est pas coupée.
+- **`FogParams::rays` (0..=1)** = part de la lueur que les ombres coupent ; **0 = image identique à avant** (la boucle n'est pas exécutée), comme sans ombres. La brume de fond (`color`) reste éclairée par l'ambiant, elle n'est pas coupée. Aucun rayon sans lueur (`glow` 0) : la lueur *est* la lumière diffusée.
+- **Liaison** : les cartes d'ombre sont liées au **groupe 1** de la passe de brouillard (même disposition que celle des pipelines lit-mesh au groupe 3) ; la passe des reflets d'objectif remet le groupe 1 des objets avant chaque dessin. Globals : un `vec4` de plus (`fog2.x = rays`).
+- **Format** : `rays` absent d'un fichier = 0 (le bloc a déjà des défauts par champ). Pas de version 18 : un lecteur plus ancien ignore le champ et perd seulement les rayons.
+
+### Conséquences
+- Coût : jusqu'à 32 lectures de carte + 32 `exp` par pixel de brume, seulement quand `rays > 0`, ombres allumées. Non chronométré sur GPU réels.
+- Un seul tap (filtre 2 × 2 matériel) et pas de TAA (P6.3) : un grain fin reste visible sur les rayons forts ; le TAA le lissera.
+- Seule la lumière principale coupe la lueur (comme pour les ombres). Pas de brume hétérogène (P7.3).

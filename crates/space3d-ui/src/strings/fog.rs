@@ -20,6 +20,8 @@ pub enum FogText {
     GlowHint,
     Sky,
     SkyHint,
+    Rays,
+    RaysHint,
     Reset,
 }
 
@@ -41,6 +43,8 @@ pub fn fog(text: FogText) -> String {
         FogText::GlowHint => "fog-glow-hint",
         FogText::Sky => "fog-sky",
         FogText::SkyHint => "fog-sky-hint",
+        FogText::Rays => "fog-rays",
+        FogText::RaysHint => "fog-rays-hint",
         FogText::Reset => "fog-reset",
     })
 }

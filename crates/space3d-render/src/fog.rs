@@ -1,6 +1,7 @@
 //! Fog: a full-screen pass blended over the finished scene (`shaders/fog.wgsl`). It runs in the
 //! second pass (see `flare.rs`), after the atmosphere halos and before the lens flares, and
-//! reads the scene depth. With the fog off nothing is drawn, so the image is unchanged.
+//! reads the scene depth (and, for the light shafts, the shadow maps). With the fog off nothing is
+//! drawn, so the image is unchanged.
 
 use space3d_spacekit::FogParams;
 use wgpu::{
@@ -25,6 +26,8 @@ pub(crate) struct FogUniform {
     pub sky: f32,
     /// Fog on.
     pub on: bool,
+    /// Share of the glow that the key light's shadows block (0 = no light shafts).
+    pub rays: f32,
 }
 
 impl FogUniform {
@@ -41,11 +44,12 @@ impl FogUniform {
             inv_height: 1.0 / fog.height,
             sky: fog.sky,
             on: true,
+            rays: fog.rays,
         }
     }
 
-    /// The two `vec4` of the globals block (`fog0`, `fog1`).
-    pub fn floats(&self) -> [f32; 8] {
+    /// The three `vec4` of the globals block (`fog0`, `fog1`, `fog2`).
+    pub fn floats(&self) -> [f32; 12] {
         let [r, g, b] = self.color;
         [
             r,
@@ -56,12 +60,17 @@ impl FogUniform {
             self.inv_height,
             self.sky,
             f32::from(self.on),
+            self.rays,
+            0.0,
+            0.0,
+            0.0,
         ]
     }
 }
 
 /// The fog pipeline: premultiplied blending over the image, no depth attachment (the shader reads
-/// the scene depth itself). Its layout uses the globals (group 0) and the depth (group 3).
+/// the scene depth itself). Its layout uses the globals (group 0), the shadow maps (group 1, for
+/// the light shafts) and the depth (group 3).
 pub(crate) fn pipeline(
     device: &Device,
     module: &wgpu::ShaderModule,
@@ -101,7 +110,7 @@ mod tests {
     #[test]
     fn an_off_fog_is_all_zero() {
         let off = FogUniform::new(&FogParams::default(), 3.0);
-        assert_eq!(off.floats(), [0.0; 8]);
+        assert_eq!(off.floats(), [0.0; 12]);
     }
 
     #[test]

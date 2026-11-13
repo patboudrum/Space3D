@@ -14,6 +14,7 @@ fn the_default_fog_is_valid_and_off() {
     let fog = FogParams::default();
     fog.validate().unwrap();
     assert!(!fog.enabled);
+    assert_eq!(fog.rays, 0.0, "light shafts are opt-in");
     assert_eq!(fog.optical_depth(1.0, 0.0, 1e6), 0.0);
     assert_eq!(fog.transmittance(1.0, 0.3, 1e6), 1.0);
 }
@@ -32,6 +33,8 @@ fn ranges_are_checked_by_name() {
     assert!(name(|f| f.base = f32::INFINITY).contains("base"));
     assert!(name(|f| f.glow = 3.0).contains("glow"));
     assert!(name(|f| f.sky = 1.5).contains("sky"));
+    assert!(name(|f| f.rays = -0.1).contains("rays"));
+    assert!(name(|f| f.rays = f32::NAN).contains("rays"));
     assert!(name(|f| f.color = [0.5, -0.1, 0.5]).contains("color"));
 }
 

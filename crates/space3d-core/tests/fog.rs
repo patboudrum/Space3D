@@ -16,6 +16,7 @@ fn custom() -> FogParams {
         base: -3.5,
         glow: 1.25,
         sky: 0.4,
+        rays: 0.75,
     }
 }
 
@@ -107,6 +108,7 @@ fn a_partial_fog_gets_defaults_and_a_bad_one_is_refused() {
         json!({ "height": 0.0 }),
         json!({ "color": [2.0, 0.0, 0.0] }),
         json!({ "glow": 50.0 }),
+        json!({ "rays": 2.0 }),
     ] {
         assert!(
             matches!(

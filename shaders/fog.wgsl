@@ -9,13 +9,23 @@
 // light the fog adds is its colour (plus a glow towards the key light) times the share it hides.
 //   g.fog0 = rgb colour, w = glow
 //   g.fog1 = x = density at the eye (worked out in f64 on the CPU), y = 1 / height, z = sky, w = on
+//   g.fog2 = x = rays, the share of the glow that the shadows of the key light block
+//
+// Light shafts: the glow is the light the haze scatters towards the eye. Without shadows every
+// bit of haze on the ray glows, and the total is `hidden` = 1 - T(t). With shadows the ray is cut
+// in `RAY_STEPS` segments (denser near the eye), each contributes the share of the light it
+// hides, T(start) - T(end), times how much key light reaches a jittered point of it; the haze
+// beyond the last cascade counts as lit. `rays` blends the two, so 0 gives the plain glow.
 
+@group(1) @binding(1) var shadow_map: texture_depth_2d_array;
+@group(1) @binding(2) var shadow_sampler: sampler_comparison;
 @group(3) @binding(0) var scene_depth: texture_depth_2d;
 
 const MAX_EXPONENT: f32 = 60.0;
 const SKY_DISTANCE: f32 = 1e18;
 // Henyey-Greenstein asymmetry of the glow (forward scattering), see `fog_phase`.
 const GLOW_G: f32 = 0.55;
+const RAY_STEPS: u32 = 32u;
 
 @vertex
 fn vs_main(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
@@ -50,6 +60,57 @@ fn fog_phase(cos_angle: f32) -> f32 {
     return (1.0 - g2) / pow(1.0 + g2 - 2.0 * GLOW_G * cos_angle, 1.5);
 }
 
+// Share of the key light that reaches the point `rel` (camera-relative) of the haze, `z` along
+// the view axis: one tap of the cascade (the comparison sampler filters 2 x 2), faded out and
+// weakened like `key_shadow` of mesh_lit.wgsl. 1 = lit, also outside the maps.
+fn shaft_light(rel: vec3<f32>, z: f32) -> f32 {
+    let count = u32(g.shadow1.x);
+    let last = g.shadow_splits[count - 1u];
+    if z > last {
+        return 1.0;
+    }
+    var ci = 0u;
+    while ci + 1u < count && z > g.shadow_splits[ci] {
+        ci = ci + 1u;
+    }
+    let clip = g.cascades[ci] * vec4<f32>(rel, 1.0);
+    let uv = vec2<f32>(clip.x * 0.5 + 0.5, 0.5 - clip.y * 0.5);
+    if any(uv < vec2<f32>(0.0)) || any(uv > vec2<f32>(1.0)) {
+        return 1.0;
+    }
+    let reference = clip.z + g.shadow_texel[ci] * (g.shadow0.w + 1.0) / g.shadow_range[ci];
+    let lit = textureSampleCompareLevel(shadow_map, shadow_sampler, uv, ci, reference);
+    let fade = smoothstep(g.shadow1.z * last, last, z);
+    return mix(1.0, mix(lit, 1.0, fade), g.shadow0.y);
+}
+
+// Interleaved gradient noise, 0..1: a different offset of the samples at each pixel turns the
+// banding of the few steps into fine grain.
+fn pixel_noise(frag: vec2<f32>) -> f32 {
+    return fract(52.9829189 * fract(dot(frag, vec2<f32>(0.06711056, 0.00583715))));
+}
+
+// The share of the haze on the ray, `0..=hidden`, that the key light reaches. `t` is the length
+// of the ray, `scale` the share of the fog that counts (the sky's), `hidden` = 1 - T(t).
+fn lit_haze(dir: vec3<f32>, t: f32, scale: f32, hidden: f32, frag: vec2<f32>) -> f32 {
+    let count = u32(g.shadow1.x);
+    let along = max(dot(dir, g.forward.xyz), 1e-3);
+    let reach = min(t, g.shadow_splits[count - 1u] / along);
+    let jitter = pixel_noise(frag);
+    var lit = 0.0;
+    var before = 1.0;
+    for (var i = 0u; i < RAY_STEPS; i = i + 1u) {
+        let end = f32(i + 1u) / f32(RAY_STEPS);
+        let transmitted = exp(-min(fog_optical_depth(dir.y, reach * end * end) * scale, 80.0));
+        let at = (f32(i) + jitter) / f32(RAY_STEPS);
+        let s = reach * at * at;
+        lit = lit + (before - transmitted) * shaft_light(dir * s, s * along);
+        before = transmitted;
+    }
+    // Beyond the last cascade, and the haze up to the surface, nothing blocks the light.
+    return lit + max(before - (1.0 - hidden), 0.0);
+}
+
 @fragment
 fn fs_main(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
     if g.fog1.w < 0.5 {
@@ -69,6 +130,10 @@ fn fs_main(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
         discard;
     }
     let l = normalize(g.light.xyz);
+    var glowing = hidden;
+    if g.fog2.x > 0.0 && g.shadow0.x > 0.5 {
+        glowing = mix(hidden, lit_haze(dir, t, scale, hidden, frag.xy), g.fog2.x);
+    }
     let glow = g.key_color.rgb * (g.fog0.w * fog_phase(dot(dir, l)));
-    return vec4<f32>((g.fog0.rgb + glow) * hidden, hidden);
+    return vec4<f32>(g.fog0.rgb * hidden + glow * glowing, hidden);
 }

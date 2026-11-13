@@ -76,6 +76,7 @@ fn flat(visibility: f32) -> FogParams {
         base: 0.0,
         glow: 0.0,
         sky: 1.0,
+        rays: 0.0,
     }
 }
 
