@@ -46,6 +46,19 @@ pub(crate) enum EditRequest {
     PreviewStar(NodeId, space3d_core::StarParams),
     /// Replace the settings of a star (one undo step).
     SetStar(NodeId, space3d_core::StarParams),
+    /// Create a light of this kind under `parent`, with default settings.
+    AddLight {
+        kind: space3d_core::LightKind,
+        parent: Option<NodeId>,
+    },
+    /// Show these light settings while they are being edited; nothing is recorded.
+    PreviewLight(NodeId, space3d_core::LightParams),
+    /// Replace the settings of a light (one undo step).
+    SetLight(NodeId, space3d_core::LightParams),
+    /// Show this lens while it is being edited; nothing is recorded.
+    PreviewLens(space3d_core::LensParams),
+    /// Replace the camera's lens (one undo step).
+    SetLens(space3d_core::LensParams),
     /// Show these planet settings while they are being edited; nothing is recorded.
     PreviewPlanet(NodeId, space3d_core::PlanetParams),
     /// Replace the settings of a planet (one undo step).
@@ -324,6 +337,14 @@ pub(crate) fn add_menu(ui: &mut Ui, parent: Option<NodeId>, out: &mut Vec<EditRe
         for kind in space3d_core::StarKind::ALL {
             if ui.button(strings::star_kind_name(kind)).clicked() {
                 out.push(EditRequest::AddStar { kind, parent });
+                ui.close();
+            }
+        }
+    });
+    ui.menu_button(strings::menu_lights(), |ui| {
+        for kind in space3d_core::LightKind::ALL {
+            if ui.button(strings::light_kind_name(kind)).clicked() {
+                out.push(EditRequest::AddLight { kind, parent });
                 ui.close();
             }
         }

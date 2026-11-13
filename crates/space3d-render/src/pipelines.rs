@@ -34,6 +34,10 @@ pub(crate) struct Pipelines {
     pub flare: RenderPipeline,
     /// Layout of the scene depth bound for the flare pass (group 3).
     pub depth_layout: BindGroupLayout,
+    /// Depth-of-field blur of the finished scene.
+    pub dof: RenderPipeline,
+    /// Layout of the scene colour and depth bound for it (group 1).
+    pub dof_layout: BindGroupLayout,
 }
 
 fn uniform_layout(device: &Device, label: &str, dynamic: bool) -> BindGroupLayout {
@@ -280,6 +284,10 @@ impl Pipelines {
         let flare = crate::flare::pipeline(device, &mesh_module, &flare_layout);
         // The halos belong to the second pass too (see `flare.rs`): they read the scene depth.
         let atmosphere = crate::flare::atmosphere_pipeline(device, &mesh_module, &flare_layout);
+        let dof_layout = crate::dof::layout(device);
+        let dof_module = module("dof", &[include_str!("../../../shaders/dof.wgsl")]);
+        let dof_pipeline_layout = layout("dof_layout", &[Some(&globals_layout), Some(&dof_layout)]);
+        let dof = crate::dof::pipeline(device, &dof_module, &dof_pipeline_layout);
         Self {
             globals_layout,
             object_layout,
@@ -295,6 +303,8 @@ impl Pipelines {
             star,
             flare,
             depth_layout,
+            dof,
+            dof_layout,
         }
     }
 }

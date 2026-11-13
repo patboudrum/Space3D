@@ -23,6 +23,8 @@ mod emission;
 mod generator;
 mod greebles;
 mod hull;
+mod lens;
+mod light;
 mod materials;
 mod outcome;
 mod planet;
@@ -48,6 +50,10 @@ pub(crate) struct PropertiesPanel {
     planet_draft: Option<(NodeId, space3d_core::PlanetParams)>,
     /// Star being edited by a drag or typing, not yet recorded.
     star_draft: Option<(NodeId, space3d_core::StarParams)>,
+    /// Light being edited by a drag or typing, not yet recorded.
+    light_draft: Option<(NodeId, space3d_core::LightParams)>,
+    /// Lens being edited by a drag or typing, not yet recorded.
+    lens_draft: Option<space3d_core::LensParams>,
     /// Where the widgets of the last frame were (tests click on them).
     #[cfg(test)]
     pub(crate) marks: Vec<(String, egui::Rect)>,
@@ -75,10 +81,26 @@ impl PropertiesPanel {
                         .color(theme::TEXT_DIM),
                 );
                 ui.add_space(8.0);
+                self.lens(ui, scene, requests);
+                ui.add_space(6.0);
+                ui.separator();
                 self.world(ui, scene, requests);
             });
             return;
         };
+        if node.light.is_some() {
+            // A light has no mesh: only its own settings apply.
+            self.draft = None;
+            self.gen_draft = None;
+            self.flush_material(scene, requests);
+            ScrollArea::vertical().show(ui, |ui| {
+                ui.label(RichText::new(&node.name).strong().size(15.0));
+                ui.add_space(6.0);
+                self.light(ui, node, requests);
+            });
+            return;
+        }
+        self.light_draft = None;
         if node.base_shared_mesh().is_none() {
             self.draft = None;
             self.gen_draft = None;
@@ -131,6 +153,14 @@ impl PropertiesPanel {
             ui.add_space(6.0);
             ui.separator();
             self.boolean(ui, scene, node, requests);
+            ui.add_space(6.0);
+            ui.separator();
+            let camera = CollapsingHeader::new(
+                RichText::new(strings::lens(crate::strings::LensText::Title)).strong(),
+            )
+            .id_salt("lens-section")
+            .show(ui, |ui| self.lens(ui, scene, requests));
+            self.mark("lens-header", &camera.header_response);
             ui.add_space(6.0);
             ui.separator();
             let header =

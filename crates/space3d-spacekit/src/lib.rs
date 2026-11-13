@@ -6,6 +6,8 @@
 
 mod asteroids;
 mod atmosphere;
+mod lens;
+mod light;
 mod moon;
 mod planet;
 mod ring;
@@ -18,6 +20,13 @@ pub use asteroids::{
     FieldError, FieldParams, FieldShape, MAX_ROCKS, RockPlacement, asteroid_layout,
 };
 pub use atmosphere::{atmosphere_shell, cloud_density};
+pub use lens::{
+    F_STOP_RANGE, FOCAL_RANGE, FOCUS_RANGE, LensError, LensParams, MAX_COC_PIXELS, SENSOR_HEIGHT_MM,
+};
+pub use light::{
+    LightError, LightKind, LightParams, MAX_LIGHT_SIZE, MAX_LIGHTS, MAX_LOCAL_INTENSITY,
+    MAX_SUN_DIAMETER, MAX_SUN_INTENSITY, MIN_AREA_SIDE,
+};
 pub use planet::{PlanetError, PlanetKind, PlanetParams, PlanetSurface, planet_surface};
 pub use ring::{planet_shadow_on_ring, ring_color_at, ring_density, ring_shadow_on_planet};
 pub use rock::{MAX_ROCK_DETAIL, RockGeometry, rock_geometry, rock_radius};

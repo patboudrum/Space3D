@@ -2,17 +2,15 @@
 
 use glam::DVec3;
 use space3d_core::{
-    AddNode, AssignMaterial, BooleanNodes, Material, MaterialId, NodeKind, RemoveMaterial,
-    RemoveNode, RenameNode, ReparentNode, SceneError, SetGenerated, SetMaterial, SetMesh,
-    SetModifiers, SetPlanet, SetStar, SetTransform, SetWorld, Transform, WorldParams, edit_face,
-    generate_mesh, scatter_greebles, transform_face,
+    AddNode, AssignMaterial, BooleanNodes, NodeKind, RemoveMaterial, RemoveNode, RenameNode,
+    ReparentNode, SceneError, SetGenerated, SetMaterial, SetMesh, SetModifiers, SetPlanet, SetStar,
+    SetTransform, SetWorld, Transform, edit_face, generate_mesh, scatter_greebles, transform_face,
 };
 
 use space3d_core::{PlanetParams, PrimitiveKind, Recipe, StarParams};
 
 use super::Shell;
 use crate::outliner::EditRequest;
-use crate::scene_objects::{self, SceneCity, SceneField, SceneObject};
 use crate::strings;
 use crate::viewport::ViewportView;
 
@@ -130,6 +128,14 @@ impl Shell {
                 }
                 result
             }
+            request @ (EditRequest::AddLight { .. }
+            | EditRequest::PreviewLight(..)
+            | EditRequest::SetLight(..)
+            | EditRequest::PreviewLens(..)
+            | EditRequest::SetLens(..)) => match self.apply_light(request) {
+                Some(result) => result,
+                None => return,
+            },
             EditRequest::SetWorld(world) => {
                 self.world_preview = None;
                 self.history.execute(scene, SetWorld::new(world))
@@ -267,6 +273,8 @@ impl Shell {
         self.world_preview = None;
         self.planet_preview = None;
         self.star_preview = None;
+        self.light_preview = None;
+        self.lens_preview = None;
     }
 
     /// Reports a failed edit (log + status bar) and drops a selection that no longer exists.
@@ -290,56 +298,6 @@ impl Shell {
     /// Selected node, if any.
     pub fn selection(&self) -> Option<space3d_core::NodeId> {
         self.selection
-    }
-
-    /// Mesh nodes to draw in the 3D viewport (with the live gizmo preview applied).
-    pub fn scene_objects(&self) -> Vec<SceneObject> {
-        let mut objects = scene_objects::collect(
-            &self.scene,
-            self.selection,
-            self.face,
-            self.preview,
-            &self.face_preview,
-        );
-        if let Some((node, planet)) = self.planet_preview {
-            objects
-                .iter_mut()
-                .filter(|o| o.node == node)
-                .for_each(|o| o.planet = Some(planet));
-        }
-        if let Some((node, star)) = self.star_preview {
-            objects
-                .iter_mut()
-                .filter(|o| o.node == node)
-                .for_each(|o| o.star = Some(star));
-        }
-        objects
-    }
-
-    /// City nodes whose buildings the viewport draws by instancing.
-    pub fn scene_cities(&self) -> Vec<SceneCity> {
-        scene_objects::collect_cities(&self.scene, self.preview)
-    }
-
-    /// The asteroid field nodes the viewport draws by instancing.
-    pub fn scene_fields(&self) -> Vec<SceneField> {
-        scene_objects::collect_fields(&self.scene, self.preview)
-    }
-
-    /// The world (starfield, nebula, light) as the viewport must draw it, with the live edit applied.
-    pub fn world(&self) -> WorldParams {
-        self.world_preview.unwrap_or(*self.scene.world())
-    }
-
-    /// The material library as the viewport must draw it (with the live edit applied), by id.
-    pub fn materials(&self) -> Vec<(MaterialId, Material)> {
-        self.scene
-            .materials()
-            .map(|(id, material)| match &self.material_preview {
-                Some((previewed, live)) if *previewed == id => (id, live.clone()),
-                _ => (id, material.clone()),
-            })
-            .collect()
     }
 
     /// Tells the shell where the 3D camera is (needed for picking and gizmos).

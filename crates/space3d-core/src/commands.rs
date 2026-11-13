@@ -2,7 +2,7 @@
 
 use space3d_gen::Recipe;
 use space3d_mesh::{Modifier, evaluate};
-use space3d_spacekit::{PlanetParams, StarParams};
+use space3d_spacekit::{LightParams, PlanetParams, StarParams};
 
 use crate::command::Command;
 use crate::modifiers::Evaluated;
@@ -21,6 +21,7 @@ pub struct AddNode {
     generated: Option<(Recipe, GeneratedMesh)>,
     planet: Option<PlanetParams>,
     star: Option<StarParams>,
+    light: Option<LightParams>,
     styled: Styled,
 }
 
@@ -36,6 +37,7 @@ impl AddNode {
             generated: None,
             planet: None,
             star: None,
+            light: None,
             styled: Styled::default(),
         }
     }
@@ -60,6 +62,13 @@ impl AddNode {
     /// Refused when the command runs if a value is out of range or the node is also a planet.
     pub fn with_star(mut self, star: StarParams) -> Self {
         self.star = Some(star);
+        self
+    }
+
+    /// Makes the node a light. It must be a group; refused when the command runs if it is not
+    /// or a value is out of range.
+    pub fn with_light(mut self, light: LightParams) -> Self {
+        self.light = Some(light);
         self
     }
 
@@ -100,6 +109,17 @@ impl Command for AddNode {
             star.validate()
                 .map_err(|e| SceneError::InvalidStar(e.to_string()))?;
             node.star = Some(star);
+        }
+        if let Some(light) = self.light {
+            if self.kind != NodeKind::Group {
+                return Err(SceneError::InvalidLight(
+                    "only a group can be a light".into(),
+                ));
+            }
+            light
+                .validate()
+                .map_err(|e| SceneError::InvalidLight(e.to_string()))?;
+            node.light = Some(light);
         }
         if let Some((recipe, generated)) = &self.generated {
             if !matches!(self.kind, NodeKind::Mesh(_)) {

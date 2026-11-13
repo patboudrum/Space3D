@@ -5,7 +5,7 @@
 //! Layout of a file (pretty-printed JSON, UTF-8):
 //!
 //! ```json
-//! { "format": "space3d-project", "version": 14, "app_version": "0.1.0",
+//! { "format": "space3d-project", "version": 15, "app_version": "0.1.0",
 //!   "scene": { "next_id": 3, "nodes": [ { "id": 0, "parent": null, ... } ] } }
 //! ```
 //!
@@ -33,7 +33,7 @@ use crate::shared_mesh::SharedMesh;
 /// Value of the `format` field of every project file.
 pub const PROJECT_FORMAT: &str = "space3d-project";
 /// Version written by this build.
-pub const PROJECT_VERSION: u32 = 14;
+pub const PROJECT_VERSION: u32 = 15;
 /// Oldest version this build can still read (older ones are rejected, see [`ProjectError::TooOld`]).
 pub const MIN_SUPPORTED_VERSION: u32 = 1;
 
@@ -102,6 +102,9 @@ struct SceneDoc {
     /// Starfield and nebula (format version 7).
     #[serde(default)]
     world: WorldDoc,
+    /// Camera lens (format version 15).
+    #[serde(default)]
+    lens: LensDoc,
 }
 
 fn is_zero(n: &u32) -> bool {
@@ -142,6 +145,9 @@ struct NodeDoc {
     /// A star on a sphere node (format version 11).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     star: Option<StarDoc>,
+    /// A light on a group node (format version 15).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    light: Option<LightDoc>,
 }
 
 /// An edited mesh as polygons: positions and faces (vertex indices, counter-clockwise).
@@ -235,6 +241,7 @@ pub fn scene_to_json(scene: &Scene) -> Result<String, ProjectError> {
             surface_materials: surface_doc::to_doc(&node.surface_materials),
             planet: node.planet.as_ref().map(PlanetDoc::from_planet),
             star: node.star.as_ref().map(StarDoc::from_star),
+            light: node.light.as_ref().map(LightDoc::from_light),
         });
     }
     let file = File {
@@ -247,6 +254,7 @@ pub fn scene_to_json(scene: &Scene) -> Result<String, ProjectError> {
             materials: MaterialDoc::all(scene)?,
             next_material: scene.next_material,
             world: WorldDoc::from_world(&scene.world),
+            lens: LensDoc::from_lens(&scene.lens),
         },
     };
     let mut text =
@@ -320,6 +328,7 @@ fn build_scene(data: SceneDoc) -> Result<Scene, ProjectError> {
     }
     scene.raise_next_material(data.next_material);
     scene.world = data.world.to_world()?;
+    scene.lens = data.lens.to_lens()?;
     for n in data.nodes {
         let numbers = [&n.translation[..], &n.rotation[..], &n.scale[..]].concat();
         if numbers.iter().any(|v| !v.is_finite()) {
@@ -403,6 +412,15 @@ fn build_scene(data: SceneDoc) -> Result<Scene, ProjectError> {
             }
             node.star = Some(doc.to_star(n.id)?);
         }
+        if let Some(doc) = &n.light {
+            if kind != NodeKind::Group {
+                return Err(ProjectError::Invalid(format!(
+                    "node {} is a light but not a group",
+                    n.id
+                )));
+            }
+            node.light = Some(doc.to_light(n.id)?);
+        }
         node.transform = Transform {
             translation: DVec3::from_array(n.translation),
             rotation,
@@ -446,6 +464,7 @@ fn assign_materials(scene: &Scene, node: &mut Node, doc: &NodeDoc) -> Result<(),
     Ok(())
 }
 
+mod light_doc;
 mod material_doc;
 mod migrations;
 mod modifier_doc;
@@ -453,6 +472,7 @@ mod planet_doc;
 mod star_doc;
 mod surface_doc;
 mod world_doc;
+use light_doc::{LensDoc, LightDoc};
 use planet_doc::PlanetDoc;
 use star_doc::StarDoc;
 use surface_doc::SurfaceDoc;

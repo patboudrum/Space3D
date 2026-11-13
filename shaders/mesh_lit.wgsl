@@ -197,7 +197,105 @@ fn shade_pbr(n: vec3<f32>, s: Pbr, rel: vec3<f32>) -> vec3<f32> {
         let c_reflected = environment(reflect(-v, n), c_rough) * s.coat * (0.04 * c_eb.x + c_eb.y);
         base = base * (1.0 - fc) + c_highlight * light + c_reflected;
     }
-    return base;
+    return base + shade_lights(n, v, ndv, s, rel);
+}
+
+// The scene's own lights (sun, point, area), added to the sky's key light. Point and area
+// lights are shaded as small spheres / rectangles by the representative-point method (Karis):
+// the highlight comes from the point of the source closest to the mirror direction, and the
+// lobe is widened and renormalised by the source size. No shadows (see P6.1).
+fn shade_lights(n: vec3<f32>, v: vec3<f32>, ndv: f32, s: Pbr, rel: vec3<f32>) -> vec3<f32> {
+    let count = min(u32(g.light_count.x), 8u);
+    if count == 0u {
+        return vec3<f32>(0.0);
+    }
+    let roughness = clamp(s.roughness, 0.05, 1.0);
+    let alpha = roughness * roughness;
+    let c_rough = clamp(s.coat_roughness, 0.03, 1.0);
+    let c_alpha = c_rough * c_rough;
+    let f0 = mix(vec3<f32>(0.08 * s.specular), s.albedo, s.metallic);
+    let diffuse_color = s.albedo * (1.0 - s.metallic);
+    let eb = env_brdf(ndv, roughness);
+    let spec_albedo = f0 * eb.x + eb.y;
+    let r = reflect(-v, n);
+    var total = vec3<f32>(0.0);
+    for (var i = 0u; i < count; i = i + 1u) {
+        let light = g.lights[i];
+        let kind = light.place.w;
+        var l_diff = normalize(light.place.xyz);
+        var l_spec = l_diff;
+        var radiance = light.color.rgb;
+        var widen = 0.0;
+        if kind < 0.5 {
+            // Sun: parallel rays from a disc of the given angular diameter.
+            let half_angle = radians(light.color.w) * 0.5;
+            let cs = cos(half_angle);
+            let sn = sin(half_angle);
+            let ldr = dot(l_diff, r);
+            if ldr >= cs {
+                l_spec = r;
+            } else {
+                let side = r - ldr * l_diff;
+                if length(side) > 1e-5 {
+                    l_spec = normalize(l_diff * cs + normalize(side) * sn);
+                }
+            }
+            widen = sn * 0.5;
+        } else {
+            let to = light.place.xyz - rel;
+            let dist = max(length(to), 1e-4);
+            l_diff = to / dist;
+            l_spec = l_diff;
+            var radius = light.color.w;
+            if kind < 1.5 {
+                // Point light: a ball of the given radius.
+                let off = dot(to, r) * r - to;
+                let closest = to + off * clamp(radius / max(length(off), 1e-5), 0.0, 1.0);
+                l_spec = normalize(closest);
+            } else {
+                // Area light: a one-sided rectangle (width, height) shining along `shine`.
+                let shine = light.shine.xyz;
+                let wx = light.width.xyz;
+                let wy = cross(-shine, wx);
+                let half_size = vec2<f32>(light.color.w, light.shine.w) * 0.5;
+                radius = 0.5 * sqrt(light.color.w * light.shine.w);
+                radiance = radiance * max(dot(shine, -l_diff), 0.0);
+                let denom = dot(r, shine);
+                if abs(denom) > 1e-4 {
+                    let t = dot(to, shine) / denom;
+                    if t > 0.0 {
+                        let local = r * t - to;
+                        let cx = clamp(dot(local, wx), -half_size.x, half_size.x);
+                        let cy = clamp(dot(local, wy), -half_size.y, half_size.y);
+                        l_spec = normalize(to + wx * cx + wy * cy);
+                    }
+                }
+            }
+            radiance = radiance / max(dist * dist, radius * radius + 0.01);
+            widen = radius / (2.0 * dist);
+        }
+        let alpha_l = clamp(alpha + widen, 0.0, 1.0);
+        let norm = (alpha / max(alpha_l, 1e-3)) * (alpha / max(alpha_l, 1e-3));
+        let ndl_d = max(dot(n, l_diff), 0.0);
+        let ndl_s = max(dot(n, l_spec), 0.0);
+        let h = normalize(l_spec + v);
+        let ndh = max(dot(n, h), 0.0);
+        let vdh = max(dot(v, h), 0.0);
+        let diffuse = diffuse_color * (vec3<f32>(1.0) - spec_albedo) * ndl_d;
+        let highlight = d_ggx(ndh, alpha_l) * norm * v_smith(ndl_s, ndv, alpha) * fresnel(f0, vdh) * ndl_s * PI;
+        var c = diffuse + highlight;
+        var coat_term = vec3<f32>(0.0);
+        if s.coat > 0.0 {
+            let fc = s.coat * (0.04 + 0.96 * pow(1.0 - vdh, 5.0));
+            let c_alpha_l = clamp(c_alpha + widen, 0.0, 1.0);
+            let c_norm = (c_alpha / max(c_alpha_l, 1e-3)) * (c_alpha / max(c_alpha_l, 1e-3));
+            let ch = d_ggx(ndh, c_alpha_l) * c_norm * (0.25 / max(vdh * vdh, 1e-3)) * fc * ndl_s * PI;
+            c = c * (1.0 - fc);
+            coat_term = vec3<f32>(ch);
+        }
+        total = total + (c + coat_term) * radiance;
+    }
+    return total;
 }
 
 fn shade(n: vec3<f32>, albedo: vec3<f32>, metallic: f32, roughness: f32, rel: vec3<f32>) -> vec3<f32> {

@@ -9,7 +9,7 @@ pub(super) type Migration = fn(&mut Value) -> Result<(), String>;
 /// One function per format change.
 pub(super) const MIGRATIONS: &[Migration] = &[
     v1_to_v2, v2_to_v3, v3_to_v4, v4_to_v5, v5_to_v6, v6_to_v7, v7_to_v8, v8_to_v9, v9_to_v10,
-    v10_to_v11, v11_to_v12, v12_to_v13, v13_to_v14,
+    v10_to_v11, v11_to_v12, v12_to_v13, v13_to_v14, v14_to_v15,
 ];
 
 /// Version 2 added the optional `mesh` field of a node (an edited mesh). Version 1 documents are
@@ -102,5 +102,12 @@ fn v12_to_v13(_doc: &mut Value) -> Result<(), String> {
 /// Version 14 added the `emission_map` block to materials. A material saved before has none: the
 /// reader gives it the uniform "solid" map, so version 13 documents are valid version 14 documents.
 fn v13_to_v14(_doc: &mut Value) -> Result<(), String> {
+    Ok(())
+}
+
+/// Version 15 added the optional `light` of a node and the scene's `lens`. A document saved before
+/// has neither: no light, and the default lens (29 mm, depth of field off), so version 14
+/// documents are valid version 15 documents as they are.
+fn v14_to_v15(_doc: &mut Value) -> Result<(), String> {
     Ok(())
 }

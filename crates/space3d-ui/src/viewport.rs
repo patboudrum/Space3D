@@ -15,6 +15,7 @@ use crate::{strings, theme};
 mod face_tools;
 mod gizmo;
 mod gizmo_drive;
+mod light_markers;
 mod view;
 
 pub use gizmo::GizmoMode;
@@ -120,6 +121,16 @@ impl ViewportPanel {
             let lit = self.drag.map(|d| d.axis()).or(hovered_axis);
             gizmo::draw(ui.painter(), &v, rect, self.tool, t, lit);
         }
+        if let Some(v) = ctx.view {
+            light_markers::draw(
+                ui.painter(),
+                &v,
+                rect,
+                ctx.scene,
+                ctx.preview,
+                ctx.selection,
+            );
+        }
         if hovered_axis.is_some() || self.drag.is_some() {
             ui.set_cursor_icon(egui::CursorIcon::Grab);
         }
@@ -198,6 +209,11 @@ impl ViewportPanel {
         let (Some(view), Some(pos)) = (ctx.view, response.interact_pointer_pos()) else {
             return;
         };
+        // A light's marker wins over what is behind it: lights have no mesh to click.
+        if let Some(light) = light_markers::pick(ctx.scene, ctx.preview, &view, rect, pos) {
+            out.push(EditRequest::Select(Some(light)));
+            return;
+        }
         match pick(ctx.scene, view.ray(pos, rect)) {
             Some(hit) if self.mode == SelectMode::Face => {
                 out.push(EditRequest::SelectFace(hit.node, hit.face.index() as u32));

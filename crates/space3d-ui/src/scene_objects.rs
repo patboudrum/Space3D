@@ -5,8 +5,9 @@ use std::sync::Arc;
 
 use glam::DMat4;
 use space3d_core::{
-    Evaluated, MaterialId, Node, NodeId, PlanetParams, Recipe, Scene, SharedMesh, StarParams,
-    Surface, Transform, evaluate_modifiers,
+    Evaluated, LightKind, LightParams, MAX_LIGHT_SIZE, MAX_LOCAL_INTENSITY, MaterialId, Node,
+    NodeId, PlanetParams, Recipe, Scene, SharedMesh, StarParams, Surface, Transform,
+    evaluate_modifiers,
 };
 
 /// A transform being dragged: shown immediately, committed to the history on release.
@@ -37,6 +38,68 @@ pub struct SceneObject {
     pub planet: Option<PlanetParams>,
     /// Draw a star (glowing sphere and lens flare) instead of the mesh.
     pub star: Option<StarParams>,
+}
+
+/// One light node, as the viewport draws it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SceneLight {
+    /// The scene node.
+    pub node: NodeId,
+    /// Its settings.
+    pub light: LightParams,
+    /// Local-to-world matrix (with the live gizmo preview).
+    pub world: DMat4,
+}
+
+/// Strength of a star's light: a point light of `STAR_LIGHT_GAIN * intensity * radius^2`, i.e.
+/// about 1 at ten radii for an intensity of 2 (the light of a star falls off with the square of the
+/// distance in units of its radius).
+const STAR_LIGHT_GAIN: f32 = 50.0;
+
+/// Every light of the scene, with the live gizmo and settings previews applied: the light nodes in
+/// hierarchy order, then the stars, which light the scene like a glowing ball of their radius
+/// (clamped to what a light can be).
+pub(crate) fn collect_lights(
+    scene: &Scene,
+    preview: Preview,
+    light_preview: Option<(NodeId, LightParams)>,
+    star_preview: Option<(NodeId, StarParams)>,
+) -> Vec<SceneLight> {
+    let mut lights: Vec<SceneLight> = scene
+        .lights()
+        .into_iter()
+        .filter_map(|(node, stored)| {
+            let light = match light_preview {
+                Some((id, live)) if id == node => live,
+                _ => stored,
+            };
+            Some(SceneLight {
+                node,
+                light,
+                world: world_with_preview(scene, node, preview)?,
+            })
+        })
+        .collect();
+    for (node, _) in scene.walk() {
+        let Some(stored) = scene.node(node).and_then(|n| n.star) else {
+            continue;
+        };
+        let star = match star_preview {
+            Some((id, live)) if id == node => live,
+            _ => stored,
+        };
+        let Some(world) = world_with_preview(scene, node, preview) else {
+            continue;
+        };
+        let radius = world.x_axis.truncate().length() as f32;
+        let mut light = LightParams::new(LightKind::Point);
+        light.color = star.color();
+        light.size = radius.clamp(0.0, MAX_LIGHT_SIZE);
+        light.intensity =
+            (STAR_LIGHT_GAIN * star.intensity * radius * radius).clamp(0.0, MAX_LOCAL_INTENSITY);
+        lights.push(SceneLight { node, light, world });
+    }
+    lights
 }
 
 /// A city node: the viewport draws its buildings by instancing (its ground is a normal

@@ -9,6 +9,8 @@ use wgpu::{
     RenderPipelineDescriptor, ShaderStages, StoreOp, TextureView, VertexState,
 };
 
+use crate::gpu_mesh::GpuMesh;
+use crate::mesh::DrawObject;
 use crate::pipelines::Pipelines;
 use crate::viewport::COLOR_FORMAT;
 
@@ -188,4 +190,32 @@ pub(crate) fn encode(
         pass.set_bind_group(1, binds.objects, &[star.offset]);
         pass.draw(0..6, 0..elements);
     }
+}
+
+/// What the second pass draws for `drawable` (objects in draw order, `stride` bytes apart in the
+/// object slots): the offsets of the planets that have an atmosphere, and the stars.
+pub(crate) fn draws(
+    drawable: &[(&DrawObject, &GpuMesh)],
+    stride: usize,
+) -> (Vec<u32>, Vec<FlareDraw>) {
+    let offset = |i: usize| u32::try_from(i * stride).expect("object offset fits u32");
+    let atmospheres = drawable
+        .iter()
+        .enumerate()
+        .filter(|(_, (object, _))| object.planet.is_some_and(|p| p.atmosphere > 0.0))
+        .map(|(i, _)| offset(i))
+        .collect();
+    let stars = drawable
+        .iter()
+        .enumerate()
+        .filter_map(|(i, (object, _))| {
+            let star = object.star.as_ref().filter(|_| object.planet.is_none())?;
+            Some(FlareDraw {
+                offset: offset(i),
+                flare: star.flare,
+                ghosts: star.ghosts,
+            })
+        })
+        .collect();
+    (atmospheres, stars)
 }

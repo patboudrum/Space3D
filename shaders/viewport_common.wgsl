@@ -18,6 +18,17 @@ struct Globals {
     pal0: vec4<f32>,        // rgb = nebula palette
     pal1: vec4<f32>,
     pal2: vec4<f32>,
+    lens: vec4<f32>,        // x = focus distance, y = blur radius at infinity (px), z = largest blur (px), w = depth of field on
+    light_count: vec4<f32>, // x = number of scene lights
+    lights: array<SceneLight, 8>,
+}
+
+// A scene light (see `lights.rs`).
+struct SceneLight {
+    place: vec4<f32>,  // sun: xyz = direction towards the light; else position relative to the eye; w = kind (0 sun, 1 point, 2 area)
+    color: vec4<f32>,  // rgb = colour * intensity, w = size (sun: diameter in degrees, point: radius, area: width)
+    shine: vec4<f32>,  // xyz = direction the light shines along, w = area height
+    width: vec4<f32>,  // xyz = area width axis
 }
 
 @group(0) @binding(0) var<uniform> g: Globals;

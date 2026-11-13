@@ -41,6 +41,10 @@ pub struct Shell {
     planet_preview: Option<(NodeId, space3d_core::PlanetParams)>,
     /// Star shown while it is being edited (not recorded yet).
     star_preview: Option<(NodeId, space3d_core::StarParams)>,
+    /// Light shown while it is being edited (not recorded yet).
+    light_preview: Option<(NodeId, space3d_core::LightParams)>,
+    /// Lens shown while it is being edited (not recorded yet).
+    lens_preview: Option<space3d_core::LensParams>,
     /// Camera of the last rendered 3D frame.
     view: Option<ViewportView>,
     files: files::FileState,
@@ -76,6 +80,8 @@ impl Shell {
             world_preview: None,
             planet_preview: None,
             star_preview: None,
+            light_preview: None,
+            lens_preview: None,
             view: None,
             files: files::FileState::default(),
             settings: Settings::default(),
@@ -358,7 +364,9 @@ mod edit;
 mod exchange;
 mod file_util;
 mod files;
+mod light_edit;
 mod material_add;
+mod scene_view;
 mod session;
 
 #[cfg(test)]
@@ -367,6 +375,8 @@ mod boolean_tests;
 mod generator_tests;
 #[cfg(test)]
 mod greeble_tests;
+#[cfg(test)]
+mod light_tests;
 #[cfg(test)]
 mod material_tests;
 #[cfg(test)]

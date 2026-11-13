@@ -11,6 +11,7 @@ mod emission_map;
 mod generated;
 mod hull;
 mod import;
+mod light_command;
 mod material;
 mod material_commands;
 mod material_presets;
@@ -37,6 +38,7 @@ pub use emission_map::{
 pub use generated::{SetGenerated, generate_mesh};
 pub use hull::{Hull, MAX_HULL_SEED, MAX_LINE_WIDTH, PLATE_SIZE_RANGE};
 pub use import::{ImportNodes, ImportedNode, MAX_IMPORTED_NODES};
+pub use light_command::{SetLens, SetLight};
 pub use material::{
     DEFAULT_COAT_ROUGHNESS, DEFAULT_SPECULAR, MAX_EMISSION_STRENGTH, MAX_MATERIAL_NAME,
     MAX_MATERIALS, Material, MaterialId, MaterialTarget, UV_SCALE_RANGE,
@@ -61,6 +63,11 @@ pub use space3d_gen::{Preset, presets_for};
 pub use space3d_mesh::{
     ArrayParams, Axis, BooleanOp, HalfEdgeMesh, MAX_ARRAY_COUNT, MeshError, MirrorParams, Modifier,
     ModifierKind,
+};
+pub use space3d_spacekit::{
+    F_STOP_RANGE, FOCAL_RANGE, FOCUS_RANGE, LensError, LensParams, LightError, LightKind,
+    LightParams, MAX_LIGHT_SIZE, MAX_LIGHTS, MAX_LOCAL_INTENSITY, MAX_SUN_DIAMETER,
+    SENSOR_HEIGHT_MM,
 };
 pub use space3d_spacekit::{PlanetError, PlanetKind, PlanetParams, PlanetSurface, planet_surface};
 pub use space3d_spacekit::{StarError, StarKind, StarParams, TEMPERATURE_RANGE, star_color};

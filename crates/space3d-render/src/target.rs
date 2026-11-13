@@ -16,6 +16,10 @@ pub(crate) struct Target {
     pub depth_view: TextureView,
     /// The depth as a texture, for the lens flares (see `flare.rs`).
     pub depth_bind: BindGroup,
+    /// Where the scene is drawn when depth of field is on (the blur then writes `color`).
+    pub scene_view: TextureView,
+    /// The scene colour and depth, for the depth-of-field blur.
+    pub dof_bind: BindGroup,
 }
 
 impl Target {
@@ -57,8 +61,23 @@ impl Target {
             aspect: TextureAspect::DepthOnly,
             ..Default::default()
         });
+        let scene = device.create_texture(&TextureDescriptor {
+            label: Some("viewport_scene"),
+            size: extent,
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: TextureDimension::D2,
+            format: COLOR_FORMAT,
+            usage: TextureUsages::RENDER_ATTACHMENT | TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        });
+        let scene_view = scene.create_view(&TextureViewDescriptor::default());
+        let dof_bind =
+            crate::dof::bind_group(device, &pipelines.dof_layout, &scene_view, &depth_only);
         Self {
             size,
+            scene_view,
+            dof_bind,
             color,
             color_view,
             display_view,

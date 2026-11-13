@@ -5,11 +5,12 @@ use std::collections::HashMap;
 
 use egui_wgpu::RenderState;
 use space3d_render::{
-    Camera, DrawObject, EmissionMapParams, HullParams, MaterialParams, MeshKey, ViewportRenderer,
+    Camera, DrawLight, DrawObject, EmissionMapParams, HullParams, MaterialParams, MeshKey,
+    ViewportRenderer,
 };
 use space3d_ui::{
-    EmissionPattern, Material, MaterialId, SceneCity, SceneField, SceneObject, TextureId,
-    ViewportFrame, ViewportView, WorldParams,
+    EmissionPattern, LensParams, Material, MaterialId, SceneCity, SceneField, SceneLight,
+    SceneObject, TextureId, ViewportFrame, ViewportView, WorldParams,
 };
 
 use crate::asteroids::FieldLayer;
@@ -71,11 +72,13 @@ impl ViewportBridge {
         cities: &[SceneCity],
         fields: &[SceneField],
         materials: &[(MaterialId, Material)],
-        world: &WorldParams,
+        (world, lights, lens): (&WorldParams, &[SceneLight], &LensParams),
     ) -> Option<TextureId> {
         if frame.reset {
             self.camera.reset();
         }
+        // The lens sets the field of view; picking and gizmos read it back through `view()`.
+        self.camera.fov_y = lens.fov_y();
         let [ox, oy] = frame.orbit.map(f64::from);
         let [px, py] = frame.pan.map(f64::from);
         self.camera.orbit(ox, oy);
@@ -99,6 +102,15 @@ impl ViewportBridge {
             .collect();
         self.renderer.set_materials(&palette);
         self.renderer.set_world(world);
+        let lights: Vec<DrawLight> = lights
+            .iter()
+            .map(|l| DrawLight {
+                light: l.light,
+                world: l.world,
+            })
+            .collect();
+        self.renderer.set_lights(&lights);
+        self.renderer.set_lens(lens);
         let draw: Vec<DrawObject> = objects
             .iter()
             .map(|object| {

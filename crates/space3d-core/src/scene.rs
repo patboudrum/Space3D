@@ -10,7 +10,7 @@ use thiserror::Error;
 
 use space3d_gen::{Recipe, Surface};
 use space3d_mesh::{HalfEdgeMesh, Modifier};
-use space3d_spacekit::{PlanetParams, StarParams, WorldParams};
+use space3d_spacekit::{LensParams, LightParams, PlanetParams, StarParams, WorldParams};
 
 use crate::material::{Material, MaterialId};
 use crate::modifiers::{Evaluated, evaluate_modifiers};
@@ -125,6 +125,9 @@ pub struct Node {
     /// Set on a sphere node that is a star: the viewport draws a glowing sphere with its lens
     /// flare instead of the mesh. The radius is the node's scale. Never set with `planet`.
     pub star: Option<StarParams>,
+    /// Set on a group node that is a light: its position and aim (local `-Z`) come from the
+    /// node's transform. Only groups can be lights.
+    pub light: Option<LightParams>,
 }
 
 impl Node {
@@ -146,6 +149,7 @@ impl Node {
             surface_materials: Vec::new(),
             planet: None,
             star: None,
+            light: None,
         }
     }
 
@@ -248,6 +252,15 @@ pub enum SceneError {
     /// The node is not a star, so it has no star to edit.
     #[error("node {} is not a star", .0.raw())]
     NotAStar(NodeId),
+    /// The light parameters are out of range, or the node cannot be a light (message).
+    #[error("invalid light: {0}")]
+    InvalidLight(String),
+    /// The node is not a light, so it has no light to edit.
+    #[error("node {} is not a light", .0.raw())]
+    NotALight(NodeId),
+    /// The lens parameters are out of range (message from the check).
+    #[error("invalid lens: {0}")]
+    InvalidLens(String),
     /// The material does not exist (any more).
     #[error("material {0} not found")]
     MaterialNotFound(u32),
@@ -284,6 +297,8 @@ pub struct Scene {
     pub(crate) next_material: u32,
     /// The sky around the scene, which also lights it (see `world_command.rs`).
     pub(crate) world: WorldParams,
+    /// The camera's lens (see `light_command.rs`).
+    pub(crate) lens: LensParams,
 }
 
 impl Scene {

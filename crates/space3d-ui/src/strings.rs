@@ -10,6 +10,7 @@ use crate::workspace::{Panel, Workspace};
 
 mod generators;
 mod greebles;
+mod light;
 mod materials;
 mod planet;
 mod star;
@@ -19,6 +20,7 @@ pub use generators::{
     surface_names, unknown_generator,
 };
 pub use greebles::{GreebleText, greeble_style, greeble_text};
+pub use light::{LensText, LightText, lens, lens_fov, light, light_kind_name};
 pub use materials::{
     MatText, emission_pattern, face_slot, material, new_name, preset_category, preset_name, uses,
 };
@@ -130,6 +132,8 @@ texts! {
     menu_planets => "menu-planets";
     /// Sub-menu of the "Add" menu listing the ready-made stars.
     menu_stars => "menu-stars";
+    /// Sub-menu of the "Add" menu listing the lights.
+    menu_lights => "menu-lights";
     /// Context menu entry: sub-menu to add a child node.
     add_child_menu => "add-child-menu";
     /// Viewport toolbar: object selection mode.

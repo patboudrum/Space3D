@@ -1,0 +1,68 @@
+//! Applying the light and lens requests of the editor.
+
+use glam::DVec3;
+use space3d_core::{
+    AddNode, LightKind, LightParams, NodeKind, SceneError, SetLens, SetLight, Transform,
+};
+
+use super::Shell;
+use crate::outliner::EditRequest;
+use crate::strings;
+
+impl Shell {
+    /// Applies a light or lens request. `None` for a live preview (nothing recorded, nothing to
+    /// report), otherwise the result of the undo-able command.
+    pub(super) fn apply_light(&mut self, request: EditRequest) -> Option<Result<(), SceneError>> {
+        let scene = &mut self.scene;
+        Some(match request {
+            EditRequest::AddLight { kind, parent } => {
+                let id = scene.allocate_id();
+                let command = AddNode::new(id, strings::light_kind_name(kind), NodeKind::Group)
+                    .under(parent)
+                    .with_light(LightParams::new(kind))
+                    .with_transform(light_transform(kind, parent.is_none()));
+                let result = self.history.execute(scene, command);
+                if result.is_ok() {
+                    self.selection = Some(id);
+                    self.face = None;
+                }
+                result
+            }
+            EditRequest::PreviewLight(node, light) => {
+                self.light_preview = Some((node, light));
+                return None;
+            }
+            EditRequest::SetLight(node, light) => {
+                self.light_preview = None;
+                self.history.execute(scene, SetLight::new(node, light))
+            }
+            EditRequest::PreviewLens(lens) => {
+                self.lens_preview = Some(lens);
+                return None;
+            }
+            EditRequest::SetLens(lens) => {
+                self.lens_preview = None;
+                self.history.execute(scene, SetLens::new(lens))
+            }
+            _ => return None,
+        })
+    }
+}
+
+/// Where a new light starts: a few units above the ground at the top level, and aimed down
+/// (a sun slanted, like a late afternoon), since a light shines along its local `-Z`.
+fn light_transform(kind: LightKind, at_top_level: bool) -> Transform {
+    if !at_top_level {
+        return Transform::IDENTITY;
+    }
+    let (height, pitch) = match kind {
+        LightKind::Sun => (6.0, -0.9),
+        LightKind::Point => (3.0, 0.0),
+        LightKind::Area => (4.0, -std::f64::consts::FRAC_PI_2),
+    };
+    Transform {
+        translation: DVec3::new(2.0, height, 3.0),
+        rotation: glam::DQuat::from_euler(glam::EulerRot::YXZ, 0.5, pitch, 0.0),
+        ..Transform::IDENTITY
+    }
+}

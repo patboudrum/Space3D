@@ -13,17 +13,18 @@ use wgpu::{
 
 use crate::camera::Camera;
 use crate::cull::View;
-use crate::flare::{self, FlareBinds, FlareDraw};
+use crate::flare::{self, FlareBinds};
 use crate::globals::{GLOBALS_SIZE, globals_bytes};
 use crate::gpu_mesh::GpuMesh;
 use crate::instances::{InstanceBatch, InstanceBuffer, InstanceStats, prepare};
+use crate::lights::DrawLight;
 use crate::material::{MaterialBuffers, MaterialParams};
 use crate::mesh::{DrawObject, MeshKey, OBJECT_SIZE, object_bytes};
 use crate::pipelines::Pipelines;
 use crate::slots::ObjectSlots;
 use crate::target::Target;
 use space3d_mesh::{FlatMesh, primitives};
-use space3d_spacekit::WorldParams;
+use space3d_spacekit::{LensParams, WorldParams};
 
 /// Format rendered into (sRGB: the GPU gamma-encodes on write).
 pub const COLOR_FORMAT: TextureFormat = TextureFormat::Rgba8UnormSrgb;
@@ -54,6 +55,8 @@ pub struct ViewportRenderer {
     meshes: HashMap<MeshKey, GpuMesh>,
     materials: Vec<MaterialParams>,
     world: WorldParams,
+    lights: Vec<DrawLight>,
+    lens: LensParams,
     material_buffers: MaterialBuffers,
     slots: ObjectSlots,
     slot_stride: u64,
@@ -96,6 +99,8 @@ impl ViewportRenderer {
             meshes,
             materials: Vec::new(),
             world: WorldParams::default(),
+            lights: Vec::new(),
+            lens: LensParams::default(),
             material_buffers,
             slots,
             slot_stride,
@@ -117,6 +122,21 @@ impl ViewportRenderer {
         match world.validate() {
             Ok(()) => self.world = *world,
             Err(err) => tracing::warn!("world ignored: {err}"),
+        }
+    }
+
+    /// Sets the scene's lights, added to the sky's key light. Invalid ones are dropped, and only
+    /// the first [`space3d_spacekit::MAX_LIGHTS`] shade.
+    pub fn set_lights(&mut self, lights: &[DrawLight]) {
+        self.lights = crate::lights::valid(lights);
+    }
+
+    /// Sets the camera's lens: with depth of field on, what is out of focus is blurred. An invalid
+    /// lens is ignored. The caller sets [`Camera::fov_y`] itself (see [`LensParams::fov_y`]).
+    pub fn set_lens(&mut self, lens: &LensParams) {
+        match lens.validate() {
+            Ok(()) => self.lens = *lens,
+            Err(err) => tracing::warn!("lens ignored: {err}"),
         }
     }
 
@@ -188,8 +208,21 @@ impl ViewportRenderer {
         self.queue.write_buffer(
             &self.globals,
             0,
-            &globals_bytes(camera, target.size, &self.world),
+            &globals_bytes(
+                camera,
+                target.size,
+                &self.world,
+                &self.lights,
+                crate::dof::lens_uniform(&self.lens, camera.distance, target.size[1] as f32),
+            ),
         );
+        // With depth of field the scene goes to a texture that the blur reads.
+        let blur = self.lens.dof;
+        let scene_view = if blur {
+            &target.scene_view
+        } else {
+            &target.color_view
+        };
 
         let drawable: Vec<(&DrawObject, &GpuMesh)> = objects
             .iter()
@@ -266,7 +299,7 @@ impl ViewportRenderer {
             let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {
                 label: Some("viewport_pass"),
                 color_attachments: &[Some(RenderPassColorAttachment {
-                    view: &target.color_view,
+                    view: scene_view,
                     depth_slice: None,
                     resolve_target: None,
                     ops: Operations {
@@ -335,28 +368,14 @@ impl ViewportRenderer {
                 pass.draw(0..6, 0..1);
             }
             // The grid draws after opaque geometry so the depth test hides it behind objects.
-            pass.set_pipeline(&self.pipelines.grid);
-            pass.draw(0..3, 0..1);
+            // With depth of field it comes after the blur instead, to stay sharp.
+            if !blur {
+                pass.set_pipeline(&self.pipelines.grid);
+                pass.draw(0..3, 0..1);
+            }
         }
         // Atmospheres are blended, then lens flares added, over the finished image.
-        let atmospheres: Vec<u32> = drawable
-            .iter()
-            .enumerate()
-            .filter(|(_, (object, _))| object.planet.is_some_and(|p| p.atmosphere > 0.0))
-            .map(|(i, _)| u32::try_from(i * stride).expect("object offset fits u32"))
-            .collect();
-        let stars: Vec<FlareDraw> = drawable
-            .iter()
-            .enumerate()
-            .filter_map(|(i, (object, _))| {
-                let star = object.star.as_ref().filter(|_| object.planet.is_none())?;
-                Some(FlareDraw {
-                    offset: u32::try_from(i * stride).expect("object offset fits u32"),
-                    flare: star.flare,
-                    ghosts: star.ghosts,
-                })
-            })
-            .collect();
+        let (atmospheres, stars) = flare::draws(&drawable, stride);
         let binds = FlareBinds {
             globals: &self.globals_bind,
             objects: &self.slots.bind_group,
@@ -365,12 +384,15 @@ impl ViewportRenderer {
         };
         flare::encode(
             &mut encoder,
-            &target.color_view,
+            scene_view,
             &self.pipelines,
             &binds,
             &atmospheres,
             &stars,
         );
+        if blur {
+            crate::dof::finish(&mut encoder, &self.pipelines, &self.globals_bind, target);
+        }
         self.queue.submit([encoder.finish()]);
         prepared.stats
     }

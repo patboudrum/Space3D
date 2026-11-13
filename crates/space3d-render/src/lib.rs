@@ -4,10 +4,12 @@
 
 mod camera;
 mod cull;
+mod dof;
 mod flare;
 mod globals;
 mod gpu_mesh;
 mod instances;
+mod lights;
 mod material;
 mod mesh;
 mod pipelines;
@@ -17,6 +19,7 @@ mod viewport;
 
 pub use camera::Camera;
 pub use instances::{Instance, InstanceBatch, InstanceStats, LodLevel};
+pub use lights::DrawLight;
 pub use material::{EmissionMapParams, HullParams, MaterialParams};
 pub use mesh::{DrawObject, MeshKey};
 pub use viewport::{COLOR_FORMAT, DEPTH_FORMAT, DISPLAY_FORMAT, PLANET_MESH, ViewportRenderer};

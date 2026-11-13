@@ -13,6 +13,8 @@ use super::*;
 mod boolean;
 mod generator;
 mod greebles;
+mod lens;
+mod light;
 mod materials;
 mod planet;
 mod star;
@@ -150,6 +152,14 @@ impl Harness {
                 EditRequest::SetWorld(world) => self
                     .history
                     .execute(&mut self.scene, space3d_core::SetWorld::new(*world))
+                    .unwrap(),
+                EditRequest::SetLight(node, light) => self
+                    .history
+                    .execute(&mut self.scene, space3d_core::SetLight::new(*node, *light))
+                    .unwrap(),
+                EditRequest::SetLens(lens) => self
+                    .history
+                    .execute(&mut self.scene, space3d_core::SetLens::new(*lens))
                     .unwrap(),
                 EditRequest::SetStar(node, star) => self
                     .history
