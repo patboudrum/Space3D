@@ -50,7 +50,7 @@ Phases marquées *(ajoutée)* : détail non précisé dans le prompt initial, à
 ## Step 5 — Matériaux & éclairage (`step-5-materials`)
 - [x] **P5.1** Système PBR + bibliothèque de presets. DoD : métal/rugosité/émissif. *(ADR-0032 ; GGX + Smith + Schlick + reflet du ciel + vernis dans `mesh_lit.wgsl`, `specular` / `clearcoat` / `clearcoat_roughness`, projet v12, 24 préréglages dans `material_presets.rs`, menu « Préréglages »)*
 - [x] **P5.2** Shaders de coque procéduraux (plaques, panel lines, usure, saleté). DoD : coque « hard-surface » en un clic. *(ADR-0033 ; bloc `Hull` du matériau, `shaders/hull.wgsl`, projet v13, catégorie de préréglages « Coques procédurales », section repliable dans Propriétés)*
-- [ ] **P5.3** Workflow émissif (lumières, cartes d'émission). DoD : bandes de fenêtres orange.
+- [x] **P5.3** Workflow émissif (lumières, cartes d'émission). DoD : bandes de fenêtres orange. *(ADR-0034 ; bloc `EmissionMap` du matériau (uniforme / bandes / fenêtres), `shaders/emission.wgsl`, écrêtage doux qui garde la teinte, projet v14, catégorie de préréglages « Fenêtres et bandes lumineuses », section repliable « Carte d'émission »)*
 - [ ] **P5.4** Lumières, caméra, profondeur de champ. DoD : soleil/area/point ; focale + DOF.
 - [ ] **P5.5** Brouillard / atmosphère / volumétrie. DoD : haze visible dans le viewport.
 

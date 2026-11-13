@@ -36,14 +36,12 @@ fn the_categories_have_the_expected_character() {
     assert!(presets_in(PresetCategory::Metal).all(|p| p.metallic == 1.0 && p.clearcoat == 0.0));
     assert!(presets_in(PresetCategory::Paint).all(|p| p.metallic == 0.0));
     assert!(presets_in(PresetCategory::Emissive).all(|p| p.emission.iter().any(|&c| c > 0.5)));
-    // Only light sources glow, and a metal is never darker than a quarter reflectance.
+    // Only light sources and lit windows glow, and a metal is never darker than a quarter reflectance.
     let glowing = |p: &&space3d_core::MaterialPreset| p.emission.iter().any(|&c| c > 0.0);
-    assert!(
-        PRESETS
-            .iter()
-            .filter(glowing)
-            .all(|p| p.category == PresetCategory::Emissive)
-    );
+    assert!(PRESETS.iter().filter(glowing).all(|p| matches!(
+        p.category,
+        PresetCategory::Emissive | PresetCategory::Windows
+    )));
     assert!(presets_in(PresetCategory::Metal).all(|p| p.base_color.iter().sum::<f32>() > 0.5));
 }
 

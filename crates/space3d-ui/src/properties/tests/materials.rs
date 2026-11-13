@@ -389,3 +389,76 @@ fn dragging_the_wear_field_is_one_undoable_edit_that_leaves_the_rest_alone() {
     assert_eq!(material.hull.plates, 0.5);
     assert_eq!(material.metallic, stored(&h, id).metallic);
 }
+
+#[test]
+fn the_emission_map_is_folded_for_a_plain_material() {
+    let mut h = Harness::cube(vec![]);
+    add_material(&mut h, "Fenêtres", true);
+    h.frame(vec![]);
+    h.frame(vec![]);
+    assert!(!has(&h, "material-emap-pattern"), "folded by default");
+}
+
+#[test]
+fn the_emission_map_is_open_with_a_pattern_and_shows_the_fields_that_apply() {
+    let mut h = Harness::cube(vec![]);
+    let mut material = Material::new("Fenêtres");
+    material.emission_map.pattern = space3d_core::EmissionPattern::Windows;
+    let id = h.scene.allocate_material_id();
+    let add = AddMaterial::new(id, material).assigned_to(MaterialTarget::object(h.node));
+    h.history.execute(&mut h.scene, add).unwrap();
+    h.frame(vec![]);
+    h.frame(vec![]);
+    for field in [
+        "pattern",
+        "cell-size",
+        "aspect",
+        "fill",
+        "lit",
+        "variation",
+        "seed",
+    ] {
+        assert!(has(&h, &format!("material-emap-{field}")), "{field}");
+    }
+    // Strips have no window shape.
+    let mut strips = stored(&h, id);
+    strips.emission_map.pattern = space3d_core::EmissionPattern::Bands;
+    h.history
+        .execute(&mut h.scene, SetMaterial::new(id, strips))
+        .unwrap();
+    h.frame(vec![]);
+    h.frame(vec![]);
+    assert!(has(&h, "material-emap-cell-size"));
+    assert!(!has(&h, "material-emap-aspect"));
+}
+
+#[test]
+fn dragging_the_lit_field_is_one_undoable_edit_that_leaves_the_rest_alone() {
+    let mut h = Harness::cube(vec![]);
+    let id = add_material(&mut h, "Fenêtres", true);
+    let mut start = stored(&h, id);
+    start.emission_map.pattern = space3d_core::EmissionPattern::Windows;
+    start.emission_map.lit = 0.5;
+    h.history
+        .execute(&mut h.scene, SetMaterial::new(id, start))
+        .unwrap();
+    h.frame(vec![]);
+    h.frame(vec![]);
+    let at = h.centre("material-emap-lit");
+    let requests = drag(&mut h, at, 15.0);
+    let sets = sets(&requests);
+    assert_eq!(sets.len(), 1, "{requests:?}");
+    let EditRequest::SetMaterial { material, .. } = sets[0] else {
+        unreachable!()
+    };
+    assert!(
+        material.emission_map.lit > 0.5,
+        "{}",
+        material.emission_map.lit
+    );
+    assert_eq!(
+        material.emission_map.pattern,
+        space3d_core::EmissionPattern::Windows
+    );
+    assert_eq!(material.metallic, stored(&h, id).metallic);
+}

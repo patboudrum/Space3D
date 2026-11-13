@@ -7,6 +7,7 @@
 mod boolean;
 mod command;
 mod commands;
+mod emission_map;
 mod generated;
 mod hull;
 mod import;
@@ -29,6 +30,9 @@ pub use boolean::{BooleanNodes, boolean_nodes};
 pub use command::{Command, DEFAULT_MAX_DEPTH, History};
 pub use commands::{
     AddNode, RemoveNode, RenameNode, ReparentNode, SetMesh, SetModifiers, SetTransform,
+};
+pub use emission_map::{
+    ASPECT_RANGE, CELL_SIZE_RANGE, EmissionMap, EmissionPattern, FILL_RANGE, MAX_EMISSION_SEED,
 };
 pub use generated::{SetGenerated, generate_mesh};
 pub use hull::{Hull, MAX_HULL_SEED, MAX_LINE_WIDTH, PLATE_SIZE_RANGE};

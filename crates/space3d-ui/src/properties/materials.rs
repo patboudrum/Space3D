@@ -289,6 +289,7 @@ impl PropertiesPanel {
                     self.mark("material-strength", &strength);
                     edited |= strength.changed();
                 });
+                edited |= self.emission_map_section(ui, id, &mut m.emission_map);
                 ui.horizontal(|ui| {
                     let checker = ui
                         .checkbox(&mut m.checker, strings::material(MatText::Checker))

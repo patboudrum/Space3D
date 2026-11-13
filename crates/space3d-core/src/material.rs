@@ -4,8 +4,10 @@
 //! object and may override it face by face. Parameters are the minimum a real-time viewport and
 //! a later path tracer both understand: a metallic / roughness PBR model (base colour, metallic,
 //! roughness, specular level, clear coat) plus emission. Ready-made looks live in
-//! [`material_presets`](crate::material_presets); procedural hull layers are a [`Hull`] block.
+//! [`material_presets`](crate::material_presets); procedural hull layers are a [`Hull`] block and
+//! the lit areas of the emission an [`EmissionMap`].
 
+use crate::emission_map::EmissionMap;
 use crate::hull::Hull;
 use crate::scene::{NodeId, SceneError};
 
@@ -61,6 +63,8 @@ pub struct Material {
     pub clearcoat: f32,
     /// Roughness of the clear coat, `0..=1`.
     pub clearcoat_roughness: f32,
+    /// Which parts of the surface glow (uniform by default).
+    pub emission_map: EmissionMap,
     /// Procedural hull plating, wear and dirt (off by default).
     pub hull: Hull,
     /// Show a test checkerboard on the object's triplanar UVs instead of a plain colour.
@@ -82,6 +86,7 @@ impl Material {
             specular: DEFAULT_SPECULAR,
             clearcoat: 0.0,
             clearcoat_roughness: DEFAULT_COAT_ROUGHNESS,
+            emission_map: EmissionMap::SOLID,
             hull: Hull::OFF,
             checker: false,
             uv_scale: 1.0,
@@ -107,6 +112,7 @@ impl Material {
             return Err("specular, clear coat and clear coat roughness must be in 0..1".into());
         }
         self.hull.validate()?;
+        self.emission_map.validate()?;
         if !(0.0..=MAX_EMISSION_STRENGTH).contains(&self.emission_strength) {
             return Err(format!(
                 "emission strength must be in 0..{MAX_EMISSION_STRENGTH}"
@@ -176,6 +182,7 @@ mod tests {
             Box::new(|m| m.clearcoat = f32::NAN),
             Box::new(|m| m.clearcoat_roughness = -0.5),
             Box::new(|m| m.hull.wear = 2.0),
+            Box::new(|m| m.emission_map.fill = 0.0),
             Box::new(|m| m.uv_scale = 0.0),
             Box::new(|m| m.uv_scale = f32::NAN),
             Box::new(|m| m.name = "x".repeat(MAX_MATERIAL_NAME + 1)),

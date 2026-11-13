@@ -19,7 +19,9 @@ pub use generators::{
     surface_names, unknown_generator,
 };
 pub use greebles::{GreebleText, greeble_style, greeble_text};
-pub use materials::{MatText, face_slot, material, new_name, preset_category, preset_name, uses};
+pub use materials::{
+    MatText, emission_pattern, face_slot, material, new_name, preset_category, preset_name, uses,
+};
 pub use planet::{
     PlanetText, planet, planet_coverage, planet_kind_name, planet_palette_hint, planet_relief,
 };

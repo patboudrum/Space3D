@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::ProjectError;
+use crate::emission_map::{EmissionMap, EmissionPattern};
 use crate::hull::Hull;
 use crate::material::{DEFAULT_COAT_ROUGHNESS, DEFAULT_SPECULAR, Material, MaterialId};
 use crate::scene::Scene;
@@ -27,8 +28,59 @@ pub(super) struct MaterialDoc {
     /// Format version 13; older files have no procedural hull layers.
     #[serde(default)]
     hull: HullDoc,
+    /// Format version 14; older files glow uniformly.
+    #[serde(default)]
+    emission_map: EmissionMapDoc,
     checker: bool,
     uv_scale: f32,
+}
+
+/// The emission map block of a material.
+#[derive(Serialize, Deserialize)]
+struct EmissionMapDoc {
+    pattern: String,
+    cell_size: f32,
+    aspect: f32,
+    fill: f32,
+    lit: f32,
+    variation: f32,
+    seed: u32,
+}
+
+impl Default for EmissionMapDoc {
+    fn default() -> Self {
+        EmissionMap::SOLID.into()
+    }
+}
+
+impl From<EmissionMap> for EmissionMapDoc {
+    fn from(e: EmissionMap) -> Self {
+        Self {
+            pattern: e.pattern.id().into(),
+            cell_size: e.cell_size,
+            aspect: e.aspect,
+            fill: e.fill,
+            lit: e.lit,
+            variation: e.variation,
+            seed: e.seed,
+        }
+    }
+}
+
+impl EmissionMapDoc {
+    fn to_map(&self) -> Result<EmissionMap, String> {
+        let pattern = EmissionPattern::from_id(&self.pattern)
+            .ok_or_else(|| format!("unknown emission pattern {:?}", self.pattern))?;
+        Ok(EmissionMap {
+            pattern,
+            cell_size: self.cell_size,
+            aspect: self.aspect,
+            fill: self.fill,
+            lit: self.lit,
+            variation: self.variation,
+            seed: self.seed,
+        })
+    }
 }
 
 /// The procedural hull block of a material.
@@ -105,6 +157,7 @@ impl MaterialDoc {
                     specular: m.specular,
                     clearcoat: m.clearcoat,
                     clearcoat_roughness: m.clearcoat_roughness,
+                    emission_map: m.emission_map.into(),
                     hull: m.hull.into(),
                     checker: m.checker,
                     uv_scale: m.uv_scale,
@@ -114,6 +167,9 @@ impl MaterialDoc {
     }
 
     pub(super) fn to_material(&self) -> Result<(MaterialId, Material), ProjectError> {
+        let emission_map = self.emission_map.to_map().map_err(|reason| {
+            ProjectError::Invalid(format!("material {} is invalid: {reason}", self.id))
+        })?;
         let material = Material {
             name: self.name.clone(),
             base_color: self.base_color,
@@ -124,6 +180,7 @@ impl MaterialDoc {
             specular: self.specular,
             clearcoat: self.clearcoat,
             clearcoat_roughness: self.clearcoat_roughness,
+            emission_map,
             hull: (&self.hull).into(),
             checker: self.checker,
             uv_scale: self.uv_scale,

@@ -19,6 +19,7 @@ use crate::theme;
 use outcome::Outcome;
 
 mod boolean;
+mod emission;
 mod generator;
 mod greebles;
 mod hull;

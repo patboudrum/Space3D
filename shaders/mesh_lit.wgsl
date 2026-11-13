@@ -1,6 +1,6 @@
 // Scene meshes: hemisphere ambient + one directional light (both from the world's sky), PBR (GGX,
 // Smith, Schlick, sky reflection, clear coat), flat shading, per-object / per-face materials,
-// procedural hull layers (hull.wgsl), selection tint, highlighted face, and an inflated-hull
+// procedural hull layers (hull.wgsl), emission maps (emission.wgsl), selection tint, highlighted face, and an inflated-hull
 // outline pass for the selected object.
 
 struct Object {
@@ -28,6 +28,8 @@ struct Material {
     coat: vec4<f32>,     // x = clear coat strength, y = clear coat roughness
     hull0: vec4<f32>,    // procedural hull: x = plates, y = plate size, z = line width, w = variation
     hull1: vec4<f32>,    // x = wear, y = dirt, z = seed
+    emap0: vec4<f32>,    // emission map: x = pattern (0 = uniform), y = cell size, z = aspect, w = fill
+    emap1: vec4<f32>,    // x = lit fraction, y = variation, z = seed
 }
 
 @group(1) @binding(0) var<uniform> obj: Object;
@@ -231,7 +233,13 @@ fn fs_main(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f
         surface = h.surface;
         n = h.normal;
     }
-    var rgb = shade_pbr(n, surface, in.rel) + m.emission.rgb * m.emission.w;
+    var emitted = m.emission.rgb * m.emission.w;
+    if emission_active(m) {
+        let e = emission_cell(m, in.uv, dux, duy);
+        surface = emission_glass(surface, e.glass);
+        emitted = emitted * e.mask;
+    }
+    var rgb = shade_pbr(n, surface, in.rel) + emission_soft(emitted);
     if i32(in.face) == i32(obj.params.y) {
         rgb = mix(rgb, vec3<f32>(1.0, 0.55, 0.12), 0.75);
     }

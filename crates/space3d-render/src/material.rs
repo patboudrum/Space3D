@@ -11,8 +11,8 @@ use wgpu::{
 
 use crate::mesh::{f32_bytes, u32_bytes};
 
-/// Size in bytes of one palette entry in the shader (`base`, `emission`, `params`, `coat`, `hull0`, `hull1`: 6 x `vec4`).
-pub const MATERIAL_SIZE: usize = 96;
+/// Size in bytes of one palette entry in the shader (`base`, `emission`, `params`, `coat`, `hull0`, `hull1`, `emap0`, `emap1`: 8 x `vec4`).
+pub const MATERIAL_SIZE: usize = 128;
 
 /// Procedural hull layers as the shader takes them (see `space3d_core::Hull`).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -46,6 +46,38 @@ impl HullParams {
     };
 }
 
+/// How the emission is laid out on the surface (see `space3d_core::EmissionMap`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct EmissionMapParams {
+    /// 0 = the whole surface glows, 1 = light strips, 2 = window grid.
+    pub pattern: u32,
+    /// Height of a window row / band period, in local units.
+    pub cell_size: f32,
+    /// Width / height of a window cell.
+    pub aspect: f32,
+    /// Window (band) size as a fraction of its cell.
+    pub fill: f32,
+    /// Fraction of windows (rows) that are lit.
+    pub lit: f32,
+    /// Brightness variation between lit windows.
+    pub variation: f32,
+    /// Pattern seed.
+    pub seed: u32,
+}
+
+impl EmissionMapParams {
+    /// Uniform glow: the shader leaves the emission alone.
+    pub const SOLID: EmissionMapParams = EmissionMapParams {
+        pattern: 0,
+        cell_size: 0.5,
+        aspect: 1.5,
+        fill: 0.6,
+        lit: 0.7,
+        variation: 0.3,
+        seed: 0,
+    };
+}
+
 /// A material for the real-time viewport (a subset of the scene's materials: no names).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct MaterialParams {
@@ -67,6 +99,8 @@ pub struct MaterialParams {
     pub clearcoat_roughness: f32,
     /// Procedural hull layers.
     pub hull: HullParams,
+    /// Lit areas of the emission.
+    pub emission_map: EmissionMapParams,
     /// Multiply the colour by a checkerboard of the object's triplanar UVs.
     pub checker: bool,
     /// Checker cells per UV unit.
@@ -85,6 +119,7 @@ impl MaterialParams {
         clearcoat: 0.0,
         clearcoat_roughness: 0.1,
         hull: HullParams::OFF,
+        emission_map: EmissionMapParams::SOLID,
         checker: false,
         uv_scale: 1.0,
     };
@@ -116,6 +151,14 @@ impl MaterialParams {
             self.hull.wear,
             self.hull.dirt,
             self.hull.seed as f32,
+            0.0,
+            self.emission_map.pattern as f32,
+            self.emission_map.cell_size,
+            self.emission_map.aspect,
+            self.emission_map.fill,
+            self.emission_map.lit,
+            self.emission_map.variation,
+            self.emission_map.seed as f32,
             0.0,
         ])
     }
@@ -257,6 +300,15 @@ mod tests {
                 dirt: 0.6,
                 seed: 7,
             },
+            emission_map: EmissionMapParams {
+                pattern: 2,
+                cell_size: 0.7,
+                aspect: 0.8,
+                fill: 0.9,
+                lit: 0.6,
+                variation: 0.5,
+                seed: 11,
+            },
             checker: true,
             uv_scale: 2.0,
         }
@@ -269,5 +321,7 @@ mod tests {
         assert_eq!([f(12), f(13), f(14)], [0.75, 0.125, 0.0]);
         assert_eq!([f(16), f(17), f(18), f(19)], [0.1, 0.2, 0.3, 0.4]);
         assert_eq!([f(20), f(21), f(22)], [0.5, 0.6, 7.0]);
+        assert_eq!([f(24), f(25), f(26), f(27)], [2.0, 0.7, 0.8, 0.9]);
+        assert_eq!([f(28), f(29), f(30)], [0.6, 0.5, 11.0]);
     }
 }

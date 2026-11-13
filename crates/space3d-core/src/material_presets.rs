@@ -1,4 +1,4 @@
-//! A library of ready-made material looks (metals, paints, polymers, emissives).
+//! A library of ready-made material looks (metals, paints, polymers, emissives, lit windows).
 //!
 //! Presets are plain data: picking one builds an ordinary [`Material`] that the scene then owns
 //! and the user can edit freely, so a preset never changes under a project that used it. The
@@ -6,6 +6,7 @@
 //! typical albedos. Display names are not stored here: each preset has a stable `id` the UI maps
 //! to a translated text (`mat-preset-<id>`).
 
+use crate::emission_map::{EmissionMap, EmissionPattern};
 use crate::hull::Hull;
 use crate::material::Material;
 
@@ -22,16 +23,19 @@ pub enum PresetCategory {
     Emissive,
     /// Painted hulls with procedural plating, panel lines, wear and dirt.
     Hull,
+    /// Dark hulls with lit window grids and light strips (procedural emission map).
+    Windows,
 }
 
 impl PresetCategory {
     /// Every category, in menu order.
-    pub const ALL: [PresetCategory; 5] = [
+    pub const ALL: [PresetCategory; 6] = [
         PresetCategory::Metal,
         PresetCategory::Paint,
         PresetCategory::Polymer,
         PresetCategory::Emissive,
         PresetCategory::Hull,
+        PresetCategory::Windows,
     ];
 
     /// Stable id (used to build translation keys).
@@ -42,6 +46,7 @@ impl PresetCategory {
             PresetCategory::Polymer => "polymer",
             PresetCategory::Emissive => "emissive",
             PresetCategory::Hull => "hull",
+            PresetCategory::Windows => "windows",
         }
     }
 }
@@ -69,6 +74,8 @@ pub struct MaterialPreset {
     pub emission_strength: f32,
     /// Procedural hull layers ([`Hull::OFF`] for everything but the hull presets).
     pub hull: Hull,
+    /// Lit areas of the emission ([`EmissionMap::SOLID`] for everything but the window presets).
+    pub emission_map: EmissionMap,
 }
 
 impl MaterialPreset {
@@ -83,6 +90,7 @@ impl MaterialPreset {
         m.emission = self.emission;
         m.emission_strength = self.emission_strength;
         m.hull = self.hull;
+        m.emission_map = self.emission_map;
         m
     }
 }
@@ -99,6 +107,7 @@ const fn metal(id: &'static str, base_color: [f32; 3], roughness: f32) -> Materi
         emission: [0.0; 3],
         emission_strength: 1.0,
         hull: Hull::OFF,
+        emission_map: EmissionMap::SOLID,
     }
 }
 
@@ -120,6 +129,7 @@ const fn paint(
         emission: [0.0; 3],
         emission_strength: 1.0,
         hull: Hull::OFF,
+        emission_map: EmissionMap::SOLID,
     }
 }
 
@@ -148,6 +158,32 @@ const fn glow(id: &'static str, color: [f32; 3], strength: f32) -> MaterialPrese
         emission: color,
         emission_strength: strength,
         hull: Hull::OFF,
+        emission_map: EmissionMap::SOLID,
+    }
+}
+
+/// A dark painted hull whose emission is cut into `pattern` (`cell`, `fill`, `lit` fraction).
+const fn lights(
+    id: &'static str,
+    (color, strength): ([f32; 3], f32),
+    (pattern, cell_size, fill, lit): (EmissionPattern, f32, f32, f32),
+) -> MaterialPreset {
+    MaterialPreset {
+        category: PresetCategory::Windows,
+        base_color: [0.05, 0.055, 0.065],
+        roughness: 0.4,
+        emission: color,
+        emission_strength: strength,
+        emission_map: EmissionMap {
+            pattern,
+            cell_size,
+            aspect: 1.6,
+            fill,
+            lit,
+            variation: 0.4,
+            seed: 3,
+        },
+        ..paint(id, [0.05, 0.055, 0.065], 0.4, 0.0)
     }
 }
 
@@ -227,6 +263,31 @@ pub const PRESETS: &[MaterialPreset] = &[
         "hull-orange-industrial",
         ([0.8, 0.28, 0.04], 0.5, 0.0),
         (0.8, 3.0, 0.3, 0.4, 0.35),
+    ),
+    lights(
+        "windows-orange",
+        ([1.0, 0.5, 0.1], 4.0),
+        (EmissionPattern::Windows, 0.5, 0.55, 0.75),
+    ),
+    lights(
+        "windows-warm-dense",
+        ([1.0, 0.8, 0.5], 3.0),
+        (EmissionPattern::Windows, 0.3, 0.6, 0.9),
+    ),
+    lights(
+        "windows-cool-sparse",
+        ([0.5, 0.8, 1.0], 2.5),
+        (EmissionPattern::Windows, 0.5, 0.5, 0.35),
+    ),
+    lights(
+        "strip-orange",
+        ([1.0, 0.5, 0.1], 5.0),
+        (EmissionPattern::Bands, 0.4, 0.15, 1.0),
+    ),
+    lights(
+        "strip-cyan",
+        ([0.1, 0.9, 1.0], 6.0),
+        (EmissionPattern::Bands, 0.4, 0.1, 1.0),
     ),
 ];
 

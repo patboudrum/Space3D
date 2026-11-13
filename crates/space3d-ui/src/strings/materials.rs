@@ -44,6 +44,18 @@ pub enum MatText {
     Dirt,
     DirtHint,
     Seed,
+    EmissionMap,
+    EmissionMapHint,
+    EmissionPattern,
+    CellSize,
+    CellSizeHint,
+    Aspect,
+    AspectHint,
+    Fill,
+    FillHint,
+    Lit,
+    LitHint,
+    EmapVariationHint,
 }
 
 /// The text for `text`.
@@ -88,6 +100,18 @@ pub fn material(text: MatText) -> String {
         MatText::Dirt => "mat-hull-dirt",
         MatText::DirtHint => "mat-hull-dirt-hint",
         MatText::Seed => "mat-hull-seed",
+        MatText::EmissionMap => "mat-emap",
+        MatText::EmissionMapHint => "mat-emap-hint",
+        MatText::EmissionPattern => "mat-emap-pattern",
+        MatText::CellSize => "mat-emap-cell-size",
+        MatText::CellSizeHint => "mat-emap-cell-size-hint",
+        MatText::Aspect => "mat-emap-aspect",
+        MatText::AspectHint => "mat-emap-aspect-hint",
+        MatText::Fill => "mat-emap-fill",
+        MatText::FillHint => "mat-emap-fill-hint",
+        MatText::Lit => "mat-emap-lit",
+        MatText::LitHint => "mat-emap-lit-hint",
+        MatText::EmapVariationHint => "mat-emap-variation-hint",
     })
 }
 
@@ -114,4 +138,9 @@ pub fn preset_category(category: space3d_core::PresetCategory) -> String {
 /// Name of the preset `id` ("Brushed aluminium").
 pub fn preset_name(id: &str) -> String {
     t(&format!("mat-preset-{id}"))
+}
+
+/// Name of an emission pattern ("Windows").
+pub fn emission_pattern(pattern: space3d_core::EmissionPattern) -> String {
+    t(&format!("mat-emap-pattern-{}", pattern.id()))
 }

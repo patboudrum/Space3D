@@ -735,3 +735,25 @@ P5.2 : « shaders de coque procéduraux (plaques, panel lines, usure, saleté), 
 - Les rainures se voient par l'assombrissement et la normale courbée ; pas de rivets, de boulons ni de relief géométrique (greebles = P3.x).
 - Le path tracer (Step 6) devra réimplémenter ces calculs (même bloc de données) ; rien n'est exporté en glTF (Step 9).
 - Coût GPU non mesuré : un fbm 5 octaves × 2 + un bruit par pixel d'objet à coque active, 3 évaluations de plaque pour la normale. Aucun coût pour un matériau sans coque (un seul test uniforme).
+
+## ADR-0034 — Workflow émissif : carte d'émission procédurale et écrêtage doux
+
+- **Date** : 2026-11-13
+- **Statut** : Accepté (aucune dépendance ajoutée ; format projet **v14**)
+
+### Contexte
+P5.3 : « workflow émissif (lumières, cartes d'émission), bandes de fenêtres orange ». Une émission était uniforme sur tout l'objet (ADR-0015) : impossible d'allumer seulement des fenêtres ou une bande. Pas de textures dans le projet (comme pour ADR-0033). De plus l'image n'est pas HDR : un émissif fort s'écrête vers des teintes pâles (constaté en P5.1).
+
+### Décision
+- **Données** : bloc `EmissionMap` du `Material` (`pattern` = uniforme / bandes / fenêtres, `cell_size`, `aspect`, `fill`, `lit`, `variation`, `seed`), validé partout. **Uniforme = désactivé** : l'image est identique, bit à bit, à celle sans bloc (testé avec des autres champs quelconques). La carte ne fait que **moduler** la couleur et l'intensité d'émission du matériau.
+- **Calcul** (`shaders/emission.wgsl`, appelé par `fs_main`) sur les UV triplanaires : fenêtres = une fenêtre centrée par cellule de `cell_size × aspect` ; bandes = rangées continues le long du 1ᵉʳ axe UV ; chaque fenêtre (ou rangée) est allumée selon un hachage (cellule, graine) et sa part `lit`, et sa luminosité varie de `variation`. Bords antialiasés par la taille du pixel dans la cellule ; au loin (cellule < pixel) on passe à la **moyenne** pour éviter le moiré. Les fenêtres éteintes restent du **verre sombre et lisse** (albédo réduit, vernis), donc lisibles.
+- **Écrêtage doux** (`emission_soft`) : l'émission est ramenée sous 1 en **gardant sa teinte** (division par le canal max) et seuls les cœurs très forts blanchissent un peu. Sans effet sous 1. Le bloom reste P6.3.
+- **Palette GPU** : entrée de 96 → 128 octets (8 `vec4`).
+- **Préréglages** : catégorie « Fenêtres et bandes lumineuses » (5 looks : fenêtres orange, blanc chaud serrées, bleutées éparses, bande orange, bande cyan). Les 5 « lumières » de P5.1 restent la catégorie « Émissifs ».
+- **Format v14** : un objet `emission_map` facultatif par matériau (motif = chaîne stable) ; migration 13 → 14 = identité, absent = uniforme. UI : section repliable « Carte d'émission » (ouverte seulement si un motif est choisi ; rapport largeur / hauteur seulement pour les fenêtres).
+
+### Conséquences
+- Comme les coques, les cellules sont **en unités locales** de l'objet et les UV triplanaires sautent d'une face à l'autre d'un cube ; les rangées ne se raccordent pas aux arêtes.
+- Un émissif **n'éclaire toujours pas la scène** (pas d'éclairage indirect avant le path tracer, P7.2) ni ne rayonne (pas de bloom avant P6.3) ; les « lumières » de la feuille de route (soleil / area / point) sont P5.4.
+- Les générateurs (vaisseaux, villes) créent encore des émissifs uniformes (`surface_style`) : les brancher sur la carte = suite possible.
+- Le path tracer devra réimplémenter ces calculs (même bloc de données) ; rien n'est exporté en glTF (Step 9).

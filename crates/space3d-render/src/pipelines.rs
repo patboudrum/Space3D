@@ -122,6 +122,7 @@ impl Pipelines {
                 noise,
                 include_str!("../../../shaders/mesh_lit.wgsl"),
                 include_str!("../../../shaders/hull.wgsl"),
+                include_str!("../../../shaders/emission.wgsl"),
                 include_str!("../../../shaders/sphere.wgsl"),
                 include_str!("../../../shaders/planet.wgsl"),
                 include_str!("../../../shaders/atmosphere.wgsl"),

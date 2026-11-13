@@ -4,10 +4,12 @@
 use std::collections::HashMap;
 
 use egui_wgpu::RenderState;
-use space3d_render::{Camera, DrawObject, HullParams, MaterialParams, MeshKey, ViewportRenderer};
+use space3d_render::{
+    Camera, DrawObject, EmissionMapParams, HullParams, MaterialParams, MeshKey, ViewportRenderer,
+};
 use space3d_ui::{
-    Material, MaterialId, SceneCity, SceneField, SceneObject, TextureId, ViewportFrame,
-    ViewportView, WorldParams,
+    EmissionPattern, Material, MaterialId, SceneCity, SceneField, SceneObject, TextureId,
+    ViewportFrame, ViewportView, WorldParams,
 };
 
 use crate::asteroids::FieldLayer;
@@ -195,6 +197,19 @@ fn material_params(material: &Material) -> MaterialParams {
             wear: material.hull.wear,
             dirt: material.hull.dirt,
             seed: material.hull.seed,
+        },
+        emission_map: EmissionMapParams {
+            pattern: match material.emission_map.pattern {
+                EmissionPattern::Solid => 0,
+                EmissionPattern::Bands => 1,
+                EmissionPattern::Windows => 2,
+            },
+            cell_size: material.emission_map.cell_size,
+            aspect: material.emission_map.aspect,
+            fill: material.emission_map.fill,
+            lit: material.emission_map.lit,
+            variation: material.emission_map.variation,
+            seed: material.emission_map.seed,
         },
         checker: material.checker,
         uv_scale: material.uv_scale,
