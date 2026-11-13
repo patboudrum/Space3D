@@ -6,6 +6,7 @@ use thiserror::Error;
 use crate::params::{ParamDef, ParamError, Params};
 use crate::pylon::Pylon;
 use crate::rng::GenRng;
+use crate::ship::Ship;
 
 /// Why a generation failed. Never a panic: the editor reports it and keeps the scene as it was.
 #[derive(Debug, Error, Clone, PartialEq)]
@@ -53,10 +54,11 @@ pub trait Generator: Sync {
 }
 
 static PYLON: Pylon = Pylon;
+static SHIP: Ship = Ship;
 
 /// Every built-in generator, in menu order.
 pub fn generators() -> &'static [&'static dyn Generator] {
-    static ALL: [&dyn Generator; 1] = [&PYLON];
+    static ALL: [&dyn Generator; 2] = [&PYLON, &SHIP];
     &ALL
 }
 

@@ -7,6 +7,9 @@
 //!
 //! Greebles (P3.2): [`scatter`] adds kitbash parts ([`GreebleStyle`]) on chosen faces of a mesh.
 //!
+//! Ship v1 (P3.3): the `ship` generator, a lofted hull with wings, engines and a bridge, symmetric
+//! left/right.
+//!
 //! Headless and deterministic (CLAUDE.md): randomness comes only from [`GenRng`].
 
 mod generator;
@@ -17,6 +20,9 @@ mod pylon;
 mod recipe;
 mod rng;
 mod scatter;
+mod ship;
+mod ship_hull;
+mod ship_parts;
 
 pub use generator::{GenError, Generator, find, generators};
 pub use greeble_parts::GreebleStyle;

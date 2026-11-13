@@ -377,3 +377,23 @@ P3.2 : semer des pièces de détail (greebles / kitbash) sur les faces choisies,
 - Une face ne reçoit des pièces que si elle est assez grande : un contour concave ou non plan est géré au mieux (test point-dans-polygone dans le plan de la normale moyenne).
 - Les pièces se recoupent éventuellement avec le reste de l'objet (autres faces proches d'une arête : la marge ne tient compte que de la face courante) ; elles ne sont pas soudées à l'objet, donc un booléen ultérieur peut les refuser (cf. ADR-0016).
 - Sélection multiple de faces = futur chantier de l'éditeur ; `scatter` accepte déjà une liste de faces.
+
+## ADR-0018 — Vaisseau v1 : coque loftée par sections, symétrie G/D par construction
+
+- **Date** : 2026-11-12
+- **Statut** : Accepté (aucune dépendance ajoutée)
+
+### Contexte
+P3.3 : un blockout de vaisseau aux formes variées, symétrique gauche/droite. Les détails (panneaux, lumières, moteurs fins) viennent en P3.4, les styles en P3.5.
+
+### Décision
+- **Nouveau générateur `ship`** (13 paramètres, schéma du framework d'ADR-0016, donc UI, verrous et « Relancer » sans code d'interface). Repère : nez vers `+Z`, haut `+Y`, centré sur la longueur.
+- **Coque = loft** (`ship_hull.rs`) : 4 à 12 sections octogonales (rectangle chanfreiné) de `Z` croissant, quadrilatères entre anneaux consécutifs, deux bouchons. L'enveloppe (largeur/hauteur relatives le long de la coque) vient d'une **famille de silhouettes** : flèche, coin, brique, marteau, cigare ; « nez émoussé » impose une taille minimale au bout. Chaque section tire dans son **propre sous-flux** (`fork("section", i)`) : la section `i` ne dépend pas du nombre de sections.
+- **Symétrie par construction, pas par test** : un anneau est écrit avec `+x` et `-x` du *même* nombre (symétrie exacte, bit à bit) ; tout élément hors axe (ailes, moteurs) est ajouté **en paire** — la pièce et son image par `scale(-1, 1, 1)` (`MeshBuilder::push` inverse l'orientation des faces d'un miroir). Un nombre impair de moteurs met le dernier sur l'axe.
+- **Ajouts** (`ship_parts.rs`) : ailes (droites / en flèche / delta : trapèze extrudé, racine enfoncée dans la coque, envergure réglable), 1 à 6 moteurs (corps + tuyère) en ligne à l'arrière, passerelle (bloc enfoncé d'un quart de sa hauteur dans le dessus, sur la section réellement interpolée pour ne pas flotter).
+- Comme le pylône : des **coques séparées non soudées** (ADR-0016) — un booléen ensuite peut échouer.
+
+### Conséquences
+- Les ailes sont plates (pas de dièdre, pas d'effilement en épaisseur) et le profil de coque est limité à cinq familles ; le reste viendra avec P3.4/P3.5.
+- La symétrie est testée (distance miroir < 1e-9) sur toutes les combinaisons coque × ailes × moteurs et sur 150 tirages de « Relancer ».
+- Changer l'algorithme d'une silhouette change ce que produit une recette existante (pas de version de générateur, comme pour le pylône).

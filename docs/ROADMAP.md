@@ -30,7 +30,7 @@ Phases marquées *(ajoutée)* : détail non précisé dans le prompt initial, à
 ## Step 3 — Générateurs procéduraux (`step-3-generators`)
 - [x] **P3.1** Framework de générateurs (seed, schéma de paramètres → UI auto, re-roll/lock). DoD : déterminisme par seed testé. *(ADR-0016 ; générateur d'essai « pylône », recette stockée sur le nœud, projet v5)*
 - [x] **P3.2** Greebles / kitbash + bibliothèque de pièces. DoD : scatter sur faces sélectionnées (densité, échelle, style, seed). *(ADR-0017 ; 5 pièces, 5 styles, face choisie ou objet entier ; la sélection multiple de faces reste à faire côté éditeur)*
-- [ ] **P3.3** Vaisseau v1 (blockout de coque). DoD : formes variées, symétrie G/D.
+- [x] **P3.3** Vaisseau v1 (blockout de coque). DoD : formes variées, symétrie G/D. *(ADR-0018 ; générateur `ship` : 5 silhouettes, ailes, moteurs, passerelle ; symétrie par construction)*
 - [ ] **P3.4** Vaisseau v2 (panneaux, détails, moteurs, lumières). DoD : rendu convaincant en un clic.
 - [ ] **P3.5** Presets de style (militaire, cargo, élégant/rétro, alien). DoD : 4 presets reconnaissables.
 - [ ] **P3.6** Bâtiments / mégastructures. DoD : tours, arches, ponts, blocs modulaires.
