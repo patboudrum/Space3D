@@ -416,3 +416,22 @@ P3.4 : « rendu convaincant en un clic ». Des lumières et des hublots n'ont de
 - Les matériaux sont partagés entre vaisseaux d'une même scène (modifier la lueur change tous les moteurs).
 - Le coût est d'une recherche par nom par surface (≤ 7) ; aucun changement du format projet (v5 : matériaux et faces y sont déjà).
 - Les panneaux sont des boîtes posées, pas des rainures : pas de booléen, donc pas de risque d'échec, mais un relief simple.
+
+## ADR-0020 — Presets de style : des données, appliquées aux paramètres
+
+- **Date** : 2026-11-13
+- **Statut** : Accepté (aucune dépendance ajoutée)
+
+### Contexte
+P3.5 : quatre styles de vaisseau reconnaissables (militaire, cargo, élégant/rétro, alien), en un clic, sans casser seed, verrous ni « Relancer » (ADR-0016).
+
+### Décision
+- **Un preset = des données** (`preset.rs`) : `Preset { id, generator, valeurs }`. Il nomme **tous** les paramètres de son générateur, donc le résultat ne dépend pas de l'état précédent. Aucun nouveau champ dans `Recipe` ni dans le format projet : un preset appliqué n'est qu'un jeu de paramètres, on ne « reste » pas dans un style (changer un curseur ne le détache de rien).
+- **`Recipe::with_preset(id)`** : garde la graine, **respecte les verrous** (comme « Relancer »), revalide la recette ; erreur `GenError::Recipe` si le preset ou le générateur est inconnu. La fonction est pure : l'UI envoie le résultat dans le même `SetGenerator` que les autres modifications → **un pas d'annulation**.
+- **Caractères** : *militaire* = coque coin, ailes droites, panneaux maximaux, 3 antennes, peu de hublots ; *cargo* = brique longue et haute, sans ailes, 4 gros moteurs ; *élégant/rétro* = cigare lisse (irrégularité 0), ailes en flèche, hublots nombreux, pas de passerelle ; *alien* = marteau très chanfreiné et irrégulier, sans panneaux, hublots ni feux.
+- **UI** : une rangée de boutons « Style » (un par preset du générateur courant, rien pour le pylône) ; noms par convention `gen-preset-<générateur>-<id>` (FR/EN, testés).
+
+### Conséquences
+- « Relancer » après un preset tire **tous** les paramètres non verrouillés : le style est perdu sauf si l'utilisateur verrouille (ex. la coque). Un « Relancer dans le style » (plages par style) est noté en suite possible.
+- Les valeurs sont choisies à l'œil ; changer un preset ne casse aucun fichier (les projets stockent les paramètres, pas le preset).
+

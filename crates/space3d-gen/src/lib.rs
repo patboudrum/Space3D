@@ -13,12 +13,16 @@
 //! Ship v2 (P3.4): panels, windows, antennas, navigation lights and engine glow; faces carry a
 //! [`Surface`] label the editor turns into materials.
 //!
+//! Ship style presets (P3.5): [`presets_for`] and [`Recipe::with_preset`] switch the ship to a
+//! named look (military, cargo, sleek, alien) by setting its parameters.
+//!
 //! Headless and deterministic (CLAUDE.md): randomness comes only from [`GenRng`].
 
 mod generator;
 mod greeble_parts;
 mod params;
 mod parts;
+mod preset;
 mod pylon;
 mod recipe;
 mod rng;
@@ -33,6 +37,7 @@ pub use generator::{GenError, Generator, find, generators};
 pub use greeble_parts::GreebleStyle;
 pub use params::{ParamDef, ParamError, ParamKind, ParamValue, Params};
 pub use parts::MeshBuilder;
+pub use preset::{Preset, presets, presets_for};
 pub use recipe::Recipe;
 pub use rng::GenRng;
 pub use scatter::{MAX_PARTS, ScatterParams, Scattered, scatter};

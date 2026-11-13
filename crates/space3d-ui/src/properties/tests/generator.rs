@@ -1,6 +1,8 @@
 //! The Generator section of the Properties panel, driven by simulated clicks and drags.
 
-use space3d_core::{ParamKind, ParamValue, Recipe, SetGenerated, generate_mesh, generators};
+use space3d_core::{
+    ParamKind, ParamValue, Recipe, SetGenerated, generate_mesh, generators, presets_for,
+};
 
 use super::*;
 
@@ -179,6 +181,78 @@ fn undo_and_redo_of_an_edit_keep_the_mesh_in_step_with_the_recipe() {
     h.history.undo(&mut h.scene).unwrap();
     assert!(h.frame(vec![]).is_empty());
     assert_eq!(recipe(&h).params.int("tiers"), 5);
+}
+
+/// A harness whose selected object is a default ship.
+fn ship() -> Harness {
+    space3d_i18n::set_language(Language::En);
+    let mut h = Harness::cube(vec![]);
+    let recipe = Recipe::new("ship", 4).unwrap();
+    let id = h.scene.allocate_id();
+    let mesh = generate_mesh(&recipe).unwrap();
+    let add =
+        AddNode::new(id, "Ship", NodeKind::Mesh(PrimitiveKind::Cube)).with_generated(recipe, mesh);
+    h.history.execute(&mut h.scene, add).unwrap();
+    h.node = id;
+    h
+}
+
+#[test]
+fn style_buttons_exist_for_the_ship_only() {
+    let mut h = ship();
+    h.frame(vec![]);
+    h.frame(vec![]);
+    for preset in presets_for("ship") {
+        assert!(
+            has(&h, &format!("gen-preset-{}", preset.id)),
+            "{}",
+            preset.id
+        );
+    }
+    let mut h = pylon();
+    h.frame(vec![]);
+    h.frame(vec![]);
+    assert!(
+        !h.panel
+            .marks
+            .iter()
+            .any(|(n, _)| n.starts_with("gen-preset-"))
+    );
+}
+
+#[test]
+fn a_style_button_sends_one_request_that_undo_takes_back() {
+    let mut h = ship();
+    let before = recipe(&h);
+    for preset in presets_for("ship") {
+        let at = h.centre(&format!("gen-preset-{}", preset.id));
+        let sent = only_set(&h.click(at));
+        assert_eq!(
+            sent,
+            before.with_preset(preset.id).unwrap(),
+            "{}",
+            preset.id
+        );
+        assert_eq!(sent.seed, before.seed);
+        assert_eq!(recipe(&h), sent, "applied");
+        h.history.undo(&mut h.scene).unwrap();
+        assert_eq!(recipe(&h), before);
+        assert!(h.frame(vec![]).is_empty());
+    }
+}
+
+#[test]
+fn every_preset_is_translated() {
+    for language in Language::ALL {
+        space3d_i18n::set_language(language);
+        for preset in space3d_core::presets_for("ship") {
+            let key = preset.label_key();
+            assert_ne!(space3d_i18n::t(&key), key, "{language:?}");
+        }
+        for key in ["gen-style", "gen-style-hint"] {
+            assert_ne!(space3d_i18n::t(key), key, "{language:?}");
+        }
+    }
 }
 
 #[test]

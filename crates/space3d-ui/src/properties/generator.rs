@@ -6,7 +6,7 @@
 //! is one undo step (the object is rebuilt then, not while dragging).
 
 use egui::{Button, ComboBox, DragValue, RichText, Ui};
-use space3d_core::{Node, ParamDef, ParamKind, ParamValue, Recipe};
+use space3d_core::{Node, ParamDef, ParamKind, ParamValue, Recipe, presets_for};
 
 use super::{Outcome, PropertiesPanel};
 use crate::outliner::EditRequest;
@@ -46,6 +46,24 @@ impl PropertiesPanel {
         );
         ui.add_space(4.0);
 
+        let styles: Vec<_> = presets_for(&recipe.generator).collect();
+        if !styles.is_empty() {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(text(GenText::Style))
+                    .on_hover_text(text(GenText::StyleHint));
+                for preset in styles {
+                    let button = ui.add(Button::new(strings::preset_label(preset)));
+                    self.mark(&format!("gen-preset-{}", preset.id), &button);
+                    if button.clicked() {
+                        match recipe.with_preset(preset.id) {
+                            Ok(next) => recipe = next,
+                            Err(err) => tracing::error!("style preset failed: {err}"),
+                        }
+                        out.commit = true;
+                    }
+                }
+            });
+        }
         ui.horizontal(|ui| {
             ui.label(text(GenText::Seed))
                 .on_hover_text(text(GenText::SeedHint));

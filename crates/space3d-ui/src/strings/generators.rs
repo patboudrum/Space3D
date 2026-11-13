@@ -4,7 +4,7 @@
 //! the schema (see `space3d_gen::ParamDef::label_key`), so adding a generator only means adding
 //! its keys to the `.ftl` files; a test checks that none is missing.
 
-use space3d_core::{ParamDef, Surface};
+use space3d_core::{ParamDef, Preset, Surface};
 use space3d_i18n::{t, t_args};
 
 /// A Generator-section text in the current language.
@@ -12,6 +12,8 @@ use space3d_i18n::{t, t_args};
 pub enum GenText {
     Title,
     Hint,
+    Style,
+    StyleHint,
     Seed,
     SeedHint,
     Reroll,
@@ -24,6 +26,8 @@ pub fn generator_text(text: GenText) -> String {
     t(match text {
         GenText::Title => "gen-title",
         GenText::Hint => "gen-hint",
+        GenText::Style => "gen-style",
+        GenText::StyleHint => "gen-style-hint",
         GenText::Seed => "gen-seed",
         GenText::SeedHint => "gen-seed-hint",
         GenText::Reroll => "gen-reroll",
@@ -59,4 +63,9 @@ pub fn option_label(generator: &str, def: &ParamDef, option: &str) -> String {
 /// Shown instead of the section when the recipe names a generator this build lacks.
 pub fn unknown_generator(id: &str) -> String {
     t_args("gen-unknown", &[("id", id)])
+}
+
+/// Name of a style preset.
+pub fn preset_label(preset: &Preset) -> String {
+    t(&preset.label_key())
 }
