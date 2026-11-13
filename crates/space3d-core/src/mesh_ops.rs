@@ -4,6 +4,7 @@
 //! into a new [`SharedMesh`] that a [`SetMesh`](crate::SetMesh) command can install.
 
 use glam::DMat4;
+use space3d_gen::{ScatterParams, scatter};
 use space3d_mesh::{FaceId, RegionMode, bevel_edges, extrude_faces, inset_faces};
 
 use crate::scene::{NodeId, Scene, SceneError};
@@ -86,4 +87,38 @@ pub fn transform_face(
         .with_moved_vertices(&mesh.face_vertices(face), |p| delta.transform_point3(p))
         .map_err(|e| SceneError::MeshEdit(e.to_string()))?;
     Ok(SharedMesh::new(moved))
+}
+
+/// Result of [`scatter_greebles`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct GreebleEdit {
+    /// The mesh with its parts, ready for [`SetMesh`](crate::SetMesh).
+    pub mesh: SharedMesh,
+    /// How many parts were placed.
+    pub parts: usize,
+}
+
+/// Scatters kitbash parts on `face` of mesh node `node` (on every face when `face` is `None`).
+/// The scene is not modified. The original faces keep their indices, so the face selection and
+/// per-face materials stay valid.
+pub fn scatter_greebles(
+    scene: &Scene,
+    node: NodeId,
+    face: Option<u32>,
+    params: &ScatterParams,
+) -> Result<GreebleEdit, SceneError> {
+    let mesh = scene
+        .node(node)
+        .ok_or(SceneError::NotFound(node))?
+        .base_mesh()
+        .ok_or(SceneError::NotAMesh(node))?;
+    let faces: Vec<usize> = match face {
+        Some(face) => vec![face as usize],
+        None => (0..mesh.face_count()).collect(),
+    };
+    let out = scatter(mesh, &faces, params).map_err(|e| SceneError::Generation(e.to_string()))?;
+    Ok(GreebleEdit {
+        mesh: SharedMesh::new(out.mesh),
+        parts: out.parts,
+    })
 }

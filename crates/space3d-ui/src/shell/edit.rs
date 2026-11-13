@@ -4,7 +4,8 @@ use glam::DVec3;
 use space3d_core::{
     AddMaterial, AddNode, AssignMaterial, BooleanNodes, Material, MaterialId, NodeKind,
     RemoveMaterial, RemoveNode, RenameNode, ReparentNode, SceneError, SetGenerated, SetMaterial,
-    SetMesh, SetModifiers, SetTransform, Transform, edit_face, generate_mesh, transform_face,
+    SetMesh, SetModifiers, SetTransform, Transform, edit_face, generate_mesh, scatter_greebles,
+    transform_face,
 };
 
 use space3d_core::{PrimitiveKind, Recipe};
@@ -137,6 +138,15 @@ impl Shell {
                 }
                 Err(err) => Err(err),
             },
+            EditRequest::Scatter { node, face, params } => {
+                match scatter_greebles(scene, node, face, &params) {
+                    Ok(edit) => {
+                        tracing::info!("scattered {} parts", edit.parts);
+                        self.history.execute(scene, SetMesh::new(node, edit.mesh))
+                    }
+                    Err(err) => Err(err),
+                }
+            }
             EditRequest::Add { kind, parent } => {
                 let id = scene.allocate_id();
                 let command = AddNode::new(id, strings::node_kind_name(kind), kind)

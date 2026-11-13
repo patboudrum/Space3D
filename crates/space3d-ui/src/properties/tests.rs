@@ -12,6 +12,7 @@ use super::*;
 
 mod boolean;
 mod generator;
+mod greebles;
 mod materials;
 
 struct Harness {
@@ -137,6 +138,13 @@ impl Harness {
                             &mut self.scene,
                             space3d_core::SetGenerated::new(*node, recipe.clone(), mesh),
                         )
+                        .unwrap();
+                }
+                EditRequest::Scatter { node, face, params } => {
+                    let edit =
+                        space3d_core::scatter_greebles(&self.scene, *node, *face, params).unwrap();
+                    self.history
+                        .execute(&mut self.scene, SetMesh::new(*node, edit.mesh))
                         .unwrap();
                 }
                 EditRequest::RemoveMaterial(id) => self

@@ -5,17 +5,23 @@
 //! function. A [`Recipe`] bundles the generator id, seed, parameters and the re-roll locks; the
 //! editor stores it on the scene node and builds its parameter panel from the schema.
 //!
+//! Greebles (P3.2): [`scatter`] adds kitbash parts ([`GreebleStyle`]) on chosen faces of a mesh.
+//!
 //! Headless and deterministic (CLAUDE.md): randomness comes only from [`GenRng`].
 
 mod generator;
+mod greeble_parts;
 mod params;
 mod parts;
 mod pylon;
 mod recipe;
 mod rng;
+mod scatter;
 
 pub use generator::{GenError, Generator, find, generators};
+pub use greeble_parts::GreebleStyle;
 pub use params::{ParamDef, ParamError, ParamKind, ParamValue, Params};
 pub use parts::MeshBuilder;
 pub use recipe::Recipe;
 pub use rng::GenRng;
+pub use scatter::{MAX_PARTS, ScatterParams, Scattered, scatter};

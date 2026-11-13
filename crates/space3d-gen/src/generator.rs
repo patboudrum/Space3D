@@ -22,6 +22,17 @@ pub enum GenError {
     /// The recipe itself is inconsistent (e.g. it locks a parameter that does not exist).
     #[error("invalid recipe: {0}")]
     Recipe(String),
+    /// A scatter was asked for something impossible (no face, bad numbers).
+    #[error("invalid scatter: {0}")]
+    Scatter(String),
+    /// A scatter would create more parts than allowed.
+    #[error("{count} parts requested, the maximum is {max}")]
+    TooManyParts {
+        /// Parts the request would create (estimate).
+        count: usize,
+        /// The limit.
+        max: usize,
+    },
 }
 
 /// A seeded, parametric model builder.

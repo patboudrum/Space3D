@@ -31,7 +31,7 @@ pub use material::{
     UV_SCALE_RANGE,
 };
 pub use material_commands::{AddMaterial, AssignMaterial, RemoveMaterial, SetMaterial};
-pub use mesh_ops::{MeshEdit, MeshOp, edit_face, transform_face};
+pub use mesh_ops::{GreebleEdit, MeshEdit, MeshOp, edit_face, scatter_greebles, transform_face};
 pub use modifiers::{Evaluated, evaluate_modifiers};
 pub use pick::{Pick, Ray, pick};
 pub use primitive::PrimitiveKind;
@@ -42,6 +42,7 @@ pub use project::{
 pub use scene::{Node, NodeId, NodeKind, Scene, SceneError, Subtree, Transform};
 pub use shared_mesh::SharedMesh;
 pub use space3d_gen::{Generator, ParamDef, ParamKind, ParamValue, Params, Recipe, generators};
+pub use space3d_gen::{GreebleStyle, MAX_PARTS, ScatterParams};
 pub use space3d_mesh::{
     ArrayParams, Axis, BooleanOp, HalfEdgeMesh, MAX_ARRAY_COUNT, MeshError, MirrorParams, Modifier,
     ModifierKind,

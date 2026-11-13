@@ -17,6 +17,7 @@ use crate::theme;
 
 mod boolean;
 mod generator;
+mod greebles;
 mod materials;
 
 /// State of the panel between frames.
@@ -28,6 +29,8 @@ pub(crate) struct PropertiesPanel {
     boolean: boolean::BooleanChoice,
     /// Recipe being edited by a drag or typing, not yet sent.
     gen_draft: Option<(NodeId, space3d_core::Recipe)>,
+    /// What the Greebles section is set to.
+    greebles: greebles::GreebleChoice,
     /// Material being edited by a drag or typing, not yet recorded.
     material_draft: Option<(space3d_core::MaterialId, space3d_core::Material)>,
     /// Where the widgets of the last frame were (tests click on them).
@@ -105,6 +108,9 @@ impl PropertiesPanel {
             ui.add_space(6.0);
             ui.separator();
             self.modifiers(ui, node, requests);
+            ui.add_space(6.0);
+            ui.separator();
+            self.greebles(ui, node, face, requests);
             ui.add_space(6.0);
             ui.separator();
             self.boolean(ui, scene, node, requests);

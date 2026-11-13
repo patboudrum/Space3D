@@ -353,3 +353,27 @@ P3.1 pose la base de tous les générateurs (greebles, vaisseaux, bâtiments, vi
 - Le maillage généré est de la géométrie ordinaire : un booléen ou une extrusion fonctionne, mais le détache de son générateur. Les coques qui se recoupent (ailettes du pylône dans leur étage) sont acceptées par le noyau, **pas** par le booléen (face dégénérée constatée).
 - Pas d'aperçu pendant le glissement, pas de génération hors du thread UI (le pylône prend quelques ms ; à revoir avec les villes de P3.7).
 - Les positions passent par `sin`/`cos` de la libm (cylindres) : l'égalité binaire entre OS n'est pas garantie pour ces primitives (cf. ADR-0009) ; les tests figés comparent avec une tolérance.
+
+---
+
+## ADR-0017 — Greebles : scatter déterministe de pièces sur les faces, résultat = géométrie ordinaire
+
+- **Date** : 2026-11-12
+- **Statut** : Accepté (aucune dépendance ajoutée)
+
+### Contexte
+P3.2 : semer des pièces de détail (greebles / kitbash) sur les faces choisies, avec densité, échelle, style et seed. L'éditeur ne sélectionne qu'**une face à la fois** ; la sélection multiple n'existe pas encore.
+
+### Décision
+- **`scatter(maillage, faces, ScatterParams)`** dans `space3d-gen` : fonction pure (même entrées ⇒ même maillage). Chaque face tire dans son **propre sous-flux** (`fork("face", index)`), donc ce qui tombe sur la face 3 ne dépend pas des autres faces choisies ; la liste de faces est triée et dédoublonnée.
+- **Bibliothèque de pièces** (`greeble_parts.rs`) : bloc, empilement, tuyau (bride + collier), grille (dalle + lamelles), antenne ; chaque pièce repose sur `y = 0` et pousse vers `+y`. Un **style** (`Mixte`, `Blocs`, `Tuyaux`, `Grilles`, `Antennes`) est une liste pondérée de pièces.
+- **Placement** : nombre = aire × densité (partie fractionnaire tirée au sort), point uniforme par aire (éventail de triangles), rejet si le disque d'emprise déborde du contour ou touche une pièce déjà posée (16 essais, puis abandon : une face trop petite reçoit moins de pièces, jamais de pièce qui dépasse). Pièce orientée sur la normale, lacet aléatoire, enfoncée de 2 % de sa taille. Garde-fou : plus de `MAX_PARTS` = 10 000 pièces estimées ⇒ refus avec message.
+- **Résultat = coques supplémentaires ajoutées après les faces d'origine** (`MeshBuilder`) : **les indices des faces d'origine ne bougent pas** (sélection, matériaux par face restent valides). Les pièces n'ont pas de matériau propre : elles héritent de celui de l'objet.
+- **Dans la scène** : `scatter_greebles` (core, ne modifie pas la scène) → installé par `SetMesh` = **un pas d'annulation** ; il détache donc le générateur de l'objet (règle d'ADR-0016). Les réglages ne sont **pas stockés** dans le projet : le maillage est l'état, le scatter est une opération (comme extrusion / booléen).
+- **UI** : section « Greebles » du panneau Propriétés (portée face choisie / tout l'objet, style, densité, tailles min/max, graine, « Semer »). La graine avance de 1 après chaque application, pour que deux clics ne superposent pas des pièces identiques.
+
+### Conséquences
+- Pas d'aperçu avant application ni de relance d'un scatter déjà appliqué (annuler puis changer la graine).
+- Une face ne reçoit des pièces que si elle est assez grande : un contour concave ou non plan est géré au mieux (test point-dans-polygone dans le plan de la normale moyenne).
+- Les pièces se recoupent éventuellement avec le reste de l'objet (autres faces proches d'une arête : la marge ne tient compte que de la face courante) ; elles ne sont pas soudées à l'objet, donc un booléen ultérieur peut les refuser (cf. ADR-0016).
+- Sélection multiple de faces = futur chantier de l'éditeur ; `scatter` accepte déjà une liste de faces.

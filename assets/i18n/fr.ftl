@@ -212,3 +212,24 @@ gen-pylon-shape-box = Boîte
 gen-pylon-shape-round = Rond
 gen-pylon-shape-mixed = Mixte
 gen-pylon-fins = Ailettes
+
+# Greebles / kitbash (P3.2)
+greeble-title = Greebles
+greeble-hint = Sème des pièces (boîtes, tuyaux, grilles, antennes) sur la surface. Même graine + mêmes réglages = même résultat ; la graine avance après chaque application.
+greeble-face = Face choisie
+greeble-face-hint = Seulement sur la face sélectionnée dans le viewport (mode Face)
+greeble-whole = Tout l'objet
+greeble-whole-hint = Sur toutes les faces de l'objet
+greeble-style = Style
+greeble-density = Densité
+greeble-density-hint = Nombre moyen de pièces par unité d'aire
+greeble-min-size = Taille min
+greeble-max-size = Taille max
+greeble-size-hint = Largeur d'une pièce, en unités locales de l'objet
+greeble-seed = Graine
+greeble-apply = Semer
+greeble-style-mixed = Mixte
+greeble-style-blocks = Blocs
+greeble-style-pipes = Tuyaux
+greeble-style-vents = Grilles
+greeble-style-antennas = Antennes

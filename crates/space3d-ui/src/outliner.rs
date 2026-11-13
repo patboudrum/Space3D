@@ -98,6 +98,15 @@ pub(crate) enum EditRequest {
         /// Distance, thickness or width, in the node's local units.
         amount: f64,
     },
+    /// Scatter kitbash parts on a face (or on the whole object) of a mesh node (one undo-able step).
+    Scatter {
+        /// The edited node.
+        node: NodeId,
+        /// Face to scatter on, `None` for every face.
+        face: Option<u32>,
+        /// What and how much.
+        params: space3d_core::ScatterParams,
+    },
     /// Create a material and assign it to `target` if there is one (one undo-able step).
     AddMaterial(Option<MaterialTarget>),
     /// Give a material new parameters (one undo-able step).

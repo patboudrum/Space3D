@@ -9,10 +9,12 @@ use space3d_i18n::{t, t_args};
 use crate::workspace::{Panel, Workspace};
 
 mod generators;
+mod greebles;
 mod materials;
 pub use generators::{
     GenText, generator_name, generator_text, option_label, param_label, unknown_generator,
 };
+pub use greebles::{GreebleText, greeble_style, greeble_text};
 pub use materials::{MatText, face_slot, material, new_name, uses};
 
 /// Label of a workspace tab in the top bar.

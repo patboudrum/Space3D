@@ -212,3 +212,24 @@ gen-pylon-shape-box = Box
 gen-pylon-shape-round = Round
 gen-pylon-shape-mixed = Mixed
 gen-pylon-fins = Fins
+
+# Greebles / kitbash (P3.2)
+greeble-title = Greebles
+greeble-hint = Scatters parts (boxes, pipes, vents, antennas) over the surface. Same seed + same settings = same result; the seed advances after each use.
+greeble-face = Selected face
+greeble-face-hint = Only on the face selected in the viewport (Face mode)
+greeble-whole = Whole object
+greeble-whole-hint = On every face of the object
+greeble-style = Style
+greeble-density = Density
+greeble-density-hint = Average number of parts per unit of area
+greeble-min-size = Min size
+greeble-max-size = Max size
+greeble-size-hint = Width of a part, in the object's local units
+greeble-seed = Seed
+greeble-apply = Scatter
+greeble-style-mixed = Mixed
+greeble-style-blocks = Blocks
+greeble-style-pipes = Pipes
+greeble-style-vents = Vents
+greeble-style-antennas = Antennas
