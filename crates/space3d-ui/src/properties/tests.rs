@@ -14,6 +14,7 @@ mod boolean;
 mod generator;
 mod greebles;
 mod materials;
+mod planet;
 mod world;
 
 struct Harness {
@@ -148,6 +149,13 @@ impl Harness {
                 EditRequest::SetWorld(world) => self
                     .history
                     .execute(&mut self.scene, space3d_core::SetWorld::new(*world))
+                    .unwrap(),
+                EditRequest::SetPlanet(node, planet) => self
+                    .history
+                    .execute(
+                        &mut self.scene,
+                        space3d_core::SetPlanet::new(*node, *planet),
+                    )
                     .unwrap(),
                 EditRequest::Scatter { node, face, params } => {
                     let edit =

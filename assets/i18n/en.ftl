@@ -337,3 +337,32 @@ world-palette = Palette
 world-palette-hint = The three colours the nebula blends between
 world-light = Sky light
 world-light-hint = How strongly the sky lights the objects (1 = as it looks, 0 = none)
+
+# Planets (P4.2)
+cmd-scene-set-planet = Edit the planet
+menu-planets = Planets
+planet-kind-terrestrial = Terrestrial planet
+planet-kind-gas = Gas giant
+planet-kind-ice = Ice planet
+planet-title = Planet
+planet-hint = A procedural planet. Its radius is the object's scale: resize it with the gizmo.
+planet-kind = Type
+planet-kind-hint = Changing the type restores the usual colours of that type
+planet-seed = Seed
+planet-seed-hint = Same seed + same settings = same planet, on every machine
+planet-reroll = Re-roll
+planet-reroll-hint = New seed and new colours; the other settings stay
+planet-scale = Detail size
+planet-scale-hint = Size of continents, bands or plates (higher = smaller)
+planet-relief-terrestrial = Relief
+planet-relief-gas = Turbulence
+planet-relief-ice = Relief
+planet-coverage-terrestrial = Oceans
+planet-coverage-gas = Storms
+planet-coverage-ice = Cracks
+planet-caps = Polar caps
+planet-caps-hint = Size of the ice caps at the poles
+planet-palette = Colours
+planet-palette-terrestrial = Ocean, lowland, highland
+planet-palette-gas = Light band, dark band, storm
+planet-palette-ice = Ice, cracks, frost

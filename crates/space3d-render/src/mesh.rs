@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use glam::{DMat3, DMat4, DVec3};
 use space3d_mesh::FlatMesh;
+use space3d_spacekit::PlanetParams;
 use wgpu::{VertexAttribute, VertexBufferLayout, VertexFormat, VertexStepMode};
 
 /// Identifies an uploaded mesh (chosen by the caller, e.g. one key per primitive kind).
@@ -47,8 +48,9 @@ pub const VERTEX_LAYOUT: VertexBufferLayout<'static> = VertexBufferLayout {
     ],
 };
 
-/// Size in bytes of one [`object_bytes`] block: `mat4` + three `vec4` + two `vec4`.
-pub const OBJECT_SIZE: u64 = (16 + 12 + 4 + 4) * 4;
+/// Size in bytes of one [`object_bytes`] block: `mat4` + three `vec4` + two `vec4` + five `vec4`
+/// of planet data.
+pub const OBJECT_SIZE: u64 = (16 + 12 + 4 + 4 + 20) * 4;
 
 /// One mesh instance to draw.
 #[derive(Debug, Clone, PartialEq)]
@@ -67,6 +69,9 @@ pub struct DrawObject {
     /// Palette index of every face of the source mesh, for objects that paint faces differently
     /// (faces past the end use `material`). `None` = the whole object uses `material`.
     pub face_materials: Option<Arc<[u32]>>,
+    /// Draw as a procedural planet of this kind instead of `mesh` (the node's scale is its
+    /// radius). The renderer uses its own smooth sphere; `mesh` is ignored.
+    pub planet: Option<PlanetParams>,
 }
 
 impl DrawObject {
@@ -79,6 +84,7 @@ impl DrawObject {
             face: None,
             material: 0,
             face_materials: None,
+            planet: None,
         }
     }
 }
@@ -124,7 +130,23 @@ pub fn object_bytes(
     ]);
     let mut bytes = f32_bytes(&f);
     bytes.extend(u32_bytes(&[object.material, face_table.0, face_table.1, 0]));
+    bytes.extend(f32_bytes(&planet_block(object.planet.as_ref())));
     bytes
+}
+
+/// The planet part of the object block: `(kind, seed offset)`, `(scale, relief, coverage, caps)`
+/// and the three palette colours; all zero for an ordinary mesh.
+fn planet_block(planet: Option<&PlanetParams>) -> [f32; 20] {
+    let mut block = [0.0; 20];
+    if let Some(p) = planet {
+        let [x, y, z] = p.seed_offset();
+        block[..4].copy_from_slice(&[p.kind.shader_code() as f32, x, y, z]);
+        block[4..8].copy_from_slice(&[p.scale, p.relief, p.coverage, p.caps]);
+        for (i, colour) in p.palette.iter().enumerate() {
+            block[8 + 4 * i..11 + 4 * i].copy_from_slice(colour);
+        }
+    }
+    block
 }
 
 /// Little-endian bytes of `f32` values (GPU upload without `unsafe`).

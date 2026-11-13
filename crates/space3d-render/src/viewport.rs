@@ -20,7 +20,7 @@ use crate::instances::{InstanceBatch, InstanceBuffer, InstanceStats, prepare};
 use crate::material::{MaterialBuffers, MaterialParams};
 use crate::mesh::{DrawObject, MeshKey, OBJECT_SIZE, object_bytes};
 use crate::pipelines::Pipelines;
-use space3d_mesh::FlatMesh;
+use space3d_mesh::{FlatMesh, primitives};
 use space3d_spacekit::WorldParams;
 
 /// Format rendered into (sRGB: the GPU gamma-encodes on write).
@@ -29,6 +29,9 @@ pub const COLOR_FORMAT: TextureFormat = TextureFormat::Rgba8UnormSrgb;
 pub const DISPLAY_FORMAT: TextureFormat = TextureFormat::Rgba8Unorm;
 /// Reversed-Z depth buffer: cleared to 0 (far), nearer fragments have larger values.
 pub const DEPTH_FORMAT: TextureFormat = TextureFormat::Depth32Float;
+
+/// Key of the smooth sphere every planet is drawn on (reserved: callers' keys stay below `2^63`).
+pub const PLANET_MESH: MeshKey = 1 << 63;
 
 /// Linear clear colour, close to the UI's deepest background.
 const CLEAR: wgpu::Color = wgpu::Color {
@@ -92,13 +95,17 @@ impl ViewportRenderer {
         let slot_stride = OBJECT_SIZE.div_ceil(alignment) * alignment;
         let slots = Self::make_slots(device, &pipelines, slot_stride, 16);
         let material_buffers = MaterialBuffers::new(device, &pipelines.material_layout);
+        let mut meshes = HashMap::new();
+        if let Ok(sphere) = primitives::uv_sphere(1.0, 96, 48) {
+            meshes.insert(PLANET_MESH, GpuMesh::upload(device, &sphere.flat_mesh()));
+        }
         Self {
             device: device.clone(),
             queue: queue.clone(),
             globals,
             globals_bind,
             pipelines,
-            meshes: HashMap::new(),
+            meshes,
             materials: Vec::new(),
             world: WorldParams::default(),
             material_buffers,
@@ -171,8 +178,10 @@ impl ViewportRenderer {
     }
 
     /// Frees the GPU buffers of every uploaded mesh for which `keep` returns `false`.
+    /// The planet sphere is always kept.
     pub fn retain_meshes(&mut self, keep: impl Fn(MeshKey) -> bool) {
-        self.meshes.retain(|&key, _| keep(key));
+        self.meshes
+            .retain(|&key, _| key == PLANET_MESH || keep(key));
     }
 
     /// Current target size in pixels, if any.
@@ -265,7 +274,14 @@ impl ViewportRenderer {
 
         let drawable: Vec<(&DrawObject, &GpuMesh)> = objects
             .iter()
-            .filter_map(|o| self.meshes.get(&o.mesh).map(|m| (o, m)))
+            .filter_map(|o| {
+                let key = if o.planet.is_some() {
+                    PLANET_MESH
+                } else {
+                    o.mesh
+                };
+                self.meshes.get(&key).map(|m| (o, m))
+            })
             .collect();
         let prepared = prepare(batches, &self.meshes, &View::new(camera, target.size));
         // The mesh and box proxy of every instanced draw, in draw order.
@@ -356,15 +372,15 @@ impl ViewportRenderer {
             pass.draw(0..3, 0..1);
             pass.set_bind_group(2, self.material_buffers.bind_group(), &[]);
             for outline in [false, true] {
-                pass.set_pipeline(if outline {
-                    &self.pipelines.outline
-                } else {
-                    &self.pipelines.mesh
-                });
                 for (i, (object, mesh)) in drawable.iter().enumerate() {
                     if outline && !object.selected {
                         continue;
                     }
+                    pass.set_pipeline(match (outline, object.planet.is_some()) {
+                        (true, _) => &self.pipelines.outline,
+                        (false, true) => &self.pipelines.planet,
+                        (false, false) => &self.pipelines.mesh,
+                    });
                     let offset = u32::try_from(i * stride).expect("object offset fits u32");
                     pass.set_bind_group(1, &self.slots.bind_group, &[offset]);
                     pass.set_vertex_buffer(0, mesh.vertices.slice(..));

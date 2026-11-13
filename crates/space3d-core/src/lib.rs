@@ -14,6 +14,7 @@ mod material_commands;
 mod mesh_ops;
 mod modifiers;
 mod pick;
+mod planet_command;
 mod primitive;
 mod project;
 mod scene;
@@ -36,6 +37,7 @@ pub use material_commands::{AddMaterial, AssignMaterial, RemoveMaterial, SetMate
 pub use mesh_ops::{GreebleEdit, MeshEdit, MeshOp, edit_face, scatter_greebles, transform_face};
 pub use modifiers::{Evaluated, evaluate_modifiers};
 pub use pick::{Pick, Ray, pick};
+pub use planet_command::SetPlanet;
 pub use primitive::PrimitiveKind;
 pub use project::{
     MIN_SUPPORTED_VERSION, PROJECT_FORMAT, PROJECT_VERSION, ProjectError, scene_from_json,
@@ -51,6 +53,7 @@ pub use space3d_mesh::{
     ArrayParams, Axis, BooleanOp, HalfEdgeMesh, MAX_ARRAY_COUNT, MeshError, MirrorParams, Modifier,
     ModifierKind,
 };
+pub use space3d_spacekit::{PlanetError, PlanetKind, PlanetParams, PlanetSurface, planet_surface};
 pub use space3d_spacekit::{WorldError, WorldLight, WorldParams, lighting};
 pub use surface_style::GeneratedMesh;
 pub use world_command::SetWorld;

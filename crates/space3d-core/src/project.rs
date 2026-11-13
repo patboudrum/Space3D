@@ -5,7 +5,7 @@
 //! Layout of a file (pretty-printed JSON, UTF-8):
 //!
 //! ```json
-//! { "format": "space3d-project", "version": 7, "app_version": "0.1.0",
+//! { "format": "space3d-project", "version": 8, "app_version": "0.1.0",
 //!   "scene": { "next_id": 3, "nodes": [ { "id": 0, "parent": null, ... } ] } }
 //! ```
 //!
@@ -32,7 +32,7 @@ use crate::shared_mesh::SharedMesh;
 /// Value of the `format` field of every project file.
 pub const PROJECT_FORMAT: &str = "space3d-project";
 /// Version written by this build.
-pub const PROJECT_VERSION: u32 = 7;
+pub const PROJECT_VERSION: u32 = 8;
 /// Oldest version this build can still read (older ones are rejected, see [`ProjectError::TooOld`]).
 pub const MIN_SUPPORTED_VERSION: u32 = 1;
 
@@ -85,7 +85,9 @@ type Migration = fn(&mut Value) -> Result<(), String>;
 
 /// `MIGRATIONS[i]` upgrades version `MIN_SUPPORTED_VERSION + i` to the next one.
 /// One function per format change.
-const MIGRATIONS: &[Migration] = &[v1_to_v2, v2_to_v3, v3_to_v4, v4_to_v5, v5_to_v6, v6_to_v7];
+const MIGRATIONS: &[Migration] = &[
+    v1_to_v2, v2_to_v3, v3_to_v4, v4_to_v5, v5_to_v6, v6_to_v7, v7_to_v8,
+];
 
 /// Version 2 added the optional `mesh` field of a node (an edited mesh). Version 1 documents are
 /// valid version 2 documents as they are.
@@ -122,6 +124,12 @@ fn v5_to_v6(_doc: &mut Value) -> Result<(), String> {
 /// Version 7 added the scene's `world` (starfield and nebula). Version 6 documents are valid
 /// version 7 documents as they are: a missing `world` means the default one.
 fn v6_to_v7(_doc: &mut Value) -> Result<(), String> {
+    Ok(())
+}
+
+/// Version 8 added the optional `planet` of a node. Version 7 documents are valid version 8
+/// documents as they are.
+fn v7_to_v8(_doc: &mut Value) -> Result<(), String> {
     Ok(())
 }
 
@@ -180,6 +188,9 @@ struct NodeDoc {
     /// Materials the generator's surface labels turned into (format version 6).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     surface_materials: Vec<SurfaceDoc>,
+    /// A procedural planet on a sphere node (format version 8).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    planet: Option<PlanetDoc>,
 }
 
 /// An edited mesh as polygons: positions and faces (vertex indices, counter-clockwise).
@@ -271,6 +282,7 @@ pub fn scene_to_json(scene: &Scene) -> Result<String, ProjectError> {
                 .collect(),
             generator: node.generator.clone(),
             surface_materials: surface_doc::to_doc(&node.surface_materials),
+            planet: node.planet.as_ref().map(PlanetDoc::from_planet),
         });
     }
     let file = File {
@@ -421,6 +433,15 @@ fn build_scene(data: SceneDoc) -> Result<Scene, ProjectError> {
             }
             node.surface_materials = surface_doc::from_doc(&scene, n.id, &n.surface_materials)?;
         }
+        if let Some(doc) = &n.planet {
+            if !matches!(kind, NodeKind::Mesh(PrimitiveKind::Sphere)) {
+                return Err(ProjectError::Invalid(format!(
+                    "node {} is a planet but not a sphere",
+                    n.id
+                )));
+            }
+            node.planet = Some(doc.to_planet(n.id)?);
+        }
         node.transform = Transform {
             translation: DVec3::from_array(n.translation),
             rotation,
@@ -466,8 +487,10 @@ fn assign_materials(scene: &Scene, node: &mut Node, doc: &NodeDoc) -> Result<(),
 
 mod material_doc;
 mod modifier_doc;
+mod planet_doc;
 mod surface_doc;
 mod world_doc;
+use planet_doc::PlanetDoc;
 use surface_doc::SurfaceDoc;
 use world_doc::WorldDoc;
 

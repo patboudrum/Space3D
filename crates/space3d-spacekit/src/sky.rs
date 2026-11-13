@@ -22,11 +22,11 @@ fn smooth(t: f32) -> f32 {
     t * t * (3.0 - 2.0 * t)
 }
 
-fn mix(a: f32, b: f32, t: f32) -> f32 {
+pub(crate) fn mix(a: f32, b: f32, t: f32) -> f32 {
     a + (b - a) * t
 }
 
-fn smoothstep(lo: f32, hi: f32, x: f32) -> f32 {
+pub(crate) fn smoothstep(lo: f32, hi: f32, x: f32) -> f32 {
     smooth(((x - lo) / (hi - lo)).clamp(0.0, 1.0))
 }
 
@@ -43,7 +43,7 @@ pub fn value_noise(p: [f32; 3]) -> f32 {
 }
 
 /// Five octaves of [`value_noise`], normalised to `[0, 1]`.
-fn fbm(p: [f32; 3]) -> f32 {
+pub(crate) fn fbm(p: [f32; 3]) -> f32 {
     let (mut sum, mut amp, mut freq, mut norm) = (0.0, 0.5, 1.0, 0.0);
     for _ in 0..5 {
         sum += amp * value_noise(p.map(|c| c * freq));

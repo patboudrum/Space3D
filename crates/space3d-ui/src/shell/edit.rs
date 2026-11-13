@@ -4,11 +4,11 @@ use glam::DVec3;
 use space3d_core::{
     AddMaterial, AddNode, AssignMaterial, BooleanNodes, Material, MaterialId, NodeKind,
     RemoveMaterial, RemoveNode, RenameNode, ReparentNode, SceneError, SetGenerated, SetMaterial,
-    SetMesh, SetModifiers, SetTransform, SetWorld, Transform, WorldParams, edit_face,
+    SetMesh, SetModifiers, SetPlanet, SetTransform, SetWorld, Transform, WorldParams, edit_face,
     generate_mesh, scatter_greebles, transform_face,
 };
 
-use space3d_core::{PrimitiveKind, Recipe};
+use space3d_core::{PlanetParams, PrimitiveKind, Recipe};
 
 use super::Shell;
 use crate::outliner::EditRequest;
@@ -78,6 +78,32 @@ impl Shell {
             EditRequest::PreviewWorld(world) => {
                 self.world_preview = Some(world);
                 return;
+            }
+            EditRequest::PreviewPlanet(node, planet) => {
+                self.planet_preview = Some((node, planet));
+                return;
+            }
+            EditRequest::SetPlanet(node, planet) => {
+                self.planet_preview = None;
+                self.history.execute(scene, SetPlanet::new(node, planet))
+            }
+            EditRequest::AddPlanet { kind, parent } => {
+                let id = scene.allocate_id();
+                let planet = PlanetParams::new(kind, default_seed(id));
+                let command = AddNode::new(
+                    id,
+                    strings::planet_kind_name(kind),
+                    NodeKind::Mesh(PrimitiveKind::Sphere),
+                )
+                .under(parent)
+                .with_planet(planet)
+                .with_transform(planet_transform(parent.is_none()));
+                let result = self.history.execute(scene, command);
+                if result.is_ok() {
+                    self.selection = Some(id);
+                    self.face = None;
+                }
+                result
             }
             EditRequest::SetWorld(world) => {
                 self.world_preview = None;
@@ -219,6 +245,7 @@ impl Shell {
         self.face_preview = None;
         self.material_preview = None;
         self.world_preview = None;
+        self.planet_preview = None;
     }
 
     /// Reports a failed edit (log + status bar) and drops a selection that no longer exists.
@@ -246,13 +273,20 @@ impl Shell {
 
     /// Mesh nodes to draw in the 3D viewport (with the live gizmo preview applied).
     pub fn scene_objects(&self) -> Vec<SceneObject> {
-        scene_objects::collect(
+        let mut objects = scene_objects::collect(
             &self.scene,
             self.selection,
             self.face,
             self.preview,
             &self.face_preview,
-        )
+        );
+        if let Some((node, planet)) = self.planet_preview {
+            objects
+                .iter_mut()
+                .filter(|o| o.node == node)
+                .for_each(|o| o.planet = Some(planet));
+        }
+        objects
     }
 
     /// City nodes whose buildings the viewport draws by instancing.
@@ -289,6 +323,19 @@ impl Shell {
 fn default_seed(id: space3d_core::NodeId) -> u64 {
     // Fibonacci hashing spreads consecutive ids over the whole 64-bit range.
     id.raw().wrapping_add(1).wrapping_mul(0x9E37_79B9_7F4A_7C15)
+}
+
+/// Radius of a new planet, in scene units (the node's scale).
+const NEW_PLANET_RADIUS: f64 = 1.5;
+
+/// Where a new planet starts: scaled to its radius, resting on the ground plane at the top level.
+fn planet_transform(at_top_level: bool) -> Transform {
+    let height = if at_top_level { NEW_PLANET_RADIUS } else { 0.0 };
+    Transform {
+        translation: DVec3::new(0.0, height, 0.0),
+        scale: DVec3::splat(NEW_PLANET_RADIUS),
+        ..Transform::IDENTITY
+    }
 }
 
 /// Where a new node starts: meshes rest on the ground plane when added at the top level.

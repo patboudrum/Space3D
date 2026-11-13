@@ -337,3 +337,32 @@ world-palette = Palette
 world-palette-hint = Les trois couleurs entre lesquelles la nébuleuse se fond
 world-light = Éclairage du ciel
 world-light-hint = Force avec laquelle le ciel éclaire les objets (1 = comme il se voit, 0 = aucun)
+
+# Planètes (P4.2)
+cmd-scene-set-planet = Modifier la planète
+menu-planets = Planètes
+planet-kind-terrestrial = Planète tellurique
+planet-kind-gas = Géante gazeuse
+planet-kind-ice = Planète de glace
+planet-title = Planète
+planet-hint = Une planète procédurale. Son rayon est l'échelle de l'objet : redimensionnez-la avec le manipulateur.
+planet-kind = Type
+planet-kind-hint = Changer de type rétablit les couleurs habituelles de ce type
+planet-seed = Graine
+planet-seed-hint = Même graine + mêmes réglages = même planète, sur toutes les machines
+planet-reroll = Relancer
+planet-reroll-hint = Nouvelle graine et nouvelles couleurs ; les autres réglages restent
+planet-scale = Taille des détails
+planet-scale-hint = Taille des continents, des bandes ou des plaques (plus haut = plus petit)
+planet-relief-terrestrial = Relief
+planet-relief-gas = Turbulence
+planet-relief-ice = Relief
+planet-coverage-terrestrial = Océans
+planet-coverage-gas = Tempêtes
+planet-coverage-ice = Fissures
+planet-caps = Calottes polaires
+planet-caps-hint = Taille des calottes de glace aux pôles
+planet-palette = Couleurs
+planet-palette-terrestrial = Océan, plaines, hauteurs
+planet-palette-gas = Bande claire, bande sombre, tempête
+planet-palette-ice = Glace, fissures, givre

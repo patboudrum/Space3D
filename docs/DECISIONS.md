@@ -549,3 +549,27 @@ P4.1 : un fond spatial (champ d'étoiles + nébuleuse) dont la palette, la grain
 - Le ciel est dessiné par le temps réel seulement : le path tracer (Step 6) devra le réutiliser comme environnement (il a déjà `nebula_color` côté CPU).
 - Les étoiles proches d'un bord de cellule sont écartées (marge 12 %) pour ne pas être coupées : un zoom très large peut en faire apparaître / disparaître quelques-unes.
 
+
+
+## ADR-0026 — Planètes : une sphère dessinée par un shader procédural
+
+- **Date** : 2026-11-13
+- **Statut** : Accepté (aucune dépendance externe ajoutée ; format projet v8)
+
+### Contexte
+P4.2 : des planètes terrestres, gazeuses et glacées, éditables, qui devront ensuite recevoir atmosphère et nuages (P4.3), anneaux et lunes (P4.4), et se voir de très loin comme de très près (P4.7).
+
+### Décision
+- **Une planète est une fonction de la direction** depuis son centre : `planet_surface(&PlanetParams, dir) → { albedo, roughness, height }`, dans `space3d-spacekit` (référence CPU) et `shaders/planet.wgsl` (miroir GPU). Pas de maillage de terrain : la résolution ne dépend pas du nombre de faces et le relief est rendu par **perturbation de normale** (différences finies sur la hauteur), pas par déplacement de géométrie. Le bruit (valeur 3D à hachage entier, fbm 5 octaves) est celui du ciel, extrait dans `shaders/noise.wgsl` (partagé) ; `sky.rs` l'expose à `planet.rs`.
+- **Trois types** (`PlanetKind`), mêmes réglages : `scale` (taille des détails), `relief`, `coverage`, `caps`, trois couleurs, graine. Leur sens dépend du type — terrestre : océans / hauteur / calottes, couleurs océan-plaine-sommet ; gazeuse : tempêtes / turbulence des bandes, couleurs bande claire-sombre-tempête ; glace : fissures / relief, couleurs glace-fissure-givre. `PlanetParams::new(kind, seed)` donne l'aspect habituel, `reroll()` une nouvelle graine et les couleurs du type tournées autour de l'axe gris (déterministe).
+- **Dans la scène** : un nœud **sphère** (`PrimitiveKind::Sphere`) avec `Node::planet: Option<PlanetParams>`. Sélection, gizmo, contour, hiérarchie, annulation, sauvegarde viennent gratuitement ; le **rayon est l'échelle du nœud**. Une planète neuve a un rayon de 1,5 (cadrage par défaut de la caméra) et pose sur le sol. `AddNode::with_planet` (refus si pas un maillage ou valeur hors bornes), `SetPlanet` (un pas d'annulation ; refus si le nœud n'est pas une planète).
+- **Rendu** : `DrawObject::planet` → le renderer ignore le maillage du nœud et dessine **sa propre sphère lisse** (96 × 48, clé réservée `PLANET_MESH`) avec le pipeline `planet` (même disposition que le maillage, entrées `vs_planet` / `fs_planet`). Les paramètres passent dans le bloc objet (5 `vec4` de plus, 224 octets < 256). L'éclairage est le même que celui des maillages (fonction `shade` extraite de `fs_main`) : ciel du monde, Blinn-Phong ; l'océan et la glace sont brillants.
+- **Format v8** : champ optionnel `planet` du nœud (`kind` + réglages, tous optionnels sauf le type ; refusé si le type est inconnu, une valeur hors bornes ou le nœud n'est pas une sphère). Un fichier v7 est lu tel quel.
+- **UI** : Ajouter → **Planètes** (3 entrées) ; section « Planète » du panneau Propriétés (type, graine + Relancer, 3 réglages + calottes pour le terrestre, 3 couleurs) avec **aperçu en direct** (`PreviewPlanet`) puis un seul `SetPlanet` au relâchement ; sur une planète, les outils de maillage (matériaux, modificateurs, greebles, booléen) sont masqués. Changer de type garde la graine et rétablit les couleurs du type.
+
+### Conséquences
+- Le relief n'altère pas la silhouette (c'est une sphère parfaite) ; les montagnes ne se voient qu'à l'éclairage rasant. Un relief géométrique viendra, si besoin, avec les grandes échelles (P4.7).
+- Les sommets de la sphère de planète sont envoyés avec la direction en variable (pas de dérivées) : le motif est net à toute distance, mais pas filtré (scintillement possible quand une planète est très lointaine et très détaillée ; `scale` bas l'atténue).
+- Une planète n'utilise pas les matériaux de la scène (pas de `material`, pas de face peinte) ; modifier son maillage à la main (gizmo en mode Face) est possible mais invisible tant que c'est une planète.
+- Atmosphère, nuages, lumières de ville, anneaux et lunes ne sont pas là (P4.3 / P4.4) ; la planète ne projette ni ne reçoit d'ombre.
+- Le path tracer (Step 6) devra utiliser `planet_surface` comme texture procédurale ; l'égalité CPU / GPU est à l'arrondi flottant près (testée < 6/255 pour la gazeuse).

@@ -40,7 +40,7 @@ Phases marquées *(ajoutée)* : détail non précisé dans le prompt initial, à
 
 ## Step 4 — Space kit (`step-4-spacekit`)
 - [x] **P4.1** Champ d'étoiles + nébuleuse procédurale (shader monde). DoD : palette/seed/densité/glow éditables ; sert d'éclairage. *(ADR-0025 ; `WorldParams` + `SetWorld`, shader `sky.wgsl`, éclairage ambiant/principal tiré du ciel, projet v7, section « Monde »)*
-- [ ] **P4.2** Planètes (surface). DoD : terrestre/gazeuse/glace.
+- [x] **P4.2** Planètes (surface). DoD : terrestre/gazeuse/glace. *(ADR-0026 ; `PlanetParams` + `planet_surface`, shader `planet.wgsl`, `Node::planet` + `SetPlanet`, projet v8, menu Ajouter → Planètes, section « Planète »)*
 - [ ] **P4.3** Atmosphères + nuages (+ lumières de ville côté nuit). DoD : halo atmosphérique correct.
 - [ ] **P4.4** Anneaux + lunes. DoD : anneaux type Saturne avec ombres.
 - [ ] **P4.5** Champs d'astéroïdes / ceintures. DoD : instanciation fluide.

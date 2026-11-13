@@ -9,6 +9,11 @@ struct Object {
     nrm2: vec4<f32>,
     params: vec4<f32>,  // x = selected (0/1), y = highlighted face (-1 = none), z = open surface (0/1)
     slots: vec4<u32>,   // x = material index, y = offset in `face_materials`, z = its length
+    planet0: vec4<f32>, // x = planet kind (0 = not a planet), yzw = seed offset
+    planet1: vec4<f32>, // x = scale, y = relief, z = coverage, w = polar caps
+    pal0: vec4<f32>,    // planet palette (rgb)
+    pal1: vec4<f32>,
+    pal2: vec4<f32>,
 }
 
 struct Material {
@@ -92,12 +97,26 @@ fn material_of_face(face: u32) -> Material {
     return materials[index];
 }
 
+// Blinn-Phong with the sky's ambient and key light, shared by meshes and planets.
+fn shade(n: vec3<f32>, albedo: vec3<f32>, metallic: f32, roughness: f32, rel: vec3<f32>) -> vec3<f32> {
+    let l = normalize(g.light.xyz);
+    let v = normalize(-rel);
+    let ndl = max(dot(n, l), 0.0);
+    let ambient = mix(g.ambient_down.rgb, g.ambient_up.rgb, n.y * 0.5 + 0.5);
+    let light = g.key_color.rgb;
+    let diffuse_color = albedo * (1.0 - metallic);
+    let specular_color = mix(vec3<f32>(0.04), albedo, metallic);
+    let shininess = clamp(2.0 / (roughness * roughness * roughness * roughness) - 2.0, 1.0, 512.0);
+    let half_dir = normalize(l + v);
+    let highlight = pow(max(dot(n, half_dir), 0.0), shininess) * (shininess + 8.0) / 25.13 * ndl;
+    return diffuse_color * (ambient + ndl * light)
+        + specular_color * (ambient * 0.6 + highlight * light);
+}
+
 @fragment
 fn fs_main(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
     // Open meshes (planes) are seen from behind too: light the side that faces the viewer.
     let n = normalize(select(-in.normal, in.normal, front));
-    let l = normalize(g.light.xyz);
-    let v = normalize(-in.rel);
     let m = material_of_face(in.face);
     let metallic = clamp(m.base.w, 0.0, 1.0);
     let roughness = clamp(m.params.x, 0.05, 1.0);
@@ -112,18 +131,7 @@ fn fs_main(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f
         albedo = mix(albedo, vec3<f32>(0.80, 0.52, 0.28), 0.18);
     }
 
-    let ndl = max(dot(n, l), 0.0);
-    let ambient = mix(g.ambient_down.rgb, g.ambient_up.rgb, n.y * 0.5 + 0.5);
-    let light = g.key_color.rgb;
-    let diffuse_color = albedo * (1.0 - metallic);
-    let specular_color = mix(vec3<f32>(0.04), albedo, metallic);
-    let shininess = clamp(2.0 / (roughness * roughness * roughness * roughness) - 2.0, 1.0, 512.0);
-    let half_dir = normalize(l + v);
-    let highlight = pow(max(dot(n, half_dir), 0.0), shininess) * (shininess + 8.0) / 25.13 * ndl;
-
-    var rgb = diffuse_color * (ambient + ndl * light)
-        + specular_color * (ambient * 0.6 + highlight * light)
-        + m.emission.rgb * m.emission.w;
+    var rgb = shade(n, albedo, metallic, roughness, in.rel) + m.emission.rgb * m.emission.w;
     if i32(in.face) == i32(obj.params.y) {
         rgb = mix(rgb, vec3<f32>(1.0, 0.55, 0.12), 0.75);
     }

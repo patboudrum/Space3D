@@ -23,6 +23,7 @@ mod generator;
 mod greebles;
 mod materials;
 mod outcome;
+mod planet;
 mod world;
 
 /// State of the panel between frames.
@@ -40,6 +41,8 @@ pub(crate) struct PropertiesPanel {
     material_draft: Option<(space3d_core::MaterialId, space3d_core::Material)>,
     /// World being edited by a drag or typing, not yet recorded.
     world_draft: Option<space3d_core::WorldParams>,
+    /// Planet being edited by a drag or typing, not yet recorded.
+    planet_draft: Option<(NodeId, space3d_core::PlanetParams)>,
     /// Where the widgets of the last frame were (tests click on them).
     #[cfg(test)]
     pub(crate) marks: Vec<(String, egui::Rect)>,
@@ -79,6 +82,19 @@ impl PropertiesPanel {
             dim_centered(ui, strings::properties(PropText::NotAMesh));
             return;
         }
+        if node.planet.is_some() {
+            // A planet is drawn by its shader: mesh tools (materials, modifiers...) do not apply.
+            self.draft = None;
+            self.gen_draft = None;
+            self.flush_material(scene, requests);
+            ScrollArea::vertical().show(ui, |ui| {
+                ui.label(RichText::new(&node.name).strong().size(15.0));
+                ui.add_space(6.0);
+                self.planet(ui, node, requests);
+            });
+            return;
+        }
+        self.planet_draft = None;
         ScrollArea::vertical().show(ui, |ui| {
             ui.label(RichText::new(&node.name).strong().size(15.0));
             ui.add_space(6.0);

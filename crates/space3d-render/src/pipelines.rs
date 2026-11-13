@@ -22,6 +22,8 @@ pub(crate) struct Pipelines {
     pub outline: RenderPipeline,
     /// Like `mesh`, with a per-instance model matrix.
     pub instanced: RenderPipeline,
+    /// Procedural planets on a sphere mesh.
+    pub planet: RenderPipeline,
 }
 
 fn uniform_layout(device: &Device, label: &str, dynamic: bool) -> BindGroupLayout {
@@ -95,15 +97,23 @@ fn build(device: &Device, spec: Spec) -> RenderPipeline {
 impl Pipelines {
     pub fn new(device: &Device) -> Self {
         let common = include_str!("../../../shaders/viewport_common.wgsl");
-        let module = |label, body: &str| {
+        let noise = include_str!("../../../shaders/noise.wgsl");
+        let module = |label, parts: &[&str]| {
             device.create_shader_module(ShaderModuleDescriptor {
                 label: Some(label),
-                source: ShaderSource::Wgsl(format!("{common}\n{body}").into()),
+                source: ShaderSource::Wgsl(format!("{common}\n{}", parts.join("\n")).into()),
             })
         };
-        let sky_module = module("sky", include_str!("../../../shaders/sky.wgsl"));
-        let grid_module = module("grid", include_str!("../../../shaders/grid.wgsl"));
-        let mesh_module = module("mesh_lit", include_str!("../../../shaders/mesh_lit.wgsl"));
+        let sky_module = module("sky", &[noise, include_str!("../../../shaders/sky.wgsl")]);
+        let grid_module = module("grid", &[include_str!("../../../shaders/grid.wgsl")]);
+        let mesh_module = module(
+            "mesh_lit",
+            &[
+                noise,
+                include_str!("../../../shaders/mesh_lit.wgsl"),
+                include_str!("../../../shaders/planet.wgsl"),
+            ],
+        );
 
         let globals_layout = uniform_layout(device, "viewport_globals_layout", false);
         let object_layout = uniform_layout(device, "viewport_object_layout", true);
@@ -197,6 +207,20 @@ impl Pipelines {
                 cull: None,
             },
         );
+        let planet = build(
+            device,
+            Spec {
+                label: "planet",
+                module: &mesh_module,
+                entries: ("vs_planet", "fs_planet"),
+                layout: &mesh_layout,
+                vertex_buffers: &[Some(VERTEX_LAYOUT)],
+                depth_write: true,
+                depth_compare: CompareFunction::Greater,
+                blend: None,
+                cull: None,
+            },
+        );
         Self {
             globals_layout,
             object_layout,
@@ -206,6 +230,7 @@ impl Pipelines {
             mesh,
             outline,
             instanced,
+            planet,
         }
     }
 }

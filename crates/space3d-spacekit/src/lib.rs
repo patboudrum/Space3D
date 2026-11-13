@@ -4,8 +4,10 @@
 //! (`shaders/sky.wgsl`) mirrors the noise of [`sky`] so the CPU can light a scene with the very
 //! sky the viewport shows.
 
+mod planet;
 mod sky;
 mod world;
 
+pub use planet::{PlanetError, PlanetKind, PlanetParams, PlanetSurface, planet_surface};
 pub use sky::{WorldLight, lighting, nebula_color, value_noise};
 pub use world::{WorldError, WorldParams};

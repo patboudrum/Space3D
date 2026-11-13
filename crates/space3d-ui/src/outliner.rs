@@ -32,6 +32,15 @@ pub(crate) enum EditRequest {
         node: NodeId,
         recipe: space3d_core::Recipe,
     },
+    /// Create a planet of this kind under `parent`, with default settings.
+    AddPlanet {
+        kind: space3d_core::PlanetKind,
+        parent: Option<NodeId>,
+    },
+    /// Show these planet settings while they are being edited; nothing is recorded.
+    PreviewPlanet(NodeId, space3d_core::PlanetParams),
+    /// Replace the settings of a planet (one undo step).
+    SetPlanet(NodeId, space3d_core::PlanetParams),
     /// Show this world (starfield, nebula, light) while it is being edited; nothing is recorded.
     PreviewWorld(space3d_core::WorldParams),
     /// Replace the world of the scene (one undo step).
@@ -286,6 +295,14 @@ pub(crate) fn add_menu(ui: &mut Ui, parent: Option<NodeId>, out: &mut Vec<EditRe
         }
     }
     ui.separator();
+    ui.menu_button(strings::menu_planets(), |ui| {
+        for kind in space3d_core::PlanetKind::ALL {
+            if ui.button(strings::planet_kind_name(kind)).clicked() {
+                out.push(EditRequest::AddPlanet { kind, parent });
+                ui.close();
+            }
+        }
+    });
     ui.menu_button(strings::menu_generators(), |ui| {
         for generator in space3d_core::generators() {
             if ui.button(strings::generator_name(generator.id())).clicked() {

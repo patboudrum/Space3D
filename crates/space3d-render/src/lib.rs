@@ -16,4 +16,4 @@ pub use camera::Camera;
 pub use instances::{Instance, InstanceBatch, InstanceStats, LodLevel};
 pub use material::MaterialParams;
 pub use mesh::{DrawObject, MeshKey};
-pub use viewport::{COLOR_FORMAT, DEPTH_FORMAT, DISPLAY_FORMAT, ViewportRenderer};
+pub use viewport::{COLOR_FORMAT, DEPTH_FORMAT, DISPLAY_FORMAT, PLANET_MESH, ViewportRenderer};

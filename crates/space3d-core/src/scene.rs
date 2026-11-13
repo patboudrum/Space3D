@@ -10,7 +10,7 @@ use thiserror::Error;
 
 use space3d_gen::{Recipe, Surface};
 use space3d_mesh::{HalfEdgeMesh, Modifier};
-use space3d_spacekit::WorldParams;
+use space3d_spacekit::{PlanetParams, WorldParams};
 
 use crate::material::{Material, MaterialId};
 use crate::modifiers::{Evaluated, evaluate_modifiers};
@@ -118,6 +118,10 @@ pub struct Node {
     /// generated. Objects drawn apart from their mesh (a city's buildings) look their materials
     /// up here; renaming a material does not break the link.
     pub surface_materials: Vec<(Surface, MaterialId)>,
+    /// Set on a sphere node that is a procedural planet: the viewport draws the planet instead of
+    /// the mesh (which stays the sphere that selection and the gizmo use). The radius is the
+    /// node's scale.
+    pub planet: Option<PlanetParams>,
 }
 
 impl Node {
@@ -137,6 +141,7 @@ impl Node {
             face_materials: BTreeMap::new(),
             generator: None,
             surface_materials: Vec::new(),
+            planet: None,
         }
     }
 
@@ -227,6 +232,12 @@ pub enum SceneError {
     /// The world parameters are out of range (message from the check).
     #[error("invalid world: {0}")]
     InvalidWorld(String),
+    /// The planet parameters are out of range (message from the check).
+    #[error("invalid planet: {0}")]
+    InvalidPlanet(String),
+    /// The node is not a planet, so it has no planet to edit.
+    #[error("node {} is not a planet", .0.raw())]
+    NotAPlanet(NodeId),
     /// The material does not exist (any more).
     #[error("material {0} not found")]
     MaterialNotFound(u32),

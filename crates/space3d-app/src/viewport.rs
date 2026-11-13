@@ -107,6 +107,7 @@ impl ViewportBridge {
                     selected: object.selected,
                     face: object.face,
                     material: object_material,
+                    planet: object.planet,
                     face_materials: object.face_materials.as_ref().map(|faces| {
                         faces
                             .iter()

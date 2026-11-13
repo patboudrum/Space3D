@@ -2,6 +2,7 @@
 
 use space3d_gen::Recipe;
 use space3d_mesh::{Modifier, evaluate};
+use space3d_spacekit::PlanetParams;
 
 use crate::command::Command;
 use crate::modifiers::Evaluated;
@@ -18,6 +19,7 @@ pub struct AddNode {
     transform: Transform,
     parent: Option<NodeId>,
     generated: Option<(Recipe, GeneratedMesh)>,
+    planet: Option<PlanetParams>,
     styled: Styled,
 }
 
@@ -31,6 +33,7 @@ impl AddNode {
             transform: Transform::IDENTITY,
             parent: None,
             generated: None,
+            planet: None,
             styled: Styled::default(),
         }
     }
@@ -40,6 +43,14 @@ impl AddNode {
     /// it can be re-rolled. The node must be a mesh node.
     pub fn with_generated(mut self, recipe: Recipe, mesh: impl Into<GeneratedMesh>) -> Self {
         self.generated = Some((recipe, mesh.into()));
+        self
+    }
+
+    /// Makes the node a procedural planet. It must be a mesh node (a sphere, which stays the
+    /// shape selection and the gizmo use); refused when the command runs if a value is out of
+    /// range.
+    pub fn with_planet(mut self, planet: PlanetParams) -> Self {
+        self.planet = Some(planet);
         self
     }
 
@@ -64,6 +75,15 @@ impl Command for AddNode {
     fn apply(&mut self, scene: &mut Scene) -> Result<(), SceneError> {
         let mut node = Node::new(self.id, self.name.clone(), self.kind);
         node.transform = self.transform;
+        if let Some(planet) = self.planet {
+            if !matches!(self.kind, NodeKind::Mesh(_)) {
+                return Err(SceneError::NotAMesh(self.id));
+            }
+            planet
+                .validate()
+                .map_err(|e| SceneError::InvalidPlanet(e.to_string()))?;
+            node.planet = Some(planet);
+        }
         if let Some((recipe, generated)) = &self.generated {
             if !matches!(self.kind, NodeKind::Mesh(_)) {
                 return Err(SceneError::NotAMesh(self.id));
