@@ -5,7 +5,7 @@
 //! Layout of a file (pretty-printed JSON, UTF-8):
 //!
 //! ```json
-//! { "format": "space3d-project", "version": 8, "app_version": "0.1.0",
+//! { "format": "space3d-project", "version": 9, "app_version": "0.1.0",
 //!   "scene": { "next_id": 3, "nodes": [ { "id": 0, "parent": null, ... } ] } }
 //! ```
 //!
@@ -23,6 +23,7 @@ use space3d_gen::Recipe;
 use space3d_mesh::HalfEdgeMesh;
 
 use self::material_doc::MaterialDoc;
+use self::migrations::{MIGRATIONS, Migration};
 use self::modifier_doc::ModifierDoc;
 use crate::material::MaterialId;
 use crate::primitive::PrimitiveKind;
@@ -32,7 +33,7 @@ use crate::shared_mesh::SharedMesh;
 /// Value of the `format` field of every project file.
 pub const PROJECT_FORMAT: &str = "space3d-project";
 /// Version written by this build.
-pub const PROJECT_VERSION: u32 = 8;
+pub const PROJECT_VERSION: u32 = 9;
 /// Oldest version this build can still read (older ones are rejected, see [`ProjectError::TooOld`]).
 pub const MIN_SUPPORTED_VERSION: u32 = 1;
 
@@ -78,59 +79,6 @@ pub enum ProjectError {
     /// The scene holds a value JSON cannot represent (NaN or infinity).
     #[error("node {0} has a non-finite number in its transform or mesh")]
     NonFinite(u64),
-}
-
-/// Upgrades a document in place from version `N` to `N + 1`.
-type Migration = fn(&mut Value) -> Result<(), String>;
-
-/// `MIGRATIONS[i]` upgrades version `MIN_SUPPORTED_VERSION + i` to the next one.
-/// One function per format change.
-const MIGRATIONS: &[Migration] = &[
-    v1_to_v2, v2_to_v3, v3_to_v4, v4_to_v5, v5_to_v6, v6_to_v7, v7_to_v8,
-];
-
-/// Version 2 added the optional `mesh` field of a node (an edited mesh). Version 1 documents are
-/// valid version 2 documents as they are.
-fn v1_to_v2(_doc: &mut Value) -> Result<(), String> {
-    Ok(())
-}
-
-/// Version 3 added the optional `modifiers` list of a node. Version 2 documents are valid
-/// version 3 documents as they are.
-fn v2_to_v3(_doc: &mut Value) -> Result<(), String> {
-    Ok(())
-}
-
-/// Version 4 added the material library (`materials`, `next_material`) and the optional
-/// `material` / `face_materials` of a node. Version 3 documents are valid version 4 documents as
-/// they are.
-fn v3_to_v4(_doc: &mut Value) -> Result<(), String> {
-    Ok(())
-}
-
-/// Version 5 added the optional `generator` recipe of a node. Version 4 documents are valid
-/// version 5 documents as they are.
-fn v4_to_v5(_doc: &mut Value) -> Result<(), String> {
-    Ok(())
-}
-
-/// Version 6 added the `city` generator and the optional `surface_materials` of a node. Version 5
-/// documents are valid version 6 documents as they are (a version 5 build cannot read a city,
-/// hence the new version).
-fn v5_to_v6(_doc: &mut Value) -> Result<(), String> {
-    Ok(())
-}
-
-/// Version 7 added the scene's `world` (starfield and nebula). Version 6 documents are valid
-/// version 7 documents as they are: a missing `world` means the default one.
-fn v6_to_v7(_doc: &mut Value) -> Result<(), String> {
-    Ok(())
-}
-
-/// Version 8 added the optional `planet` of a node. Version 7 documents are valid version 8
-/// documents as they are.
-fn v7_to_v8(_doc: &mut Value) -> Result<(), String> {
-    Ok(())
 }
 
 #[derive(Serialize, Deserialize)]
@@ -486,6 +434,7 @@ fn assign_materials(scene: &Scene, node: &mut Node, doc: &NodeDoc) -> Result<(),
 }
 
 mod material_doc;
+mod migrations;
 mod modifier_doc;
 mod planet_doc;
 mod surface_doc;

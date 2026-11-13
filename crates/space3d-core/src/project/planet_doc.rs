@@ -1,4 +1,4 @@
-//! Storage of a planet node (format version 8).
+//! Storage of a planet node (format versions 8 and 9).
 
 use serde::{Deserialize, Serialize};
 use space3d_spacekit::{PlanetKind, PlanetParams};
@@ -22,6 +22,15 @@ pub(super) struct PlanetDoc {
     caps: Option<f32>,
     #[serde(default)]
     palette: Option<[[f32; 3]; 3]>,
+    /// Version 9.
+    #[serde(default)]
+    atmosphere: Option<f32>,
+    #[serde(default)]
+    atmosphere_color: Option<[f32; 3]>,
+    #[serde(default)]
+    clouds: Option<f32>,
+    #[serde(default)]
+    city_lights: Option<f32>,
 }
 
 impl PlanetDoc {
@@ -34,6 +43,10 @@ impl PlanetDoc {
             coverage: Some(p.coverage),
             caps: Some(p.caps),
             palette: Some(p.palette),
+            atmosphere: Some(p.atmosphere),
+            atmosphere_color: Some(p.atmosphere_color),
+            clouds: Some(p.clouds),
+            city_lights: Some(p.city_lights),
         }
     }
 
@@ -49,6 +62,10 @@ impl PlanetDoc {
             coverage: self.coverage.unwrap_or(base.coverage),
             caps: self.caps.unwrap_or(base.caps),
             palette: self.palette.unwrap_or(base.palette),
+            atmosphere: self.atmosphere.unwrap_or(base.atmosphere),
+            atmosphere_color: self.atmosphere_color.unwrap_or(base.atmosphere_color),
+            clouds: self.clouds.unwrap_or(base.clouds),
+            city_lights: self.city_lights.unwrap_or(base.city_lights),
             ..base
         };
         planet.validate().map_err(|e| invalid(e.to_string()))?;

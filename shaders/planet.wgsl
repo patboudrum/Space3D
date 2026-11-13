@@ -7,6 +7,7 @@ struct Surface {
     albedo: vec3<f32>,
     roughness: f32,
     height: f32,
+    city: f32,
 }
 
 fn shifted(p: vec3<f32>, k: f32, salt: f32) -> vec3<f32> {
@@ -37,6 +38,10 @@ fn terrestrial(dir: vec3<f32>) -> Surface {
     s.albedo = mix(ground, vec3<f32>(0.88, 0.91, 0.95), polar);
     s.roughness = mix(mix(0.15, 0.85, is_land), 0.55, polar);
     s.height = max(h - level, 0.0) / (1.0 - level) * (1.0 - polar * 0.7);
+    let urban = smoothstep(0.55, 0.7, fbm(q * 1.5 + 41.0));
+    let grain = 0.35 + 0.65 * smoothstep(0.45, 0.65, fbm(q * 14.0 + 53.0));
+    let lowland = 1.0 - smoothstep(0.3, 0.8, elev);
+    s.city = clamp(is_land * (1.0 - polar) * lowland * urban * grain * obj.planet2.z, 0.0, 1.0);
     return s;
 }
 
@@ -60,6 +65,7 @@ fn gas(dir: vec3<f32>) -> Surface {
     s.albedo = mix(body, obj.pal2.rgb, spot * 0.85);
     s.roughness = 0.75;
     s.height = 0.0;
+    s.city = 0.0;
     return s;
 }
 
@@ -77,6 +83,7 @@ fn ice(dir: vec3<f32>) -> Surface {
     s.albedo = mix(min(base * frost, vec3<f32>(1.0)), obj.pal1.rgb, crack * 0.9);
     s.roughness = mix(0.2, 0.5, crack);
     s.height = clamp(h * 0.6 - crack * 0.5 + 0.4, 0.0, 1.0);
+    s.city = 0.0;
     return s;
 }
 
@@ -89,6 +96,19 @@ fn planet_surface(dir: vec3<f32>) -> Surface {
         return ice(dir);
     }
     return terrestrial(dir);
+}
+
+// Clouds: mirror of `cloud_density` in `crates/space3d-spacekit/src/atmosphere.rs`.
+fn cloud_density(dir: vec3<f32>) -> f32 {
+    let clouds = obj.planet2.x;
+    if clouds <= 0.0 || i32(obj.planet0.x + 0.5) == 2 {
+        return 0.0;
+    }
+    let q = shifted(dir, obj.planet1.x * 1.4, 31.0);
+    let warp = (fbm(q * 0.7 + 9.0) - 0.5) * 3.0;
+    let n = fbm(q + vec3<f32>(warp));
+    let threshold = 0.64 - 0.30 * clouds;
+    return smoothstep(threshold, threshold + 0.18, n);
 }
 
 struct PlanetVsOut {
@@ -121,9 +141,22 @@ fn fs_planet(in: PlanetVsOut) -> @location(0) vec4<f32> {
     let slope = ((h1 - s.height) * t1 + (h2 - s.height) * t2) / e;
     let local = normalize(dir - slope * obj.planet1.y * 0.6);
     let n = normalize(world_normal(local));
-    var albedo = s.albedo;
+    let flat_n = normalize(world_normal(dir));
+    let l = normalize(g.light.xyz);
+    // Clouds shade the ground under them, offset towards the light, and hide the city lights.
+    let to_light = normalize(transpose(mat3x3<f32>(obj.model[0].xyz, obj.model[1].xyz, obj.model[2].xyz)) * l);
+    let cloud = cloud_density(dir);
+    var shadow = 0.0;
+    if obj.planet2.x > 0.0 {
+        shadow = cloud_density(normalize(dir + to_light * 0.04));
+    }
+    var albedo = s.albedo * (1.0 - 0.55 * shadow);
     if obj.params.x > 0.5 {
         albedo = mix(albedo, vec3<f32>(0.80, 0.52, 0.28), 0.18);
     }
-    return vec4<f32>(shade(n, albedo, 0.0, s.roughness, in.rel), 1.0);
+    let ground = shade(n, albedo, 0.0, s.roughness, in.rel);
+    let night = 1.0 - smoothstep(-0.02, 0.12, dot(flat_n, l));
+    let lights = vec3<f32>(1.0, 0.72, 0.38) * (2.0 * s.city * night);
+    let cloud_lit = shade(flat_n, vec3<f32>(0.95), 0.0, 0.9, in.rel);
+    return vec4<f32>(mix(ground + lights, cloud_lit, cloud), 1.0);
 }

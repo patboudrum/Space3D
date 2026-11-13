@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use glam::{DMat3, DMat4, DVec3};
 use space3d_mesh::FlatMesh;
-use space3d_spacekit::PlanetParams;
+use space3d_spacekit::{PlanetParams, atmosphere_shell};
 use wgpu::{VertexAttribute, VertexBufferLayout, VertexFormat, VertexStepMode};
 
 /// Identifies an uploaded mesh (chosen by the caller, e.g. one key per primitive kind).
@@ -48,9 +48,9 @@ pub const VERTEX_LAYOUT: VertexBufferLayout<'static> = VertexBufferLayout {
     ],
 };
 
-/// Size in bytes of one [`object_bytes`] block: `mat4` + three `vec4` + two `vec4` + five `vec4`
+/// Size in bytes of one [`object_bytes`] block: `mat4` + three `vec4` + two `vec4` + seven `vec4`
 /// of planet data.
-pub const OBJECT_SIZE: u64 = (16 + 12 + 4 + 4 + 20) * 4;
+pub const OBJECT_SIZE: u64 = (16 + 12 + 4 + 4 + 28) * 4;
 
 /// One mesh instance to draw.
 #[derive(Debug, Clone, PartialEq)]
@@ -134,10 +134,11 @@ pub fn object_bytes(
     bytes
 }
 
-/// The planet part of the object block: `(kind, seed offset)`, `(scale, relief, coverage, caps)`
-/// and the three palette colours; all zero for an ordinary mesh.
-fn planet_block(planet: Option<&PlanetParams>) -> [f32; 20] {
-    let mut block = [0.0; 20];
+/// The planet part of the object block: `(kind, seed offset)`, `(scale, relief, coverage, caps)`,
+/// the three palette colours, `(clouds, atmosphere, city lights, shell radius)` and the
+/// atmosphere colour; all zero for an ordinary mesh.
+fn planet_block(planet: Option<&PlanetParams>) -> [f32; 28] {
+    let mut block = [0.0; 28];
     if let Some(p) = planet {
         let [x, y, z] = p.seed_offset();
         block[..4].copy_from_slice(&[p.kind.shader_code() as f32, x, y, z]);
@@ -145,6 +146,9 @@ fn planet_block(planet: Option<&PlanetParams>) -> [f32; 20] {
         for (i, colour) in p.palette.iter().enumerate() {
             block[8 + 4 * i..11 + 4 * i].copy_from_slice(colour);
         }
+        let shell = atmosphere_shell(p.atmosphere);
+        block[20..24].copy_from_slice(&[p.clouds, p.atmosphere, p.city_lights, shell]);
+        block[24..27].copy_from_slice(&p.atmosphere_color);
     }
     block
 }

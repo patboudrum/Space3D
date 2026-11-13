@@ -397,6 +397,18 @@ impl ViewportRenderer {
                 pass.set_index_buffer(mesh.indices.slice(..), wgpu::IndexFormat::Uint32);
                 pass.draw_indexed(0..mesh.index_count, 0, 0..draw.count);
             }
+            // Atmospheres are blended over the finished planets (and under nothing nearer).
+            pass.set_pipeline(&self.pipelines.atmosphere);
+            for (i, (object, mesh)) in drawable.iter().enumerate() {
+                if object.planet.is_none_or(|p| p.atmosphere <= 0.0) {
+                    continue;
+                }
+                let offset = u32::try_from(i * stride).expect("object offset fits u32");
+                pass.set_bind_group(1, &self.slots.bind_group, &[offset]);
+                pass.set_vertex_buffer(0, mesh.vertices.slice(..));
+                pass.set_index_buffer(mesh.indices.slice(..), wgpu::IndexFormat::Uint32);
+                pass.draw_indexed(0..mesh.index_count, 0, 0..1);
+            }
             // The grid draws after opaque geometry so the depth test hides it behind objects.
             pass.set_pipeline(&self.pipelines.grid);
             pass.draw(0..3, 0..1);

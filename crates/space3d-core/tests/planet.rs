@@ -1,5 +1,5 @@
 //! Planets in the scene (P4.2): added with a node, edited by one undoable command, saved in
-//! format v8, and refused when inconsistent.
+//! format v9, and refused when inconsistent.
 
 use glam::DVec3;
 use serde_json::{Value, json};
@@ -17,6 +17,10 @@ fn custom() -> PlanetParams {
         relief: 0.8,
         coverage: 0.35,
         caps: 0.9,
+        atmosphere: 0.75,
+        atmosphere_color: [0.9, 0.4, 0.1],
+        clouds: 0.65,
+        city_lights: 0.85,
         palette: [[0.9, 0.1, 0.2], [0.1, 0.8, 0.3], [0.2, 0.3, 0.95]],
         ..PlanetParams::new(PlanetKind::Terrestrial, 0)
     }
@@ -133,7 +137,7 @@ fn adding_an_invalid_planet_or_a_planet_group_is_refused() {
 }
 
 #[test]
-fn the_project_round_trips_every_kind_in_format_v8() {
+fn the_project_round_trips_every_kind_in_format_v9() {
     for kind in PlanetKind::ALL {
         let params = PlanetParams {
             relief: 0.123,
@@ -143,7 +147,7 @@ fn the_project_round_trips_every_kind_in_format_v8() {
         let text = scene_to_json(&scene).unwrap();
         let doc: Value = serde_json::from_str(&text).unwrap();
         assert_eq!(doc["version"], PROJECT_VERSION);
-        assert_eq!(PROJECT_VERSION, 8);
+        assert_eq!(PROJECT_VERSION, 9);
         assert_eq!(doc["scene"]["nodes"][0]["planet"]["kind"], kind.id());
         let back = scene_from_json(&text).unwrap();
         assert_eq!(planet(&back, id), Some(params), "{kind:?}");
@@ -153,7 +157,7 @@ fn the_project_round_trips_every_kind_in_format_v8() {
 
 fn document(planet: Value, kind: &str) -> String {
     json!({
-        "format": "space3d-project", "version": 8,
+        "format": "space3d-project", "version": 9,
         "scene": { "next_id": 1, "nodes": [{
             "id": 0, "parent": null, "name": "P", "kind": kind,
             "translation": [0.0, 0.0, 0.0], "rotation": [0.0, 0.0, 0.0, 1.0],
@@ -189,6 +193,40 @@ fn a_partial_planet_gets_defaults_and_a_bad_one_is_refused() {
         "a planet must be a sphere"
     );
     assert!(invalid(json!({ "kind": "gas" }), "group"), "not a group");
+    assert!(
+        invalid(json!({ "kind": "gas", "atmosphere": 3.0 }), "sphere"),
+        "atmosphere out of range"
+    );
+    assert!(
+        invalid(json!({ "kind": "gas", "clouds": -1.0 }), "sphere"),
+        "clouds out of range"
+    );
+}
+
+#[test]
+fn a_version_8_planet_keeps_its_look_without_atmosphere() {
+    let (scene, _, id) = with_planet(custom());
+    let mut doc: Value = serde_json::from_str(&scene_to_json(&scene).unwrap()).unwrap();
+    doc["version"] = json!(8);
+    let node = doc["scene"]["nodes"][0]["planet"].as_object_mut().unwrap();
+    for field in ["atmosphere", "atmosphere_color", "clouds", "city_lights"] {
+        node.remove(field);
+    }
+    let back = scene_from_json(&doc.to_string()).unwrap();
+    let old = planet(&back, id).unwrap();
+    assert_eq!(
+        (old.atmosphere, old.clouds, old.city_lights),
+        (0.0, 0.0, 0.0),
+        "nothing new appears on an old planet"
+    );
+    assert_eq!(old.palette, custom().palette, "the rest is untouched");
+    // The same fields missing from a version 9 file mean the usual values of the kind.
+    doc["version"] = json!(9);
+    let fresh = planet(&scene_from_json(&doc.to_string()).unwrap(), id).unwrap();
+    assert_eq!(
+        fresh.atmosphere,
+        PlanetParams::new(PlanetKind::Terrestrial, 0).atmosphere
+    );
 }
 
 #[test]

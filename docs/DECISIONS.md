@@ -573,3 +573,26 @@ P4.2 : des planètes terrestres, gazeuses et glacées, éditables, qui devront e
 - Une planète n'utilise pas les matériaux de la scène (pas de `material`, pas de face peinte) ; modifier son maillage à la main (gizmo en mode Face) est possible mais invisible tant que c'est une planète.
 - Atmosphère, nuages, lumières de ville, anneaux et lunes ne sont pas là (P4.3 / P4.4) ; la planète ne projette ni ne reçoit d'ombre.
 - Le path tracer (Step 6) devra utiliser `planet_surface` comme texture procédurale ; l'égalité CPU / GPU est à l'arrondi flottant près (testée < 6/255 pour la gazeuse).
+
+
+## ADR-0027 — Atmosphères, nuages et lumières de ville des planètes
+
+- **Date** : 2026-11-13
+- **Statut** : Accepté (aucune dépendance externe ajoutée ; format projet v9)
+
+### Contexte
+P4.3 : donner aux planètes de P4.2 un halo atmosphérique correct, des nuages et des villes éclairées côté nuit, sans maillage de plus ni texture.
+
+### Décision
+- **Paramètres** dans `PlanetParams` : `atmosphere` (épaisseur / densité, 0 = aucune), `atmosphere_color`, `clouds` (couverture, ignorée par la géante gazeuse dont les bandes sont déjà des nuages), `city_lights` (terrestre seulement). Valeurs d'une planète neuve selon le type (`PlanetKind::base_atmosphere`) ; `reroll` ne les touche pas.
+- **Nuages** : fonction de la direction comme la surface — `cloud_density` (référence CPU, `space3d-spacekit/src/atmosphere.rs`) et son miroir WGSL dans `planet.wgsl` : fbm déformé par un fbm plus lent, seuil lié à `clouds`. Dans `fs_planet` : nuage blanc éclairé (normale lisse) mélangé sur le sol, **ombre portée** du nuage sur le sol (même fonction échantillonnée un peu vers la lumière, 55 % d'assombrissement), villes masquées par les nuages.
+- **Villes** : `PlanetSurface::city` (0..1, déjà multiplié par `city_lights`) = terre ferme × hors calottes × basses terres × taches (fbm) × grain fin. Le shader l'allume seulement côté nuit (`smoothstep` sur `n·L` de la normale lisse), teinte chaude, jamais sous un nuage.
+- **Halo** : pipeline `atmosphere` (`shaders/atmosphere.wgsl`) sur une **coquille** = la sphère de la planète mise à l'échelle `atmosphere_shell(a) = 1,04 + 0,16·a` (échelle faite dans le vertex shader, pas de matrice de plus). Le fragment ne se sert de la géométrie que comme masque : il lance le rayon de la caméra contre la coquille et le globe (analytique), puis l'intègre en 14 pas — densité `exp(-5·alt)·(1-alt)`, diffusion simple de la lumière principale du monde (phase ≈ Rayleigh, face éclairée jusqu'un peu après le terminateur, rougeoiement au terminateur), transmittance. Sortie en **alpha prémultiplié** (couleur = lumière diffusée, alpha = 1 − transmittance) ; test de profondeur contre la scène sans écriture ; dessiné après les objets opaques, avant la grille.
+- **Bloc objet** : 224 → 256 octets (`planet2` = nuages / atmosphère / villes / rayon de coquille, `atmo` = couleur), toujours ≤ au pas d'alignement des uniformes dynamiques.
+- **Format v9** : champs optionnels `atmosphere`, `atmosphere_color`, `clouds`, `city_lights` du `planet`. **Migration 8 → 9** : une planète enregistrée avant reçoit 0 pour les trois réglages (elle garde l'aspect qu'elle avait) ; un champ absent d'un fichier v9 vaut la valeur habituelle du type. `project.rs` : migrations déplacées dans `project/migrations.rs`.
+- **UI** : dans la section « Planète » — Atmosphère, couleur de l'atmosphère, Nuages (sauf gazeuse), Lumières des villes (terrestre) ; même aperçu en direct et un seul `SetPlanet` au relâchement.
+
+### Conséquences
+- Le halo n'est dessiné que **vue de l'extérieur** de la coquille (faces avant) : caméra dans l'atmosphère = pas de halo (à traiter avec les grandes échelles, P4.7). Pas de diffusion multiple ni d'ombre de la planète sur son propre halo (le terminateur est un dégradé), pas de halo sur les nuages ni de nuages qui dépassent de la silhouette.
+- Les nuages sont peints sur la surface (pas de parallaxe, pas de silhouette) ; la lumière des villes ne passe pas dans le path tracer avant le Step 6 (il devra réutiliser `planet_surface`, `cloud_density` et la même loi de halo).
+- Coût : jusqu'à 3 fbm de plus par pixel de planète (nuage, ombre) + 14 pas de halo ; non mesuré sur GPU lent.

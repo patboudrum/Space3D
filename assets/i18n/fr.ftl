@@ -366,3 +366,10 @@ planet-palette = Couleurs
 planet-palette-terrestrial = Océan, plaines, hauteurs
 planet-palette-gas = Bande claire, bande sombre, tempête
 planet-palette-ice = Glace, fissures, givre
+planet-atmosphere = Atmosphère
+planet-atmosphere-hint = Épaisseur du halo autour de la planète (0 = aucune)
+planet-atmosphere-colour = Couleur de l'atmosphère
+planet-clouds = Nuages
+planet-clouds-hint = Part de la planète couverte de nuages (0 = ciel dégagé)
+planet-city-lights = Lumières des villes
+planet-city-lights-hint = Éclat des villes sur la face nuit, sur la terre ferme

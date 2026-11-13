@@ -366,3 +366,10 @@ planet-palette = Colours
 planet-palette-terrestrial = Ocean, lowland, highland
 planet-palette-gas = Light band, dark band, storm
 planet-palette-ice = Ice, cracks, frost
+planet-atmosphere = Atmosphere
+planet-atmosphere-hint = Thickness of the halo around the planet (0 = none)
+planet-atmosphere-colour = Atmosphere colour
+planet-clouds = Clouds
+planet-clouds-hint = Share of the planet covered by clouds (0 = clear sky)
+planet-city-lights = City lights
+planet-city-lights-hint = Brightness of the cities on the night side, on dry land

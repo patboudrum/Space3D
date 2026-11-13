@@ -19,6 +19,13 @@ pub enum PlanetText {
     Caps,
     CapsHint,
     Palette,
+    Atmosphere,
+    AtmosphereHint,
+    AtmosphereColour,
+    Clouds,
+    CloudsHint,
+    CityLights,
+    CityLightsHint,
 }
 
 /// The text for `text`.
@@ -37,6 +44,13 @@ pub fn planet(text: PlanetText) -> String {
         PlanetText::Caps => "planet-caps",
         PlanetText::CapsHint => "planet-caps-hint",
         PlanetText::Palette => "planet-palette",
+        PlanetText::Atmosphere => "planet-atmosphere",
+        PlanetText::AtmosphereHint => "planet-atmosphere-hint",
+        PlanetText::AtmosphereColour => "planet-atmosphere-colour",
+        PlanetText::Clouds => "planet-clouds",
+        PlanetText::CloudsHint => "planet-clouds-hint",
+        PlanetText::CityLights => "planet-city-lights",
+        PlanetText::CityLightsHint => "planet-city-lights-hint",
     })
 }
 

@@ -1,0 +1,73 @@
+//! Upgrades of older project documents, one function per format change.
+
+use serde_json::Value;
+
+/// Upgrades a document in place from version `N` to `N + 1`.
+pub(super) type Migration = fn(&mut Value) -> Result<(), String>;
+
+/// `MIGRATIONS[i]` upgrades version `MIN_SUPPORTED_VERSION + i` to the next one.
+/// One function per format change.
+pub(super) const MIGRATIONS: &[Migration] = &[
+    v1_to_v2, v2_to_v3, v3_to_v4, v4_to_v5, v5_to_v6, v6_to_v7, v7_to_v8, v8_to_v9,
+];
+
+/// Version 2 added the optional `mesh` field of a node (an edited mesh). Version 1 documents are
+/// valid version 2 documents as they are.
+fn v1_to_v2(_doc: &mut Value) -> Result<(), String> {
+    Ok(())
+}
+
+/// Version 3 added the optional `modifiers` list of a node. Version 2 documents are valid
+/// version 3 documents as they are.
+fn v2_to_v3(_doc: &mut Value) -> Result<(), String> {
+    Ok(())
+}
+
+/// Version 4 added the material library (`materials`, `next_material`) and the optional
+/// `material` / `face_materials` of a node. Version 3 documents are valid version 4 documents as
+/// they are.
+fn v3_to_v4(_doc: &mut Value) -> Result<(), String> {
+    Ok(())
+}
+
+/// Version 5 added the optional `generator` recipe of a node. Version 4 documents are valid
+/// version 5 documents as they are.
+fn v4_to_v5(_doc: &mut Value) -> Result<(), String> {
+    Ok(())
+}
+
+/// Version 6 added the `city` generator and the optional `surface_materials` of a node. Version 5
+/// documents are valid version 6 documents as they are (a version 5 build cannot read a city,
+/// hence the new version).
+fn v5_to_v6(_doc: &mut Value) -> Result<(), String> {
+    Ok(())
+}
+
+/// Version 7 added the scene's `world` (starfield and nebula). Version 6 documents are valid
+/// version 7 documents as they are: a missing `world` means the default one.
+fn v6_to_v7(_doc: &mut Value) -> Result<(), String> {
+    Ok(())
+}
+
+/// Version 8 added the optional `planet` of a node. Version 7 documents are valid version 8
+/// documents as they are.
+fn v7_to_v8(_doc: &mut Value) -> Result<(), String> {
+    Ok(())
+}
+
+/// Version 9 added the atmosphere, clouds and city lights of a planet. A planet saved before had
+/// none: they are written as 0 so it keeps the look it was saved with (a missing field in a
+/// version 9 file means the usual value of the planet's kind instead).
+fn v8_to_v9(doc: &mut Value) -> Result<(), String> {
+    let nodes = doc
+        .pointer_mut("/scene/nodes")
+        .and_then(Value::as_array_mut)
+        .into_iter()
+        .flatten();
+    for planet in nodes.filter_map(|n| n.get_mut("planet")?.as_object_mut()) {
+        for field in ["atmosphere", "clouds", "city_lights"] {
+            planet.entry(field).or_insert(Value::from(0.0));
+        }
+    }
+    Ok(())
+}

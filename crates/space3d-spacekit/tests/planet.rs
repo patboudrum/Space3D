@@ -1,6 +1,8 @@
 //! The planet parameters and the CPU reference of the surface.
 
-use space3d_spacekit::{PlanetError, PlanetKind, PlanetParams, planet_surface};
+use space3d_spacekit::{
+    PlanetError, PlanetKind, PlanetParams, atmosphere_shell, cloud_density, planet_surface,
+};
 
 /// Directions spread over the sphere (a Fibonacci spiral).
 fn directions(n: usize) -> Vec<[f32; 3]> {
@@ -244,4 +246,142 @@ fn the_palette_drives_the_colour() {
     };
     let [r, g, b] = mean_colour(&red);
     assert!(r > 3.0 * g && r > 3.0 * b, "{r} {g} {b}");
+}
+
+fn coverage_of(planet: &PlanetParams) -> f32 {
+    let dirs = directions(600);
+    dirs.iter().map(|d| cloud_density(planet, *d)).sum::<f32>() / dirs.len() as f32
+}
+
+#[test]
+fn clouds_are_bounded_deterministic_and_follow_the_setting() {
+    let base = PlanetParams::new(PlanetKind::Terrestrial, 3);
+    let with = |clouds| PlanetParams { clouds, ..base };
+    for d in directions(200) {
+        let c = cloud_density(&with(0.7), d);
+        assert!((0.0..=1.0).contains(&c));
+        assert_eq!(c.to_bits(), cloud_density(&with(0.7), d).to_bits());
+        assert_eq!(cloud_density(&with(0.0), d), 0.0, "no clouds at 0");
+    }
+    let (few, some, many) = (
+        coverage_of(&with(0.2)),
+        coverage_of(&with(0.5)),
+        coverage_of(&with(0.9)),
+    );
+    assert!(
+        few < some && some < many,
+        "coverage grows: {few} {some} {many}"
+    );
+    assert!(few > 0.02 && many > 0.5 && many < 0.98, "{few} {many}");
+    let other_seed = PlanetParams {
+        seed: 4,
+        ..with(0.5)
+    };
+    let differs = directions(100)
+        .iter()
+        .any(|d| (cloud_density(&with(0.5), *d) - cloud_density(&other_seed, *d)).abs() > 0.2);
+    assert!(differs, "another seed, other clouds");
+}
+
+#[test]
+fn gas_giants_have_no_clouds_but_ice_planets_do() {
+    let gas = PlanetParams {
+        clouds: 1.0,
+        ..PlanetParams::new(PlanetKind::Gas, 3)
+    };
+    assert_eq!(coverage_of(&gas), 0.0);
+    let ice = PlanetParams {
+        clouds: 0.8,
+        ..PlanetParams::new(PlanetKind::Ice, 3)
+    };
+    assert!(coverage_of(&ice) > 0.2);
+}
+
+#[test]
+fn cities_are_on_land_and_follow_the_setting() {
+    let earth = PlanetParams {
+        city_lights: 1.0,
+        ..PlanetParams::new(PlanetKind::Terrestrial, 8)
+    };
+    let dirs = directions(3000);
+    let cities: Vec<_> = dirs
+        .iter()
+        .map(|d| (d, planet_surface(&earth, *d)))
+        .filter(|(_, s)| s.city > 0.05)
+        .collect();
+    assert!(cities.len() > 20, "some cities: {}", cities.len());
+    assert!(cities.len() < dirs.len() / 2, "not everywhere");
+    for (d, s) in &cities {
+        assert!(s.city <= 1.0);
+        assert!(
+            s.roughness > 0.28,
+            "cities are on land, not at sea: {d:?} {s:?}"
+        );
+        assert!(d[1].abs() < 0.95, "not on the polar ice");
+    }
+    let total = |planet: &PlanetParams| -> f32 {
+        dirs.iter().map(|d| planet_surface(planet, *d).city).sum()
+    };
+    let dim = PlanetParams {
+        city_lights: 0.4,
+        ..earth
+    };
+    assert!(total(&dim) < total(&earth) * 0.5);
+    let none = PlanetParams {
+        city_lights: 0.0,
+        ..earth
+    };
+    assert_eq!(total(&none), 0.0);
+    for kind in [PlanetKind::Gas, PlanetKind::Ice] {
+        let other = PlanetParams {
+            city_lights: 1.0,
+            ..PlanetParams::new(kind, 8)
+        };
+        assert_eq!(total(&other), 0.0, "{kind:?} has no cities");
+    }
+}
+
+#[test]
+fn the_atmosphere_shell_grows_with_the_setting_and_is_checked() {
+    assert_eq!(atmosphere_shell(0.0), 1.0, "no atmosphere, no shell");
+    let (thin, thick) = (atmosphere_shell(0.1), atmosphere_shell(1.0));
+    assert!(1.0 < thin && thin < thick && thick < 1.3);
+    let base = PlanetParams::new(PlanetKind::Terrestrial, 1);
+    for (name, bad) in [
+        (
+            "atmosphere",
+            PlanetParams {
+                atmosphere: 1.2,
+                ..base
+            },
+        ),
+        (
+            "clouds",
+            PlanetParams {
+                clouds: -0.1,
+                ..base
+            },
+        ),
+        (
+            "city_lights",
+            PlanetParams {
+                city_lights: f32::NAN,
+                ..base
+            },
+        ),
+        (
+            "atmosphere_color",
+            PlanetParams {
+                atmosphere_color: [0.1, 2.0, 0.1],
+                ..base
+            },
+        ),
+    ] {
+        assert_eq!(bad.validate(), Err(PlanetError::OutOfRange(name)));
+    }
+    for kind in PlanetKind::ALL {
+        let p = PlanetParams::new(kind, 1);
+        assert!(p.atmosphere > 0.0, "{kind:?} has an atmosphere by default");
+        assert_eq!(p.reroll().atmosphere, p.atmosphere, "re-roll keeps it");
+    }
 }

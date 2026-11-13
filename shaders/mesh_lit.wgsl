@@ -14,6 +14,8 @@ struct Object {
     pal0: vec4<f32>,    // planet palette (rgb)
     pal1: vec4<f32>,
     pal2: vec4<f32>,
+    planet2: vec4<f32>, // x = clouds, y = atmosphere, z = city lights, w = atmosphere shell radius / planet radius
+    atmo: vec4<f32>,    // rgb = atmosphere colour
 }
 
 struct Material {

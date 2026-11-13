@@ -24,6 +24,8 @@ pub(crate) struct Pipelines {
     pub instanced: RenderPipeline,
     /// Procedural planets on a sphere mesh.
     pub planet: RenderPipeline,
+    /// Atmosphere halo, drawn on a shell sphere over the planet.
+    pub atmosphere: RenderPipeline,
 }
 
 fn uniform_layout(device: &Device, label: &str, dynamic: bool) -> BindGroupLayout {
@@ -112,6 +114,7 @@ impl Pipelines {
                 noise,
                 include_str!("../../../shaders/mesh_lit.wgsl"),
                 include_str!("../../../shaders/planet.wgsl"),
+                include_str!("../../../shaders/atmosphere.wgsl"),
             ],
         );
 
@@ -221,6 +224,22 @@ impl Pipelines {
                 cull: None,
             },
         );
+        // The halo is blended over what is drawn (premultiplied) and hidden by nearer objects. It
+        // is drawn from outside the shell only: inside, the front faces are behind the camera.
+        let atmosphere = build(
+            device,
+            Spec {
+                label: "atmosphere",
+                module: &mesh_module,
+                entries: ("vs_atmosphere", "fs_atmosphere"),
+                layout: &mesh_layout,
+                vertex_buffers: &[Some(VERTEX_LAYOUT)],
+                depth_write: false,
+                depth_compare: CompareFunction::Greater,
+                blend: Some(BlendState::PREMULTIPLIED_ALPHA_BLENDING),
+                cull: Some(Face::Back),
+            },
+        );
         Self {
             globals_layout,
             object_layout,
@@ -231,6 +250,7 @@ impl Pipelines {
             outline,
             instanced,
             planet,
+            atmosphere,
         }
     }
 }

@@ -121,6 +121,44 @@ impl PropertiesPanel {
             }
         });
 
+        let hint = Some(PlanetText::AtmosphereHint);
+        number(
+            ui,
+            (strings::planet(PlanetText::Atmosphere), hint),
+            0.0..=1.0,
+            &mut p.atmosphere,
+            "atmosphere",
+            &mut out,
+        );
+        ui.horizontal(|ui| {
+            ui.label(strings::planet(PlanetText::AtmosphereColour));
+            let (changed, response) = color_picker(ui, &mut p.atmosphere_color);
+            self.mark("planet-atmosphere-colour", &response);
+            out.edited |= changed;
+        });
+        if kind.has_ground() {
+            let hint = Some(PlanetText::CloudsHint);
+            number(
+                ui,
+                (strings::planet(PlanetText::Clouds), hint),
+                0.0..=1.0,
+                &mut p.clouds,
+                "clouds",
+                &mut out,
+            );
+        }
+        if kind == PlanetKind::Terrestrial {
+            let hint = Some(PlanetText::CityLightsHint);
+            number(
+                ui,
+                (strings::planet(PlanetText::CityLights), hint),
+                0.0..=1.0,
+                &mut p.city_lights,
+                "city-lights",
+                &mut out,
+            );
+        }
+
         #[cfg(test)]
         self.marks.append(&mut out.marks);
         let pending = self.planet_draft.is_some();

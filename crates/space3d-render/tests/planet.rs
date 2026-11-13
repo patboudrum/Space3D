@@ -10,6 +10,16 @@ use space3d_spacekit::{PlanetKind, PlanetParams, lighting, planet_surface};
 
 const RADIUS: f64 = 1.5;
 
+/// A planet without atmosphere, clouds or city lights: just its surface.
+fn bare(kind: PlanetKind, seed: u64) -> PlanetParams {
+    PlanetParams {
+        atmosphere: 0.0,
+        clouds: 0.0,
+        city_lights: 0.0,
+        ..PlanetParams::new(kind, seed)
+    }
+}
+
 fn setup() -> Option<(wgpu::Device, wgpu::Queue)> {
     let found = device();
     if found.is_none() {
@@ -61,7 +71,7 @@ fn a_planet_is_drawn_and_does_not_need_its_mesh() {
     let mut renderer = renderer_with_cube(&device, &queue);
     let empty = shot(&device, &queue, &mut renderer, &[]);
     for kind in PlanetKind::ALL {
-        let img = planet_shot(&device, &queue, &mut renderer, PlanetParams::new(kind, 5));
+        let img = planet_shot(&device, &queue, &mut renderer, bare(kind, 5));
         assert!(
             changed_pixels(&empty, &img) > 1000,
             "{kind:?} covers a good part of the view"
@@ -77,7 +87,7 @@ fn kind_seed_and_settings_change_the_picture_and_it_is_deterministic() {
     };
     let mut renderer = renderer_with_cube(&device, &queue);
     let mut look = |planet| planet_shot(&device, &queue, &mut renderer, planet);
-    let earth = PlanetParams::new(PlanetKind::Terrestrial, 5);
+    let earth = bare(PlanetKind::Terrestrial, 5);
     let a = look(earth);
     assert_eq!(
         changed_pixels(&a, &look(earth)),
@@ -91,12 +101,12 @@ fn kind_seed_and_settings_change_the_picture_and_it_is_deterministic() {
         ..earth
     });
     assert!(changed_pixels(&a, &dry) > 500, "fewer oceans");
-    let gas = look(PlanetParams::new(PlanetKind::Gas, 5));
-    let ice = look(PlanetParams::new(PlanetKind::Ice, 5));
+    let gas = look(bare(PlanetKind::Gas, 5));
+    let ice = look(bare(PlanetKind::Ice, 5));
     assert!(changed_pixels(&a, &gas) > 1000 && changed_pixels(&gas, &ice) > 1000);
     let red = PlanetParams {
         palette: [[0.9, 0.1, 0.1]; 3],
-        ..PlanetParams::new(PlanetKind::Gas, 5)
+        ..bare(PlanetKind::Gas, 5)
     };
     let img = look(red);
     let centre = pixel(&img, W / 2, H / 2);
@@ -112,7 +122,7 @@ fn a_planet_can_be_selected_and_still_draws() {
         return;
     };
     let mut renderer = renderer_with_cube(&device, &queue);
-    let planet = PlanetParams::new(PlanetKind::Ice, 2);
+    let planet = bare(PlanetKind::Ice, 2);
     let plain = shot(&device, &queue, &mut renderer, &[planet_object(planet)]);
     let selected = DrawObject {
         selected: true,
@@ -138,7 +148,7 @@ fn a_gas_giant_on_screen_matches_the_cpu_reference() {
         return;
     };
     let mut renderer = renderer_with_cube(&device, &queue);
-    let planet = PlanetParams::new(PlanetKind::Gas, 11);
+    let planet = bare(PlanetKind::Gas, 11);
     let img = planet_shot(&device, &queue, &mut renderer, planet);
     let light = lighting(&empty_world());
     let camera = space3d_render::Camera::default();

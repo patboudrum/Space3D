@@ -59,9 +59,21 @@ fn a_planet_shows_its_settings_but_not_the_mesh_tools_in_both_languages() {
                 "planet-coverage",
                 "planet-colour-0",
                 "planet-colour-2",
+                "planet-atmosphere",
+                "planet-atmosphere-colour",
             ] {
                 assert!(has(&h, name), "{kind:?}: {name}");
             }
+            assert_eq!(
+                has(&h, "planet-clouds"),
+                kind != PlanetKind::Gas,
+                "clouds need a surface"
+            );
+            assert_eq!(
+                has(&h, "planet-city-lights"),
+                kind == PlanetKind::Terrestrial,
+                "cities only on terrestrial planets"
+            );
             assert_eq!(
                 has(&h, "planet-caps"),
                 kind == PlanetKind::Terrestrial,
@@ -90,6 +102,13 @@ fn every_text_exists_in_both_languages() {
         T::Caps,
         T::CapsHint,
         T::Palette,
+        T::Atmosphere,
+        T::AtmosphereHint,
+        T::AtmosphereColour,
+        T::Clouds,
+        T::CloudsHint,
+        T::CityLights,
+        T::CityLightsHint,
     ];
     for language in Language::ALL {
         space3d_i18n::set_language(language);
@@ -189,4 +208,31 @@ fn choosing_another_type_keeps_the_seed_and_restores_that_type_s_look() {
         vec![PlanetParams::new(PlanetKind::Ice, custom.seed)]
     );
     assert_eq!(planet_of(&h).kind, PlanetKind::Ice);
+}
+
+#[test]
+fn dragging_the_atmosphere_records_one_step_and_undoes() {
+    let mut h = planet_harness(PlanetKind::Terrestrial);
+    let at = h.centre("planet-atmosphere");
+    let before = planet_of(&h);
+    let mut frames = vec![h.frame(vec![Event::PointerMoved(at)])];
+    frames.push(h.frame(vec![press(at, true)]));
+    for step in [20.0, 45.0, 70.0] {
+        frames.push(h.frame(vec![Event::PointerMoved(at + Vec2::new(step, 0.0))]));
+    }
+    frames.push(h.frame(vec![press(at + Vec2::new(70.0, 0.0), false)]));
+    frames.push(h.frame(vec![]));
+    let recorded: Vec<PlanetParams> = frames.iter().flat_map(|f| sets(f)).collect();
+    assert_eq!(recorded.len(), 1, "one drag, one undo step: {recorded:?}");
+    assert!(recorded[0].atmosphere > before.atmosphere);
+    assert_eq!(
+        PlanetParams {
+            atmosphere: before.atmosphere,
+            ..recorded[0]
+        },
+        before,
+        "only the atmosphere changed"
+    );
+    h.history.undo(&mut h.scene).unwrap();
+    assert_eq!(planet_of(&h), before);
 }

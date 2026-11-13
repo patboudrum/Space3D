@@ -55,6 +55,20 @@ impl PlanetKind {
         }
     }
 
+    /// Whether the kind has a solid surface under a sky that can hold clouds and lights.
+    pub fn has_ground(self) -> bool {
+        !matches!(self, Self::Gas)
+    }
+
+    /// Usual `(atmosphere, atmosphere colour, clouds)` of a new planet of this kind.
+    fn base_atmosphere(self) -> (f32, [f32; 3], f32) {
+        match self {
+            Self::Terrestrial => (0.5, [0.25, 0.50, 1.0], 0.5),
+            Self::Gas => (0.4, [0.95, 0.72, 0.45], 0.0),
+            Self::Ice => (0.3, [0.55, 0.78, 1.0], 0.2),
+        }
+    }
+
     /// Colours a new planet of this kind starts with (see [`PlanetParams::palette`]).
     fn base_palette(self) -> [[f32; 3]; 3] {
         match self {
@@ -86,6 +100,14 @@ pub struct PlanetParams {
     pub caps: f32,
     /// Three linear RGB colours (each `0..=1`).
     pub palette: [[f32; 3]; 3],
+    /// Thickness and density of the atmosphere halo, `0..=1` (0 = none).
+    pub atmosphere: f32,
+    /// Linear RGB colour of the atmosphere (each `0..=1`).
+    pub atmosphere_color: [f32; 3],
+    /// Terrestrial / ice: share of the sky covered by clouds, `0..=1` (ignored by gas giants).
+    pub clouds: f32,
+    /// Terrestrial: brightness of the city lights on the night side, `0..=1`.
+    pub city_lights: f32,
 }
 
 impl PlanetParams {
@@ -104,6 +126,14 @@ impl PlanetParams {
             coverage,
             caps: 0.5,
             palette: kind.base_palette(),
+            atmosphere: kind.base_atmosphere().0,
+            atmosphere_color: kind.base_atmosphere().1,
+            clouds: kind.base_atmosphere().2,
+            city_lights: if kind == PlanetKind::Terrestrial {
+                0.5
+            } else {
+                0.0
+            },
         }
     }
 
@@ -115,6 +145,13 @@ impl PlanetParams {
             ("relief", in_range(self.relief, 0.0, 1.0)),
             ("coverage", in_range(self.coverage, 0.0, 1.0)),
             ("caps", in_range(self.caps, 0.0, 1.0)),
+            ("atmosphere", in_range(self.atmosphere, 0.0, 1.0)),
+            ("clouds", in_range(self.clouds, 0.0, 1.0)),
+            ("city_lights", in_range(self.city_lights, 0.0, 1.0)),
+            (
+                "atmosphere_color",
+                self.atmosphere_color.iter().all(|&c| in_range(c, 0.0, 1.0)),
+            ),
             (
                 "palette",
                 self.palette
@@ -172,6 +209,9 @@ pub struct PlanetSurface {
     pub roughness: f32,
     /// Relief in `0..=1` (0 on the sea, on gas): the shader bends the normal along its slope.
     pub height: f32,
+    /// Density of the settlements in `0..=1` (already scaled by `city_lights`; 0 off the land
+    /// and on the other kinds): they glow on the night side.
+    pub city: f32,
 }
 
 const SNOW: [f32; 3] = [0.88, 0.91, 0.95];
@@ -180,7 +220,7 @@ fn mix3(a: [f32; 3], b: [f32; 3], t: f32) -> [f32; 3] {
     [0, 1, 2].map(|i| mix(a[i], b[i], t))
 }
 
-fn shifted(p: [f32; 3], offset: [f32; 3], k: f32, salt: f32) -> [f32; 3] {
+pub(crate) fn shifted(p: [f32; 3], offset: [f32; 3], k: f32, salt: f32) -> [f32; 3] {
     [0, 1, 2].map(|i| p[i] * k + offset[i] + salt)
 }
 
@@ -212,10 +252,17 @@ pub fn planet_surface(planet: &PlanetParams, dir: [f32; 3]) -> PlanetSurface {
             } else {
                 0.0
             };
+            // Settlements: patches on low land away from the ice, with fine grain inside.
+            let patch = smoothstep(0.55, 0.7, fbm(shifted(q, [0.0; 3], 1.5, 41.0)));
+            let grain = 0.35 + 0.65 * smoothstep(0.45, 0.65, fbm(shifted(q, [0.0; 3], 14.0, 53.0)));
+            let lowland = 1.0 - smoothstep(0.3, 0.8, elev);
+            let city = (is_land * (1.0 - polar) * lowland * patch * grain * planet.city_lights)
+                .clamp(0.0, 1.0);
             PlanetSurface {
                 albedo: mix3(ground, SNOW, polar),
                 roughness: mix(mix(0.15, 0.85, is_land), 0.55, polar),
                 height: (h - level).max(0.0) / (1.0 - level) * (1.0 - polar * 0.7),
+                city,
             }
         }
         PlanetKind::Gas => {
@@ -237,6 +284,7 @@ pub fn planet_surface(planet: &PlanetParams, dir: [f32; 3]) -> PlanetSurface {
                 albedo: mix3(body, c2, spot * 0.85),
                 roughness: 0.75,
                 height: 0.0,
+                city: 0.0,
             }
         }
         PlanetKind::Ice => {
@@ -250,6 +298,7 @@ pub fn planet_surface(planet: &PlanetParams, dir: [f32; 3]) -> PlanetSurface {
                 albedo: mix3(base.map(|c| (c * frost).min(1.0)), c1, crack * 0.9),
                 roughness: mix(0.2, 0.5, crack),
                 height: (h * 0.6 - crack * 0.5 + 0.4).clamp(0.0, 1.0),
+                city: 0.0,
             }
         }
     }
