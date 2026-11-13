@@ -8,7 +8,11 @@ use space3d_i18n::{t, t_args};
 
 use crate::workspace::{Panel, Workspace};
 
+mod generators;
 mod materials;
+pub use generators::{
+    GenText, generator_name, generator_text, option_label, param_label, unknown_generator,
+};
 pub use materials::{MatText, face_slot, material, new_name, uses};
 
 /// Label of a workspace tab in the top bar.
@@ -107,6 +111,8 @@ texts! {
     viewport_hint => "viewport-hint";
     /// "Add" menu title (top bar and outliner).
     menu_add => "menu-add";
+    /// Sub-menu of the "Add" menu listing the generators.
+    menu_generators => "menu-generators";
     /// Context menu entry: sub-menu to add a child node.
     add_child_menu => "add-child-menu";
     /// Viewport toolbar: object selection mode.

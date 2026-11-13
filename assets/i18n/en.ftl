@@ -189,3 +189,26 @@ cmd-scene-add-material = Add material
 cmd-scene-set-material = Edit material
 cmd-scene-assign-material = Assign material
 cmd-scene-remove-material = Delete material
+
+# Generators (P3.1)
+menu-generators = Generators
+gen-title = Generator
+gen-hint = Changing a parameter rebuilds the object; editing the mesh by hand detaches it from its generator.
+gen-seed = Seed
+gen-seed-hint = Same seed + same parameters = same object, on every machine
+gen-reroll = Re-roll
+gen-reroll-hint = New seed and new values for every unlocked parameter
+gen-lock-hint = Locked: "Re-roll" leaves this value alone
+gen-unknown = Unknown generator: { $id }
+cmd-scene-generate = Edit a generator
+gen-pylon = Pylon
+gen-pylon-tiers = Tiers
+gen-pylon-base-width = Base width
+gen-pylon-tier-height = Tier height
+gen-pylon-taper = Taper
+gen-pylon-twist = Twist (°)
+gen-pylon-shape = Shape
+gen-pylon-shape-box = Box
+gen-pylon-shape-round = Round
+gen-pylon-shape-mixed = Mixed
+gen-pylon-fins = Fins

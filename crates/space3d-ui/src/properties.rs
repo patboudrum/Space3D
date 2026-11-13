@@ -16,6 +16,7 @@ use crate::strings::{self, PropText};
 use crate::theme;
 
 mod boolean;
+mod generator;
 mod materials;
 
 /// State of the panel between frames.
@@ -25,6 +26,8 @@ pub(crate) struct PropertiesPanel {
     draft: Option<(NodeId, Vec<Modifier>)>,
     /// Operation and second object picked in the boolean section.
     boolean: boolean::BooleanChoice,
+    /// Recipe being edited by a drag or typing, not yet sent.
+    gen_draft: Option<(NodeId, space3d_core::Recipe)>,
     /// Material being edited by a drag or typing, not yet recorded.
     material_draft: Option<(space3d_core::MaterialId, space3d_core::Material)>,
     /// Where the widgets of the last frame were (tests click on them).
@@ -47,6 +50,14 @@ struct Outcome {
 }
 
 impl Outcome {
+    /// Records where a widget is (tests click on it); nothing else.
+    fn mark(&mut self, name: String, response: &egui::Response) {
+        #[cfg(test)]
+        self.marks.push((name, response.rect));
+        #[cfg(not(test))]
+        let _ = (name, response);
+    }
+
     fn field(&mut self, name: String, response: &egui::Response) {
         #[cfg(test)]
         self.marks.push((name, response.rect));
@@ -70,12 +81,14 @@ impl PropertiesPanel {
         let node = selection.and_then(|id| scene.node(id));
         let Some(node) = node else {
             self.draft = None;
+            self.gen_draft = None;
             self.flush_material(scene, requests);
             dim_centered(ui, strings::panel_hint(crate::workspace::Panel::Properties));
             return;
         };
         if node.base_shared_mesh().is_none() {
             self.draft = None;
+            self.gen_draft = None;
             self.flush_material(scene, requests);
             ui.label(RichText::new(&node.name).strong());
             dim_centered(ui, strings::properties(PropText::NotAMesh));
@@ -84,6 +97,10 @@ impl PropertiesPanel {
         ScrollArea::vertical().show(ui, |ui| {
             ui.label(RichText::new(&node.name).strong().size(15.0));
             ui.add_space(6.0);
+            if self.generator(ui, node, requests) {
+                ui.add_space(6.0);
+                ui.separator();
+            }
             self.material(ui, scene, (node, face), requests);
             ui.add_space(6.0);
             ui.separator();

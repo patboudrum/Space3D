@@ -11,6 +11,7 @@ use space3d_i18n::Language;
 use super::*;
 
 mod boolean;
+mod generator;
 mod materials;
 
 struct Harness {
@@ -129,6 +130,15 @@ impl Harness {
                     .history
                     .execute(&mut self.scene, AssignMaterial::new(*target, *material))
                     .unwrap(),
+                EditRequest::SetGenerator { node, recipe } => {
+                    let mesh = space3d_core::generate_mesh(recipe).unwrap();
+                    self.history
+                        .execute(
+                            &mut self.scene,
+                            space3d_core::SetGenerated::new(*node, recipe.clone(), mesh),
+                        )
+                        .unwrap();
+                }
                 EditRequest::RemoveMaterial(id) => self
                     .history
                     .execute(&mut self.scene, RemoveMaterial::new(*id))

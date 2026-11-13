@@ -329,3 +329,27 @@ P2.7 doit pouvoir assigner un matériau à un objet ou à une face et le voir da
 - Les surcharges par face sont indexées sur le maillage de base : un opérateur qui renumérote les faces (booléen, import) les efface ou les décale ; extrusion/inset/bevel les conservent mais les faces créées n'en ont pas.
 - La table par face est reconstruite à chaque image pour les objets concernés (O(faces peintes)) ; non mesuré sur de très gros maillages.
 - Test GPU : une seule `Instance` wgpu partagée par binaire de test (et backends primaires seulement) — le chargeur Vulkan plantait (SIGSEGV) quand un test détruisait son instance pendant qu'un autre en créait une ; c'était probablement la panne unique notée en P2.3.
+
+
+## ADR-0016 — Framework de générateurs : fonction pure de (paramètres, seed), recette stockée sur le nœud
+
+- **Date** : 2026-11-12
+- **Statut** : Accepté (dépendances ajoutées : `rand_pcg` 0.10.2 et `rand_core` 0.10.1, MIT OR Apache-2.0, minuscules, sans dépendances transitives en dehors de `rand_core`)
+
+### Contexte
+P3.1 pose la base de tous les générateurs (greebles, vaisseaux, bâtiments, villes, robots) : même seed + mêmes paramètres ⇒ même objet sur tous les OS, paramètres décrits par un schéma dont l'UI se déduit, re-roll et verrouillage de paramètres, et un objet généré doit pouvoir être régénéré après rechargement du projet.
+
+### Décision
+- **`Generator` = fonction pure** `(Params, GenRng) → HalfEdgeMesh` (crate `space3d-gen`, qui ne dépend que de `space3d-mesh`). Un objet généré est **un seul maillage** (plusieurs coques si besoin, `MeshBuilder`) : les matériaux par face et le rendu existants s'appliquent tels quels.
+- **PRNG explicite** : PCG-64 (`rand_pcg::Pcg64Mcg`, portable et à vecteurs de référence) derrière `GenRng`. Les flottants et intervalles sont dérivés des `u64` **dans le dépôt** (pas de distributions `rand`, dont l'algorithme peut changer entre versions). **Sous-flux nommés** (`fork(label, index)`) : dépendent uniquement de la seed et du libellé, jamais de ce qui a déjà été tiré, donc ajouter une pièce ne mélange pas les autres. Un test fige les premières sorties du flux pour qu'une montée de version de la dépendance ne change pas silencieusement toutes les formes.
+- **Schéma statique** (`ParamDef` : id stable + `Float` / `Int` / `Bool` / `Choice` avec bornes et défaut). Les libellés ne sont **pas** dans le schéma : clés i18n déduites des ids (`gen-<générateur>`, `gen-<générateur>-<param>`, `gen-<générateur>-<param>-<option>`), vérifiées par test dans les deux langues. `Params::normalized` est l'unique porte : paramètre inconnu, mauvais type, NaN/∞, hors bornes, option inconnue = erreur ; manquant = défaut.
+- **`Recipe`** = id du générateur + seed (`u64`) + paramètres + verrous (paramètres, seed). C'est aussi le format sur disque. **Re-roll déterministe** : nouvelle seed et nouvelles valeurs pour les paramètres non verrouillés, tirées d'un flux dérivé de (seed, paramètres) — la suite de variations est reproductible, un paramètre verrouillé ne change pas ce que deviennent les autres (une valeur est tirée pour chacun, verrouillé ou non), et une seed verrouillée laisse quand même les paramètres bouger.
+- **Dans la scène** : `Node::generator: Option<Recipe>` à côté du maillage édité (le maillage est **stocké** dans le projet, la recette sert à le re-lancer). `AddNode::with_generated` (création, un pas d'annulation), `SetGenerated` (régénération sur place : garde pile de modificateurs et matériau de l'objet, abandonne les matériaux par face dont les indices ne veulent plus rien dire ; refuse un nœud qui ne vient pas d'un générateur pour ne jamais écraser un travail manuel). **Toute édition manuelle du maillage** (`SetMesh`, booléen) **détache** le générateur ; l'annulation le rattache. **Projet v5** (champ `generator`, migration v4→v5 = identité) ; au chargement, générateur inconnu, paramètres invalides, verrou inexistant ou recette sans maillage = fichier refusé.
+- **UI** : Ajouter → Générateurs ; section « Générateur » du panneau Propriétés **construite depuis le schéma** (graine + verrou, un widget par paramètre + verrou, « Relancer »). Un nombre en cours de glissement n'est envoyé qu'au relâchement (un pas d'annulation, l'objet est reconstruit à ce moment) ; les cases, choix, verrous et « Relancer » partent immédiatement. Seed d'un nouvel objet = fonction de son id (reproductible, différente à chaque ajout).
+
+### Conséquences
+- Chaque futur générateur = un fichier `Generator` + sa liste de clés `.ftl` ; ni UI ni format à toucher.
+- Changer l'algorithme d'un générateur existant change ce que produit une même recette : les projets gardent leur maillage stocké (rien ne bouge au chargement) mais un « Relancer » donnerait une autre forme. À gérer par une version de générateur quand le premier changement incompatible apparaîtra.
+- Le maillage généré est de la géométrie ordinaire : un booléen ou une extrusion fonctionne, mais le détache de son générateur. Les coques qui se recoupent (ailettes du pylône dans leur étage) sont acceptées par le noyau, **pas** par le booléen (face dégénérée constatée).
+- Pas d'aperçu pendant le glissement, pas de génération hors du thread UI (le pylône prend quelques ms ; à revoir avec les villes de P3.7).
+- Les positions passent par `sin`/`cos` de la libm (cylindres) : l'égalité binaire entre OS n'est pas garantie pour ces primitives (cf. ADR-0009) ; les tests figés comparent avec une tolérance.

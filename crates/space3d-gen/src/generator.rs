@@ -1,0 +1,55 @@
+//! The [`Generator`] trait and the registry of built-in generators.
+
+use space3d_mesh::{HalfEdgeMesh, MeshError};
+use thiserror::Error;
+
+use crate::params::{ParamDef, ParamError, Params};
+use crate::pylon::Pylon;
+use crate::rng::GenRng;
+
+/// Why a generation failed. Never a panic: the editor reports it and keeps the scene as it was.
+#[derive(Debug, Error, Clone, PartialEq)]
+pub enum GenError {
+    /// No generator has this id (a project from a newer version, for instance).
+    #[error("unknown generator `{0}`")]
+    UnknownGenerator(String),
+    /// The parameters do not fit the generator's schema.
+    #[error("invalid parameters: {0}")]
+    Params(#[from] ParamError),
+    /// The generator produced (or was asked for) a mesh the kernel refuses.
+    #[error("invalid mesh: {0}")]
+    Mesh(#[from] MeshError),
+    /// The recipe itself is inconsistent (e.g. it locks a parameter that does not exist).
+    #[error("invalid recipe: {0}")]
+    Recipe(String),
+}
+
+/// A seeded, parametric model builder.
+///
+/// Contract: [`Generator::generate`] is a **pure function** of `(params, seed)` — same inputs,
+/// same mesh, on every OS. It draws randomness only from the [`GenRng`] it is given (preferably
+/// through [`GenRng::fork`]), never from the clock, thread RNGs or hash-map order.
+pub trait Generator: Sync {
+    /// Stable id (`snake_case`), stored in project files; also the stem of the i18n keys
+    /// (`gen-<id>` for the name, `gen-<id>-<param>` for each parameter).
+    fn id(&self) -> &'static str;
+
+    /// The parameters, in display order.
+    fn schema(&self) -> &'static [ParamDef];
+
+    /// Builds the model. `params` is already normalised against [`Generator::schema`].
+    fn generate(&self, params: &Params, rng: &mut GenRng) -> Result<HalfEdgeMesh, GenError>;
+}
+
+static PYLON: Pylon = Pylon;
+
+/// Every built-in generator, in menu order.
+pub fn generators() -> &'static [&'static dyn Generator] {
+    static ALL: [&dyn Generator; 1] = [&PYLON];
+    &ALL
+}
+
+/// The generator called `id`.
+pub fn find(id: &str) -> Option<&'static dyn Generator> {
+    generators().iter().copied().find(|g| g.id() == id)
+}

@@ -10,9 +10,9 @@ Workspace Cargo de crates découplées. Le **cœur** (mesh, gen, spacekit, core,
 |---|---|
 | `space3d-app` | Binaire `space3d` : fenêtre, boucle principale, câblage. |
 | `space3d-ui` | Thème egui, docking, workspaces, panneaux, palette de commandes. |
-| `space3d-core` | Scene graph (nœuds de maillage + `SharedMesh` édité), commandes + undo/redo, opérateurs appliqués à une face, booléen entre deux nœuds (`BooleanNodes`, ADR-0013), modèle de projet versionné (v4), bibliothèque de matériaux et commandes d'assignation (ADR-0015). |
+| `space3d-core` | Scene graph (nœuds de maillage + `SharedMesh` édité), commandes + undo/redo, opérateurs appliqués à une face, booléen entre deux nœuds (`BooleanNodes`, ADR-0013), modèle de projet versionné (v5), bibliothèque de matériaux et commandes d'assignation (ADR-0015), recette de générateur portée par le nœud (`Node::generator`, `AddNode::with_generated`, `SetGenerated`, ADR-0016). |
 | `space3d-mesh` | Maillage half-edge, primitives, opérateurs (extrude, inset, bevel, booléens via `manifold-rust`, ADR-0013), UV triplanaires (`triplanar_uv`) et modificateurs non destructifs (mirror, array ; pile portée par le nœud de `space3d-core`, ADR-0012). |
-| `space3d-gen` | Générateurs seedés : framework, greebles, vaisseaux, bâtiments, villes, robots. |
+| `space3d-gen` | Générateurs seedés : framework (`Generator`, schéma `ParamDef`, `Params`, `Recipe` avec re-roll et verrous, `GenRng` PCG à sous-flux nommés, ADR-0016) + générateur d'essai « pylône » ; à venir : greebles, vaisseaux, bâtiments, villes, robots. Ne dépend que de `space3d-mesh`. |
 | `space3d-spacekit` | Planètes, anneaux, nébuleuses, astéroïdes, étoiles. |
 | `space3d-render` | Rendu temps réel wgpu, passes, export hors-écran ; palette de matériaux + table d'indices par face en tampons *storage* (ADR-0015). |
 | `space3d-pathtracer` | BVH, path tracer GPU (WGSL) + repli CPU, débruitage. |
@@ -32,7 +32,7 @@ Générateurs (seed+params) ─► Mesh ─► Scene (core, undo/redo) ─► Re
 `space3d-ui` pilote la scène uniquement par **commandes** (undo/redo partout). Les tâches longues (génération, path tracing, export) tournent hors du thread UI avec progression + annulation.
 
 ## Dépendances autorisées (sens unique)
-`app → ui → {core, render, pathtracer, compositor, gen, spacekit, io, i18n, platform}` ; `core → mesh` (nœuds de maillage, picking) ; `gen/spacekit → mesh, core` ; `render → mesh, platform` ; `pathtracer → core, mesh, platform` ; `compositor → render (passes)` ; aucune crate du cœur ne dépend de `ui` ni de `app`.
+`app → ui → {core, render, pathtracer, compositor, gen, spacekit, io, i18n, platform}` ; `core → mesh, gen` (nœuds de maillage, picking, recette des objets générés) ; `gen → mesh` ; `spacekit → mesh, core` ; `render → mesh, platform` ; `pathtracer → core, mesh, platform` ; `compositor → render (passes)` ; aucune crate du cœur ne dépend de `ui` ni de `app`.
 
 **Scène 3D et édition (ADR-0010)** : l'app construit la liste d'objets (`SceneObject` fournie par le shell) puis la donne au renderer (`DrawObject`) ; l'UI reçoit la caméra (`ViewportView`) pour le picking (`space3d_core::pick`) et dessiner les gizmos. Un glisser n'est qu'un aperçu : une seule commande est enregistrée au relâchement.
 

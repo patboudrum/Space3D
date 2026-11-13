@@ -7,6 +7,7 @@
 mod boolean;
 mod command;
 mod commands;
+mod generated;
 mod import;
 mod material;
 mod material_commands;
@@ -23,6 +24,7 @@ pub use command::{Command, DEFAULT_MAX_DEPTH, History};
 pub use commands::{
     AddNode, RemoveNode, RenameNode, ReparentNode, SetMesh, SetModifiers, SetTransform,
 };
+pub use generated::{SetGenerated, generate_mesh};
 pub use import::{ImportNodes, ImportedNode, MAX_IMPORTED_NODES};
 pub use material::{
     MAX_EMISSION_STRENGTH, MAX_MATERIAL_NAME, MAX_MATERIALS, Material, MaterialId, MaterialTarget,
@@ -39,6 +41,7 @@ pub use project::{
 };
 pub use scene::{Node, NodeId, NodeKind, Scene, SceneError, Subtree, Transform};
 pub use shared_mesh::SharedMesh;
+pub use space3d_gen::{Generator, ParamDef, ParamKind, ParamValue, Params, Recipe, generators};
 pub use space3d_mesh::{
     ArrayParams, Axis, BooleanOp, HalfEdgeMesh, MAX_ARRAY_COUNT, MeshError, MirrorParams, Modifier,
     ModifierKind,

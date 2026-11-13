@@ -354,6 +354,8 @@ mod session;
 #[cfg(test)]
 mod boolean_tests;
 #[cfg(test)]
+mod generator_tests;
+#[cfg(test)]
 mod material_tests;
 #[cfg(test)]
 mod tests;

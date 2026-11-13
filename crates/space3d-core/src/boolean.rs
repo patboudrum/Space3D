@@ -52,6 +52,8 @@ struct Replaced {
     evaluated: Option<Evaluated>,
     /// Per-face materials of the target: the faces of the result are unrelated to the old ones.
     face_materials: BTreeMap<u32, MaterialId>,
+    /// The generator the target came from: a boolean detaches it.
+    generator: Option<space3d_gen::Recipe>,
     tool: Subtree,
 }
 
@@ -100,6 +102,7 @@ impl Command for BooleanNodes {
             modifiers: std::mem::take(&mut node.modifiers),
             evaluated: node.evaluated.take(),
             face_materials: std::mem::take(&mut node.face_materials),
+            generator: node.generator.take(),
             tool,
         });
         Ok(())
@@ -114,6 +117,7 @@ impl Command for BooleanNodes {
         node.modifiers = replaced.modifiers;
         node.evaluated = replaced.evaluated;
         node.face_materials = replaced.face_materials;
+        node.generator = replaced.generator;
         Ok(())
     }
 }

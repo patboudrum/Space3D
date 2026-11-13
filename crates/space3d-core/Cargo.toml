@@ -12,6 +12,7 @@ workspace = true
 
 [dependencies]
 space3d-mesh = { path = "../space3d-mesh" }
+space3d-gen = { path = "../space3d-gen" }
 glam.workspace = true
 thiserror.workspace = true
 serde.workspace = true

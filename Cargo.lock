@@ -2232,6 +2232,21 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f8dcc9c7d52a811697d2151c701e0d08956f92b0e24136cf4cf27b57a6a0d9bf"
 
 [[package]]
+name = "rand_core"
+version = "0.10.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "63b8176103e19a2643978565ca18b50549f6101881c443590420e4dc998a3c69"
+
+[[package]]
+name = "rand_pcg"
+version = "0.10.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "caa0f4137e1c0a72f4c651489402276c8e8e1cf081f3b0ba156d2cbeef09e86a"
+dependencies = [
+ "rand_core",
+]
+
+[[package]]
 name = "range-alloc"
 version = "0.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2642,6 +2657,7 @@ dependencies = [
  "glam",
  "serde",
  "serde_json",
+ "space3d-gen",
  "space3d-mesh",
  "thiserror 2.0.21",
 ]
@@ -2649,6 +2665,15 @@ dependencies = [
 [[package]]
 name = "space3d-gen"
 version = "0.0.1"
+dependencies = [
+ "glam",
+ "rand_core",
+ "rand_pcg",
+ "serde",
+ "serde_json",
+ "space3d-mesh",
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "space3d-i18n"

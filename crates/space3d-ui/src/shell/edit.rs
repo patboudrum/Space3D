@@ -3,9 +3,11 @@
 use glam::DVec3;
 use space3d_core::{
     AddMaterial, AddNode, AssignMaterial, BooleanNodes, Material, MaterialId, NodeKind,
-    RemoveMaterial, RemoveNode, RenameNode, ReparentNode, SceneError, SetMaterial, SetMesh,
-    SetModifiers, SetTransform, Transform, edit_face, transform_face,
+    RemoveMaterial, RemoveNode, RenameNode, ReparentNode, SceneError, SetGenerated, SetMaterial,
+    SetMesh, SetModifiers, SetTransform, Transform, edit_face, generate_mesh, transform_face,
 };
+
+use space3d_core::{PrimitiveKind, Recipe};
 
 use super::Shell;
 use crate::outliner::EditRequest;
@@ -147,6 +149,39 @@ impl Shell {
                 }
                 result
             }
+            EditRequest::AddGenerated { generator, parent } => {
+                let id = scene.allocate_id();
+                let built = Recipe::new(generator, default_seed(id))
+                    .map_err(|e| SceneError::Generation(e.to_string()))
+                    .and_then(|recipe| generate_mesh(&recipe).map(|mesh| (recipe, mesh)));
+                let result = built.and_then(|(recipe, mesh)| {
+                    // Generated models stand on the ground plane (y = 0) by construction.
+                    let command = AddNode::new(
+                        id,
+                        strings::generator_name(generator),
+                        NodeKind::Mesh(PrimitiveKind::Cube),
+                    )
+                    .under(parent)
+                    .with_generated(recipe, mesh);
+                    self.history.execute(scene, command)
+                });
+                if result.is_ok() {
+                    self.selection = Some(id);
+                    self.face = None;
+                }
+                result
+            }
+            EditRequest::SetGenerator { node, recipe } => {
+                let result = generate_mesh(&recipe).and_then(|mesh| {
+                    self.history
+                        .execute(scene, SetGenerated::new(node, recipe, mesh))
+                });
+                if result.is_ok() {
+                    // The faces of the new mesh are unrelated to the selected one.
+                    self.face = None;
+                }
+                result
+            }
             EditRequest::Remove(id) => self.history.execute(scene, RemoveNode::new(id)),
             EditRequest::Rename(id, name) => self.history.execute(scene, RenameNode::new(id, name)),
             EditRequest::MoveToRoot(id) => self.history.execute(scene, ReparentNode::new(id, None)),
@@ -216,6 +251,12 @@ impl Shell {
         self.view = Some(view);
         changed
     }
+}
+
+/// Seed of a freshly added generator: distinct for every node, and reproducible.
+fn default_seed(id: space3d_core::NodeId) -> u64 {
+    // Fibonacci hashing spreads consecutive ids over the whole 64-bit range.
+    id.raw().wrapping_add(1).wrapping_mul(0x9E37_79B9_7F4A_7C15)
 }
 
 /// Where a new node starts: meshes rest on the ground plane when added at the top level.

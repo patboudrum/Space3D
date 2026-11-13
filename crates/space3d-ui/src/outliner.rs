@@ -22,6 +22,16 @@ pub(crate) enum EditRequest {
         kind: NodeKind,
         parent: Option<NodeId>,
     },
+    /// Create a generated object (`space3d_gen` id) under `parent`, with default parameters.
+    AddGenerated {
+        generator: &'static str,
+        parent: Option<NodeId>,
+    },
+    /// Rebuild a generated node from this recipe (new seed, parameters or locks; one undo step).
+    SetGenerator {
+        node: NodeId,
+        recipe: space3d_core::Recipe,
+    },
     /// Delete a node and its descendants.
     Remove(NodeId),
     /// Rename a node.
@@ -262,4 +272,16 @@ pub(crate) fn add_menu(ui: &mut Ui, parent: Option<NodeId>, out: &mut Vec<EditRe
             ui.close();
         }
     }
+    ui.separator();
+    ui.menu_button(strings::menu_generators(), |ui| {
+        for generator in space3d_core::generators() {
+            if ui.button(strings::generator_name(generator.id())).clicked() {
+                out.push(EditRequest::AddGenerated {
+                    generator: generator.id(),
+                    parent,
+                });
+                ui.close();
+            }
+        }
+    });
 }

@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 use glam::{DMat4, DQuat, DVec3};
 use thiserror::Error;
 
+use space3d_gen::Recipe;
 use space3d_mesh::{HalfEdgeMesh, Modifier};
 
 use crate::material::{Material, MaterialId};
@@ -109,6 +110,9 @@ pub struct Node {
     /// Per-face overrides of `material`, keyed by face of the **base** mesh. Faces that no longer
     /// exist after an edit are simply ignored.
     pub face_materials: BTreeMap<u32, MaterialId>,
+    /// How the base mesh was generated, if it still is the output of a generator. Editing the
+    /// mesh by hand (or a boolean) detaches it: the recipe would no longer describe the mesh.
+    pub generator: Option<Recipe>,
 }
 
 impl Node {
@@ -126,6 +130,7 @@ impl Node {
             evaluated: None,
             material: None,
             face_materials: BTreeMap::new(),
+            generator: None,
         }
     }
 
@@ -222,6 +227,9 @@ pub enum SceneError {
     /// A mesh operator refused the edit (message from the operator).
     #[error("mesh edit failed: {0}")]
     MeshEdit(String),
+    /// A generator refused its recipe or failed (message from the generator).
+    #[error("generation failed: {0}")]
+    Generation(String),
     /// The parent / child links disagree (a bug, reported instead of panicking).
     #[error("scene links around node {} are inconsistent", .0.raw())]
     Inconsistent(NodeId),

@@ -28,7 +28,7 @@ Phases marquées *(ajoutée)* : détail non précisé dans le prompt initial, à
 - [x] **P2.7** Matériaux de base + UV triplanaires. DoD : matériau assignable par objet/face, visible dans le viewport. *(ADR-0015 ; bibliothèque dans la scène, format projet v4, palette GPU, damier UV de contrôle)*
 
 ## Step 3 — Générateurs procéduraux (`step-3-generators`)
-- [ ] **P3.1** Framework de générateurs (seed, schéma de paramètres → UI auto, re-roll/lock). DoD : déterminisme par seed testé.
+- [x] **P3.1** Framework de générateurs (seed, schéma de paramètres → UI auto, re-roll/lock). DoD : déterminisme par seed testé. *(ADR-0016 ; générateur d'essai « pylône », recette stockée sur le nœud, projet v5)*
 - [ ] **P3.2** Greebles / kitbash + bibliothèque de pièces. DoD : scatter sur faces sélectionnées (densité, échelle, style, seed).
 - [ ] **P3.3** Vaisseau v1 (blockout de coque). DoD : formes variées, symétrie G/D.
 - [ ] **P3.4** Vaisseau v2 (panneaux, détails, moteurs, lumières). DoD : rendu convaincant en un clic.

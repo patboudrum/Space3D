@@ -5,7 +5,7 @@
 //! Layout of a file (pretty-printed JSON, UTF-8):
 //!
 //! ```json
-//! { "format": "space3d-project", "version": 4, "app_version": "0.1.0",
+//! { "format": "space3d-project", "version": 5, "app_version": "0.1.0",
 //!   "scene": { "next_id": 3, "nodes": [ { "id": 0, "parent": null, ... } ] } }
 //! ```
 //!
@@ -19,6 +19,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use thiserror::Error;
 
+use space3d_gen::Recipe;
 use space3d_mesh::HalfEdgeMesh;
 
 use self::material_doc::MaterialDoc;
@@ -31,7 +32,7 @@ use crate::shared_mesh::SharedMesh;
 /// Value of the `format` field of every project file.
 pub const PROJECT_FORMAT: &str = "space3d-project";
 /// Version written by this build.
-pub const PROJECT_VERSION: u32 = 4;
+pub const PROJECT_VERSION: u32 = 5;
 /// Oldest version this build can still read (older ones are rejected, see [`ProjectError::TooOld`]).
 pub const MIN_SUPPORTED_VERSION: u32 = 1;
 
@@ -84,7 +85,7 @@ type Migration = fn(&mut Value) -> Result<(), String>;
 
 /// `MIGRATIONS[i]` upgrades version `MIN_SUPPORTED_VERSION + i` to the next one.
 /// One function per format change.
-const MIGRATIONS: &[Migration] = &[v1_to_v2, v2_to_v3, v3_to_v4];
+const MIGRATIONS: &[Migration] = &[v1_to_v2, v2_to_v3, v3_to_v4, v4_to_v5];
 
 /// Version 2 added the optional `mesh` field of a node (an edited mesh). Version 1 documents are
 /// valid version 2 documents as they are.
@@ -102,6 +103,12 @@ fn v2_to_v3(_doc: &mut Value) -> Result<(), String> {
 /// `material` / `face_materials` of a node. Version 3 documents are valid version 4 documents as
 /// they are.
 fn v3_to_v4(_doc: &mut Value) -> Result<(), String> {
+    Ok(())
+}
+
+/// Version 5 added the optional `generator` recipe of a node. Version 4 documents are valid
+/// version 5 documents as they are.
+fn v4_to_v5(_doc: &mut Value) -> Result<(), String> {
     Ok(())
 }
 
@@ -151,6 +158,9 @@ struct NodeDoc {
     /// Per-face material overrides as `[face of the base mesh, material id]` pairs.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     face_materials: Vec<[u32; 2]>,
+    /// How the mesh was generated (format version 5); the mesh itself is stored in `mesh`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    generator: Option<Recipe>,
 }
 
 /// An edited mesh as polygons: positions and faces (vertex indices, counter-clockwise).
@@ -240,6 +250,7 @@ pub fn scene_to_json(scene: &Scene) -> Result<String, ProjectError> {
                 .iter()
                 .map(|(&face, id)| [face, id.raw()])
                 .collect(),
+            generator: node.generator.clone(),
         });
     }
     let file = File {
@@ -363,6 +374,20 @@ fn build_scene(data: SceneDoc) -> Result<Scene, ProjectError> {
                 .collect::<Result<_, _>>()?;
             // A modifier that cannot apply to the stored mesh is skipped, as after any edit.
             node.refresh_evaluation();
+        }
+        if let Some(recipe) = &n.generator {
+            if node.edited.is_none() {
+                return Err(ProjectError::Invalid(format!(
+                    "node {} has a generator but no mesh",
+                    n.id
+                )));
+            }
+            // The stored mesh is kept as it is; the recipe must still be one this build knows.
+            node.generator = Some(
+                recipe
+                    .validated()
+                    .map_err(|e| ProjectError::Invalid(format!("node {}: {e}", n.id)))?,
+            );
         }
         assign_materials(&scene, &mut node, &n)?;
         node.transform = Transform {

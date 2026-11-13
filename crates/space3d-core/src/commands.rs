@@ -1,5 +1,6 @@
 //! The built-in scene commands.
 
+use space3d_gen::Recipe;
 use space3d_mesh::{Modifier, evaluate};
 
 use crate::command::Command;
@@ -15,6 +16,7 @@ pub struct AddNode {
     kind: NodeKind,
     transform: Transform,
     parent: Option<NodeId>,
+    generated: Option<(Recipe, SharedMesh)>,
 }
 
 impl AddNode {
@@ -26,7 +28,16 @@ impl AddNode {
             kind,
             transform: Transform::IDENTITY,
             parent: None,
+            generated: None,
         }
+    }
+
+    /// Makes the node a generated object: `mesh` (built from `recipe`, see
+    /// [`generate_mesh`](crate::generate_mesh)) is its geometry and `recipe` stays attached so
+    /// it can be re-rolled. The node must be a mesh node.
+    pub fn with_generated(mut self, recipe: Recipe, mesh: SharedMesh) -> Self {
+        self.generated = Some((recipe, mesh));
+        self
     }
 
     /// Creates the node as the last child of `parent` instead of a root.
@@ -50,6 +61,13 @@ impl Command for AddNode {
     fn apply(&mut self, scene: &mut Scene) -> Result<(), SceneError> {
         let mut node = Node::new(self.id, self.name.clone(), self.kind);
         node.transform = self.transform;
+        if let Some((recipe, mesh)) = &self.generated {
+            if !matches!(self.kind, NodeKind::Mesh(_)) {
+                return Err(SceneError::NotAMesh(self.id));
+            }
+            node.edited = Some(mesh.clone());
+            node.generator = Some(recipe.clone());
+        }
         scene.insert_subtree(self.parent, usize::MAX, vec![node])
     }
 
@@ -215,14 +233,15 @@ impl Command for ReparentNode {
     }
 }
 
-/// Replaces the mesh of a mesh node with an edited one (extrude, inset, bevel...).
+/// Replaces the mesh of a mesh node with an edited one (extrude, inset, bevel...). A generated
+/// node is detached from its generator (undo re-attaches it).
 #[derive(Debug, Clone)]
 pub struct SetMesh {
     id: NodeId,
     new: SharedMesh,
     /// Mesh and evaluated mesh before the command ran: `Some((None, _))` means the node was
     /// still its primitive.
-    old: Option<(Option<SharedMesh>, Option<Evaluated>)>,
+    old: Option<(Option<SharedMesh>, Option<Evaluated>, Option<Recipe>)>,
 }
 
 impl SetMesh {
@@ -248,16 +267,19 @@ impl Command for SetMesh {
         }
         let old_evaluated = node.evaluated.take();
         let old_mesh = node.edited.replace(self.new.clone());
+        // A hand-edited mesh no longer is what the recipe describes.
+        let old_recipe = node.generator.take();
         node.refresh_evaluation();
-        self.old = Some((old_mesh, old_evaluated));
+        self.old = Some((old_mesh, old_evaluated, old_recipe));
         Ok(())
     }
 
     fn undo(&mut self, scene: &mut Scene) -> Result<(), SceneError> {
-        let (mesh, evaluated) = self.old.take().ok_or(SceneError::NotApplied)?;
+        let (mesh, evaluated, recipe) = self.old.take().ok_or(SceneError::NotApplied)?;
         let node = scene.node_mut(self.id)?;
         node.edited = mesh;
         node.evaluated = evaluated;
+        node.generator = recipe;
         Ok(())
     }
 }

@@ -9,3 +9,14 @@ license.workspace = true
 
 [lints]
 workspace = true
+
+[dependencies]
+space3d-mesh = { path = "../space3d-mesh" }
+glam.workspace = true
+thiserror.workspace = true
+serde.workspace = true
+rand_core.workspace = true
+rand_pcg.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

@@ -46,6 +46,9 @@ glam = "=0.34.3"
 manifold-rust = "=0.19.2"
 # glTF 2.0 reading (ADR-0014): MIT OR Apache-2.0; no `import` feature, so no image decoders.
 gltf = { version = "=1.4.1", default-features = false, features = ["utils", "names"] }
+# Seeded generators (ADR-0016): PCG is portable and reproducible across platforms; both MIT OR Apache-2.0.
+rand_core = "=0.10.1"
+rand_pcg = "=0.10.2"
 anyhow = "1"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "env-filter", "ansi"] }

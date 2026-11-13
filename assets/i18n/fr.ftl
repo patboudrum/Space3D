@@ -189,3 +189,26 @@ cmd-scene-add-material = Ajouter un matériau
 cmd-scene-set-material = Modifier un matériau
 cmd-scene-assign-material = Assigner un matériau
 cmd-scene-remove-material = Supprimer un matériau
+
+# Générateurs (P3.1)
+menu-generators = Générateurs
+gen-title = Générateur
+gen-hint = Modifier un paramètre reconstruit l'objet ; modifier le maillage à la main le détache de son générateur.
+gen-seed = Graine
+gen-seed-hint = Même graine + mêmes paramètres = même objet, sur toutes les machines
+gen-reroll = Relancer
+gen-reroll-hint = Nouvelle graine et nouvelles valeurs pour tous les paramètres non verrouillés
+gen-lock-hint = Verrouillé : « Relancer » ne change pas cette valeur
+gen-unknown = Générateur inconnu : { $id }
+cmd-scene-generate = Modifier un générateur
+gen-pylon = Pylône
+gen-pylon-tiers = Étages
+gen-pylon-base-width = Largeur de base
+gen-pylon-tier-height = Hauteur d'étage
+gen-pylon-taper = Effilement
+gen-pylon-twist = Torsion (°)
+gen-pylon-shape = Forme
+gen-pylon-shape-box = Boîte
+gen-pylon-shape-round = Rond
+gen-pylon-shape-mixed = Mixte
+gen-pylon-fins = Ailettes
