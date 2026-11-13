@@ -12,6 +12,7 @@ workspace = true
 
 [dependencies]
 space3d-mesh = { path = "../space3d-mesh" }
+space3d-spacekit = { path = "../space3d-spacekit" }
 glam.workspace = true
 wgpu.workspace = true
 tracing.workspace = true

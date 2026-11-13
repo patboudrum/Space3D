@@ -5,20 +5,25 @@
 //! are sent at once as one [`EditRequest::SetModifiers`]; a number being dragged or typed is kept
 //! in a draft and sent when the drag ends or the field loses focus, so one edit is one undo step.
 
-use egui::{Align, ComboBox, DragValue, Frame, Layout, Margin, RichText, ScrollArea, Ui};
+use egui::{
+    Align, CollapsingHeader, ComboBox, DragValue, Frame, Layout, Margin, RichText, ScrollArea, Ui,
+};
 use glam::DVec3;
 use space3d_core::{
     ArrayParams, Axis, MAX_ARRAY_COUNT, MirrorParams, Modifier, ModifierKind, Node, NodeId, Scene,
 };
 
 use crate::outliner::EditRequest;
-use crate::strings::{self, PropText};
+use crate::strings::{self, PropText, WorldText};
 use crate::theme;
+use outcome::Outcome;
 
 mod boolean;
 mod generator;
 mod greebles;
 mod materials;
+mod outcome;
+mod world;
 
 /// State of the panel between frames.
 #[derive(Debug, Default)]
@@ -33,42 +38,11 @@ pub(crate) struct PropertiesPanel {
     greebles: greebles::GreebleChoice,
     /// Material being edited by a drag or typing, not yet recorded.
     material_draft: Option<(space3d_core::MaterialId, space3d_core::Material)>,
+    /// World being edited by a drag or typing, not yet recorded.
+    world_draft: Option<space3d_core::WorldParams>,
     /// Where the widgets of the last frame were (tests click on them).
     #[cfg(test)]
     pub(crate) marks: Vec<(String, egui::Rect)>,
-}
-
-/// What one frame of editing asks for.
-#[derive(Default)]
-struct Outcome {
-    /// Something changed in the draft.
-    edited: bool,
-    /// A discrete change: send now.
-    commit: bool,
-    /// A number field was released (drag ended or focus lost).
-    released: bool,
-    /// Where the number fields are (tests drag them).
-    #[cfg(test)]
-    marks: Vec<(String, egui::Rect)>,
-}
-
-impl Outcome {
-    /// Records where a widget is (tests click on it); nothing else.
-    fn mark(&mut self, name: String, response: &egui::Response) {
-        #[cfg(test)]
-        self.marks.push((name, response.rect));
-        #[cfg(not(test))]
-        let _ = (name, response);
-    }
-
-    fn field(&mut self, name: String, response: &egui::Response) {
-        #[cfg(test)]
-        self.marks.push((name, response.rect));
-        #[cfg(not(test))]
-        drop(name);
-        self.edited |= response.changed();
-        self.released |= response.drag_stopped() || response.lost_focus();
-    }
 }
 
 impl PropertiesPanel {
@@ -86,7 +60,15 @@ impl PropertiesPanel {
             self.draft = None;
             self.gen_draft = None;
             self.flush_material(scene, requests);
-            dim_centered(ui, strings::panel_hint(crate::workspace::Panel::Properties));
+            ScrollArea::vertical().show(ui, |ui| {
+                ui.label(
+                    RichText::new(strings::panel_hint(crate::workspace::Panel::Properties))
+                        .italics()
+                        .color(theme::TEXT_DIM),
+                );
+                ui.add_space(8.0);
+                self.world(ui, scene, requests);
+            });
             return;
         };
         if node.base_shared_mesh().is_none() {
@@ -114,6 +96,13 @@ impl PropertiesPanel {
             ui.add_space(6.0);
             ui.separator();
             self.boolean(ui, scene, node, requests);
+            ui.add_space(6.0);
+            ui.separator();
+            let header =
+                CollapsingHeader::new(RichText::new(strings::world(WorldText::Title)).strong())
+                    .id_salt("world-section")
+                    .show(ui, |ui| self.world(ui, scene, requests));
+            self.mark("world-header", &header.header_response);
         });
     }
 

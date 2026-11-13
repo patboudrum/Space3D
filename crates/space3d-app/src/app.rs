@@ -170,7 +170,11 @@ impl App {
             let objects = shell.scene_objects();
             let cities = shell.scene_cities();
             let materials = shell.materials();
-            shell.set_viewport_texture(run.viewport.update(&frame, &objects, &cities, &materials));
+            let world = shell.world();
+            shell.set_viewport_texture(
+                run.viewport
+                    .update(&frame, &objects, &cities, &materials, &world),
+            );
             if run.viewport.city_busy() {
                 self.ctx.request_repaint(); // a city is being built: look again when it lands
             }

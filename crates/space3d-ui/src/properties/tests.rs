@@ -14,6 +14,7 @@ mod boolean;
 mod generator;
 mod greebles;
 mod materials;
+mod world;
 
 struct Harness {
     egui: egui::Context,
@@ -23,6 +24,8 @@ struct Harness {
     node: NodeId,
     /// Selected face, as the shell would pass it.
     face: Option<u32>,
+    /// Whether the node is selected (the panel shows the world alone when nothing is).
+    selected: bool,
 }
 
 fn mirror() -> Modifier {
@@ -57,6 +60,7 @@ impl Harness {
             history,
             node,
             face: None,
+            selected: true,
         }
     }
 
@@ -71,9 +75,10 @@ impl Harness {
             ..Default::default()
         };
         let mut requests = Vec::new();
-        let (panel, scene, node, face) = (&mut self.panel, &self.scene, self.node, self.face);
+        let (panel, scene, face) = (&mut self.panel, &self.scene, self.face);
+        let node = self.selected.then_some(self.node);
         let mut output = self.egui.run_ui(input, |ui| {
-            panel.show(ui, scene, (Some(node), face), &mut requests)
+            panel.show(ui, scene, (node, face), &mut requests)
         });
         output.textures_delta.clear();
         self.apply(&requests);
@@ -140,6 +145,10 @@ impl Harness {
                         )
                         .unwrap();
                 }
+                EditRequest::SetWorld(world) => self
+                    .history
+                    .execute(&mut self.scene, space3d_core::SetWorld::new(*world))
+                    .unwrap(),
                 EditRequest::Scatter { node, face, params } => {
                     let edit =
                         space3d_core::scatter_greebles(&self.scene, *node, *face, params).unwrap();

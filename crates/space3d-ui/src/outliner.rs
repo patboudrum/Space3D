@@ -32,6 +32,10 @@ pub(crate) enum EditRequest {
         node: NodeId,
         recipe: space3d_core::Recipe,
     },
+    /// Show this world (starfield, nebula, light) while it is being edited; nothing is recorded.
+    PreviewWorld(space3d_core::WorldParams),
+    /// Replace the world of the scene (one undo step).
+    SetWorld(space3d_core::WorldParams),
     /// Delete a node and its descendants.
     Remove(NodeId),
     /// Rename a node.

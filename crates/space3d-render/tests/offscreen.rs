@@ -14,6 +14,7 @@ fn renders_lit_cube_and_grid_axes() {
         return;
     };
     let mut renderer = ViewportRenderer::new(&device, &queue);
+    renderer.set_world(&empty_world()); // a plain background: the corner test below needs it
     assert!(renderer.resize([W, H]), "first resize allocates");
     assert!(!renderer.resize([W, H]), "same size is a no-op");
     renderer.upload_mesh(CUBE, &primitives::cube(2.0).unwrap().flat_mesh());

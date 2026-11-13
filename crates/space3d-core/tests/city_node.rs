@@ -83,7 +83,6 @@ fn a_city_survives_a_save_and_a_load() {
     let text = scene_to_json(&scene).unwrap();
     let doc: Value = serde_json::from_str(&text).unwrap();
     assert_eq!(doc["version"], PROJECT_VERSION);
-    assert_eq!(PROJECT_VERSION, 6);
     assert_eq!(doc["scene"]["nodes"][0]["generator"]["generator"], "city");
     assert_eq!(
         doc["scene"]["nodes"][0]["surface_materials"]

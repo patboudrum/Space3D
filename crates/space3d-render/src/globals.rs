@@ -1,10 +1,12 @@
 //! Per-frame uniform block shared by the viewport shaders (`Globals` in the WGSL files).
 
+use space3d_spacekit::{WorldParams, lighting};
+
 use crate::camera::Camera;
 use crate::mesh::f32_bytes;
 
-/// Size in bytes of the uniform block: one `mat4x4` + eight `vec4`.
-pub const GLOBALS_SIZE: u64 = (16 + 8 * 4) * 4;
+/// Size in bytes of the uniform block: one `mat4x4` + fifteen `vec4`.
+pub const GLOBALS_SIZE: u64 = (16 + 15 * 4) * 4;
 
 /// Width of the selection outline, in pixels.
 pub const OUTLINE_PIXELS: f32 = 2.5;
@@ -18,7 +20,7 @@ fn grid_lod(distance: f64) -> (f64, f32) {
 }
 
 /// Serializes everything the shaders need for one frame, camera-relative.
-pub fn globals_bytes(camera: &Camera, size: [u32; 2], light_dir: [f32; 3]) -> Vec<u8> {
+pub fn globals_bytes(camera: &Camera, size: [u32; 2], world: &WorldParams) -> Vec<u8> {
     let aspect = size[0] as f32 / size[1].max(1) as f32;
     let (right, up, forward) = camera.basis();
     let tan_half = (camera.fov_y * 0.5).tan() as f32;
@@ -51,8 +53,23 @@ pub fn globals_bytes(camera: &Camera, size: [u32; 2], light_dir: [f32; 3]) -> Ve
         OUTLINE_PIXELS,
         0.0,
     ]);
-    f.extend([light_dir[0], light_dir[1], light_dir[2], 0.0]);
-    f.extend([0.0; 4]); // spare
+    // The world: key light, ambient light, then the sky parameters (see `shaders/sky.wgsl`).
+    let light = lighting(world);
+    let vec4 = |v: [f32; 3], w: f32| [v[0], v[1], v[2], w];
+    f.extend(vec4(light.key_dir, 0.0));
+    f.extend(vec4(light.key_color, 0.0));
+    f.extend(vec4(light.ambient_down, 0.0));
+    f.extend(vec4(light.ambient_up, 0.0));
+    f.extend(vec4(world.seed_offset(), world.star_density));
+    f.extend([
+        world.star_brightness,
+        world.nebula_amount,
+        world.nebula_scale,
+        world.nebula_glow,
+    ]);
+    for colour in world.palette {
+        f.extend(vec4(colour, 0.0));
+    }
     f32_bytes(&f)
 }
 
@@ -62,7 +79,7 @@ mod tests {
 
     #[test]
     fn block_has_the_declared_size() {
-        let bytes = globals_bytes(&Camera::default(), [150, 100], [0.3, 0.8, 0.5]);
+        let bytes = globals_bytes(&Camera::default(), [150, 100], &WorldParams::default());
         assert_eq!(bytes.len() as u64, GLOBALS_SIZE);
     }
 

@@ -4,8 +4,8 @@ use glam::DVec3;
 use space3d_core::{
     AddMaterial, AddNode, AssignMaterial, BooleanNodes, Material, MaterialId, NodeKind,
     RemoveMaterial, RemoveNode, RenameNode, ReparentNode, SceneError, SetGenerated, SetMaterial,
-    SetMesh, SetModifiers, SetTransform, Transform, edit_face, generate_mesh, scatter_greebles,
-    transform_face,
+    SetMesh, SetModifiers, SetTransform, SetWorld, Transform, WorldParams, edit_face,
+    generate_mesh, scatter_greebles, transform_face,
 };
 
 use space3d_core::{PrimitiveKind, Recipe};
@@ -74,6 +74,14 @@ impl Shell {
             EditRequest::PreviewMaterial { id, material } => {
                 self.material_preview = Some((id, material));
                 return;
+            }
+            EditRequest::PreviewWorld(world) => {
+                self.world_preview = Some(world);
+                return;
+            }
+            EditRequest::SetWorld(world) => {
+                self.world_preview = None;
+                self.history.execute(scene, SetWorld::new(world))
             }
             EditRequest::SetMaterial { id, material } => {
                 self.material_preview = None;
@@ -210,6 +218,7 @@ impl Shell {
         self.preview = None;
         self.face_preview = None;
         self.material_preview = None;
+        self.world_preview = None;
     }
 
     /// Reports a failed edit (log + status bar) and drops a selection that no longer exists.
@@ -249,6 +258,11 @@ impl Shell {
     /// City nodes whose buildings the viewport draws by instancing.
     pub fn scene_cities(&self) -> Vec<SceneCity> {
         scene_objects::collect_cities(&self.scene, self.preview)
+    }
+
+    /// The world (starfield, nebula, light) as the viewport must draw it, with the live edit applied.
+    pub fn world(&self) -> WorldParams {
+        self.world_preview.unwrap_or(*self.scene.world())
     }
 
     /// The material library as the viewport must draw it (with the live edit applied), by id.

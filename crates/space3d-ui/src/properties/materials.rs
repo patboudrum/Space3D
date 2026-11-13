@@ -37,7 +37,7 @@ fn linear_from_srgb(c: f32) -> f32 {
 
 /// A colour picker over a linear colour; `true` if the user changed it. The stored value is only
 /// touched on a change, so merely drawing the picker never drifts it.
-fn color_picker(ui: &mut Ui, linear: &mut [f32; 3]) -> (bool, egui::Response) {
+pub(super) fn color_picker(ui: &mut Ui, linear: &mut [f32; 3]) -> (bool, egui::Response) {
     let mut shown = linear.map(srgb_from_linear);
     let response = ui.color_edit_button_rgb(&mut shown);
     let changed = response.changed();

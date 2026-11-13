@@ -2662,6 +2662,7 @@ dependencies = [
  "serde_json",
  "space3d-gen",
  "space3d-mesh",
+ "space3d-spacekit",
  "thiserror 2.0.21",
 ]
 
@@ -2732,6 +2733,7 @@ dependencies = [
  "pollster",
  "space3d-gen",
  "space3d-mesh",
+ "space3d-spacekit",
  "tracing",
  "wgpu",
 ]
@@ -2739,6 +2741,9 @@ dependencies = [
 [[package]]
 name = "space3d-spacekit"
 version = "0.0.1"
+dependencies = [
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "space3d-ui"

@@ -317,3 +317,23 @@ greeble-style-blocks = Blocs
 greeble-style-pipes = Tuyaux
 greeble-style-vents = Grilles
 greeble-style-antennas = Antennes
+
+# World: starfield and nebula (P4.1)
+cmd-scene-set-world = Modifier le monde
+world-title = Monde
+world-hint = Le ciel autour de la scène : étoiles et nébuleuse. Il éclaire aussi les objets.
+world-seed = Graine
+world-seed-hint = Même graine + mêmes réglages = même ciel, sur toutes les machines
+world-reroll = Relancer
+world-reroll-hint = Nouvelle graine et nouvelle palette ; les autres réglages ne changent pas
+world-reset = Par défaut
+world-reset-hint = Rétablit tous les réglages du monde
+world-star-density = Densité d'étoiles
+world-star-brightness = Éclat des étoiles
+world-nebula-amount = Nébuleuse
+world-nebula-scale = Taille des nuages
+world-nebula-glow = Lueur des cœurs
+world-palette = Palette
+world-palette-hint = Les trois couleurs entre lesquelles la nébuleuse se fond
+world-light = Éclairage du ciel
+world-light-hint = Force avec laquelle le ciel éclaire les objets (1 = comme il se voit, 0 = aucun)

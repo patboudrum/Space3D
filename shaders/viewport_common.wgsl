@@ -9,8 +9,15 @@ struct Globals {
     grid: vec4<f32>,        // x = spacing, yz = eye xz modulo 100 * spacing, w = LOD blend
     plane: vec4<f32>,       // x = grid plane height rel. to eye, yz = world axes xz rel. to eye, w = fade distance
     screen: vec4<f32>,      // xy = NDC units per pixel (2 / size), z = outline width in pixels
-    light: vec4<f32>,       // xyz = direction towards the light
-    spare: vec4<f32>,
+    light: vec4<f32>,       // xyz = direction towards the key light
+    key_color: vec4<f32>,   // rgb = key light colour (already scaled by the world's light intensity)
+    ambient_down: vec4<f32>, // rgb = ambient light for surfaces facing down
+    ambient_up: vec4<f32>,  // rgb = ambient light for surfaces facing up
+    sky0: vec4<f32>,        // xyz = seed offset of the noise, w = star density
+    sky1: vec4<f32>,        // x = star brightness, y = nebula amount, z = nebula scale, w = nebula glow
+    pal0: vec4<f32>,        // rgb = nebula palette
+    pal1: vec4<f32>,
+    pal2: vec4<f32>,
 }
 
 @group(0) @binding(0) var<uniform> g: Globals;

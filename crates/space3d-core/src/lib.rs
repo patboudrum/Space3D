@@ -19,6 +19,7 @@ mod project;
 mod scene;
 mod shared_mesh;
 mod surface_style;
+mod world_command;
 
 pub use boolean::{BooleanNodes, boolean_nodes};
 pub use command::{Command, DEFAULT_MAX_DEPTH, History};
@@ -50,4 +51,6 @@ pub use space3d_mesh::{
     ArrayParams, Axis, BooleanOp, HalfEdgeMesh, MAX_ARRAY_COUNT, MeshError, MirrorParams, Modifier,
     ModifierKind,
 };
+pub use space3d_spacekit::{WorldError, WorldLight, WorldParams, lighting};
 pub use surface_style::GeneratedMesh;
+pub use world_command::SetWorld;

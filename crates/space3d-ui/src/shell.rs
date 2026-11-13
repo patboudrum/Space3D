@@ -35,6 +35,8 @@ pub struct Shell {
     face_preview: crate::scene_objects::MeshPreview,
     /// Material being edited in the panel: shown live, recorded when the edit ends.
     material_preview: Option<(MaterialId, Material)>,
+    /// World shown while it is being edited (not recorded yet).
+    world_preview: Option<space3d_core::WorldParams>,
     /// Camera of the last rendered 3D frame.
     view: Option<ViewportView>,
     files: files::FileState,
@@ -67,6 +69,7 @@ impl Shell {
             preview: None,
             face_preview: None,
             material_preview: None,
+            world_preview: None,
             view: None,
             files: files::FileState::default(),
             settings: Settings::default(),
@@ -361,3 +364,5 @@ mod greeble_tests;
 mod material_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod world_tests;

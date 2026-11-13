@@ -5,7 +5,7 @@
 //! Layout of a file (pretty-printed JSON, UTF-8):
 //!
 //! ```json
-//! { "format": "space3d-project", "version": 6, "app_version": "0.1.0",
+//! { "format": "space3d-project", "version": 7, "app_version": "0.1.0",
 //!   "scene": { "next_id": 3, "nodes": [ { "id": 0, "parent": null, ... } ] } }
 //! ```
 //!
@@ -32,7 +32,7 @@ use crate::shared_mesh::SharedMesh;
 /// Value of the `format` field of every project file.
 pub const PROJECT_FORMAT: &str = "space3d-project";
 /// Version written by this build.
-pub const PROJECT_VERSION: u32 = 6;
+pub const PROJECT_VERSION: u32 = 7;
 /// Oldest version this build can still read (older ones are rejected, see [`ProjectError::TooOld`]).
 pub const MIN_SUPPORTED_VERSION: u32 = 1;
 
@@ -85,7 +85,7 @@ type Migration = fn(&mut Value) -> Result<(), String>;
 
 /// `MIGRATIONS[i]` upgrades version `MIN_SUPPORTED_VERSION + i` to the next one.
 /// One function per format change.
-const MIGRATIONS: &[Migration] = &[v1_to_v2, v2_to_v3, v3_to_v4, v4_to_v5, v5_to_v6];
+const MIGRATIONS: &[Migration] = &[v1_to_v2, v2_to_v3, v3_to_v4, v4_to_v5, v5_to_v6, v6_to_v7];
 
 /// Version 2 added the optional `mesh` field of a node (an edited mesh). Version 1 documents are
 /// valid version 2 documents as they are.
@@ -119,6 +119,12 @@ fn v5_to_v6(_doc: &mut Value) -> Result<(), String> {
     Ok(())
 }
 
+/// Version 7 added the scene's `world` (starfield and nebula). Version 6 documents are valid
+/// version 7 documents as they are: a missing `world` means the default one.
+fn v6_to_v7(_doc: &mut Value) -> Result<(), String> {
+    Ok(())
+}
+
 #[derive(Serialize, Deserialize)]
 struct File {
     format: String,
@@ -137,6 +143,9 @@ struct SceneDoc {
     materials: Vec<MaterialDoc>,
     #[serde(default, skip_serializing_if = "is_zero")]
     next_material: u32,
+    /// Starfield and nebula (format version 7).
+    #[serde(default)]
+    world: WorldDoc,
 }
 
 fn is_zero(n: &u32) -> bool {
@@ -273,6 +282,7 @@ pub fn scene_to_json(scene: &Scene) -> Result<String, ProjectError> {
             nodes,
             materials: MaterialDoc::all(scene)?,
             next_material: scene.next_material,
+            world: WorldDoc::from_world(&scene.world),
         },
     };
     let mut text =
@@ -345,6 +355,7 @@ fn build_scene(data: SceneDoc) -> Result<Scene, ProjectError> {
         scene.raise_next_material(id.raw().saturating_add(1));
     }
     scene.raise_next_material(data.next_material);
+    scene.world = data.world.to_world()?;
     for n in data.nodes {
         let numbers = [&n.translation[..], &n.rotation[..], &n.scale[..]].concat();
         if numbers.iter().any(|v| !v.is_finite()) {
@@ -456,7 +467,9 @@ fn assign_materials(scene: &Scene, node: &mut Node, doc: &NodeDoc) -> Result<(),
 mod material_doc;
 mod modifier_doc;
 mod surface_doc;
+mod world_doc;
 use surface_doc::SurfaceDoc;
+use world_doc::WorldDoc;
 
 #[cfg(test)]
 mod tests;

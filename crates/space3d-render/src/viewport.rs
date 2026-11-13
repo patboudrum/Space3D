@@ -21,6 +21,7 @@ use crate::material::{MaterialBuffers, MaterialParams};
 use crate::mesh::{DrawObject, MeshKey, OBJECT_SIZE, object_bytes};
 use crate::pipelines::Pipelines;
 use space3d_mesh::FlatMesh;
+use space3d_spacekit::WorldParams;
 
 /// Format rendered into (sRGB: the GPU gamma-encodes on write).
 pub const COLOR_FORMAT: TextureFormat = TextureFormat::Rgba8UnormSrgb;
@@ -36,8 +37,6 @@ const CLEAR: wgpu::Color = wgpu::Color {
     b: 0.0098,
     a: 1.0,
 };
-/// Direction towards the key light (world space, not normalized).
-const LIGHT_DIR: [f32; 3] = [0.55, 0.75, 0.20];
 
 struct Target {
     size: [u32; 2],
@@ -63,6 +62,7 @@ pub struct ViewportRenderer {
     pipelines: Pipelines,
     meshes: HashMap<MeshKey, GpuMesh>,
     materials: Vec<MaterialParams>,
+    world: WorldParams,
     material_buffers: MaterialBuffers,
     slots: ObjectSlots,
     slot_stride: u64,
@@ -100,6 +100,7 @@ impl ViewportRenderer {
             pipelines,
             meshes: HashMap::new(),
             materials: Vec::new(),
+            world: WorldParams::default(),
             material_buffers,
             slots,
             slot_stride,
@@ -143,6 +144,16 @@ impl ViewportRenderer {
     /// `materials[i - 1]`; 0 and any index past the end are the built-in default material.
     pub fn set_materials(&mut self, materials: &[MaterialParams]) {
         self.materials = materials.to_vec();
+    }
+
+    /// Sets the world: the starfield and nebula drawn behind the scene, which also set the
+    /// ambient and key light of every object. Invalid parameters are ignored (the previous
+    /// world stays), so a bad value can never blank the view.
+    pub fn set_world(&mut self, world: &WorldParams) {
+        match world.validate() {
+            Ok(()) => self.world = *world,
+            Err(err) => tracing::warn!("world ignored: {err}"),
+        }
     }
 
     /// `true` if a mesh was uploaded under `key`.
@@ -249,7 +260,7 @@ impl ViewportRenderer {
         self.queue.write_buffer(
             &self.globals,
             0,
-            &globals_bytes(camera, target.size, LIGHT_DIR),
+            &globals_bytes(camera, target.size, &self.world),
         );
 
         let drawable: Vec<(&DrawObject, &GpuMesh)> = objects
@@ -341,6 +352,8 @@ impl ViewportRenderer {
                 multiview_mask: None,
             });
             pass.set_bind_group(0, &self.globals_bind, &[]);
+            pass.set_pipeline(&self.pipelines.sky);
+            pass.draw(0..3, 0..1);
             pass.set_bind_group(2, self.material_buffers.bind_group(), &[]);
             for outline in [false, true] {
                 pass.set_pipeline(if outline {

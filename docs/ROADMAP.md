@@ -39,7 +39,7 @@ Phases marquées *(ajoutée)* : détail non précisé dans le prompt initial, à
 - [x] **P3.8** Générateur de robots. DoD : humanoïde/mécha/drone depuis bibliothèque de pièces. *(ADR-0024 ; générateur `robot` : 3 types, 4 têtes, 3 mains, mécha à 2–6 pattes, drone à 3–8 rotors ; yeux, cockpit et feux étiquetés)*
 
 ## Step 4 — Space kit (`step-4-spacekit`)
-- [ ] **P4.1** Champ d'étoiles + nébuleuse procédurale (shader monde). DoD : palette/seed/densité/glow éditables ; sert d'éclairage.
+- [x] **P4.1** Champ d'étoiles + nébuleuse procédurale (shader monde). DoD : palette/seed/densité/glow éditables ; sert d'éclairage. *(ADR-0025 ; `WorldParams` + `SetWorld`, shader `sky.wgsl`, éclairage ambiant/principal tiré du ciel, projet v7, section « Monde »)*
 - [ ] **P4.2** Planètes (surface). DoD : terrestre/gazeuse/glace.
 - [ ] **P4.3** Atmosphères + nuages (+ lumières de ville côté nuit). DoD : halo atmosphérique correct.
 - [ ] **P4.4** Anneaux + lunes. DoD : anneaux type Saturne avec ombres.

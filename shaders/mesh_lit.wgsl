@@ -1,4 +1,4 @@
-// Scene meshes: hemisphere ambient + one directional light with a Blinn-Phong highlight, flat
+// Scene meshes: hemisphere ambient + one directional light (both from the world's sky) with a Blinn-Phong highlight, flat
 // shading, per-object / per-face materials, selection tint, highlighted face, and an
 // inflated-hull outline pass for the selected object.
 
@@ -113,8 +113,8 @@ fn fs_main(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f
     }
 
     let ndl = max(dot(n, l), 0.0);
-    let ambient = mix(vec3<f32>(0.018, 0.021, 0.030), vec3<f32>(0.075, 0.088, 0.120), n.y * 0.5 + 0.5);
-    let light = vec3<f32>(1.0, 0.95, 0.88);
+    let ambient = mix(g.ambient_down.rgb, g.ambient_up.rgb, n.y * 0.5 + 0.5);
+    let light = g.key_color.rgb;
     let diffuse_color = albedo * (1.0 - metallic);
     let specular_color = mix(vec3<f32>(0.04), albedo, metallic);
     let shininess = clamp(2.0 / (roughness * roughness * roughness * roughness) - 2.0, 1.0, 512.0);

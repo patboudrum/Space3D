@@ -526,3 +526,26 @@ P3.8 : humanoïde, mécha et drone « depuis une bibliothèque de pièces », d�
 - Un fichier projet avec un robot ne se relit que dans une version qui connaît `robot` (« générateur inconnu » sinon), comme pour le vaisseau ou le bâtiment : pas de nouvelle version de format.
 - Robots faits de boîtes et de tiges à 8 pans : lisibles mais anguleux ; pas de squelette, de pose ni d'animation (hors périmètre) ; parties non soudées.
 - `sin`/`cos` de la couronne et des primitives : égalité binaire entre OS non vérifiée (comme l'arche de P3.6).
+
+## ADR-0025 — Le monde : étoiles + nébuleuse procédurales, ciel qui éclaire la scène
+
+- **Date** : 2026-11-13
+- **Statut** : Accepté (aucune dépendance externe ajoutée ; format projet v7)
+
+### Contexte
+P4.1 : un fond spatial (champ d'étoiles + nébuleuse) dont la palette, la graine, la densité et la lueur sont éditables, et qui « sert d'éclairage ».
+
+### Décision
+- **`WorldParams` (crate `space3d-spacekit`)** : données seules (graine, densité / éclat des étoiles, quantité / taille / lueur de la nébuleuse, palette de 3 couleurs linéaires, intensité de l'éclairage), `validate()` (bornes + finitude), `reroll()` (nouvelle graine **et** palette, déterministe). La scène en possède **un** (`Scene::world`), modifié par la commande annulable `SetWorld` (un glissement = un pas, comme les matériaux : `PreviewWorld` en direct, `SetWorld` au relâchement).
+- **Ciel = shader plein écran** (`shaders/sky.wgsl`) dessiné en premier, sans profondeur : bruit de valeur à hachage **entier** (`u32`, portable), fbm 5 octaves, déformation de domaine, mélange de la palette ; deux couches d'étoiles (cellules 3D coupées par la sphère unité, une étoile poussée sur la sphère par cellule, rayon constant en pixels via les dérivées).
+- **Éclairage** : la nébuleuse a une **implémentation de référence CPU** (`nebula_color`, miroir du shader) ; `lighting()` l'échantillonne en 96 directions fixes (spirale de Fibonacci) → ambiance haut / bas (moyennes d'hémisphère) + lumière principale qui penche (≤ 60 %) vers la zone la plus lumineuse et prend sa teinte. Sans nébuleuse, l'éclairage d'avant est conservé à l'identique. Le moteur temps réel le lit via `Globals` (le shader de maillage n'a plus de constantes de lumière). Les étoiles n'éclairent pas (trop petites). Un test compare l'image GPU au calcul CPU (< 8/255).
+- **Format projet v7** : `scene.world` (tous les champs ont un défaut ; absent = monde par défaut ; valeurs hors bornes refusées au chargement). Migration 6 → 7 sans transformation.
+- **`space3d-render` dépend de `space3d-spacekit`** (cœur sans UI : autorisé) ; `space3d-core` aussi (le monde est une donnée de scène). `ViewportRenderer::set_world` ignore un monde invalide (le précédent reste).
+- **UI** : section « Monde » du panneau Propriétés (seule quand rien n'est sélectionné, repliée sous l'objet sinon).
+
+### Conséquences
+- Tout projet ouvert montre désormais le ciel par défaut (étoiles + nébuleuse bleu / violet / orange) et une lumière légèrement teintée ; régler densité et nébuleuse à 0 donne l'ancien fond uni.
+- Le CPU et le GPU ne sont égaux qu'à l'arrondi flottant près (FMA) ; le fond est en 8 bits sRGB, sans HDR ni mappage de tons (les étoiles très brillantes saturent).
+- Le ciel est dessiné par le temps réel seulement : le path tracer (Step 6) devra le réutiliser comme environnement (il a déjà `nebula_color` côté CPU).
+- Les étoiles proches d'un bord de cellule sont écartées (marge 12 %) pour ne pas être coupées : un zoom très large peut en faire apparaître / disparaître quelques-unes.
+

@@ -10,6 +10,7 @@ use thiserror::Error;
 
 use space3d_gen::{Recipe, Surface};
 use space3d_mesh::{HalfEdgeMesh, Modifier};
+use space3d_spacekit::WorldParams;
 
 use crate::material::{Material, MaterialId};
 use crate::modifiers::{Evaluated, evaluate_modifiers};
@@ -223,6 +224,9 @@ pub enum SceneError {
     /// The node is not a mesh, so it has no mesh to edit.
     #[error("node {} is not a mesh", .0.raw())]
     NotAMesh(NodeId),
+    /// The world parameters are out of range (message from the check).
+    #[error("invalid world: {0}")]
+    InvalidWorld(String),
     /// The material does not exist (any more).
     #[error("material {0} not found")]
     MaterialNotFound(u32),
@@ -257,6 +261,8 @@ pub struct Scene {
     /// The material library (see `material_commands.rs` for its accessors).
     pub(crate) materials: BTreeMap<MaterialId, Material>,
     pub(crate) next_material: u32,
+    /// The sky around the scene, which also lights it (see `world_command.rs`).
+    pub(crate) world: WorldParams,
 }
 
 impl Scene {

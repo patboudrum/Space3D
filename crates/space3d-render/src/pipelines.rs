@@ -1,4 +1,4 @@
-//! Render pipelines of the viewport: grid, lit meshes, selection outline.
+//! Render pipelines of the viewport: sky, grid, lit meshes, selection outline.
 
 use wgpu::{
     BindGroupLayout, BlendState, BufferBindingType, ColorTargetState, ColorWrites, CompareFunction,
@@ -16,6 +16,7 @@ pub(crate) struct Pipelines {
     pub globals_layout: BindGroupLayout,
     pub object_layout: BindGroupLayout,
     pub material_layout: BindGroupLayout,
+    pub sky: RenderPipeline,
     pub grid: RenderPipeline,
     pub mesh: RenderPipeline,
     pub outline: RenderPipeline,
@@ -48,6 +49,7 @@ struct Spec<'a> {
     layout: &'a wgpu::PipelineLayout,
     vertex_buffers: &'a [Option<wgpu::VertexBufferLayout<'static>>],
     depth_write: bool,
+    depth_compare: CompareFunction,
     blend: Option<BlendState>,
     cull: Option<Face>,
 }
@@ -70,7 +72,7 @@ fn build(device: &Device, spec: Spec) -> RenderPipeline {
         depth_stencil: Some(DepthStencilState {
             format: DEPTH_FORMAT,
             depth_write_enabled: Some(spec.depth_write),
-            depth_compare: Some(CompareFunction::Greater),
+            depth_compare: Some(spec.depth_compare),
             stencil: StencilState::default(),
             bias: DepthBiasState::default(),
         }),
@@ -99,6 +101,7 @@ impl Pipelines {
                 source: ShaderSource::Wgsl(format!("{common}\n{body}").into()),
             })
         };
+        let sky_module = module("sky", include_str!("../../../shaders/sky.wgsl"));
         let grid_module = module("grid", include_str!("../../../shaders/grid.wgsl"));
         let mesh_module = module("mesh_lit", include_str!("../../../shaders/mesh_lit.wgsl"));
 
@@ -122,6 +125,21 @@ impl Pipelines {
             ],
         );
 
+        // The sky covers the whole target and sits behind everything: no depth test or write.
+        let sky = build(
+            device,
+            Spec {
+                label: "sky",
+                module: &sky_module,
+                entries: ("vs_main", "fs_main"),
+                layout: &grid_layout,
+                vertex_buffers: &[],
+                depth_write: false,
+                depth_compare: CompareFunction::Always,
+                blend: None,
+                cull: None,
+            },
+        );
         let grid = build(
             device,
             Spec {
@@ -131,6 +149,7 @@ impl Pipelines {
                 layout: &grid_layout,
                 vertex_buffers: &[],
                 depth_write: false,
+                depth_compare: CompareFunction::Greater,
                 blend: Some(BlendState::ALPHA_BLENDING),
                 cull: None,
             },
@@ -145,6 +164,7 @@ impl Pipelines {
                 layout: &mesh_layout,
                 vertex_buffers: &[Some(VERTEX_LAYOUT)],
                 depth_write: true,
+                depth_compare: CompareFunction::Greater,
                 blend: None,
                 cull: None,
             },
@@ -158,6 +178,7 @@ impl Pipelines {
                 layout: &mesh_layout,
                 vertex_buffers: &[Some(VERTEX_LAYOUT)],
                 depth_write: true,
+                depth_compare: CompareFunction::Greater,
                 blend: None,
                 cull: None,
             },
@@ -171,6 +192,7 @@ impl Pipelines {
                 layout: &mesh_layout,
                 vertex_buffers: &[Some(VERTEX_LAYOUT), Some(INSTANCE_LAYOUT)],
                 depth_write: true,
+                depth_compare: CompareFunction::Greater,
                 blend: None,
                 cull: None,
             },
@@ -179,6 +201,7 @@ impl Pipelines {
             globals_layout,
             object_layout,
             material_layout,
+            sky,
             grid,
             mesh,
             outline,

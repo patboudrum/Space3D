@@ -6,6 +6,7 @@ use glam::{DMat4, DVec3};
 use glam::{Quat, Vec3};
 use space3d_mesh::primitives;
 use space3d_render::{Camera, DrawObject, Instance, InstanceBatch, LodLevel, ViewportRenderer};
+use space3d_spacekit::WorldParams;
 
 pub const W: u32 = 128;
 pub const H: u32 = 96;
@@ -92,9 +93,20 @@ pub fn pixel(img: &[u8], x: u32, y: u32) -> [u8; 4] {
 
 pub const CUBE: u64 = 1;
 
-/// A renderer with a cube mesh uploaded under [`CUBE`].
+/// A world with no stars and no nebula: a plain dark background and the classic light, so tests
+/// that count coloured pixels do not see the sky.
+pub fn empty_world() -> WorldParams {
+    WorldParams {
+        star_density: 0.0,
+        nebula_amount: 0.0,
+        ..WorldParams::default()
+    }
+}
+
+/// A renderer with a cube mesh uploaded under [`CUBE`], in an [`empty_world`].
 pub fn renderer_with_cube(device: &wgpu::Device, queue: &wgpu::Queue) -> ViewportRenderer {
     let mut renderer = ViewportRenderer::new(device, queue);
+    renderer.set_world(&empty_world());
     renderer.resize([W, H]);
     renderer.upload_mesh(CUBE, &primitives::cube(2.0).unwrap().flat_mesh());
     renderer

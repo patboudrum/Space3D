@@ -7,6 +7,7 @@ use egui_wgpu::RenderState;
 use space3d_render::{Camera, DrawObject, MaterialParams, MeshKey, ViewportRenderer};
 use space3d_ui::{
     Material, MaterialId, SceneCity, SceneObject, TextureId, ViewportFrame, ViewportView,
+    WorldParams,
 };
 
 use crate::city::CityLayer;
@@ -55,14 +56,15 @@ impl ViewportBridge {
         }
     }
 
-    /// Applies this frame's gestures, renders the scene objects with the material library, and
-    /// returns the texture to display.
+    /// Applies this frame's gestures, renders the scene objects with the material library and
+    /// the world (sky and light), and returns the texture to display.
     pub fn update(
         &mut self,
         frame: &ViewportFrame,
         objects: &[SceneObject],
         cities: &[SceneCity],
         materials: &[(MaterialId, Material)],
+        world: &WorldParams,
     ) -> Option<TextureId> {
         if frame.reset {
             self.camera.reset();
@@ -89,6 +91,7 @@ impl ViewportBridge {
             .map(|(_, material)| material_params(material))
             .collect();
         self.renderer.set_materials(&palette);
+        self.renderer.set_world(world);
         let draw: Vec<DrawObject> = objects
             .iter()
             .map(|object| {

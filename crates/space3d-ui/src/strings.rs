@@ -11,12 +11,14 @@ use crate::workspace::{Panel, Workspace};
 mod generators;
 mod greebles;
 mod materials;
+mod world;
 pub use generators::{
     GenText, generator_name, generator_text, option_label, param_label, preset_label,
     surface_names, unknown_generator,
 };
 pub use greebles::{GreebleText, greeble_style, greeble_text};
 pub use materials::{MatText, face_slot, material, new_name, uses};
+pub use world::{WorldText, world};
 
 /// Label of a workspace tab in the top bar.
 pub fn workspace_label(ws: Workspace) -> String {

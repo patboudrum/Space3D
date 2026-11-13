@@ -317,3 +317,23 @@ greeble-style-blocks = Blocks
 greeble-style-pipes = Pipes
 greeble-style-vents = Vents
 greeble-style-antennas = Antennas
+
+# World: starfield and nebula (P4.1)
+cmd-scene-set-world = Edit the world
+world-title = World
+world-hint = The sky around the scene: stars and a nebula. It also lights the objects.
+world-seed = Seed
+world-seed-hint = Same seed + same settings = same sky, on every machine
+world-reroll = Re-roll
+world-reroll-hint = New seed and new palette; the other settings stay
+world-reset = Default
+world-reset-hint = Restores every world setting
+world-star-density = Star density
+world-star-brightness = Star brightness
+world-nebula-amount = Nebula
+world-nebula-scale = Cloud size
+world-nebula-glow = Core glow
+world-palette = Palette
+world-palette-hint = The three colours the nebula blends between
+world-light = Sky light
+world-light-hint = How strongly the sky lights the objects (1 = as it looks, 0 = none)
