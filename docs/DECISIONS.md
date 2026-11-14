@@ -1215,3 +1215,21 @@ Le viewport dessine un champ d'étoiles procédural (`sky.wgsl` : `star_layer`, 
 - **Vérifié** (`tests/stars.rs`, `llvmpipe`) : une étoile isolée choisie par un **port CPU** de la disposition des cellules (hachage, teinte, éclat) a le **flux** `éclat · teinte · π · (2 · 0,9)²` (±5 %, trois canaux) et se trouve au centre ; la taille en pixels ne dépend pas de la résolution (±4 %) ; l'éclat ×2 double le flux, densité ou éclat 0 = ciel noir exact ; même graine = même image bit à bit, autre graine = autre ciel ; **un sol sous un ciel d'étoiles de densité 1 et d'éclat 4 reste noir** ; une boule noire cache les étoiles. **Mutations** : empreinte de pixel ÷ 2 (test de flux), étoiles comptées comme éclairage (sol éclairé, boule trouée).
 - `tests/lighting.rs` : le test « la caméra voit la nébuleuse comme le viewport » met `star_density: 0` (il compare la nébuleuse seule).
 - Coût : deux couches de hachage par rayon qui quitte la scène (≈ 10 hachages), nul si densité ou éclat valent 0 ou sans monde.
+
+## ADR-0057 — Éclipse d'un autre corps sur le halo d'atmosphère (suite de P7.1d)
+- **Date** : 2026-11-14
+- **Statut** : Accepté (aucune dépendance ajoutée ; format de projet inchangé)
+
+### Contexte
+Le halo marché (ADR-0054) recevait la lumière principale sans se demander si un corps s'interposait : la lune qui passe devant le soleil laissait un halo plein sur la planète qu'elle éclipse, alors que la surface de cette planète était bien dans l'ombre (les rayons d'ombre voient les corps).
+
+### Décision
+- **Un facteur d'éclipse par pas de marche** (`eclipse`, `pathtrace_atmo.wgsl`) : chaque corps éclipsant est un ellipsoïde, donc la sphère unité dans son espace (ADR-0055) ; la droite du point d'air vers la lumière y passe à `|q|` du centre, et la part de lumière qui passe est `smoothstep(1 − w, 1 + w, |q|)`. Le point à l'intérieur d'un corps est dans le noir ; un corps situé de l'autre côté du point que la lumière ne fait pas d'ombre (la distance au point le plus proche est bornée à 0).
+- **Pénombre** : `w = rayon angulaire de la lumière × distance au corps / demi-axe moyen` (au moins 0,02 : bord net mais sans escalier entre deux pas). Rayon angulaire : demi-diamètre du soleil (`size`, en degrés), `rayon / distance` d'une étoile, 0 pour une lampe ponctuelle ou surfacique.
+- **Filtre par halo** (`shadow_casters`) : un masque de 32 bits, calculé une fois par planète, retient les corps dont le cylindre d'ombre (élargi de la pénombre) peut toucher la coque ; la boucle de pas n'itère que sur ces bits, et ne coûte rien sans éclipseur. La planète elle-même (sa nuit relève du terminateur) et l'étoile qui est la lumière en sont exclues.
+- `Key` porte pour cela `radius`, `dist` (1e30 pour un soleil) et `star` (le corps, sinon `NO_BODY`).
+- **Hors périmètre** : l'ombre d'un **anneau** sur le halo (opacité stochastique, à traiter avec une transmittance moyenne) ; l'ombre portée sur le halo par le halo d'une autre planète ; la direction vers la lumière est prise au centre de la planète (comme le reste du halo), pas à chaque point.
+
+### Conséquences
+- **Vérifié** (`tests/eclipses.rs`, `llvmpipe`) : une grosse boule entre le soleil et la planète éteint le halo (< 2 %) ; une boule dont le bord rase l'équateur éteint la moitié nord (< 5 %) sans toucher le sud (3 %) ; un corps derrière la planète ou loin de l'axe de la lumière ne change rien (1 %) ; le bord de l'ombre s'étale sur ≤ 3 lignes pour un soleil ponctuel et sur ~12 lignes pour une étoile de rayon angulaire 0,05 (attendu ~14, tolérance 50 %). **Mutations** : éclipse retirée, pénombre ignorée, borne `t ≥ 0` et filtre de direction retirés ensemble (chacun seul est rattrapé par l'autre).
+- La surface et le halo se calculent différemment (rayon d'ombre tiré dans un cône / bord adouci analytique) : le bord de l'ombre sur le halo est lisse, celui sur le sol bruité puis moyenné ; ils s'accordent en moyenne, pas échantillon par échantillon.
