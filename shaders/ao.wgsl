@@ -38,10 +38,10 @@ fn view_point(px: vec2<i32>, size: vec2<i32>) -> vec4<f32> {
         return vec4<f32>(0.0);
     }
     let z = g.forward.w / depth;
-    let ndc = vec2<f32>(
+    let ndc = full_ndc(vec2<f32>(
         (f32(px.x) + 0.5) * g.screen.x - 1.0,
         1.0 - (f32(px.y) + 0.5) * g.screen.y,
-    );
+    ));
     return vec4<f32>(ndc.x * g.right.w * z, ndc.y * g.up.w * z, z, 1.0);
 }
 
@@ -59,7 +59,7 @@ fn edge(c: vec4<f32>, a: vec4<f32>, b: vec4<f32>) -> vec3<f32> {
 fn pixel_noise(frag: vec2<f32>) -> f32 {
     // With TAA the pattern moves from frame to frame (golden ratio steps), so the accumulation
     // averages the grain away; the frame counter is 0 otherwise and the pattern is fixed.
-    let base = fract(52.9829189 * fract(dot(frag, vec2<f32>(0.06711056, 0.00583715))));
+    let base = fract(52.9829189 * fract(dot(frag + g.win1.xy, vec2<f32>(0.06711056, 0.00583715))));
     return fract(base + g.post0.z * 0.61803399);
 }
 
@@ -87,7 +87,7 @@ fn fs_main(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
     }
 
     let radius = g.ao0.y;
-    let radius_px = min(radius / (g.screen.y * g.up.w * c.z), MAX_RADIUS_PX);
+    let radius_px = min(radius / (g.screen.y * g.win0.y * g.up.w * c.z), MAX_RADIUS_PX);
     if radius_px < MIN_RADIUS_PX {
         discard;
     }

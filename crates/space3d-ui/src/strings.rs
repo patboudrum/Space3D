@@ -12,6 +12,7 @@ mod ao;
 mod fog;
 mod generators;
 mod greebles;
+mod image;
 mod light;
 mod materials;
 mod planet;
@@ -26,6 +27,12 @@ pub use generators::{
     surface_names, unknown_generator,
 };
 pub use greebles::{GreebleText, greeble_style, greeble_text};
+pub use image::button as image_button;
+pub use image::{
+    cancelled as image_cancelled, done as image_done, failed as image_failed, hint as image_hint,
+    menu as image_menu, progress as image_progress, size_label as image_size_label,
+    size_option as image_size_option, title as image_title,
+};
 pub use light::{LensText, LightText, lens, lens_fov, light, light_kind_name};
 pub use materials::{
     MatText, emission_pattern, face_slot, material, new_name, preset_category, preset_name, uses,

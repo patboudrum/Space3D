@@ -14,8 +14,8 @@ use winit::{
 };
 
 use crate::{
-    autosave::Autosave, gpu, layout_store, project_file, screenshot::Screenshot, settings_store,
-    viewport::ViewportBridge,
+    autosave::Autosave, gpu, image_export, layout_store, project_file, screenshot::Screenshot,
+    settings_store, viewport::ViewportBridge,
 };
 
 /// Everything that exists once the window is created.
@@ -60,6 +60,8 @@ pub struct App {
     /// Dev screenshot request: `SPACE3D_SCREENSHOT`.
     screenshot: Option<Screenshot>,
     autosave: Autosave,
+    /// Dev image export request: `SPACE3D_EXPORT_IMAGE`.
+    dev_export: image_export::DevExport,
     /// Log file shown in the log panel (`None` if logging to stderr only).
     log_path: Option<std::path::PathBuf>,
     frames: u64,
@@ -80,6 +82,7 @@ impl App {
                 .and_then(|v| v.parse().ok()),
             screenshot: Screenshot::from_env(),
             autosave: Autosave::new(),
+            dev_export: image_export::DevExport::from_env(),
             log_path,
             frames: 0,
             error: None,
@@ -164,6 +167,10 @@ impl App {
             run.window.set_title(&title);
             run.title = title;
         }
+        if image_export::wire(shell, &mut run.viewport, &mut self.dev_export, self.frames) {
+            event_loop.exit(); // the dev export (`SPACE3D_EXPORT_IMAGE`) is over
+            return;
+        }
         // Render the 3D view before egui paints, so this frame already shows the fresh image.
         if let Some(frame) = shell.take_viewport_frame() {
             let first_render = !run.viewport.has_texture();
@@ -186,6 +193,9 @@ impl App {
                 &materials,
                 (&world, &lights, &lens, &fog, &shadows, &ao, &post),
             ));
+            if run.viewport.exporting() {
+                self.ctx.request_repaint(); // the next samples of the image export
+            }
             if run.viewport.city_busy() {
                 self.ctx.request_repaint(); // a city is being built: look again when it lands
             }

@@ -16,6 +16,7 @@ use space3d_ui::{
 
 use crate::asteroids::FieldLayer;
 use crate::city::CityLayer;
+use crate::image_export::{Event, ImageExporter};
 
 /// Owns the camera and the offscreen renderer of the (single, shared) 3D viewport.
 pub struct ViewportBridge {
@@ -25,6 +26,9 @@ pub struct ViewportBridge {
     texture: Option<TextureId>,
     cities: CityLayer,
     fields: FieldLayer,
+    exporter: ImageExporter,
+    /// What the export did since the application last asked.
+    export_event: Option<Event>,
 }
 
 impl ViewportBridge {
@@ -38,6 +42,8 @@ impl ViewportBridge {
             texture: None,
             cities: CityLayer::default(),
             fields: FieldLayer::default(),
+            exporter: ImageExporter::default(),
+            export_event: None,
         }
     }
 
@@ -167,16 +173,47 @@ impl ViewportBridge {
         }
         let mut batches = city_frame.batches;
         batches.extend(field_frame.batches);
+        // An export that was asked for starts with the scene of this very frame.
+        if let Some(request) = self.exporter.take_pending() {
+            let scene = (self.camera, draw.clone(), batches.clone());
+            self.export_event = self.exporter.start(&mut self.renderer, request, scene);
+        }
         // Meshes nobody draws any more (replaced by an edit, deleted) free their GPU buffers;
-        // an undo uploads them again.
-        self.renderer.retain_meshes(|key| {
-            draw.iter().any(|d| d.mesh == key)
-                || city_frame.keep.contains(&key)
-                || field_frame.keep.contains(&key)
-        });
+        // an undo uploads them again. Not while tiles are drawn: they still need theirs.
+        if !self.exporter.running() {
+            self.renderer.retain_meshes(|key| {
+                draw.iter().any(|d| d.mesh == key)
+                    || city_frame.keep.contains(&key)
+                    || field_frame.keep.contains(&key)
+            });
+        }
         self.renderer
             .render_instanced(&self.camera, &draw, &batches);
+        if let Some(event) = self.exporter.step(&mut self.renderer) {
+            self.export_event = Some(event);
+        }
         self.texture
+    }
+
+    /// Asks for the image export `request` (it starts on the next frame of the view).
+    pub fn request_export(&mut self, request: space3d_ui::ImageRequest) {
+        self.exporter.request(request);
+    }
+
+    /// Stops the image export, if one is running or waiting.
+    pub fn cancel_export(&mut self) {
+        self.exporter.cancel();
+        self.export_event = None;
+    }
+
+    /// `true` while an image export is waiting or running (keep drawing frames).
+    pub fn exporting(&self) -> bool {
+        self.exporter.busy()
+    }
+
+    /// What the image export did since the last call.
+    pub fn take_export_event(&mut self) -> Option<Event> {
+        self.export_event.take()
     }
 
     /// (Re)binds the renderer's current target to an egui texture id.

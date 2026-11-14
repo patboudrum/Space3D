@@ -27,6 +27,7 @@ use crate::shadow::CascadeSet;
 use crate::shadow_pass::{self, Draws, ShadowMaps};
 use crate::slots::{self, ObjectSlots};
 use crate::target::Target;
+use crate::window::Window;
 use space3d_mesh::{FlatMesh, primitives};
 use space3d_spacekit::{
     AoParams, FogParams, LensParams, PostParams, ShadowParams, WorldParams, lighting,
@@ -43,7 +44,11 @@ pub const DEPTH_FORMAT: TextureFormat = TextureFormat::Depth32Float;
 /// drawn as analytic impostors (reserved: callers' keys stay below `2^63`).
 pub const PLANET_MESH: MeshKey = 1 << 63;
 
+mod export;
 mod settings;
+mod tiles;
+
+pub use export::{Export, ExportError, ExportOptions, ExportStatus};
 
 /// Renders the viewport scene into an offscreen texture.
 pub struct ViewportRenderer {
@@ -68,6 +73,8 @@ pub struct ViewportRenderer {
     slot_stride: u64,
     instance_buffer: InstanceBuffer,
     target: Option<Target>,
+    /// The part of a larger image the target shows, while an export tile is drawn.
+    window: Option<Window>,
 }
 
 impl ViewportRenderer {
@@ -124,6 +131,7 @@ impl ViewportRenderer {
             slot_stride,
             instance_buffer: InstanceBuffer::new(device),
             target: None,
+            window: None,
         }
     }
 
@@ -206,7 +214,15 @@ impl ViewportRenderer {
         let fog = self.fog.enabled;
         let ao = self.ao.enabled;
         let post = fog || ao || taa;
-        let post_uniform = self.post_fx.begin(&self.post, target.size);
+        let mut post_uniform = self.post_fx.begin(&self.post, target.size);
+        // What the screen-space effects and the projection see: the whole image, of which an
+        // export tile is a part.
+        let window = self.window;
+        let full = window.map_or(target.size, |w| w.full);
+        if let Some(w) = &window {
+            post_uniform.jitter = w.jitter_ndc(target.size);
+            post_uniform.frame = (w.sample % 1024) as f32;
+        }
         let scene_view = if blur || taa {
             &target.scene_view
         } else {
@@ -224,7 +240,7 @@ impl ViewportRenderer {
                 self.meshes.get(&key).map(|m| (o, m))
             })
             .collect();
-        let view = View::new(camera, target.size);
+        let view = View::new(camera, full);
         let prepared = prepare(batches, &self.meshes, &view);
         // The mesh and box proxy of every instanced draw, in draw order.
         let instanced: Vec<(&Draw, &GpuMesh)> = prepared
@@ -244,7 +260,7 @@ impl ViewportRenderer {
         let world_light = lighting(&self.world);
         let shadow = self.shadows.enabled.then(|| {
             let to_light = glam::DVec3::from_array(world_light.key_dir.map(f64::from));
-            let aspect = f64::from(target.size[0]) / f64::from(target.size[1].max(1));
+            let aspect = f64::from(full[0]) / f64::from(full[1].max(1));
             let base = u32::try_from(prepared.bytes.len() / INSTANCE_STRIDE as usize)
                 .expect("instance count fits u32");
             shadow_pass::plan(
@@ -261,11 +277,11 @@ impl ViewportRenderer {
             0,
             &globals_bytes(
                 camera,
-                target.size,
+                (target.size, window.as_ref()),
                 (&self.world, &world_light),
                 &self.lights,
                 (
-                    crate::dof::lens_uniform(&self.lens, camera.distance, target.size[1] as f32),
+                    crate::dof::lens_uniform(&self.lens, camera.distance, full[1] as f32),
                     FogUniform::new(&self.fog, camera.eye().y),
                     &CascadeSet::floats(shadow_set.map(|set| (set, &self.shadows))),
                     AoUniform::new(&self.ao, camera.distance),

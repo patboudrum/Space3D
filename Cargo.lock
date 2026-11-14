@@ -2735,6 +2735,7 @@ dependencies = [
  "space3d-gen",
  "space3d-mesh",
  "space3d-spacekit",
+ "thiserror 2.0.21",
  "tracing",
  "wgpu",
 ]

@@ -45,14 +45,14 @@ pub enum FileOp {
 
 /// Actions that discard the current project and therefore need a confirmation when it is dirty.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Guarded {
+pub(super) enum Guarded {
     New,
     Open,
     Quit,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum PathMode {
+pub(super) enum PathMode {
     Open,
     SaveAs,
     Import,
@@ -79,12 +79,14 @@ enum Dialog {
 #[derive(Debug, Default)]
 pub(super) struct FileState {
     /// File of the current project (`None` until it is saved or opened).
-    path: Option<PathBuf>,
+    pub(super) path: Option<PathBuf>,
     /// Unsaved changes exist.
     dirty: bool,
     dialog: Option<Dialog>,
     request: Option<FileRequest>,
-    projects_dir: Option<PathBuf>,
+    pub(super) projects_dir: Option<PathBuf>,
+    /// The image export (dialog, progress, request).
+    pub(super) image: super::image_export::ImageExportState,
     /// The user agreed to discard their changes and close the window.
     pub(super) quit: bool,
 }
@@ -160,7 +162,7 @@ impl Shell {
         self.edit_error = None;
     }
 
-    fn begin(&mut self, action: Guarded) {
+    pub(super) fn begin(&mut self, action: Guarded) {
         if self.files.dirty {
             self.files.dialog = Some(Dialog::Confirm(action));
         } else {
@@ -185,14 +187,14 @@ impl Shell {
         false
     }
 
-    fn save(&mut self) {
+    pub(super) fn save(&mut self) {
         match self.files.path.clone() {
             Some(path) => self.files.request = Some(FileRequest::Save(path)),
             None => self.open_path_dialog(PathMode::SaveAs),
         }
     }
 
-    fn open_path_dialog(&mut self, mode: PathMode) {
+    pub(super) fn open_path_dialog(&mut self, mode: PathMode) {
         let dir = self.files.projects_dir.clone();
         let text = match (&self.files.path, &dir, mode) {
             (Some(path), _, PathMode::SaveAs) => path.clone(),
@@ -263,38 +265,9 @@ impl Shell {
         }
     }
 
-    /// Content of the "File" menu.
-    pub(super) fn file_menu(&mut self, ui: &mut egui::Ui) {
-        let entries = [
-            (strings::file_new(), "Ctrl+N"),
-            (strings::file_open(), "Ctrl+O"),
-            (strings::file_save(), "Ctrl+S"),
-            (strings::file_save_as(), "Ctrl+Maj+S"),
-        ];
-        for (index, (label, shortcut)) in entries.into_iter().enumerate() {
-            if ui.add(Button::new(label).shortcut_text(shortcut)).clicked() {
-                match index {
-                    0 => self.begin(Guarded::New),
-                    1 => self.begin(Guarded::Open),
-                    2 => self.save(),
-                    _ => self.open_path_dialog(PathMode::SaveAs),
-                }
-                ui.close();
-            }
-        }
-        ui.separator();
-        if ui.button(strings::file_import()).clicked() {
-            self.open_path_dialog(PathMode::Import);
-            ui.close();
-        }
-        if ui.button(strings::file_export()).clicked() {
-            self.open_path_dialog(PathMode::Export);
-            ui.close();
-        }
-    }
-
     /// Draws the open / save-as / confirmation dialog, if one is showing.
     pub(super) fn show_dialogs(&mut self, ctx: &egui::Context) {
+        self.show_image_export(ctx);
         let Some(dialog) = self.files.dialog.take() else {
             return;
         };

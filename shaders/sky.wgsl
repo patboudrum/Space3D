@@ -71,7 +71,7 @@ fn star_layer(dir: vec3<f32>, scale: f32, salt: i32, size: f32) -> vec3<f32> {
 
 @fragment
 fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
-    let dir = normalize(g.forward.xyz + g.right.xyz * (in.ndc.x * g.right.w) + g.up.xyz * (in.ndc.y * g.up.w));
+    let dir = normalize(g.forward.xyz + g.right.xyz * (full_ndc(in.ndc).x * g.right.w) + g.up.xyz * (full_ndc(in.ndc).y * g.up.w));
     var rgb = vec3<f32>(0.0056, 0.0065, 0.0098);
     rgb += nebula(dir);
     rgb += star_layer(dir, 70.0, 0, 0.9) + star_layer(dir, 24.0, 1, 1.3);

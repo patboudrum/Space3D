@@ -16,10 +16,11 @@ space3d-spacekit = { path = "../space3d-spacekit" }
 glam.workspace = true
 wgpu.workspace = true
 tracing.workspace = true
+thiserror.workspace = true
 
 [dev-dependencies]
 pollster.workspace = true
-space3d-gen = { path = "../space3d-gen" }
 png.workspace = true
+space3d-gen = { path = "../space3d-gen" }
 space3d-mesh = { path = "../space3d-mesh" }
 glam.workspace = true

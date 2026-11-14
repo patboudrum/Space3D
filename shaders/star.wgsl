@@ -48,7 +48,8 @@ const FLARE_OFF = vec4<f32>(2.0, 2.0, 0.0, 1.0);
 fn star_visibility(ndc: vec2<f32>, radius_ndc: f32, front_depth: f32) -> f32 {
     let dims = vec2<f32>(textureDimensions(scene_depth));
     let centre = vec2<f32>(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5) * dims;
-    let r_px = clamp(radius_ndc * 0.5 * dims.y, 2.0, 64.0);
+    // The radius is in NDC of the whole image: an export tile is only a part of its height.
+    let r_px = clamp(radius_ndc * 0.5 * dims.y / g.win0.y, 2.0, 64.0);
     var seen = 0.0;
     for (var i = 0; i < 16; i++) {
         let a = f32(i) * 2.399963;
@@ -76,7 +77,10 @@ fn vs_flare(@builtin(vertex_index) vi: u32, @builtin(instance_index) element: u3
     if clip.w <= 1e-6 {
         return o;
     }
-    let ndc = clip.xy / clip.w;
+    // `ndc_tile` finds pixels of the target; the flare itself is laid out in NDC of the whole
+    // image (its ghosts mirror through the centre of the image), then moved back into the tile.
+    let ndc_tile = clip.xy / clip.w;
+    let ndc = full_ndc(ndc_tile);
     let radius = length(obj.model[0].xyz);
     let r_ndc = radius / (clip.w * g.up.w);
     let aspect = g.right.w / g.up.w;
@@ -104,7 +108,7 @@ fn vs_flare(@builtin(vertex_index) vi: u32, @builtin(instance_index) element: u3
         half = min(r_ndc * (1.6 + 12.0 * corona), 6.0);
         brightness = (0.3 + 0.7 * corona) * lum;
     } else if flare > 0.0 {
-        let vis = star_visibility(ndc, r_ndc, front_depth);
+        let vis = star_visibility(ndc_tile, r_ndc, front_depth);
         if element == 1u && lines > 0u {
             half = min(0.1 + 0.9 * obj.pal1.y + 2.0 * r_ndc, 3.0);
             brightness = flare * lum * vis * near_edge;
@@ -136,7 +140,8 @@ fn vs_flare(@builtin(vertex_index) vi: u32, @builtin(instance_index) element: u3
         vec2<f32>(-1.0, -1.0), vec2<f32>(1.0, 1.0), vec2<f32>(-1.0, 1.0),
     );
     let c = corners[vi];
-    o.pos = vec4<f32>(centre_ndc + vec2<f32>(c.x * half / aspect, c.y * half), 0.0, 1.0);
+    let corner = (centre_ndc + vec2<f32>(c.x * half / aspect, c.y * half) - g.win0.zw) / g.win0.xy;
+    o.pos = vec4<f32>(corner, 0.0, 1.0);
     o.uv = c;
     o.elem = vec4<f32>(kind, front_depth, min(r_ndc / half, 1.0), (phase - 0.5) * 0.4);
     o.tint = vec4<f32>(colour, brightness);

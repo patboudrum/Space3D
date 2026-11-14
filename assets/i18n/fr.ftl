@@ -614,3 +614,17 @@ post-taa-hint = Lisse les bords et calme le grain de l'occlusion ambiante et des
 post-feedback = Historique
 post-feedback-hint = Part des images précédentes conservée. Plus = plus stable, mais une traînée plus longue derrière ce qui bouge.
 post-reset = Réinitialiser le post-traitement
+
+image-export-menu = Exporter l'image…
+image-export-title = Exporter l'image
+image-export-size = Résolution :
+image-export-hint = L'image est dessinée par tuiles et écrite en PNG au fur et à mesure : la mémoire utilisée est celle d'une tuile, pas de l'image. Chaque pixel est la moyenne de 8 échantillons (anticrénelage) ; l'ombrage, l'occlusion, le brouillard et le bloom sont ceux de la vue.
+image-export-button = Exporter l'image
+image-size-hd = Full HD
+image-size-4k = 4K UHD
+image-size-8k = 8K UHD
+image-size-square = Carré 4K
+image-export-progress = Export de l'image : { $percent } %
+image-export-done = Image { $file } exportée ({ $width } × { $height }).
+image-export-failed = Échec de l'export de l'image : { $error }
+image-export-cancelled = Export de l'image annulé.

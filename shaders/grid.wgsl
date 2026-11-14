@@ -33,7 +33,7 @@ fn lines(coord: vec2<f32>, spacing: f32) -> f32 {
 
 @fragment
 fn fs_main(in: VsOut) -> FsOut {
-    let dir = g.forward.xyz + g.right.xyz * (in.ndc.x * g.right.w) + g.up.xyz * (in.ndc.y * g.up.w);
+    let dir = g.forward.xyz + g.right.xyz * (full_ndc(in.ndc).x * g.right.w) + g.up.xyz * (full_ndc(in.ndc).y * g.up.w);
     let dy = select(dir.y, 1e-6, abs(dir.y) < 1e-6);
     let t = g.plane.x / dy;
     let hit = dir * t;

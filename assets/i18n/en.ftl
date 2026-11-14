@@ -614,3 +614,17 @@ post-taa-hint = Smooths edges and steadies the grain of ambient occlusion and li
 post-feedback = History
 post-feedback-hint = Share of the previous images kept. More = steadier, but a longer trail behind moving things.
 post-reset = Reset post-processing
+
+image-export-menu = Export image…
+image-export-title = Export the image
+image-export-size = Resolution:
+image-export-hint = The image is drawn in tiles and written as a PNG as it goes: the memory used is that of one tile, not of the image. Every pixel is the average of 8 samples (anti-aliasing); shadows, occlusion, fog and bloom are those of the view.
+image-export-button = Export image
+image-size-hd = Full HD
+image-size-4k = 4K UHD
+image-size-8k = 8K UHD
+image-size-square = Square 4K
+image-export-progress = Exporting the image: { $percent }%
+image-export-done = Image { $file } exported ({ $width } × { $height }).
+image-export-failed = Could not export the image: { $error }
+image-export-cancelled = Image export cancelled.

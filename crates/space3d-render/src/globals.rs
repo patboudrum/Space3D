@@ -8,11 +8,12 @@ use crate::fog::FogUniform;
 use crate::lights::{DrawLight, LIGHTS_BYTES, lights_floats};
 use crate::mesh::f32_bytes;
 use crate::postfx::PostUniform;
+use crate::window::Window;
 
 /// Size in bytes of the uniform block: one `mat4x4`, nineteen `vec4` (the last three are the fog),
-/// the lights, then the shadows (five `vec4` and four `mat4x4`), the occlusion (one `vec4`) and the
-/// post-processing (two `vec4`).
-pub const GLOBALS_SIZE: u64 = (16 + 19 * 4) * 4 + LIGHTS_BYTES + SHADOW_BYTES + 16 + 32;
+/// the lights, then the shadows (five `vec4` and four `mat4x4`), the occlusion (one `vec4`), the
+/// post-processing (two `vec4`) and the export window (two `vec4`).
+pub const GLOBALS_SIZE: u64 = (16 + 19 * 4) * 4 + LIGHTS_BYTES + SHADOW_BYTES + 16 + 32 + 32;
 
 /// Bytes of the shadow part of the block.
 const SHADOW_BYTES: u64 = (5 * 4 + 4 * 16) * 4;
@@ -44,12 +45,13 @@ fn grid_lod(distance: f64) -> (f64, f32) {
 /// Serializes everything the shaders need for one frame, camera-relative.
 pub(crate) fn globals_bytes(
     camera: &Camera,
-    size: [u32; 2],
+    (size, window): ([u32; 2], Option<&Window>),
     (world, light): (&WorldParams, &WorldLight),
     lights: &[DrawLight],
     (lens, fog, shadow, ao, post): (LensUniform, FogUniform, &[f32], AoUniform, PostUniform),
 ) -> Vec<u8> {
-    let aspect = size[0] as f32 / size[1].max(1) as f32;
+    // A tile of an export is drawn through its part of the frustum of the whole image.
+    let aspect = window.map_or(size[0] as f32 / size[1].max(1) as f32, Window::aspect);
     let (right, up, forward) = camera.basis();
     let tan_half = (camera.fov_y * 0.5).tan() as f32;
     let eye = camera.eye();
@@ -59,7 +61,8 @@ pub(crate) fn globals_bytes(
     let mut f = Vec::with_capacity(64);
     // The TAA shifts the projection by a sub-pixel amount: a translation in clip space.
     let jitter = glam::Mat4::from_translation(glam::Vec3::new(post.jitter[0], post.jitter[1], 0.0));
-    f.extend_from_slice(&(jitter * camera.view_proj(aspect)).to_cols_array());
+    let tile = window.map_or(glam::Mat4::IDENTITY, |w| w.matrix(size));
+    f.extend_from_slice(&(jitter * tile * camera.view_proj(aspect)).to_cols_array());
     f.extend([right.x, right.y, right.z, tan_half * aspect]);
     f.extend([up.x, up.y, up.z, tan_half]);
     f.extend([forward.x, forward.y, forward.z, camera.near() as f32]);
@@ -105,6 +108,12 @@ pub(crate) fn globals_bytes(
     f.extend_from_slice(shadow);
     f.extend(ao.floats());
     f.extend(post.floats());
+    // The window: `ndc_full = ndc * xy + zw`, and the pixel of the whole image at the target's
+    // top-left corner.
+    f.extend(window.map_or([1.0, 1.0, 0.0, 0.0], |w| w.scale_offset(size)));
+    f.extend(window.map_or([0.0; 4], |w| {
+        [w.origin[0] as f32, w.origin[1] as f32, 0.0, 0.0]
+    }));
     f32_bytes(&f)
 }
 
@@ -118,7 +127,7 @@ mod tests {
     fn block_has_the_declared_size() {
         let bytes = globals_bytes(
             &Camera::default(),
-            [150, 100],
+            ([150, 100], None),
             (&WorldParams::default(), &lighting(&WorldParams::default())),
             &[],
             (

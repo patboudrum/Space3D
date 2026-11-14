@@ -6,6 +6,7 @@ mod autosave;
 mod city;
 mod fsutil;
 mod gpu;
+mod image_export;
 mod layout_store;
 mod logging;
 mod project_file;

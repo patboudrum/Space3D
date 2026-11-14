@@ -33,6 +33,13 @@ struct Globals {
     ao0: vec4<f32>,         // x = ambient occlusion on, y = radius (scene units), z = intensity, w = quality (1..3)
     post0: vec4<f32>,       // xy = TAA jitter in NDC units, z = frame counter for the noise (0 without TAA)
     post1: vec4<f32>,       // x = bloom threshold, y = intensity, z = spread, w = bloom on
+    win0: vec4<f32>,        // export tile: ndc of the whole image = ndc * xy + zw (1, 1, 0, 0 when the target is the image)
+    win1: vec4<f32>,        // xy = pixel of the whole image under the target's top-left corner
+}
+
+// NDC of the pixel in the whole image, from its NDC in the target (the same except in an export tile).
+fn full_ndc(ndc: vec2<f32>) -> vec2<f32> {
+    return ndc * g.win0.xy + g.win0.zw;
 }
 
 // A scene light (see `lights.rs`).

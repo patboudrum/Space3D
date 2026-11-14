@@ -35,7 +35,7 @@ fn vs_main(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
 
 // Unit direction of the camera ray through the pixel at `frag` (framebuffer coordinates).
 fn fog_ray(frag: vec2<f32>) -> vec3<f32> {
-    let ndc = vec2<f32>(frag.x * g.screen.x - 1.0, 1.0 - frag.y * g.screen.y);
+    let ndc = full_ndc(vec2<f32>(frag.x * g.screen.x - 1.0, 1.0 - frag.y * g.screen.y));
     return normalize(g.forward.xyz + g.right.xyz * (ndc.x * g.right.w) + g.up.xyz * (ndc.y * g.up.w));
 }
 
@@ -89,7 +89,7 @@ fn shaft_light(rel: vec3<f32>, z: f32) -> f32 {
 fn pixel_noise(frag: vec2<f32>) -> f32 {
     // With TAA the pattern moves from frame to frame (golden ratio steps), so the accumulation
     // averages the grain away; the frame counter is 0 otherwise and the pattern is fixed.
-    let base = fract(52.9829189 * fract(dot(frag, vec2<f32>(0.06711056, 0.00583715))));
+    let base = fract(52.9829189 * fract(dot(frag + g.win1.xy, vec2<f32>(0.06711056, 0.00583715))));
     return fract(base + g.post0.z * 0.61803399);
 }
 

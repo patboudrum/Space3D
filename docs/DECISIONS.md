@@ -926,3 +926,25 @@ P6.3 demande un bloom réglable et un TAA sans scintillement. Le viewport est en
 - Un TAA contraint au 3 × 3 adoucit légèrement l'image en mouvement rapide (l'historique est réduit à 25 %) ; à l'arrêt elle converge en ≈ 10 images vers une image sur-échantillonnée à 8 positions.
 - L'export haute résolution (P6.4) devra soit éteindre le TAA, soit accumuler ses propres images décalées.
 - Coût : TAA = 1 passe plein écran (≈ 11 + 5 lectures par pixel) + 3 textures plein écran ; bloom ≈ 13 lectures à demi-résolution + chaîne ; non chronométré.
+
+
+## ADR-0043 — Export haute résolution tuilé (P6.4)
+- **Date** : 2026-11-13
+- **Statut** : Accepté (aucune dépendance ajoutée ; format de projet inchangé)
+
+### Contexte
+P6.4 demande un PNG jusqu'à 8K (7680 × 4320) « sans crash mémoire ». Une seule cible de cette taille demanderait, avec la profondeur, la scène, les tampons de bloom / TAA et la relecture, plusieurs centaines de Mo de VRAM et dépasserait la limite de texture de la plupart des GPU (8192) dès 16K. Tous les effets du viewport (ombres, AO, brouillard et rayons, DOF, bloom, lueurs d'étoiles, ciel, planètes) lisent des coordonnées d'écran : on ne peut pas simplement « rendre plus petit et assembler ».
+
+### Décision
+- **Fenêtre dans le frustum de l'image entière** (`window.rs`, `Window`) : une tuile est dessinée avec la **même caméra, le même objectif et le même rapport d'image** que l'image complète ; seule la projection est décalée / mise à l'échelle (matrice appliquée après la projection, comme le jitter du TAA). Les globals gagnent 2 `vec4` (`win0` = échelle + décalage NDC, `win1` = pixel d'origine) et le WGSL une fonction `full_ndc` : le ciel, la grille, les impostors sphériques, le brouillard, l'AO, les lueurs d'étoiles (fantômes symétriques par rapport au centre de **l'image**) la lisent. Sans export la fenêtre est l'identité (image identique, vérifié bit à bit).
+- **Marge autour de chaque tuile** (≥ 128 px, davantage si la DOF a un grand cercle de confusion, multiple de 64) : l'AO, la DOF et le bloom regardent autour d'un pixel. Un axe à une seule tuile n'a pas de marge. Tuiles égales, alignées sur 64 px (les niveaux du bloom se raccordent), au plus 2048 px par défaut et toujours ≤ limite de texture du GPU.
+- **Anticrénelage = moyenne de `samples` rendus** (1–8) décalés d'une fraction de pixel (séquence de Halton du TAA), faite sur le CPU **en lumière linéaire** ; le TAA temporel est coupé pendant l'export. Le bruit de l'AO et des rayons est décalé à chaque échantillon : il se moyenne aussi.
+- **Mémoire d'une tuile, pas de l'image** : chaque tuile est relue (copie GPU → tampon, rangées alignées sur 256) puis rangée dans une **bande** (largeur de l'image × une tuile de haut) ; une rangée finie est écrite telle quelle dans un `io::Write` (le PNG en flux de la crate `png`, sans tampon d'image entière).
+- **Tâche pilotée par pas** (`Export`, `begin_export` / `step_export`) : un pas = un échantillon d'une tuile. L'application en fait un par image affichée : l'interface reste vivante, la progression et l'annulation (on lâche la tâche, le fichier partiel est supprimé) sont triviales. La tâche garde **sa propre copie des réglages et de la scène** et sa propre cible : échanger les réglages du viewport en direct pendant l'export ne change rien à l'image, et la vue de l'écran n'est pas touchée.
+- **Interface** : Fichier → « Exporter l'image… » (chemin, 4 résolutions : Full HD, 4K, 8K, carré 4K), fenêtre de progression avec annulation ; `ImageRequest` côté shell, `app::image_export` côté application ; `SPACE3D_EXPORT_IMAGE=fichier.png@LxH` pour un export sans interface (vérification).
+
+### Conséquences
+- Les tuiles se raccordent à ≤ 1 niveau près de l'image d'un seul tenant (testé avec ciel, ombres, AO, brouillard + rayons, bloom, planète + atmosphère, étoile + lueurs). Ce qui dépasse la marge (queue lointaine du bloom) peut différer de 1 niveau.
+- Les effets en pixels ne grandissent pas avec la résolution : le **bloom** et le plafond de rayon de l'**AO** (96 px) sont plus petits relativement à l'image qu'à l'écran ; la DOF, elle, est proportionnelle à la hauteur. Les **ombres** gardent la résolution de carte du projet (au plus 4096) : plus flou en 8K qu'en 1080p.
+- Un pas bloque le fil d'interface le temps d'un échantillon de tuile (relecture synchrone) : l'interface est vivante mais saccadée pendant l'export. Un vrai fil dédié viendra avec le rendu en arrière-plan (P7.7).
+- Sortie en PNG 8 bits RGBA sRGB, sans HDR ni passes (P6.5).

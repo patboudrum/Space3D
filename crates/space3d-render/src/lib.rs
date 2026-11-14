@@ -25,10 +25,14 @@ mod slots;
 mod taa;
 mod target;
 mod viewport;
+mod window;
 
 pub use camera::Camera;
 pub use instances::{Instance, InstanceBatch, InstanceStats, LodLevel};
 pub use lights::DrawLight;
 pub use material::{EmissionMapParams, HullParams, MaterialParams};
 pub use mesh::{DrawObject, MeshKey};
-pub use viewport::{COLOR_FORMAT, DEPTH_FORMAT, DISPLAY_FORMAT, PLANET_MESH, ViewportRenderer};
+pub use viewport::{
+    COLOR_FORMAT, DEPTH_FORMAT, DISPLAY_FORMAT, Export, ExportError, ExportOptions, ExportStatus,
+    PLANET_MESH, ViewportRenderer,
+};

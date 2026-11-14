@@ -5,6 +5,7 @@ use egui_dock::{DockArea, TabViewer};
 use space3d_core::{History, Material, MaterialId, NodeId, Scene};
 
 pub use files::{FileOp, FileRequest};
+pub use image_export::{IMAGE_SIZES, ImageRequest};
 
 use crate::GpuSummary;
 use crate::layout::Layouts;
@@ -373,8 +374,10 @@ impl TabViewer for PanelViewer<'_> {
 
 mod edit;
 mod exchange;
+mod file_menu;
 mod file_util;
 mod files;
+mod image_export;
 mod light_edit;
 mod material_add;
 mod scene_view;
