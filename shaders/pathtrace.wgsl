@@ -511,7 +511,7 @@ fn radiance(o_in: vec3<f32>, d_in: vec3<f32>) -> vec3<f32> {
                 sum = sum + through * glow * ws;
                 break;
             }
-            ng = select(normalize(rel), b.ay.xyz, hit.part == 1u);
+            ng = select(surface_normal(b, normalize(to_unit(b, rel))), b.ay.xyz, hit.part == 1u);
             if dot(ng, d) > 0.0 {
                 ng = -ng;
             }

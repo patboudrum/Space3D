@@ -1175,3 +1175,25 @@ Le viewport dessine un halo d'atmosphère (`atmosphere.wgsl` : coque, diffusion 
 - **Vérifié** (`tests/atmosphere.rs`, `llvmpipe`) contre une intégration CPU indépendante (f64, 1 000 pas, moyennée sur 16 sous-pixels) : limbe éclairé de côté, côté nuit éteint, contre-jour, force 1,0, caméra dans l'air, étoile comme source (solide angle), disque vu à travers l'air (`sol · T + halo`, sans rebond), halo de Mie de près ; anneau éclairé par derrière = moitié de la face éclairée. Biais résiduel de la quadrature à 24 pas : +2 à +6 % (point milieu sur un profil raide) pour une tolérance de 8 %. **Mutations** : Mie coupée, transmittance retirée, terminateur ignoré, anneau sans face opposée, vue non symétrisée.
 - Le coût d'un rayon qui ne touche aucune coque est une boucle sur les corps (≤ 32) ; un rayon qui en traverse une paie 24 pas.
 - Les planètes à atmosphère par défaut (terrestres, gazeuses) changent d'aspect dans le traceur : les tests de surface (`tests/bodies.rs`) mettent `atmosphere: 0`.
+
+
+## ADR-0055 — Planètes à échelle non uniforme : ellipsoïdes dans le traceur (suite de P7.1d)
+- **Date** : 2026-11-14
+- **Statut** : Accepté (aucune dépendance ajoutée ; format de projet inchangé)
+
+### Contexte
+Une planète du traceur était une sphère de rayon « longueur de la première colonne » de la matrice de son nœud (ADR-0050) : une échelle non uniforme étirait l'objet dans l'éditeur sans effet sur l'image. Un monde aplati, une lune écrasée, un anneau qui suit l'équateur d'un tel monde ne se calculaient pas.
+
+### Décision
+- **Ellipsoïde = sphère unité dans « l'espace unité »** : le vecteur monde est ramené sur les axes du corps puis divisé par les **demi-axes** (longueurs des trois colonnes ; `semi` : 14ᵉ `vec4` du bloc, `to_unit` dans `pathtrace_bodies.wgsl`). L'intersection y est celle de la sphère unité, avec **la même abscisse le long du rayon** (l'étirement est linéaire) : aucune distance à reconvertir, ombres et éclipses (qui passent par `sphere_hit`) suivent sans autre changement.
+- **Normales par l'inverse transposée** (`surface_normal` : `normale_unité / demi-axes`, puis axes du monde). La **carte de surface** (couleur, relief, nuages, lumières de ville) est lue par la **direction du point dans l'espace unité** : l'ellipsoïde porte la carte de la sphère, étirée avec lui (comme le ferait un maillage mis à l'échelle). Le relief plie la normale dans l'espace unité avant le retour au monde.
+- **Anneau** : dans le plan équatorial `xz` ; son rayon est `√((x/a)² + (z/c)²)` en « rayons de planète », donc une **ellipse** quand `a ≠ c` ; l'épaisseur de l'axe `y` n'y compte pas.
+- **Atmosphère** : la coque est l'ellipsoïde multiplié par `shell` (le même rapport qu'avant) ; le rayon est marché dans l'espace unité, la hauteur `alt` s'y mesure, et l'**épaisseur monde** de la coque vers un point est `(shell − 1) · |demi-axes · direction|` (plus mince aux pôles d'un monde aplati, la densité par unité de longueur monte d'autant). Pour une sphère, tout se réduit à la formule d'avant. Le terminateur utilise la normale de l'ellipsoïde.
+- **Étoiles** : restent des sphères (rayon = première colonne), l'échantillonnage en cône suppose un disque rond. `centre.w` = plus grand demi-axe (rayon englobant).
+- **Cisaillement** : ignoré (les axes sont les colonnes normalisées, supposées orthogonales) ; une matrice dégénérée (un demi-axe nul ou infini) fait écarter la planète.
+
+### Conséquences
+- **Vérifié** (`tests/ellipsoids.rs`, `llvmpipe`) : aire et largeur / hauteur de la silhouette d'un ellipsoïde noir sur un ciel de 1 contre la forme close (cône tangent : `a / √(d² − c²)`, trois orientations dont une qui met un axe long en profondeur), éclairage = `albédo(direction unité) · cos(normale de l'ellipsoïde)` pour deux types de planète tournée, anneau d'un monde étiré = anneau du même monde tourné d'un quart de tour (et placé sur l'ellipse, pas sur le cercle du plus grand axe), extension de la coque d'un monde aplati (rapport 0,5) et **opacité du halo contre une intégration CPU** (f64, 4 000 pas, 36 sous-pixels : pôles et équateur à 7 %). Mutations : étirement ignoré dans l'intersection, normale sans inverse transposée, carte lue par la normale, anneau au plus grand axe, épaisseur de coque uniforme : chacune fait échouer un test.
+- **Non couvert** : le terminateur du halo d'un ellipsoïde (normale de l'ellipsoïde remplacée par la direction radiale : aucun test ne l'attrape).
+- **Écart avec le viewport** : le viewport dessine toujours une sphère de rayon « première colonne » (`sphere.wgsl`) : un nœud étiré n'y paraît pas ellipsoïdal. À placer au ROADMAP (impostor d'ellipsoïde).
+- Le coût d'un rayon contre une planète passe de ~10 à ~25 opérations (deux produits en plus, une division).

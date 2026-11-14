@@ -17,9 +17,10 @@ pub const MAX_BODIES: usize = 32;
 /// lamp, one far beyond it much dimmer.
 pub const STAR_REFERENCE_DISTANCE: f32 = 10.0;
 
-/// A planet: its look and its node's local-to-world matrix. The radius is the length of the
-/// matrix's first column; its columns give the planet's axes (the ring lies in its `xz` plane,
-/// the poles along `y`).
+/// A planet: its look and its node's local-to-world matrix. The columns give the planet's axes
+/// (the ring lies in its `xz` plane, the poles along `y`) and their lengths its semi-axes: a
+/// uniform scale makes a sphere, a non-uniform one an ellipsoid (an oblate world, a squashed
+/// moon) whose surface, ring and atmosphere follow the stretch. A shear is ignored.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PtPlanet {
     /// What the planet looks like (ring included).
@@ -28,8 +29,8 @@ pub struct PtPlanet {
     pub world: DMat4,
 }
 
-/// A star: a sphere that glows and lights everything else (it is sampled like a lamp, and
-/// seen by the camera and in reflections).
+/// A star: a sphere (its radius is the length of the matrix's first column) that glows and
+/// lights everything else (it is sampled like a lamp, and seen by the camera and in reflections).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PtStar {
     /// What the star looks like (only the temperature, intensity and granulation matter here:
@@ -40,7 +41,7 @@ pub struct PtStar {
 }
 
 /// `vec4` per body in the shader (see `Body` in `pathtrace_bodies.wgsl`).
-const VEC4S: usize = 13;
+const VEC4S: usize = 14;
 /// Bytes of the whole uniform array.
 pub(crate) const BODIES_SIZE: u64 = (MAX_BODIES * VEC4S * 16) as u64;
 
@@ -58,19 +59,35 @@ fn axes(world: &DMat4) -> [[f32; 3]; 3] {
     ]
 }
 
-/// The head of a body's block: `(centre relative to the eye, radius)` and the three axes
-/// (`w` of the first = 1 for a star).
+/// The semi-axes of a body: the column lengths for a planet, the first one three times for a
+/// star (stars stay round). `None` unless all are finite and positive.
+fn semi_axes(world: &DMat4, star: bool) -> Option<DVec3> {
+    let x = world.x_axis.truncate().length();
+    let semi = if star {
+        DVec3::splat(x)
+    } else {
+        DVec3::new(
+            x,
+            world.y_axis.truncate().length(),
+            world.z_axis.truncate().length(),
+        )
+    };
+    let valid = world.is_finite() && semi.to_array().iter().all(|r| *r > 0.0 && r.is_finite());
+    valid.then_some(semi)
+}
+
+/// The head of a body's block: `(centre relative to the eye, bounding radius)`, the three axes
+/// (`w` of the first = 1 for a star) and the semi-axes.
 fn head(world: &DMat4, eye: DVec3, star: bool) -> Option<Vec<f32>> {
-    let radius = world.x_axis.truncate().length();
-    if !world.is_finite() || radius.partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater) {
-        return None;
-    }
+    let semi = semi_axes(world, star)?;
+    let radius = semi.max_element();
     let c = (world.w_axis.truncate() - eye).as_vec3();
     let [x, y, z] = axes(world);
     let mut out = vec![c.x, c.y, c.z, radius as f32];
     out.extend([x[0], x[1], x[2], f32::from(u8::from(star))]);
     out.extend([y[0], y[1], y[2], 0.0]);
     out.extend([z[0], z[1], z[2], 0.0]);
+    out.extend([semi.x as f32, semi.y as f32, semi.z as f32, 0.0]);
     Some(out)
 }
 
@@ -208,5 +225,35 @@ mod tests {
             (f[5] - 1.0).abs() < 1e-6 && (f[8] + 1.0).abs() < 1e-6,
             "{f:?}"
         );
+        assert_eq!(&f[16..19], &[3.0, 3.0, 3.0]);
+    }
+
+    #[test]
+    fn a_planet_keeps_its_semi_axes_and_a_star_stays_round() {
+        let stretch = DMat4::from_scale(DVec3::new(4.0, 2.0, 3.0));
+        let mut s = scene(1, 1);
+        s.planets[0].world = stretch;
+        s.stars[0].world = stretch;
+        let (data, n) = body_bytes(&s, DVec3::ZERO);
+        assert_eq!(n, 2);
+        let f: Vec<f32> = data
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|c| f32::from_le_bytes(*c))
+            .collect();
+        let block = VEC4S * 4;
+        // The planet: its three lengths, the bounding radius in `centre.w`.
+        assert_eq!(&f[16..19], &[4.0, 2.0, 3.0]);
+        assert_eq!(f[3], 4.0);
+        // The star: the first one everywhere.
+        assert_eq!(&f[block + 16..block + 19], &[4.0, 4.0, 4.0]);
+    }
+
+    #[test]
+    fn a_flattened_to_nothing_planet_is_dropped() {
+        let mut s = scene(1, 0);
+        s.planets[0].world = DMat4::from_scale(DVec3::new(2.0, 0.0, 2.0));
+        assert_eq!(body_bytes(&s, DVec3::ZERO).1, 0);
     }
 }

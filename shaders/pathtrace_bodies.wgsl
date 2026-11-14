@@ -3,6 +3,9 @@
 // `ring_surface.wgsl`, joined before this file), reading the planet block of the private `obj`
 // declared below instead of the viewport's object uniform. A star is an opaque, emissive sphere
 // that is also sampled as a light (a cone of directions, weighed against the bounces by MIS).
+// A planet is an ellipsoid when its node is scaled unevenly: everything below works in the
+// "unit space" where it is the unit sphere (a world vector in the body's axes, divided by the
+// semi-axes), and normals go back through the inverse transpose (`surface_normal`).
 // Joined with `noise.wgsl` and `pathtrace.wgsl` (`Hit`, `Pbr`, `Layered`, `Surface`).
 
 const NO_BODY: u32 = 0xffffffffu;
@@ -12,10 +15,11 @@ const RING_TRANSMISSION: f32 = 0.5;
 
 // One planet or star; positions relative to the eye. `ax.w` = 1 for a star.
 struct Body {
-    centre: vec4<f32>, // xyz = centre, w = radius
+    centre: vec4<f32>, // xyz = centre, w = largest semi-axis
     ax: vec4<f32>,     // the body's own axes in the world (unit vectors); the ring is in its xz plane
     ay: vec4<f32>,
     az: vec4<f32>,
+    semi: vec4<f32>,   // xyz = semi-axes along ax / ay / az (all equal for a sphere and a star)
     planet0: vec4<f32>, // the viewport's planet block (see space3d-render `planet_block`)
     planet1: vec4<f32>, // star: x = intensity, y = granulation
     planet2: vec4<f32>,
@@ -58,14 +62,27 @@ fn to_world(b: Body, v: vec3<f32>) -> vec3<f32> {
     return b.ax.xyz * v.x + b.ay.xyz * v.y + b.az.xyz * v.z;
 }
 
+// A world vector in the body's unit space (where it is the unit sphere); no length is kept.
+fn to_unit(b: Body, v: vec3<f32>) -> vec3<f32> {
+    return to_local(b, v) / b.semi.xyz;
+}
+
+// The world normal of the ellipsoid where its unit-space normal is `n_unit`.
+fn surface_normal(b: Body, n_unit: vec3<f32>) -> vec3<f32> {
+    return normalize(to_world(b, n_unit / b.semi.xyz));
+}
+
 // ---- Intersection -----------------------------------------------------------------------
 
-// Nearest crossing of the sphere ahead of the ray (the far one from inside); -1 when missed.
+// Nearest crossing of the ellipsoid ahead of the ray (the far one from inside); -1 when missed.
+// Solved in unit space, where the distance along the ray is unchanged by the stretch.
 fn sphere_hit(b: Body, o: vec3<f32>, d: vec3<f32>) -> f32 {
-    let oc = o - b.centre.xyz;
-    let t_mid = -dot(oc, d);
-    let q = oc + d * t_mid; // the ray's closest point to the centre: no cancellation far away
-    let disc = b.centre.w * b.centre.w - dot(q, q);
+    let ou = to_unit(b, o - b.centre.xyz);
+    let du = to_unit(b, d);
+    let dd = dot(du, du);
+    let t_mid = -dot(ou, du) / dd;
+    let q = ou + du * t_mid; // the ray's closest point to the centre: no cancellation far away
+    let disc = (1.0 - dot(q, q)) / dd;
     if disc < 0.0 {
         return -1.0;
     }
@@ -79,10 +96,11 @@ fn sphere_hit(b: Body, o: vec3<f32>, d: vec3<f32>) -> f32 {
     return -1.0;
 }
 
-// Distance of a point (relative to the centre) from the planet's axis, in planet radii.
+// Distance of a point (relative to the centre) from the planet's axis, in planet radii (the
+// ring follows the equator, so it is an ellipse when the planet's `x` and `z` differ).
 fn ring_radius(b: Body, rel: vec3<f32>) -> f32 {
-    let along = dot(b.ay.xyz, rel);
-    return length(rel - b.ay.xyz * along) / b.centre.w;
+    let local = to_local(b, rel);
+    return length(vec2<f32>(local.x / b.semi.x, local.z / b.semi.z));
 }
 
 // Where the ray crosses the ring's annulus (its opacity not considered); -1 when it does not.
@@ -159,11 +177,15 @@ fn main_light(x: vec3<f32>) -> vec3<f32> {
     return vec3<f32>(0.0);
 }
 
-// A planet's surface at the point with outward normal `n` (and world position `x`): the
-// viewport's colour, relief-bent normal, clouds and city lights.
+// A planet's surface at the world point `x`, whose geometric normal facing the ray is `n`: the
+// viewport's colour, relief-bent normal, clouds and city lights. The surface is looked up by the
+// point's direction in unit space (an ellipsoid wears the sphere's map, stretched with it).
 fn planet_layers(b: Body, n: vec3<f32>, x: vec3<f32>) -> Layered {
     use_body(b);
-    let dir = to_local(b, n);
+    let dir = normalize(to_unit(b, x - b.centre.xyz));
+    // The normals below are outward; `n` faces the ray, which comes from inside the planet when
+    // it points the other way.
+    let side = select(1.0, -1.0, dot(n, surface_normal(b, dir)) < 0.0);
     let s = planet_surface(dir);
     // Bend the normal along the slope of the relief (finite differences on the sphere).
     let up = select(vec3<f32>(0.0, 1.0, 0.0), vec3<f32>(1.0, 0.0, 0.0), abs(dir.y) > 0.99);
@@ -173,14 +195,14 @@ fn planet_layers(b: Body, n: vec3<f32>, x: vec3<f32>) -> Layered {
     let h1 = planet_surface(normalize(dir + t1 * e)).height;
     let h2 = planet_surface(normalize(dir + t2 * e)).height;
     let slope = ((h1 - s.height) * t1 + (h2 - s.height) * t2) / e;
-    let bumped = to_world(b, normalize(dir - slope * obj.planet1.y * 0.6));
+    let bumped = surface_normal(b, normalize(dir - slope * obj.planet1.y * 0.6)) * side;
     let l = main_light(x);
     let has_light = dot(l, l) > 0.5;
     // Clouds shade the ground under them, offset towards the light, and hide the city lights.
     let cloud = cloud_density(dir);
     var shadow = 0.0;
     if obj.planet2.x > 0.0 && has_light {
-        shadow = cloud_density(normalize(dir + to_local(b, l) * 0.04));
+        shadow = cloud_density(normalize(dir + normalize(to_unit(b, l)) * 0.04));
     }
     let albedo = mix(s.albedo * (1.0 - 0.55 * shadow), vec3<f32>(0.95), cloud);
     let rough = mix(s.roughness, 0.9, cloud);

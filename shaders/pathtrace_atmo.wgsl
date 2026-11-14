@@ -68,12 +68,16 @@ fn atmosphere_pass(o: vec3<f32>, d: vec3<f32>, t_end: f32) -> AtmoPass {
             continue;
         }
         let b = bodies[i];
-        let rp = b.centre.w;
-        let ra = rp * b.planet2.w;
+        // The ray in the planet's unit space (the planet is the unit sphere there, the shell a
+        // sphere of radius `shell`); distances along it are the world's.
+        let shell = b.planet2.w;
+        let ou = to_unit(b, o - b.centre.xyz);
+        let du = to_unit(b, d);
+        let dd = dot(du, du);
         // The part of the ray inside the shell; `q` is its closest point to the centre.
-        let t_mid = -dot(o - b.centre.xyz, d);
-        let q = o - b.centre.xyz + d * t_mid;
-        let disc = (ra - length(q)) * (ra + length(q));
+        let t_mid = -dot(ou, du) / dd;
+        let q = ou + du * t_mid;
+        let disc = (shell - length(q)) * (shell + length(q)) / dd;
         if disc <= 0.0 {
             continue;
         }
@@ -89,19 +93,19 @@ fn atmosphere_pass(o: vec3<f32>, d: vec3<f32>, t_end: f32) -> AtmoPass {
         let phase_r = 0.6 + 0.4 * c * c;
         let g2 = MIE_G * MIE_G;
         let phase_m = (1.0 - g2) / pow(max(1.0 + g2 - 2.0 * MIE_G * c, 1e-4), 1.5);
-        let thickness = ra - rp;
-        let kappa = 2.5 / thickness;
         let ds = (t1 - t0) / f32(ATMO_STEPS);
         for (var k = 0u; k < ATMO_STEPS; k = k + 1u) {
             let t = t0 + (f32(k) + 0.5) * ds;
-            let pos = q + d * (t - t_mid); // relative to the centre, without large offsets
-            let r = length(pos);
-            let alt = clamp((r - rp) / thickness, 0.0, 1.0);
-            let air = (1.0 - alt) * ds * kappa;
+            let pos = q + du * (t - t_mid); // relative to the centre, without large offsets
+            let r = max(length(pos), 1e-6);
+            let alt = clamp((r - 1.0) / (shell - 1.0), 0.0, 1.0);
+            // The shell is as thick as `shell - 1` planet radii towards this point.
+            let thickness = (shell - 1.0) * length(b.semi.xyz * pos) / r;
+            let air = (1.0 - alt) * ds * 2.5 / thickness;
             let optical_r = exp(-alt * 5.0) * air;
             let optical_m = exp(-alt * 15.0) * air * MIE_SHARE;
             // Sunlit side, reaching a little past the terminator, reddened right at it.
-            let mu = dot(pos / r, key.dir);
+            let mu = dot(surface_normal(b, pos / r), key.dir);
             let lit = smoothstep(-0.25, 0.35, mu);
             let twilight = exp(-mu * mu * 18.0);
             let tint = mix(b.atmo.rgb, vec3<f32>(1.0, 0.45, 0.2), twilight * 0.55);
