@@ -177,13 +177,14 @@ impl App {
             let fog = shell.fog();
             let shadows = shell.shadows();
             let ao = shell.ao();
+            let post = shell.post();
             shell.set_viewport_texture(run.viewport.update(
                 &frame,
                 &objects,
                 &cities,
                 &fields,
                 &materials,
-                (&world, &lights, &lens, &fog, &shadows, &ao),
+                (&world, &lights, &lens, &fog, &shadows, &ao, &post),
             ));
             if run.viewport.city_busy() {
                 self.ctx.request_repaint(); // a city is being built: look again when it lands

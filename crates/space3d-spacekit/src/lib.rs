@@ -12,6 +12,7 @@ mod lens;
 mod light;
 mod moon;
 mod planet;
+mod post;
 mod ring;
 mod rock;
 mod shadow;
@@ -37,6 +38,7 @@ pub use light::{
     MAX_SUN_DIAMETER, MAX_SUN_INTENSITY, MIN_AREA_SIDE,
 };
 pub use planet::{PlanetError, PlanetKind, PlanetParams, PlanetSurface, planet_surface};
+pub use post::{MAX_BLOOM_INTENSITY, MAX_TAA_FEEDBACK, PostError, PostParams, taa_jitter};
 pub use ring::{planet_shadow_on_ring, ring_color_at, ring_density, ring_shadow_on_planet};
 pub use rock::{MAX_ROCK_DETAIL, RockGeometry, rock_geometry, rock_radius};
 pub use shadow::{

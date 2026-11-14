@@ -14,6 +14,8 @@ pub(crate) struct Target {
     pub color_view: TextureView,
     pub display_view: TextureView,
     pub depth_view: TextureView,
+    /// The depth alone, for the passes that read it as a texture.
+    pub depth_only: TextureView,
     /// The depth as a texture, for the lens flares (see `flare.rs`).
     pub depth_bind: BindGroup,
     /// Where the scene is drawn when depth of field is on (the blur then writes `color`).
@@ -87,6 +89,7 @@ impl Target {
                 &pipelines.depth_layout,
                 &depth_only,
             ),
+            depth_only,
         }
     }
 }

@@ -1,8 +1,8 @@
-//! The scene-wide settings of the renderer: materials, world, lights, lens, fog, shadows and
-//! ambient occlusion. Each setter keeps the previous value when given an invalid one, so a bad
+//! The scene-wide settings of the renderer: materials, world, lights, lens, fog, shadows,
+//! ambient occlusion and post-processing. Each setter keeps the previous value when given an invalid one, so a bad
 //! value can never blank the view.
 
-use space3d_spacekit::{AoParams, FogParams, LensParams, ShadowParams, WorldParams};
+use space3d_spacekit::{AoParams, FogParams, LensParams, PostParams, ShadowParams, WorldParams};
 
 use super::ViewportRenderer;
 use crate::lights::DrawLight;
@@ -62,6 +62,15 @@ impl ViewportRenderer {
         match ao.validate() {
             Ok(()) => self.ao = *ao,
             Err(err) => tracing::warn!("ambient occlusion ignored: {err}"),
+        }
+    }
+
+    /// Sets the post-processing: bloom and temporal anti-aliasing (both off by default). Invalid
+    /// parameters are ignored.
+    pub fn set_post(&mut self, post: &PostParams) {
+        match post.validate() {
+            Ok(()) => self.post = *post,
+            Err(err) => tracing::warn!("post-processing ignored: {err}"),
         }
     }
 }

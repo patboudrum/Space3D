@@ -138,7 +138,9 @@ impl Shell {
             | EditRequest::PreviewShadows(..)
             | EditRequest::SetShadows(..)
             | EditRequest::PreviewAo(..)
-            | EditRequest::SetAo(..)) => match self.apply_light(request) {
+            | EditRequest::SetAo(..)
+            | EditRequest::PreviewPost(..)
+            | EditRequest::SetPost(..)) => match self.apply_light(request) {
                 Some(result) => result,
                 None => return,
             },
@@ -284,6 +286,7 @@ impl Shell {
         self.fog_preview = None;
         self.shadow_preview = None;
         self.ao_preview = None;
+        self.post_preview = None;
     }
 
     /// Reports a failed edit (log + status bar) and drops a selection that no longer exists.

@@ -21,13 +21,16 @@ use crate::lights::DrawLight;
 use crate::material::{MaterialBuffers, MaterialParams};
 use crate::mesh::{DrawObject, MeshKey, OBJECT_SIZE};
 use crate::pipelines::Pipelines;
+use crate::postfx::PostFx;
 use crate::scene_pass::ScenePass;
 use crate::shadow::CascadeSet;
 use crate::shadow_pass::{self, Draws, ShadowMaps};
 use crate::slots::{self, ObjectSlots};
 use crate::target::Target;
 use space3d_mesh::{FlatMesh, primitives};
-use space3d_spacekit::{AoParams, FogParams, LensParams, ShadowParams, WorldParams, lighting};
+use space3d_spacekit::{
+    AoParams, FogParams, LensParams, PostParams, ShadowParams, WorldParams, lighting,
+};
 
 /// Format rendered into (sRGB: the GPU gamma-encodes on write).
 pub const COLOR_FORMAT: TextureFormat = TextureFormat::Rgba8UnormSrgb;
@@ -57,6 +60,8 @@ pub struct ViewportRenderer {
     fog: FogParams,
     shadows: ShadowParams,
     ao: AoParams,
+    post: PostParams,
+    post_fx: PostFx,
     shadow_maps: ShadowMaps,
     material_buffers: MaterialBuffers,
     slots: ObjectSlots,
@@ -111,6 +116,8 @@ impl ViewportRenderer {
             fog: FogParams::default(),
             shadows: ShadowParams::default(),
             ao: AoParams::default(),
+            post: PostParams::default(),
+            post_fx: PostFx::default(),
             shadow_maps,
             material_buffers,
             slots,
@@ -155,6 +162,7 @@ impl ViewportRenderer {
             return false;
         }
         self.target = Some(Target::new(&self.device, &self.pipelines, size));
+        self.post_fx.reset();
         true
     }
 
@@ -192,12 +200,14 @@ impl ViewportRenderer {
         let Some(target) = &self.target else {
             return InstanceStats::default();
         };
-        // With depth of field the scene goes to a texture that the blur reads.
+        // With depth of field or TAA the scene goes to a texture that the next pass reads.
         let blur = self.lens.dof;
+        let taa = self.post.taa;
         let fog = self.fog.enabled;
         let ao = self.ao.enabled;
-        let post = fog || ao;
-        let scene_view = if blur {
+        let post = fog || ao || taa;
+        let post_uniform = self.post_fx.begin(&self.post, target.size);
+        let scene_view = if blur || taa {
             &target.scene_view
         } else {
             &target.color_view
@@ -259,6 +269,7 @@ impl ViewportRenderer {
                     FogUniform::new(&self.fog, camera.eye().y),
                     &CascadeSet::floats(shadow_set.map(|set| (set, &self.shadows))),
                     AoUniform::new(&self.ao, camera.distance),
+                    post_uniform,
                 ),
             ),
         );
@@ -314,8 +325,8 @@ impl ViewportRenderer {
             instanced: &instanced,
             color: scene_view,
             depth: &target.depth_view,
-            // With depth of field, fog or occlusion the grid comes after them instead, sharp and
-            // clear.
+            // With depth of field, fog, occlusion or TAA the grid comes after them instead, sharp
+            // and clear.
             grid: !blur && !post,
         }
         .encode(&mut encoder);
@@ -337,17 +348,12 @@ impl ViewportRenderer {
             &stars,
             Overlays { ao, fog },
         );
-        if blur {
-            crate::dof::finish(&mut encoder, &self.pipelines, &self.globals_bind, target);
-        } else if post {
-            crate::dof::encode_grid(
-                &mut encoder,
-                &self.pipelines.grid,
-                &self.globals_bind,
-                scene_view,
-                &target.depth_view,
-            );
-        }
+        self.post_fx.finish(
+            (&self.device, &self.queue, &mut encoder),
+            (&self.pipelines, &self.globals_bind),
+            (target, camera),
+            (&self.post, scene_view, blur, post),
+        );
         self.queue.submit([encoder.finish()]);
         let mut stats = prepared.stats;
         if let Some(plan) = &shadow {

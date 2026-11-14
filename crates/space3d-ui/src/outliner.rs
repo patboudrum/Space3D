@@ -71,6 +71,10 @@ pub(crate) enum EditRequest {
     PreviewAo(space3d_core::AoParams),
     /// Replace the scene's ambient occlusion (one undo step).
     SetAo(space3d_core::AoParams),
+    /// Show this post-processing while it is being edited; nothing is recorded.
+    PreviewPost(space3d_core::PostParams),
+    /// Replace the scene's post-processing (one undo step).
+    SetPost(space3d_core::PostParams),
     /// Show these planet settings while they are being edited; nothing is recorded.
     PreviewPlanet(NodeId, space3d_core::PlanetParams),
     /// Replace the settings of a planet (one undo step).

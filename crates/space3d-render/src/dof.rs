@@ -175,21 +175,19 @@ pub(crate) fn encode_grid(
     pass.draw(0..3, 0..1);
 }
 
-/// The end of a frame with depth of field: the blur of the scene (read through `target`) into the
-/// visible texture, then the grid on top.
+/// The end of a frame with depth of field: the blur of the scene (read through `scene`) into the
+/// visible texture, then the grid on top (unless `grid` is off: it is already in the picture).
 pub(crate) fn finish(
     encoder: &mut CommandEncoder,
     pipelines: &crate::pipelines::Pipelines,
     globals: &BindGroup,
-    target: &crate::target::Target,
+    (target, scene): (&crate::target::Target, &BindGroup),
+    grid: bool,
 ) {
-    encode(
-        encoder,
-        &pipelines.dof,
-        globals,
-        &target.dof_bind,
-        &target.color_view,
-    );
+    encode(encoder, &pipelines.dof, globals, scene, &target.color_view);
+    if !grid {
+        return;
+    }
     encode_grid(
         encoder,
         &pipelines.grid,

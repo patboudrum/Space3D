@@ -3,6 +3,7 @@
 //! No UI toolkit here: the renderer draws into a texture that the UI layer displays.
 
 mod ao;
+mod bloom;
 mod camera;
 mod cull;
 mod dof;
@@ -16,10 +17,12 @@ mod lights;
 mod material;
 mod mesh;
 mod pipelines;
+mod postfx;
 mod scene_pass;
 mod shadow;
 mod shadow_pass;
 mod slots;
+mod taa;
 mod target;
 mod viewport;
 

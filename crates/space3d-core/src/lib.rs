@@ -21,6 +21,7 @@ mod mesh_ops;
 mod modifiers;
 mod pick;
 mod planet_command;
+mod post_command;
 mod primitive;
 mod project;
 mod scene;
@@ -54,6 +55,7 @@ pub use mesh_ops::{GreebleEdit, MeshEdit, MeshOp, edit_face, scatter_greebles, t
 pub use modifiers::{Evaluated, evaluate_modifiers};
 pub use pick::{Pick, Ray, pick};
 pub use planet_command::SetPlanet;
+pub use post_command::SetPost;
 pub use primitive::PrimitiveKind;
 pub use project::{
     MIN_SUPPORTED_VERSION, PROJECT_FORMAT, PROJECT_VERSION, ProjectError, scene_from_json,
@@ -77,6 +79,7 @@ pub use space3d_spacekit::{
     MAX_LIGHTS, MAX_LOCAL_INTENSITY, MAX_SUN_DIAMETER, SENSOR_HEIGHT_MM, SHADOW_RESOLUTIONS,
     ShadowError, ShadowParams, VISIBILITY_RANGE,
 };
+pub use space3d_spacekit::{MAX_BLOOM_INTENSITY, MAX_TAA_FEEDBACK, PostError, PostParams};
 pub use space3d_spacekit::{MAX_CASCADES, MAX_SHADOW_BIAS, MAX_SHADOW_DISTANCE};
 pub use space3d_spacekit::{PlanetError, PlanetKind, PlanetParams, PlanetSurface, planet_surface};
 pub use space3d_spacekit::{StarError, StarKind, StarParams, TEMPERATURE_RANGE, star_color};

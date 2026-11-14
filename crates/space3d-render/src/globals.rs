@@ -7,10 +7,12 @@ use crate::camera::Camera;
 use crate::fog::FogUniform;
 use crate::lights::{DrawLight, LIGHTS_BYTES, lights_floats};
 use crate::mesh::f32_bytes;
+use crate::postfx::PostUniform;
 
 /// Size in bytes of the uniform block: one `mat4x4`, nineteen `vec4` (the last three are the fog),
-/// the lights, then the shadows (five `vec4` and four `mat4x4`) and the occlusion (one `vec4`).
-pub const GLOBALS_SIZE: u64 = (16 + 19 * 4) * 4 + LIGHTS_BYTES + SHADOW_BYTES + 16;
+/// the lights, then the shadows (five `vec4` and four `mat4x4`), the occlusion (one `vec4`) and the
+/// post-processing (two `vec4`).
+pub const GLOBALS_SIZE: u64 = (16 + 19 * 4) * 4 + LIGHTS_BYTES + SHADOW_BYTES + 16 + 32;
 
 /// Bytes of the shadow part of the block.
 const SHADOW_BYTES: u64 = (5 * 4 + 4 * 16) * 4;
@@ -45,7 +47,7 @@ pub(crate) fn globals_bytes(
     size: [u32; 2],
     (world, light): (&WorldParams, &WorldLight),
     lights: &[DrawLight],
-    (lens, fog, shadow, ao): (LensUniform, FogUniform, &[f32], AoUniform),
+    (lens, fog, shadow, ao, post): (LensUniform, FogUniform, &[f32], AoUniform, PostUniform),
 ) -> Vec<u8> {
     let aspect = size[0] as f32 / size[1].max(1) as f32;
     let (right, up, forward) = camera.basis();
@@ -54,8 +56,10 @@ pub(crate) fn globals_bytes(
     let (spacing, lod_blend) = grid_lod(camera.distance);
     let period = spacing * 100.0;
 
-    let mut f = Vec::with_capacity(48);
-    f.extend_from_slice(&camera.view_proj(aspect).to_cols_array());
+    let mut f = Vec::with_capacity(64);
+    // The TAA shifts the projection by a sub-pixel amount: a translation in clip space.
+    let jitter = glam::Mat4::from_translation(glam::Vec3::new(post.jitter[0], post.jitter[1], 0.0));
+    f.extend_from_slice(&(jitter * camera.view_proj(aspect)).to_cols_array());
     f.extend([right.x, right.y, right.z, tan_half * aspect]);
     f.extend([up.x, up.y, up.z, tan_half]);
     f.extend([forward.x, forward.y, forward.z, camera.near() as f32]);
@@ -100,6 +104,7 @@ pub(crate) fn globals_bytes(
     f.extend(lights_floats(camera, lights));
     f.extend_from_slice(shadow);
     f.extend(ao.floats());
+    f.extend(post.floats());
     f32_bytes(&f)
 }
 
@@ -121,6 +126,7 @@ mod tests {
                 FogUniform::default(),
                 &CascadeSet::floats(None),
                 AoUniform::default(),
+                PostUniform::default(),
             ),
         );
         assert_eq!(bytes.len() as u64, GLOBALS_SIZE);

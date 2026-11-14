@@ -31,6 +31,8 @@ struct Globals {
     shadow1: vec4<f32>,     // x = number of cascades, y = 1 / map size, z = where the fade-out starts (share of the last split)
     cascades: array<mat4x4<f32>, 4>, // camera-relative position -> clip space of each map
     ao0: vec4<f32>,         // x = ambient occlusion on, y = radius (scene units), z = intensity, w = quality (1..3)
+    post0: vec4<f32>,       // xy = TAA jitter in NDC units, z = frame counter for the noise (0 without TAA)
+    post1: vec4<f32>,       // x = bloom threshold, y = intensity, z = spread, w = bloom on
 }
 
 // A scene light (see `lights.rs`).

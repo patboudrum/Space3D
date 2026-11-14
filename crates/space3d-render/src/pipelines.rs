@@ -19,6 +19,8 @@ pub(crate) struct Pipelines {
     pub material_layout: BindGroupLayout,
     pub sky: RenderPipeline,
     pub grid: RenderPipeline,
+    /// The grid again, writing its depth: the TAA reprojects it with the rest of the picture.
+    pub grid_taa: RenderPipeline,
     pub mesh: RenderPipeline,
     pub outline: RenderPipeline,
     /// Like `mesh`, with a per-instance model matrix.
@@ -43,6 +45,12 @@ pub(crate) struct Pipelines {
     pub fog: RenderPipeline,
     /// Ambient occlusion multiplied over the finished scene (second pass, reads the scene depth).
     pub ao: RenderPipeline,
+    /// Temporal anti-aliasing of the finished scene, and the layout of what it reads (group 1).
+    pub taa: RenderPipeline,
+    pub taa_layout: BindGroupLayout,
+    /// Bloom of the finished image, and the layout of the texture each of its passes reads.
+    pub bloom: crate::bloom::BloomPipelines,
+    pub bloom_layout: BindGroupLayout,
     /// Depth-only passes of the shadow maps: plain and instanced meshes.
     pub shadow: RenderPipeline,
     pub shadow_instanced: RenderPipeline,
@@ -204,6 +212,20 @@ impl Pipelines {
                 cull: None,
             },
         );
+        let grid_taa = build(
+            device,
+            Spec {
+                label: "grid_taa",
+                module: &grid_module,
+                entries: ("vs_main", "fs_main"),
+                layout: &grid_layout,
+                vertex_buffers: &[],
+                depth_write: true,
+                depth_compare: CompareFunction::Greater,
+                blend: Some(BlendState::ALPHA_BLENDING),
+                cull: None,
+            },
+        );
         // No culling: planes are visible from both sides (the shader lights the facing side).
         let mesh = build(
             device,
@@ -325,12 +347,28 @@ impl Pipelines {
             &[Some(&globals_layout), None, None, Some(&depth_layout)],
         );
         let ao = crate::ao::pipeline(device, &ao_module, &ao_layout);
+        let taa_module = module("taa", &[include_str!("../../../shaders/taa.wgsl")]);
+        let taa_layout = crate::taa::layout(device);
+        let taa_pipeline_layout = layout(
+            "taa_pipeline_layout",
+            &[Some(&globals_layout), Some(&taa_layout)],
+        );
+        let taa = crate::taa::pipeline(device, &taa_module, &taa_pipeline_layout);
+        let bloom_module = module("bloom", &[include_str!("../../../shaders/bloom.wgsl")]);
+        let bloom_layout = crate::bloom::layout(device);
+        let bloom_pipeline_layout = layout(
+            "bloom_pipeline_layout",
+            &[Some(&globals_layout), Some(&bloom_layout)],
+        );
+        let bloom =
+            crate::bloom::BloomPipelines::new(device, &bloom_module, &bloom_pipeline_layout);
         Self {
             globals_layout,
             object_layout,
             material_layout,
             sky,
             grid,
+            grid_taa,
             mesh,
             outline,
             instanced,
@@ -344,6 +382,10 @@ impl Pipelines {
             dof_layout,
             fog,
             ao,
+            taa,
+            taa_layout,
+            bloom,
+            bloom_layout,
             shadow,
             shadow_instanced,
             shadow_matrix_layout,

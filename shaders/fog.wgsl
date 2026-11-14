@@ -87,7 +87,10 @@ fn shaft_light(rel: vec3<f32>, z: f32) -> f32 {
 // Interleaved gradient noise, 0..1: a different offset of the samples at each pixel turns the
 // banding of the few steps into fine grain.
 fn pixel_noise(frag: vec2<f32>) -> f32 {
-    return fract(52.9829189 * fract(dot(frag, vec2<f32>(0.06711056, 0.00583715))));
+    // With TAA the pattern moves from frame to frame (golden ratio steps), so the accumulation
+    // averages the grain away; the frame counter is 0 otherwise and the pattern is fixed.
+    let base = fract(52.9829189 * fract(dot(frag, vec2<f32>(0.06711056, 0.00583715))));
+    return fract(base + g.post0.z * 0.61803399);
 }
 
 // The share of the haze on the ray, `0..=hidden`, that the key light reaches. `t` is the length

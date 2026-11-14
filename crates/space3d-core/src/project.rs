@@ -5,7 +5,7 @@
 //! Layout of a file (pretty-printed JSON, UTF-8):
 //!
 //! ```json
-//! { "format": "space3d-project", "version": 18, "app_version": "0.1.0",
+//! { "format": "space3d-project", "version": 19, "app_version": "0.1.0",
 //!   "scene": { "next_id": 3, "nodes": [ { "id": 0, "parent": null, ... } ] } }
 //! ```
 //!
@@ -33,7 +33,7 @@ use crate::shared_mesh::SharedMesh;
 /// Value of the `format` field of every project file.
 pub const PROJECT_FORMAT: &str = "space3d-project";
 /// Version written by this build.
-pub const PROJECT_VERSION: u32 = 18;
+pub const PROJECT_VERSION: u32 = 19;
 /// Oldest version this build can still read (older ones are rejected, see [`ProjectError::TooOld`]).
 pub const MIN_SUPPORTED_VERSION: u32 = 1;
 
@@ -114,6 +114,9 @@ struct SceneDoc {
     /// Ambient occlusion (format version 18).
     #[serde(default)]
     ao: AoDoc,
+    /// Post-processing (format version 19).
+    #[serde(default)]
+    post: PostDoc,
 }
 
 fn is_zero(n: &u32) -> bool {
@@ -267,6 +270,7 @@ pub fn scene_to_json(scene: &Scene) -> Result<String, ProjectError> {
             fog: FogDoc::from_fog(&scene.fog),
             shadows: ShadowDoc::from_shadows(&scene.shadows),
             ao: AoDoc::from_ao(&scene.ao),
+            post: PostDoc::from_post(&scene.post),
         },
     };
     let mut text =
@@ -344,6 +348,7 @@ fn build_scene(data: SceneDoc) -> Result<Scene, ProjectError> {
     scene.fog = data.fog.to_fog()?;
     scene.shadows = data.shadows.to_shadows()?;
     scene.ao = data.ao.to_ao()?;
+    scene.post = data.post.to_post()?;
     for n in data.nodes {
         let numbers = [&n.translation[..], &n.rotation[..], &n.scale[..]].concat();
         if numbers.iter().any(|v| !v.is_finite()) {
@@ -486,6 +491,7 @@ mod material_doc;
 mod migrations;
 mod modifier_doc;
 mod planet_doc;
+mod post_doc;
 mod shadow_doc;
 mod star_doc;
 mod surface_doc;
@@ -494,6 +500,7 @@ use ao_doc::AoDoc;
 use fog_doc::FogDoc;
 use light_doc::{LensDoc, LightDoc};
 use planet_doc::PlanetDoc;
+use post_doc::PostDoc;
 use shadow_doc::ShadowDoc;
 use star_doc::StarDoc;
 use surface_doc::SurfaceDoc;

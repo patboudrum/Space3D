@@ -3,7 +3,7 @@
 use glam::DVec3;
 use space3d_core::{
     AddNode, LightKind, LightParams, NodeKind, SceneError, SetAo, SetFog, SetLens, SetLight,
-    SetShadows, Transform,
+    SetPost, SetShadows, Transform,
 };
 
 use super::Shell;
@@ -68,6 +68,14 @@ impl Shell {
             EditRequest::SetAo(ao) => {
                 self.ao_preview = None;
                 self.history.execute(scene, SetAo::new(ao))
+            }
+            EditRequest::PreviewPost(post) => {
+                self.post_preview = Some(post);
+                return None;
+            }
+            EditRequest::SetPost(post) => {
+                self.post_preview = None;
+                self.history.execute(scene, SetPost::new(post))
             }
             _ => return None,
         })

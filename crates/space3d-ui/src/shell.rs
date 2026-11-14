@@ -51,6 +51,7 @@ pub struct Shell {
     shadow_preview: Option<space3d_core::ShadowParams>,
     /// Ambient occlusion shown while it is being edited (not recorded yet).
     ao_preview: Option<space3d_core::AoParams>,
+    post_preview: Option<space3d_core::PostParams>,
     /// Camera of the last rendered 3D frame.
     view: Option<ViewportView>,
     files: files::FileState,
@@ -91,6 +92,7 @@ impl Shell {
             fog_preview: None,
             shadow_preview: None,
             ao_preview: None,
+            post_preview: None,
             view: None,
             files: files::FileState::default(),
             settings: Settings::default(),

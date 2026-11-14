@@ -57,7 +57,10 @@ fn edge(c: vec4<f32>, a: vec4<f32>, b: vec4<f32>) -> vec3<f32> {
 }
 
 fn pixel_noise(frag: vec2<f32>) -> f32 {
-    return fract(52.9829189 * fract(dot(frag, vec2<f32>(0.06711056, 0.00583715))));
+    // With TAA the pattern moves from frame to frame (golden ratio steps), so the accumulation
+    // averages the grain away; the frame counter is 0 otherwise and the pattern is fixed.
+    let base = fract(52.9829189 * fract(dot(frag, vec2<f32>(0.06711056, 0.00583715))));
+    return fract(base + g.post0.z * 0.61803399);
 }
 
 @fragment

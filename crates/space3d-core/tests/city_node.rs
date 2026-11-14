@@ -92,7 +92,7 @@ fn a_city_survives_a_save_and_a_load() {
         4
     );
     // The file holds the recipe and the ground, never the buildings.
-    assert!(text.len() < 8_000, "{} bytes", text.len());
+    assert!(text.len() < 9_000, "{} bytes", text.len());
     let loaded = scene_from_json(&text).unwrap();
     let (a, b) = (scene.node(id).unwrap(), loaded.node(id).unwrap());
     assert_eq!(a.generator, b.generator);

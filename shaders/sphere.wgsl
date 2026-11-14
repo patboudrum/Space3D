@@ -24,7 +24,8 @@ fn vs_sphere(@builtin(vertex_index) i: u32) -> SphereVsOut {
 
 // Unit direction of the camera ray through the pixel at `frag` (framebuffer coordinates).
 fn pixel_ray(frag: vec2<f32>) -> vec3<f32> {
-    let ndc = vec2<f32>(frag.x * g.screen.x - 1.0, 1.0 - frag.y * g.screen.y);
+    // The projection is shifted by the TAA jitter: the ray goes through the shifted point.
+    let ndc = vec2<f32>(frag.x * g.screen.x - 1.0, 1.0 - frag.y * g.screen.y) - g.post0.xy;
     return normalize(g.forward.xyz + g.right.xyz * (ndc.x * g.right.w) + g.up.xyz * (ndc.y * g.up.w));
 }
 

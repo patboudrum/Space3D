@@ -30,6 +30,7 @@ mod light;
 mod materials;
 mod outcome;
 mod planet;
+mod post;
 mod shadows;
 mod star;
 mod world;
@@ -63,6 +64,8 @@ pub(crate) struct PropertiesPanel {
     shadow_draft: Option<space3d_core::ShadowParams>,
     /// Ambient occlusion being edited by a drag or typing, not yet recorded.
     ao_draft: Option<space3d_core::AoParams>,
+    /// Post-processing being edited by a drag or typing, not yet recorded.
+    post_draft: Option<space3d_core::PostParams>,
     /// Where the widgets of the last frame were (tests click on them).
     #[cfg(test)]
     pub(crate) marks: Vec<(String, egui::Rect)>,
@@ -100,6 +103,9 @@ impl PropertiesPanel {
                 ui.add_space(6.0);
                 ui.separator();
                 self.ao(ui, scene, requests);
+                ui.add_space(6.0);
+                ui.separator();
+                self.post(ui, scene, requests);
                 ui.add_space(6.0);
                 ui.separator();
                 self.world(ui, scene, requests);
@@ -203,6 +209,14 @@ impl PropertiesPanel {
             .id_salt("ao-section")
             .show(ui, |ui| self.ao(ui, scene, requests));
             self.mark("ao-header", &ao.header_response);
+            ui.add_space(6.0);
+            ui.separator();
+            let post = CollapsingHeader::new(
+                RichText::new(strings::post(crate::strings::PostText::Title)).strong(),
+            )
+            .id_salt("post-section")
+            .show(ui, |ui| self.post(ui, scene, requests));
+            self.mark("post-header", &post.header_response);
             ui.add_space(6.0);
             ui.separator();
             let header =

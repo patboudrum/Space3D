@@ -19,6 +19,7 @@ mod lens;
 mod light;
 mod materials;
 mod planet;
+mod post;
 mod shadows;
 mod star;
 mod world;
@@ -77,7 +78,7 @@ impl Harness {
 
     fn frame(&mut self, events: Vec<Event>) -> Vec<EditRequest> {
         let input = RawInput {
-            screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), Vec2::new(320.0, 700.0))),
+            screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), Vec2::new(320.0, 900.0))),
             events,
             ..Default::default()
         };
@@ -171,6 +172,10 @@ impl Harness {
                 EditRequest::SetAo(ao) => self
                     .history
                     .execute(&mut self.scene, space3d_core::SetAo::new(*ao))
+                    .unwrap(),
+                EditRequest::SetPost(post) => self
+                    .history
+                    .execute(&mut self.scene, space3d_core::SetPost::new(*post))
                     .unwrap(),
                 EditRequest::SetShadows(shadows) => self
                     .history

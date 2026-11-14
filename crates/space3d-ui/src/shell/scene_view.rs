@@ -2,7 +2,7 @@
 //! with the live (not yet recorded) edits applied.
 
 use space3d_core::{
-    AoParams, FogParams, LensParams, Material, MaterialId, ShadowParams, WorldParams,
+    AoParams, FogParams, LensParams, Material, MaterialId, PostParams, ShadowParams, WorldParams,
 };
 
 use super::Shell;
@@ -62,6 +62,11 @@ impl Shell {
     /// The ambient occlusion as the viewport must draw it, with the live edit applied.
     pub fn ao(&self) -> AoParams {
         self.ao_preview.unwrap_or(*self.scene.ao())
+    }
+
+    /// The post-processing as the viewport must draw it, with the live edit applied.
+    pub fn post(&self) -> PostParams {
+        self.post_preview.unwrap_or(*self.scene.post())
     }
 
     /// City nodes whose buildings the viewport draws by instancing.

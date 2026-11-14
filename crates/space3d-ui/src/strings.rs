@@ -15,6 +15,7 @@ mod greebles;
 mod light;
 mod materials;
 mod planet;
+mod post;
 mod shadows;
 mod star;
 mod world;
@@ -32,6 +33,7 @@ pub use materials::{
 pub use planet::{
     PlanetText, planet, planet_coverage, planet_kind_name, planet_palette_hint, planet_relief,
 };
+pub use post::{PostText, post};
 pub use shadows::{ShadowText, shadows};
 pub use star::{StarText, star, star_kind_name};
 pub use world::{WorldText, world};

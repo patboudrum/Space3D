@@ -11,8 +11,8 @@ use thiserror::Error;
 use space3d_gen::{Recipe, Surface};
 use space3d_mesh::{HalfEdgeMesh, Modifier};
 use space3d_spacekit::{
-    AoParams, FogParams, LensParams, LightParams, PlanetParams, ShadowParams, StarParams,
-    WorldParams,
+    AoParams, FogParams, LensParams, LightParams, PlanetParams, PostParams, ShadowParams,
+    StarParams, WorldParams,
 };
 
 use crate::material::{Material, MaterialId};
@@ -273,6 +273,9 @@ pub enum SceneError {
     /// The ambient occlusion parameters are out of range (message from the check).
     #[error("invalid ambient occlusion: {0}")]
     InvalidAo(String),
+    /// The post-processing parameters are out of range (message from the check).
+    #[error("invalid post-processing: {0}")]
+    InvalidPost(String),
     /// The material does not exist (any more).
     #[error("material {0} not found")]
     MaterialNotFound(u32),
@@ -317,6 +320,8 @@ pub struct Scene {
     pub(crate) shadows: ShadowParams,
     /// The ambient occlusion (see `ao_command.rs`).
     pub(crate) ao: AoParams,
+    /// The post-processing (see `post_command.rs`).
+    pub(crate) post: PostParams,
 }
 
 impl Scene {

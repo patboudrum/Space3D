@@ -2,6 +2,8 @@
 //! Prefers a software adapter (`llvmpipe`), skips when the machine has no adapter at all.
 #![allow(dead_code)]
 
+pub mod post_rig;
+
 use glam::{DMat4, DVec3};
 use glam::{Quat, Vec3};
 use space3d_mesh::primitives;

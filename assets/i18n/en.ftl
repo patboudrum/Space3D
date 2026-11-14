@@ -585,6 +585,7 @@ shadow-reset = Reset shadows
 
 # Ambient occlusion (P6.2)
 cmd-scene-set-ao = Edit ambient occlusion
+cmd-scene-set-post = Edit post-processing
 ao-title = Ambient occlusion
 ao-hint = Darkens creases and contacts where surfaces meet, as if the sky were hidden there. Computed from the depth of the view.
 ao-enabled = Ambient occlusion
@@ -596,3 +597,20 @@ ao-intensity-hint = Darkness of the effect (1 = natural, 0 = none).
 ao-quality = Quality
 ao-quality-hint = Samples per pixel (1 to 3). More = smoother, slower.
 ao-reset = Reset ambient occlusion
+
+# Post-processing (P6.3)
+post-title = Post-processing
+post-hint = Bloom makes bright areas glow; temporal anti-aliasing smooths edges and the grain of the other effects by blending successive images.
+post-bloom = Bloom
+post-bloom-hint = Bright areas glow. Off, nothing is drawn for it. The view is not HDR: only what reaches the threshold on screen glows.
+post-threshold = Threshold
+post-threshold-hint = Brightness from which a pixel starts to glow (0 = everything, 1 = only pure white).
+post-intensity = Intensity
+post-intensity-hint = Strength of the glow (0 = none).
+post-radius = Radius
+post-radius-hint = How far the glow spreads: a tight halo at 0, a veil over a large part of the view at 1.
+post-taa = Temporal anti-aliasing
+post-taa-hint = Smooths edges and steadies the grain of ambient occlusion and light shafts. Off, the picture is exactly the one without it. Objects that move may leave a short trail.
+post-feedback = History
+post-feedback-hint = Share of the previous images kept. More = steadier, but a longer trail behind moving things.
+post-reset = Reset post-processing

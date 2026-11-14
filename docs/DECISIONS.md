@@ -903,3 +903,26 @@ P6.2 demande une AO (SSAO/GTAO) activable. Le viewport n'a pas de tampon de norm
 - **Post-traitement sur l'image finie** : l'AO assombrit aussi la lumière directe (pas seulement l'ambiante) et les émissifs proches d'une surface ; un vrai terme ambiant occulté viendra avec le path tracer (P7) ou des passes séparées (P6.5).
 - **Grain** : un seul jeu de directions par pixel, sans flou ni accumulation ; il se lisse avec TAA (P6.3). Les halos aux silhouettes sont limités par la décroissance en `|v|²/R²`, pas supprimés.
 - Coût GPU ≈ `directions × pas` lectures de profondeur par pixel (16 / 30 / 48), non chronométré.
+
+
+## ADR-0042 — Bloom et anticrénelage temporel (P6.3)
+- **Date** : 2026-11-13
+- **Statut** : Accepté (aucune dépendance ajoutée ; projet v19)
+
+### Contexte
+P6.3 demande un bloom réglable et un TAA sans scintillement. Le viewport est en 8 bits (`Rgba8UnormSrgb`, pas de HDR) et n'a ni vecteurs de mouvement ni tampon de normales ; il a déjà une profondeur reversed-Z lisible, la 2ᵉ passe plein écran (AO, halos, brouillard, lueurs), la DOF et la grille redessinée après eux. P6.2 a laissé un grain d'AO (et P6.1 un grain de rayons de lumière) « qui se lissera avec le TAA ».
+
+### Décision
+- **Un seul bloc de réglages** `PostParams` (bloom : activation, seuil 0–1, intensité 0–4, rayon 0–1 ; TAA : activation, historique 0–0,95), une commande `SetPost`, **projet v19** (`post` absent = tout éteint, migration 18 → 19 identité), une section « Post-traitement ». Éteint, aucune passe ni texture n'existe : image identique (testé).
+- **Bloom** (`bloom.rs`, `shaders/bloom.wgsl`) sur l'image finie, en dernier : chaîne de ≤ 6 textures `Rgba16Float` à demi-résolution successive ; la 1ʳᵉ ne garde que ce qui dépasse le seuil (porte lisse `smoothstep`, couleur conservée) avec 13 prises pondérées par `1 / (1 + luma)` (un pixel isolé très brillant ne fait pas clignoter tout le halo) ; remontée par un filtre tente 3 × 3 ajouté au niveau supérieur avec un poids `w = 0,2 + 0,75 × rayon` ; le résultat est ajouté à l'image, multiplié par `intensité × (1 − w)` (la série vaut `1 / (1 − w)` : le rayon change où va la lumière, pas sa quantité). Allouée à la demande, libérée quand le bloom s'éteint.
+- **TAA** (`taa.rs`, `postfx.rs`, `shaders/taa.wgsl`) : la projection est décalée d'un **jitter Halton (2, 3) sur 8 positions** (translation dans l'espace clip, `view_proj` de `globals`, centré sur le pixel). La scène va dans la texture intermédiaire, puis une passe plein écran la mélange à l'**historique** (`Rgba16Float`, 2 textures alternées, 2 sorties : image + historique) : position reconstruite depuis la profondeur (la plus proche du 3 × 3 sur une arête, la sienne sur une pente), déplacée du déplacement de l'œil en `f64` depuis l'image précédente, projetée avec la matrice précédente sans jitter ; historique échantillonné en Catmull-Rom (5 prises), **contraint à la boîte des couleurs du 3 × 3** (ce qui disparaît ne laisse pas de traînée), mélange dans l'espace racine carrée (une arête sombre / claire ne clignote pas), part de l'historique réduite avec la vitesse (de 1 à 0,25 entre 0,5 et 6 px de déplacement). Les impostors de sphères retirent le jitter de leur rayon (`pixel_ray`).
+- **Le bruit des autres passes bouge** : `globals.post0.z` (compteur d'images, 0 sans TAA ⇒ motif fixe inchangé) décale par le nombre d'or le bruit de gradient entrelacé de l'AO et des rayons de lumière : l'accumulation moyenne le grain au lieu de le figer.
+- **Grille avant la résolution** quand le TAA est actif, avec sa profondeur (`grid_taa`, qui écrit la profondeur) : testée après contre la profondeur décalée, elle clignotait le long des silhouettes ; sans profondeur, la résolution la traînait quand la caméra bouge. Avec TAA + DOF la grille est donc floutée avec l'image (sans TAA, inchangée : nette, après le flou).
+- `viewport.rs` délègue la fin d'image à `PostFx::finish` ; `Target` expose `depth_only`.
+
+### Conséquences
+- **Pas de HDR** : le bloom part de pixels déjà écrêtés (un émissif de force 8 vaut 1,0 comme un de force 1) ; le seuil se règle donc sur ce qui atteint l'écran. Le vrai bloom viendra avec une cible flottante (à décider avec P6.5 / P7).
+- **Pas de vecteurs de mouvement par objet** : seule la caméra est reprojetée. Un objet qui bouge (manipulateur, aperçu) est rattrapé par la contrainte au voisinage, avec une courte traînée possible.
+- Un TAA contraint au 3 × 3 adoucit légèrement l'image en mouvement rapide (l'historique est réduit à 25 %) ; à l'arrêt elle converge en ≈ 10 images vers une image sur-échantillonnée à 8 positions.
+- L'export haute résolution (P6.4) devra soit éteindre le TAA, soit accumuler ses propres images décalées.
+- Coût : TAA = 1 passe plein écran (≈ 11 + 5 lectures par pixel) + 3 textures plein écran ; bloom ≈ 13 lectures à demi-résolution + chaîne ; non chronométré.

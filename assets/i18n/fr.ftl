@@ -585,6 +585,7 @@ shadow-reset = Réinitialiser les ombres
 
 # Ambient occlusion (P6.2)
 cmd-scene-set-ao = Modifier l'occlusion ambiante
+cmd-scene-set-post = Modifier le post-traitement
 ao-title = Occlusion ambiante
 ao-hint = Assombrit les creux et les contacts où les surfaces se rejoignent, comme si le ciel y était caché. Calculée à partir de la profondeur de la vue.
 ao-enabled = Occlusion ambiante
@@ -596,3 +597,20 @@ ao-intensity-hint = Force de l'assombrissement (1 = naturel, 0 = aucun).
 ao-quality = Qualité
 ao-quality-hint = Échantillons par pixel (1 à 3). Plus = plus lisse, plus lent.
 ao-reset = Réinitialiser l'occlusion ambiante
+
+# Post-traitement (P6.3)
+post-title = Post-traitement
+post-hint = Le bloom fait rayonner les zones brillantes ; l'anticrénelage temporel lisse les bords et le grain des autres effets en mélangeant les images successives.
+post-bloom = Bloom
+post-bloom-hint = Les zones brillantes rayonnent. Éteint, rien n'est dessiné pour lui. La vue n'est pas en HDR : seul ce qui atteint le seuil à l'écran rayonne.
+post-threshold = Seuil
+post-threshold-hint = Luminosité à partir de laquelle un pixel commence à rayonner (0 = tout, 1 = seulement le blanc pur).
+post-intensity = Intensité
+post-intensity-hint = Force du rayonnement (0 = aucun).
+post-radius = Rayon
+post-radius-hint = Jusqu'où le rayonnement s'étale : un halo serré à 0, un voile sur une grande partie de la vue à 1.
+post-taa = Anticrénelage temporel
+post-taa-hint = Lisse les bords et calme le grain de l'occlusion ambiante et des rayons de lumière. Éteint, l'image est exactement la même qu'avant. Ce qui bouge peut laisser une courte traînée.
+post-feedback = Historique
+post-feedback-hint = Part des images précédentes conservée. Plus = plus stable, mais une traînée plus longue derrière ce qui bouge.
+post-reset = Réinitialiser le post-traitement

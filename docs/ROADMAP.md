@@ -61,7 +61,7 @@ Phases marquées *(ajoutée)* : détail non précisé dans le prompt initial, à
   - [x] *(suite P6.1)* Rayons de lumière dans le brouillard. *(ADR-0039 ; `FogParams::rays`, lueur coupée par les cartes d'ombre dans `fog.wgsl`, 32 segments + bruit par pixel ; champ « Rayons de lumière »)*
   - [x] *(suite P6.1)* Élagage par cascade des objets ordinaires. *(ADR-0040 ; `shadow_pass::Plan`, `Bounds::reaches` sur la sphère de chaque objet, `InstanceStats::shadow_objects`)* — **P6.1 terminée**
 - [x] **P6.2** AO. DoD : SSAO/GTAO activable. *(ADR-0041 ; `AoParams` + `SetAo`, passe plein écran sur la profondeur `ao.rs` / `shaders/ao.wgsl` (estimateur Alchemy, rayon automatique qui suit le zoom, qualité 1–3), projet v18, section « Occlusion ambiante »)*
-- [ ] **P6.3** Bloom + TAA. DoD : pas de scintillement ; bloom réglable.
+- [x] **P6.3** Bloom + TAA. DoD : pas de scintillement ; bloom réglable. *(ADR-0042 ; `PostParams` + `SetPost`, bloom `bloom.rs` / `shaders/bloom.wgsl` (chaîne de 6 niveaux, seuil / intensité / rayon), TAA `taa.rs` / `postfx.rs` / `shaders/taa.wgsl` (jitter Halton, reprojection par la profondeur, contrainte au voisinage, bruit AO / rayons animé), projet v19, section « Post-traitement »)*
 - [ ] **P6.4** Export haute résolution hors-écran (jusqu'à 8K, tuilé). DoD : PNG 8K sans crash mémoire.
 - [ ] **P6.5** Passes de rendu (beauty, depth, normal, emission, ID, AO). DoD : passes exportables.
 
