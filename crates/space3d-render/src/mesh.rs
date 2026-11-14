@@ -118,8 +118,14 @@ pub fn object_bytes(
     open_surface: bool,
     face_table: (u32, u32),
 ) -> Vec<u8> {
-    let model = DMat4::from_translation(-eye) * object.world;
-    let linear = DMat3::from_mat4(object.world);
+    // A star stays round whatever its node's scale: its radius is the first column's length.
+    let world = if object.star.is_some() {
+        round(object.world)
+    } else {
+        object.world
+    };
+    let model = DMat4::from_translation(-eye) * world;
+    let linear = DMat3::from_mat4(world);
     let normal = if linear.determinant().abs() > 1e-18 {
         linear.inverse().transpose()
     } else {
@@ -133,7 +139,7 @@ pub fn object_bytes(
         if object.selected { 1.0 } else { 0.0 },
         object.face.map_or(-1.0, |face| face as f32),
         if open_surface { 1.0 } else { 0.0 },
-        eye_altitude(object, eye),
+        eye_altitude(&world, eye),
     ]);
     let mut bytes = f32_bytes(&f);
     bytes.extend(u32_bytes(&[
@@ -151,13 +157,35 @@ pub fn object_bytes(
     bytes
 }
 
-/// Height of the eye above the object's sphere (its radius is the length of the first matrix
-/// column), in `f64` so a few units above a planet thousands of units wide stay exact: the
-/// sphere impostors rely on it (see `shaders/sphere.wgsl`). Negative inside the sphere.
-fn eye_altitude(object: &DrawObject, eye: DVec3) -> f32 {
-    let centre = object.world.w_axis.truncate();
-    let radius = object.world.x_axis.truncate().length();
-    ((eye - centre).length() - radius) as f32
+/// The matrix with its three axes as long as the first one (a sphere of the same radius).
+fn round(world: DMat4) -> DMat4 {
+    let radius = world.x_axis.truncate().length();
+    let axis = |c: glam::DVec4| c.truncate().normalize_or_zero() * radius;
+    DMat4::from_cols(
+        axis(world.x_axis).extend(0.0),
+        axis(world.y_axis).extend(0.0),
+        axis(world.z_axis).extend(0.0),
+        world.w_axis,
+    )
+}
+
+/// Height of the eye above the object's ellipsoid in its "unit space" (`|eye - centre|` with the
+/// axes divided by their lengths, minus 1; the axes are the matrix columns and their lengths the
+/// semi-axes, so a uniform scale gives the altitude over the radius), in `f64` so a few units
+/// above a planet thousands of units wide stay exact: the sphere impostors rely on it (see
+/// `shaders/sphere.wgsl`). Negative inside the body; 0 if an axis has collapsed.
+fn eye_altitude(world: &DMat4, eye: DVec3) -> f32 {
+    let offset = eye - world.w_axis.truncate();
+    let mut sum = 0.0;
+    for column in [world.x_axis, world.y_axis, world.z_axis] {
+        let semi = column.truncate().length();
+        if semi <= 0.0 || !semi.is_finite() {
+            return 0.0;
+        }
+        let along = column.truncate().dot(offset) / (semi * semi);
+        sum += along * along;
+    }
+    (sum.sqrt() - 1.0) as f32
 }
 
 /// The planet part of the object block: `(kind, seed offset)`, `(scale, relief, coverage, caps)`,

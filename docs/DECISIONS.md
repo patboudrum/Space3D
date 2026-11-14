@@ -1269,3 +1269,23 @@ Les rayons d'ombre voient l'anneau (opacité stochastique, ADR-0050) : le sol et
 ### Conséquences
 - **Vérifié** (`tests/ring_shadow.rs`, `llvmpipe`) : caméra dans le plan de l'anneau (anneau invisible, seul le halo compte), soleil à 25° au-dessus : moitié sud du halo = 0,559 contre 0,544 pour une intégration CPU indépendante (3 %), 36 % du halo sans anneau ; moitié nord inchangée (< 3 %) ; soleil dans le plan : aucun effet. **Mutation** : appel retiré → le test d'ombre échoue.
 - Le coût ajouté (un plan, deux bruits de valeur) ne touche que les planètes à anneau, par pas de la marche diffusante.
+
+## ADR-0060 — Impostor d'ellipsoïde dans le viewport (suite de P7.1d)
+- **Date** : 2026-11-14
+- **Statut** : Accepté (aucune dépendance ajoutée ; format de projet inchangé)
+
+### Contexte
+Le traceur dessine une planète à échelle non uniforme comme un ellipsoïde (ADR-0055) ; le viewport, lui, intersectait toujours une **sphère** de rayon « longueur de la première colonne » (ADR-0031) : un nœud étiré y paraissait rond, et ne ressemblait pas au rendu final.
+
+### Décision
+- **Même méthode que le traceur** : les colonnes de la matrice du nœud sont les axes du corps et leurs longueurs les demi-axes ; le rayon est résolu dans « l'espace unité » (`to_unit` : projection sur les axes puis division par les demi-axes), où le corps est la sphère unité et où les distances le long du rayon ne changent pas (`shaders/sphere.wgsl`, `sphere_near`, `sphere_pixel`). Un nœud écrasé sur un axe (demi-axe nul) ne dessine rien.
+- **Précision à toute échelle** : `obj.params.w` devient l'altitude de l'œil **dans l'espace unité** (`|œil − centre|` mesuré dans cet espace, moins 1, en `f64` côté CPU : `eye_altitude`, `mesh.rs`), de sorte que `q = alt (2 + alt)` reste exact. Pour une sphère c'est l'ancienne altitude divisée par le rayon : les tests de grandes échelles (P4.7) passent sans changement.
+- **Normale** : `world_normal(dir)` (inverse transposée de la matrice, déjà celle des maillages) est la normale de l'ellipsoïde ; la **carte de surface** se lit par la direction dans l'espace unité (comme le traceur). La direction de la lumière est ramenée dans cet espace (`to_unit(l)`, planète et anneau : l'ombre de la planète sur l'anneau et de l'anneau sur la planète sont des cylindres parallèles, donc des cylindres dans l'espace unité).
+- **Atmosphère** (`atmosphere.wgsl`) : la coque est la sphère de rayon `shell` dans l'espace unité ; la hauteur `alt` s'y mesure et l'épaisseur monde vers un point est `(shell − 1) · |demi-axes · pu| / |pu|` (même formule que `pathtrace_atmo.wgsl`).
+- **Étoiles** : elles restent rondes (rayon = première colonne, comme dans le traceur) : `object_bytes` remplace la matrice d'une étoile par celle dont les trois axes ont la longueur du premier.
+- L'anneau, dessiné par un quad transformé par la matrice, était déjà elliptique.
+- **Hors périmètre** : cisaillement (ignoré) ; relief et nuages lus par la direction de l'espace unité (ils s'étirent avec le corps, comme dans le traceur) ; les ombres projetées sur le halo (éclipse, anneau) n'existent pas dans le viewport.
+
+### Conséquences
+- **Vérifié** (`crates/space3d-render/tests/ellipsoid.rs`, `llvmpipe`) : silhouette d'un ellipsoïde de demi-axes (3, 1,2, 2) vu à 12 : 59,0 × 24,0 px contre 58,8 × 23,5 par la forme close (cône tangent), aire à 1 % ; tourné de 30° autour de l'axe de visée : 52,0 × 36,0 contre 52,2 × 35,7 ; le halo d'un monde aplati dépasse 2,7 fois plus sur l'axe long (attendu 2,5) ; une étoile écrasée garde son disque rond. **Mutation** : matrice d'étoile non arrondie → le test d'étoile échoue. Les tests existants du crate passent (planètes, atmosphère, étoiles, anneaux, passes, grandes échelles).
+- Non couvert : le terminateur du halo d'un ellipsoïde (aucun test ne l'attrape, comme dans le traceur) ; comparaison pixel à pixel viewport / traceur.

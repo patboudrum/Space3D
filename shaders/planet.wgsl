@@ -24,7 +24,7 @@ fn fs_planet(in: SphereVsOut) -> SphereOut {
     let flat_n = normalize(world_normal(dir));
     let l = normalize(g.light.xyz);
     // Clouds shade the ground under them, offset towards the light, and hide the city lights.
-    let to_light = normalize(transpose(mat3x3<f32>(obj.model[0].xyz, obj.model[1].xyz, obj.model[2].xyz)) * l);
+    let to_light = normalize(to_unit(l));
     let cloud = cloud_density(dir);
     var shadow = 0.0;
     if obj.planet2.x > 0.0 {

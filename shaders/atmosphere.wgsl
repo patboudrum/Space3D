@@ -1,6 +1,7 @@
 // Atmosphere halo of a planet: the shell (the planet's sphere scaled by the shell radius) is an
 // analytic impostor (see sphere.wgsl) whose pixels march a camera ray through the air between
-// the planet and the shell, adding single scattering of the key light. Premultiplied alpha:
+// the planet and the shell (both ellipsoids when the node is stretched), adding single scattering
+// of the key light. Premultiplied alpha:
 // colour = in-scattered light, alpha = 1 - transmittance. Works from outside the shell and from
 // inside it (the camera in the air): the ray then starts at the eye.
 // `atmosphere_shell` of `crates/space3d-spacekit/src/atmosphere.rs` gives the shell radius.
@@ -9,31 +10,38 @@
 
 @fragment
 fn fs_atmosphere(in: SphereVsOut) -> @location(0) vec4<f32> {
-    let rp = sphere_radius();
-    let ra = rp * obj.planet2.w;
-    let thickness = ra - rp;
-    let alt_shell = obj.params.w - thickness; // < 0 inside the shell
+    if is_flat() {
+        discard;
+    }
+    // Everything the shell is made of is worked out in the body's unit space (see sphere.wgsl):
+    // the planet is the unit sphere, the shell a sphere of radius `shell`; distances along the
+    // ray are the world's.
+    let shell = obj.planet2.w;
+    let alt_shell = obj.params.w - (shell - 1.0); // < 0 inside the shell
     let centre = obj.model[3].xyz;
     let dir = pixel_ray(in.pos.xy);
-    let b = dot(centre, dir);
-    let h = length(cross(centre, dir));
-    let disc = (ra - h) * (ra + h);
+    let ou = to_unit(-centre);
+    let du = to_unit(dir);
+    let dd = dot(du, du);
+    let b = -dot(ou, du);
+    let h = length(cross(ou, du));
+    let disc = (shell * sqrt(dd) - h) * (shell * sqrt(dd) + h);
     if disc <= 0.0 || (alt_shell > 0.0 && b <= 0.0) {
         discard;
     }
     let root = sqrt(disc);
-    let q = alt_shell * (2.0 * ra + alt_shell); // |centre|^2 - ra^2, exact
+    let q = alt_shell * (2.0 * shell + alt_shell); // |eye|^2 - shell^2 in unit space, exact
     var t0 = 0.0;
     if alt_shell > 0.0 {
         t0 = q / (b + root);
     }
-    // Far side of the shell: b + root, written without cancelling when b < 0.
-    var t1 = b + root;
+    // Far side of the shell: (b + root) / dd, written without cancelling when b < 0.
+    var t1 = (b + root) / dd;
     if b < 0.0 {
         t1 = -q / (root - b);
     }
     // The planet cuts the ray short.
-    let tp = sphere_near(centre, rp, obj.params.w, dir);
+    let tp = sphere_near(centre, obj.params.w, dir);
     if tp > 0.0 {
         t1 = min(t1, tp);
     }
@@ -50,18 +58,20 @@ fn fs_atmosphere(in: SphereVsOut) -> @location(0) vec4<f32> {
     let l = normalize(g.light.xyz);
     let steps = 14;
     let ds = (t1 - t0) / f32(steps);
-    let kappa = 2.5 / thickness;
     let cos_view = dot(dir, l);
     let phase = 0.6 + 0.4 * cos_view * cos_view;
     let sun = g.key_color.rgb * 1.3;
+    let semi = semi_axes();
     var transmittance = 1.0;
     var light = vec3<f32>(0.0);
     for (var i = 0; i < steps; i++) {
-        let p = oc + dir * (t0 + (f32(i) + 0.5) * ds);
-        let r = length(p);
-        let alt = clamp((r - rp) / thickness, 0.0, 1.0);
+        let pu = to_unit(oc + dir * (t0 + (f32(i) + 0.5) * ds));
+        let r = length(pu);
+        let alt = clamp((r - 1.0) / (shell - 1.0), 0.0, 1.0);
         let density = exp(-alt * 5.0) * (1.0 - alt);
-        let mu = dot(p / r, l);
+        let mu = dot(normalize(world_normal(pu / r)), l);
+        // The shell is as thick as `shell - 1` planet radii towards this point.
+        let kappa = 2.5 / ((shell - 1.0) * length(semi * pu) / r);
         // Sunlit side, reaching a little past the terminator, reddened right at the terminator.
         let lit = smoothstep(-0.25, 0.35, mu);
         let twilight = exp(-mu * mu * 18.0);
