@@ -1072,3 +1072,24 @@ ADR-0045 laissait de côté ce que le viewport sait faire d'un matériau au-del�
 - Les passes de données du traceur (P7.5) devront lire la même normale de coque.
 - Pas de comparaison numérique viewport ↔ traceur d'un même matériau (les crates sont séparés) : seuls les motifs sont partagés par construction.
 
+
+## ADR-0050 — Planètes, anneaux et étoiles dans le traceur (suite de P7.1)
+- **Date** : 2026-11-14
+- **Statut** : Accepté (aucune dépendance ajoutée ; format de projet inchangé)
+
+### Contexte
+Le viewport dessine planètes, anneaux et étoiles comme des **sphères et des disques analytiques** avec une surface procédurale (fonction pure de la direction depuis le centre). Les passer en triangles ferait des facettes et des millions de triangles ; l'étoile doit en plus **éclairer** la scène, ce que le viewport ne fait pas (il lui faut une lampe à côté).
+
+### Décision
+- **Données** : `PtScene::planets: Vec<PtPlanet>` et `stars: Vec<PtStar>` (paramètres du `spacekit` + matrice du nœud ; rayon = longueur de la 1ʳᵉ colonne, axes = colonnes normalisées, anneau dans le plan `xz`). Jusqu'à `MAX_BODIES` = 32 corps (planètes d'abord), dans un **uniform** (`binding 9`, 192 octets par corps) : un `storage` de plus aurait atteint la limite par défaut de 8. Positions relatives à l'œil comme le reste.
+- **Intersection exacte** : sphère (formulation sans annulation : distance du point le plus proche du rayon au centre) et plan de l'anneau, testées pour tous les corps à chaque rayon, en plus du BVH ; la plus proche des deux gagne. Normale lisse, pas de facettes.
+- **Même WGSL que le viewport** : `planet.wgsl` et `ring.wgsl` sont scindés — les fonctions pures (`planet_surface`, `cloud_density`, `ring_density`, `ring_bands`…) passent dans `planet_surface.wgsl` / `ring_surface.wgsl`, inclus par le viewport **et** par le traceur, qui déclare un `var<private> obj` du même nom de champs que l'uniform du viewport. Une seule implémentation de la surface (la structure `Surface` du viewport devient `PlanetSurface` pour ne pas heurter celle du traceur). Le shading reprend le viewport : normale courbée par le relief, nuages (blanc + ombre portée vers la lumière principale), lumières de ville sur la face nuit (`lights[0]`, sinon la première étoile).
+- **Anneau = opacité stochastique** : à chaque croisement, le rayon (caméra, rebond *ou ombre*) s'arrête avec la probabilité `ring_density(r)` et traverse sinon (au plus 8 traversées par rayon). Sans surcoût de mémoire ni de lobe, les ombres de l'anneau sur la planète (et de la planète sur l'anneau) sortent de la même simulation. La surface de l'anneau est rugueuse, de la couleur de l'anneau, sans spéculaire.
+- **Étoile = sphère émissive + lampe** : rayonnement `couleur(T) × intensité × STAR_REFERENCE_DISTANCE²` (10² : une étoile d'intensité 1 éclaire à 10 rayons comme un soleil d'intensité 1, `E = π L (r/d)²`), avec granulation et assombrissement centre-bord du viewport mais **sans** la compression d'affichage (HDR). Échantillonnée par un **cône** (une direction par étoile et par point, formulation stable pour les étoiles lointaines), pondérée par le **MIS** (puissance 2) contre le rebond qui la trouve ; opaque, n'émet que. Participe au brouillard comme les autres lampes.
+- **Hors périmètre** : halo d'atmosphère (diffusion Rayleigh / Mie : suite de P7.3), éclat de lentille (compositing), étoiles du ciel, planète à échelle non uniforme (rayon = colonne x), instances (P7.1e).
+
+### Conséquences
+- **Vérifié** (`tests/bodies.rs`, `llvmpipe`) : disque d'étoile = rayon et rayonnement attendus (aire ±5 %) ; surface des 4 familles de planètes = `planet_surface` du CPU pour deux orientations (±10 %, relief coupé) ; lumières de ville = intégrale CPU (±4 %) et masquées de jour ; densité et couleur de l'anneau (±7 %) ; ombres du disque et de l'anneau sur un sol (±0,05) ; sol sous une petite étoile = `albédo·L·(r/d)²·limbe` (±6 %) et sous une **grande** étoile = intégrale numérique du cône avec limbe (±4 %, MIS) ; éclipse par une planète ; géométrie devant une étoile. Mutations : MIS retiré côté rebond (les deux tests d'étoile échouent) ou côté lampe (le test de la grande étoile échoue) ; anneau toujours opaque (anneau et ombres échouent) ; rayons d'ombre aveugles aux corps (ombres et éclipse échouent).
+- Le coût est linéaire en nombre de corps (≤ 32) à chaque rayon ; sans corps, un test de boucle vide.
+- Le viewport est inchangé visuellement (simple déplacement de code WGSL).
+- À faire côté application (P7.7) : convertir `NodeKind` planète / étoile en `PtPlanet` / `PtStar`.

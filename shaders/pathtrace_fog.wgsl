@@ -118,7 +118,7 @@ fn sample_pdf(s: Surface, n: vec3<f32>, v: vec3<f32>, l: vec3<f32>) -> f32 {
 // fog lets through. `n` is the surface normal (zero in the fog) to start off the surface.
 fn visibility(x: vec3<f32>, n: vec3<f32>, l: vec3<f32>, reach: f32) -> f32 {
     let eps = 2e-5 * (1.0 + length(x));
-    if trace(x + n * eps, l, reach, true).tri != 0xffffffffu {
+    if !is_miss(trace(x + n * eps, l, reach, true)) {
         return 0.0;
     }
     return fog_transmittance(x, l, reach);

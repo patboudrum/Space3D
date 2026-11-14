@@ -95,7 +95,13 @@ fn luma(c: vec3<f32>) -> f32 {
 
 struct Hit {
     t: f32,
-    tri: u32,
+    tri: u32,  // the triangle hit, 0xffffffff for none
+    body: u32, // the planet, ring or star hit (`NO_BODY` for none), see pathtrace_bodies.wgsl
+    part: u32, // 1 = the body's ring
+}
+
+fn is_miss(h: Hit) -> bool {
+    return h.tri == 0xffffffffu && h.body == NO_BODY;
 }
 
 fn safe_dir(d: vec3<f32>) -> vec3<f32> {
@@ -129,9 +135,9 @@ fn hit_tri(t: Tri, o: vec3<f32>, d: vec3<f32>) -> f32 {
     return dot(t.e2.xyz, q);
 }
 
-// Nearest hit (any_hit = true: the first one found, for shadow rays).
-fn trace(o: vec3<f32>, d: vec3<f32>, t_max: f32, any_hit: bool) -> Hit {
-    var best = Hit(t_max, 0xffffffffu);
+// Nearest triangle hit (any_hit = true: the first one found, for shadow rays).
+fn trace_tris(o: vec3<f32>, d: vec3<f32>, t_max: f32, any_hit: bool) -> Hit {
+    var best = Hit(t_max, 0xffffffffu, NO_BODY, 0u);
     if p.limits.z == 0u {
         return best;
     }
@@ -165,7 +171,7 @@ fn trace(o: vec3<f32>, d: vec3<f32>, t_max: f32, any_hit: bool) -> Hit {
         for (var k = n.first; k < n.first + n.count; k = k + 1u) {
             let t = hit_tri(tris[k], o, d);
             if t > 1e-6 && t < best.t {
-                best = Hit(t, k);
+                best = Hit(t, k, NO_BODY, 0u);
                 if any_hit {
                     return best;
                 }
@@ -173,6 +179,33 @@ fn trace(o: vec3<f32>, d: vec3<f32>, t_max: f32, any_hit: bool) -> Hit {
         }
     }
     return best;
+}
+
+// Nearest hit of the scene: triangles, planets, stars and rings (any_hit = true: any blocker,
+// for shadow rays). A ring is a cloud of particles seen as a translucent disc: the ray goes
+// through it with the probability that its opacity leaves, so camera, bounces and shadow rays
+// all see (and are shadowed by) a ring in proportion to its density.
+fn trace(o: vec3<f32>, d: vec3<f32>, t_max: f32, any_hit: bool) -> Hit {
+    var base = 0.0;
+    for (var k = 0u; k < 8u; k = k + 1u) {
+        let start = o + d * base;
+        var h = trace_tris(start, d, t_max - base, any_hit);
+        let nearer = trace_bodies(start, d, h.t);
+        if nearer.body != NO_BODY {
+            h = Hit(nearer.t, 0xffffffffu, nearer.body, nearer.part);
+            if nearer.part == 1u && k < 7u {
+                let b = bodies[nearer.body];
+                use_body(b);
+                if rnd() >= ring_density(ring_radius(b, start + d * nearer.t - b.centre.xyz)) {
+                    base = base + nearer.t + 1e-5 * (1.0 + length(start + d * nearer.t));
+                    continue;
+                }
+            }
+        }
+        h.t = h.t + base;
+        return h;
+    }
+    return Hit(t_max, 0xffffffffu, NO_BODY, 0u);
 }
 
 fn frame(n: vec3<f32>) -> mat3x3<f32> {
@@ -441,7 +474,7 @@ fn radiance(o_in: vec3<f32>, d_in: vec3<f32>) -> vec3<f32> {
     let pixel = 2.0 * p.up.w / f32(p.image.y);
     for (var depth = 0u; depth <= p.limits.x; depth = depth + 1u) {
         let hit = trace(o, d, 1e30, false);
-        let escaped = hit.tri == 0xffffffffu;
+        let escaped = is_miss(hit);
         if fog_on() {
             // Does the ray scatter in the fog before it gets to the surface (or the sky)?
             let share = select(1.0, p.fog1.z, escaped);
@@ -453,7 +486,7 @@ fn radiance(o_in: vec3<f32>, d_in: vec3<f32>) -> vec3<f32> {
                 in_medium = true;
                 sum = sum + through * (direct(s, x, vec3<f32>(0.0), -d)
                     + direct_env(s, x, vec3<f32>(0.0), -d)
-                    + direct_emissive(s, x, vec3<f32>(0.0), -d));
+                    + direct_emissive(s, x, vec3<f32>(0.0), -d) + direct_star(s, x, vec3<f32>(0.0), -d));
                 in_medium = false;
                 if depth == p.limits.x {
                     break;
@@ -478,20 +511,46 @@ fn radiance(o_in: vec3<f32>, d_in: vec3<f32>) -> vec3<f32> {
             sum = sum + through * env_radiance(d, depth > 0u) * w;
             break;
         }
-        let tri = tris[hit.tri];
-        let m = materials[u32(tri.v0.w)];
-        let cross_e = cross(tri.e1.xyz, tri.e2.xyz);
-        var ng = normalize(cross_e);
-        if dot(ng, d) > 0.0 {
-            ng = -ng;
-        }
         let x = o + d * hit.t;
-        // The material's layers at this point: colour, coat, grooves (bent normal), emission.
-        let lay = layers(m, tri, hit_bary(tri, o, d), ng, pixel * (travel + hit.t), abs(dot(ng, d)));
+        var ng: vec3<f32>;
+        var lay: Layered;
+        var tag = 0u;
+        if hit.body != NO_BODY {
+            let b = bodies[hit.body];
+            let rel = x - b.centre.xyz;
+            if is_star(b) {
+                // A star only emits; found by a bounce, it is weighed against `direct_star`.
+                var ws = 1.0;
+                if depth > 0u {
+                    let pl = star_pdf(b, o);
+                    ws = prev_pb * prev_pb / (prev_pb * prev_pb + pl * pl);
+                }
+                sum = sum + through * star_emit(b, normalize(rel), d) * ws;
+                break;
+            }
+            ng = select(normalize(rel), b.ay.xyz, hit.part == 1u);
+            if dot(ng, d) > 0.0 {
+                ng = -ng;
+            }
+            if hit.part == 1u {
+                lay = ring_layers(b, rel, ng);
+            } else {
+                lay = planet_layers(b, ng, x);
+            }
+        } else {
+            let tri = tris[hit.tri];
+            let m = materials[u32(tri.v0.w)];
+            ng = normalize(cross(tri.e1.xyz, tri.e2.xyz));
+            if dot(ng, d) > 0.0 {
+                ng = -ng;
+            }
+            // The material's layers at this point: colour, coat, grooves (bent normal), emission.
+            lay = layers(m, tri, hit_bary(tri, o, d), ng, pixel * (travel + hit.t), abs(dot(ng, d)));
+            tag = u32(tri.e1.w);
+        }
         let n = lay.normal;
         travel = travel + hit.t;
         var we = 1.0;
-        let tag = u32(tri.e1.w);
         if depth > 0u && tag > 0u {
             // A glowing triangle that is also sampled as a light: weigh the two strategies.
             let e = emitters[tag - 1u];
@@ -501,7 +560,8 @@ fn radiance(o_in: vec3<f32>, d_in: vec3<f32>) -> vec3<f32> {
         sum = sum + through * lay.emission * we;
         let v = -d;
         let s = surface(lay.pbr, max(dot(n, v), 1e-3));
-        sum = sum + through * (direct(s, x, n, v) + direct_env(s, x, n, v) + direct_emissive(s, x, n, v));
+        sum = sum + through * (direct(s, x, n, v) + direct_env(s, x, n, v) + direct_emissive(s, x, n, v)
+            + direct_star(s, x, n, v));
         if depth == p.limits.x {
             break;
         }

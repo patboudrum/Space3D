@@ -22,13 +22,16 @@ fn buffer(binding: u32, ty: BufferBindingType) -> BindGroupLayoutEntry {
 
 /// Compiles the tracer. Bindings: 0 parameters, 1 nodes, 2 triangles, 3 materials, 4 lights,
 /// 5 accumulation (written), 6 sky sampling table, 7 emissive triangles, 8 multiple-scattering
-/// table (uniform).
+/// table (uniform), 9 planets and stars (uniform).
 pub(crate) fn create(device: &Device) -> ComputePipeline {
     // Declaration order does not matter in WGSL: the files are simply joined.
     let source = [
         include_str!("../../../shaders/noise.wgsl"),
         include_str!("../../../shaders/hull.wgsl"),
         include_str!("../../../shaders/emission.wgsl"),
+        include_str!("../../../shaders/planet_surface.wgsl"),
+        include_str!("../../../shaders/ring_surface.wgsl"),
+        include_str!("../../../shaders/pathtrace_bodies.wgsl"),
         include_str!("../../../shaders/pathtrace_layers.wgsl"),
         include_str!("../../../shaders/pathtrace_ms.wgsl"),
         include_str!("../../../shaders/pathtrace_env.wgsl"),
@@ -50,6 +53,7 @@ pub(crate) fn create(device: &Device) -> ComputePipeline {
         BufferBindingType::Storage { read_only: false },
         read,
         read,
+        BufferBindingType::Uniform,
         BufferBindingType::Uniform,
     ]
     .into_iter()

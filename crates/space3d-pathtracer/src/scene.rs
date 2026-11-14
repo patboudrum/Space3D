@@ -7,6 +7,7 @@ use glam::{DMat4, DVec3};
 use space3d_mesh::FlatMesh;
 use space3d_spacekit::{FogParams, LightParams, WorldParams};
 
+use crate::bodies::{PtPlanet, PtStar};
 use crate::material::PtMaterial;
 
 /// Most lights the tracer shades with (the first ones of the scene).
@@ -57,6 +58,11 @@ pub struct PtScene {
     pub materials: Vec<PtMaterial>,
     /// The lights (invisible to the camera: only their light is traced).
     pub lights: Vec<PtLight>,
+    /// Planets and their rings: exact spheres and discs (not triangles), with the viewport's
+    /// procedural surface; they shade, shadow and reflect like any other object.
+    pub planets: Vec<PtPlanet>,
+    /// Stars: glowing spheres that light the scene (see [`crate::STAR_REFERENCE_DISTANCE`]).
+    pub stars: Vec<PtStar>,
     /// Radiance of the sky seen by rays that leave the scene (black = deep space).
     pub sky: [f32; 3],
     /// The world's nebula, added to [`Self::sky`]: the camera sees it as the viewport does and

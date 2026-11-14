@@ -8,6 +8,7 @@
 use wgpu::util::DeviceExt;
 use wgpu::{BindGroup, BindGroupEntry, Buffer, BufferUsages, ComputePipeline, Device, Queue};
 
+use crate::bodies::{BODIES_SIZE, body_bytes};
 use crate::bvh::{Bvh, triangles};
 use crate::material::material_bytes;
 use crate::pipeline::{self, PARAMS_SIZE};
@@ -142,6 +143,9 @@ impl PathTracer {
             &light_bytes(lights, camera),
             BufferUsages::STORAGE,
         );
+        let (body_data, body_count) = body_bytes(scene, camera.eye);
+        debug_assert_eq!(body_data.len() as u64, BODIES_SIZE);
+        let body_buffer = make("pt_bodies", &body_data, BufferUsages::UNIFORM);
         let accum = self.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("pt_accum"),
             size: u64::from(w) * u64::from(h) * 16,
@@ -194,6 +198,10 @@ impl PathTracer {
                     binding: 8,
                     resource: self.multiscatter.as_entire_binding(),
                 },
+                BindGroupEntry {
+                    binding: 9,
+                    resource: body_buffer.as_entire_binding(),
+                },
             ],
         });
         let tile = options.tile.clamp(1, 4096);
@@ -228,6 +236,7 @@ impl PathTracer {
                 [0, 0]
             },
             node_count: bvh.nodes.len() as u32,
+            body_count,
             tiles,
             step: 0,
             triangles: bvh.tris.len(),
@@ -251,6 +260,7 @@ pub struct Render {
     /// Cells of the sky sampling table (0 x 0 = none).
     env_size: [u32; 2],
     node_count: u32,
+    body_count: u32,
     tiles: [u32; 2],
     step: u32,
     triangles: usize,
@@ -297,7 +307,7 @@ impl Render {
             self.options.bounces,
             self.light_count,
             self.node_count,
-            0,
+            self.body_count,
             self.emitter_count,
             self.env_size[0],
             self.env_size[1],
