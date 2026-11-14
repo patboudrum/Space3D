@@ -9,7 +9,7 @@
 // The march is deterministic (no noise to average away); the result is the light added along
 // the segment and the share of the light that survives it, to dim what lies beyond (the ground,
 // the stars, the sky). Another body that stands between a point of the air and the light puts
-// it in its shadow (an eclipse): see `eclipse`.
+// it in its shadow (an eclipse): see `eclipse`; so does the planet's own ring (`ring_shadow`).
 //
 // The air also extinguishes the light that crosses it, per colour (Rayleigh-like: the tint's own
 // hue, so blue goes first), which is what reddens a sun near the horizon. `air_transmit` gives
@@ -115,6 +115,24 @@ fn eclipse(x: vec3<f32>, key: Key, mask: u32) -> f32 {
     return seen;
 }
 
+// The share of the light that reaches `rel` (a point relative to the planet's centre) through the
+// planet's own ring: the line towards the light crosses the ring's plane once, and the ring
+// lets through what its opacity there leaves (the mean of the stochastic ring the shadow rays
+// see, so the halo and the ground agree). A light in the ring's plane sees it edge on: no
+// shadow. The disc of the light is not blurred over the ring (its bands are wider than the
+// penumbra a sun makes).
+fn ring_shadow(b: Body, rel: vec3<f32>, key: Key) -> f32 {
+    let dn = dot(b.ay.xyz, key.dir);
+    if abs(dn) < 1e-4 {
+        return 1.0;
+    }
+    let t = -dot(b.ay.xyz, rel) / dn;
+    if t <= 0.0 || t > key.dist {
+        return 1.0;
+    }
+    return 1.0 - ring_density(ring_radius(b, rel + key.dir * t));
+}
+
 // Whether the surface being lit is lit through the air: meshes and the fog are; a planet or a
 // ring is lit as the viewport lights it (its own shading already knows its atmosphere).
 var<private> air_lit: bool;
@@ -157,6 +175,7 @@ fn atmosphere_march(o: vec3<f32>, d: vec3<f32>, t_end: f32, scattering: bool) ->
         if scattering {
             key = key_light(b.centre.xyz);
             casters = shadow_casters(i, key);
+            use_body(b); // `ring_density` reads the private planet block
         }
         let sun = key.radiance * ATMO_KEY_BOOST;
         // Extinction per unit of Rayleigh optical depth: the tint's hue at its mean level.
@@ -181,6 +200,9 @@ fn atmosphere_march(o: vec3<f32>, d: vec3<f32>, t_end: f32, scattering: bool) ->
                 var lit = smoothstep(-0.25, 0.35, mu);
                 if casters != 0u {
                     lit = lit * eclipse(b.centre.xyz + to_world(b, pos * b.semi.xyz), key, casters);
+                }
+                if b.ring0.x > 0.0 {
+                    lit = lit * ring_shadow(b, to_world(b, pos * b.semi.xyz), key);
                 }
                 let twilight = exp(-mu * mu * 18.0);
                 let tint = mix(b.atmo.rgb, vec3<f32>(1.0, 0.45, 0.2), twilight * 0.55);

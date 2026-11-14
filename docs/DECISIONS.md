@@ -1252,3 +1252,20 @@ Le halo (ADR-0054) ne s'ajoutait qu'à ce que voit un rayon : un sol dans l'air 
 - Les planètes vues de l'espace ne changent pas d'aspect (seule la couleur de ce qui se voit à travers leur halo vire au chaud).
 - Coût : un `trace` et une marche de halo de plus par sommet de chemin dans l'air, plus une marche d'extinction par lumière. Non mesuré.
 - Limites : un sommet de chemin à la dernière profondeur échantillonne le ciel sans le rebond qui l'équilibre (comme `direct_star`) ; la direction de la lumière du ciel est celle du point, celle du halo celle du centre de la planète ; la lumière du soleil ne dépend pas de la planète éclipsée entre le sol et le soleil par un halo (seulement par son corps).
+
+## ADR-0059 — Ombre de l'anneau sur le halo de sa planète (suite de P7.1d)
+- **Date** : 2026-11-14
+- **Statut** : Accepté (aucune dépendance ajoutée ; format de projet inchangé)
+
+### Contexte
+Les rayons d'ombre voient l'anneau (opacité stochastique, ADR-0050) : le sol et la surface de la planète portent son ombre. Le halo marché (ADR-0054, ADR-0057) l'ignorait : sous le plan de l'anneau, l'air restait pleinement éclairé alors que le sol dessous était rayé d'ombre.
+
+### Décision
+- **Une transmittance moyenne par pas de marche** (`ring_shadow`, `pathtrace_atmo.wgsl`) : la droite du point d'air vers la lumière coupe le plan de l'anneau une seule fois ; la lumière qui passe est `1 − ring_density(r)` au point de coupe (`r` en rayons de planète, ellipse comprise, comme `ring_radius`). C'est l'espérance de ce que tirent les rayons d'ombre, sans bruit : la marche reste déterministe.
+- Un point au-dessus du plan par rapport à la lumière (coupe derrière lui) ou plus loin que la lampe n'est pas ombré ; une lumière dans le plan de l'anneau (`|n·l| < 1e-4`) le voit par la tranche : pas d'ombre.
+- Appliqué au facteur `lit` du pas, avec l'éclipse. `use_body` pose le bloc planète privé que lit `ring_density`.
+- **Hors périmètre** : l'ombre de l'anneau **d'une autre planète** sur ce halo (l'éclipse ne connaît que les sphères / ellipsoïdes) ; la pénombre du disque de la lumière sur l'anneau (flou négligé : le soleil étale l'ombre sur quelques centièmes de rayon, moins que les bandes) ; l'ombre de l'anneau sur le halo **dans le viewport** (`atmosphere.wgsl` n'en a pas : les deux rendus divergent ici) ; le filtre d'air ignore l'anneau (le soleil vu d'un maillage au travers de l'anneau est déjà traité par les rayons d'ombre).
+
+### Conséquences
+- **Vérifié** (`tests/ring_shadow.rs`, `llvmpipe`) : caméra dans le plan de l'anneau (anneau invisible, seul le halo compte), soleil à 25° au-dessus : moitié sud du halo = 0,559 contre 0,544 pour une intégration CPU indépendante (3 %), 36 % du halo sans anneau ; moitié nord inchangée (< 3 %) ; soleil dans le plan : aucun effet. **Mutation** : appel retiré → le test d'ombre échoue.
+- Le coût ajouté (un plan, deux bruits de valeur) ne touche que les planètes à anneau, par pas de la marche diffusante.
