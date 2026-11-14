@@ -79,7 +79,8 @@ Phases marquées *(ajoutée)* : détail non précisé dans le prompt initial, à
   - [x] *(suite P7.1d)* Ombre de l'anneau sur le halo de sa planète. *(ADR-0059 ; `ring_shadow` dans `shaders/pathtrace_atmo.wgsl`, `tests/ring_shadow.rs`)*
   - [x] *(suite P7.1d)* Impostor d'ellipsoïde dans le viewport. *(ADR-0060 ; « espace unité » (`to_unit`, `sphere_near`) dans `shaders/sphere.wgsl`, coque de `atmosphere.wgsl`, altitude de l'œil en espace unité dans `mesh.rs`, étoiles gardées rondes, `tests/ellipsoid.rs`)*
   - [x] *(suite P7.1d)* Ombre de l'anneau d'une autre planète sur un halo. *(ADR-0061 ; `eclipse` appelle `ring_shadow`, `shadow_casters` mesure l'anneau, `tests/ring_shadow.rs`)*
-  - [ ] *(suite P7.1d, à placer)* Ombre de l'anneau (et éclipse) sur le halo du viewport (`atmosphere.wgsl`).
+  - [x] *(suite P7.1d)* Ombre de l'anneau d'une planète sur son propre halo dans le viewport. *(ADR-0062 ; `ring_light` dans `shaders/atmosphere.wgsl`, `crates/space3d-render/tests/ring_halo.rs`)*
+  - [ ] *(suite P7.1d, à placer)* Éclipse par un autre corps et ombre de l'anneau d'une autre planète sur le halo du viewport (`atmosphere.wgsl` ne connaît que son propre objet : il faut lui passer les autres corps).
   - [x] *(suite P7.1c)* Normales lissées. *(ADR-0052 ; `normals.rs` (angle de pli `PtScene::smooth_angle`, normales octaédriques dans les mots libres du triangle), `smooth_normal` dans `pathtrace_instances.wgsl`, normale géométrique pour les rayons d'ombre)*
   - [ ] *(suite P7.1c, à placer)* Coque : normale de la coque (et normale lissée) dans les passes P7.5 ; adoucir le terminateur d'ombre des maillages grossiers.
 - [x] **P7.2** Émissifs + éclairage environnement. DoD : nébuleuse éclaire la scène. *(ADR-0046 ; `env.rs` (table d'échantillonnage du ciel), `emitters.rs` (triangles émissifs tirés par puissance), `shaders/pathtrace_env.wgsl` (nébuleuse portée en WGSL, NEE + MIS), `pipeline.rs`)*

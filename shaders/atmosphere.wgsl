@@ -6,7 +6,24 @@
 // inside it (the camera in the air): the ray then starts at the eye.
 // `atmosphere_shell` of `crates/space3d-spacekit/src/atmosphere.rs` gives the shell radius.
 // Drawn in the second pass (`flare.rs`), which reads the scene depth (`scene_depth`, star.wgsl).
-// Appended to mesh_lit.wgsl (object block), sphere.wgsl and noise.wgsl.
+// The planet's own ring shades the air under it (`ring_light`, the same mean opacity as the path
+// tracer's `ring_shadow`).
+// Appended to mesh_lit.wgsl (object block), sphere.wgsl, noise.wgsl and ring_surface.wgsl.
+
+// The share of the key light that reaches `pu` (a point in the planet's unit space) through the
+// planet's ring: the line towards the light (`to_light`, unit space) crosses the ring's plane
+// (`y = 0`) once, and the ring lets through what its opacity there leaves. A light in the plane
+// sees the ring edge on: no shadow. The light is at infinity, so there is no distance limit.
+fn ring_light(pu: vec3<f32>, to_light: vec3<f32>) -> f32 {
+    if obj.ring0.x <= 0.0 || abs(to_light.y) < 1e-4 {
+        return 1.0;
+    }
+    let t = -pu.y / to_light.y;
+    if t <= 0.0 {
+        return 1.0;
+    }
+    return 1.0 - ring_density(length((pu + to_light * t).xz));
+}
 
 @fragment
 fn fs_atmosphere(in: SphereVsOut) -> @location(0) vec4<f32> {
@@ -56,6 +73,7 @@ fn fs_atmosphere(in: SphereVsOut) -> @location(0) vec4<f32> {
     }
     let oc = -centre; // eye relative to the planet's centre
     let l = normalize(g.light.xyz);
+    let to_light = normalize(to_unit(l));
     let steps = 14;
     let ds = (t1 - t0) / f32(steps);
     let cos_view = dot(dir, l);
@@ -73,7 +91,7 @@ fn fs_atmosphere(in: SphereVsOut) -> @location(0) vec4<f32> {
         // The shell is as thick as `shell - 1` planet radii towards this point.
         let kappa = 2.5 / ((shell - 1.0) * length(semi * pu) / r);
         // Sunlit side, reaching a little past the terminator, reddened right at the terminator.
-        let lit = smoothstep(-0.25, 0.35, mu);
+        let lit = smoothstep(-0.25, 0.35, mu) * ring_light(pu, to_light);
         let twilight = exp(-mu * mu * 18.0);
         let tint = mix(obj.atmo.rgb, vec3<f32>(1.0, 0.45, 0.2), twilight * 0.55);
         let optical = density * ds * kappa;

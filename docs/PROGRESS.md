@@ -2,6 +2,14 @@
 
 Une session neuve doit pouvoir reprendre avec `CLAUDE.md` + ce fichier. Ajouter une entrée après chaque phase.
 
+## P7.1d (suite) — Ombre de l'anneau sur le halo du viewport (2026-11-14) — branche `step-7-pathtracer`
+- **Fait** : `shaders/atmosphere.wgsl` : `ring_light` (plan `y = 0` de l'espace unité, `1 − ring_density` au point de coupe de la droite vers la lumière) multiplié au facteur `lit` de chaque pas de la marche. ADR-0062.
+- **Vérifié (Linux)** : `crates/space3d-render/tests/ring_halo.rs` (2 tests `llvmpipe`) : caméra dans le plan de l'anneau, lumière à 25° : moitié côté lumière inchangée, moitié opposée à 60 % ; lumière dans le plan sans effet. **Mutation** : appel retiré → test en échec. `./scripts/check.sh` OK (fmt, clippy, **1043 tests**, build, deny ; aucune dépendance ajoutée).
+- **Non vérifié** : Windows/CI ; **GPU réel** (RADV), seul `llvmpipe` a tourné ; comparaison à un modèle CPU de la marche (seulement structure et sens) ; comparaison viewport / traceur pixel à pixel ; application non pilotée à la main.
+- **Suite** : **P7.5** — passes (depth / normal / ID / emission). Attendre le « go ». Reste de la suite P7.1d (ROADMAP) : éclipse par un autre corps et ombre de l'anneau d'une autre planète sur le halo du viewport (passer les autres corps au shader).
+- **Problèmes connus** : le halo du viewport n'a pas d'éclipse par un autre corps ; la pénombre n'est pas étalée sur l'anneau.
+- **Reprendre** : `cd /data/Devel/PROJETS_VIBE/Space3D && git switch step-7-pathtracer && ./scripts/check.sh && cargo test -p space3d-render --test ring_halo`.
+
 ## P7.1d (suite) — Ombre de l'anneau d'une autre planète sur un halo (2026-11-14) — branche `step-7-pathtracer`
 - **Fait** : `shaders/pathtrace_atmo.wgsl` : `eclipse` appelle `ring_shadow` pour chaque corps annelé du masque, `shadow_casters` compte l'étendue de l'anneau, `ring_shadow` pose son propre bloc planète (`use_body`). ADR-0061. Capture : `docs/screenshots/p7.1d-other-ring-demo.png` (960 × 540, 192 échantillons, `llvmpipe` : halo rayé par l'anneau d'un géant hors champ).
 - **Vérifié (Linux)** : `tests/ring_shadow.rs` (4 tests `llvmpipe` + 2 démos ignorées) : halo 1,368 contre 1,345 pour le modèle CPU (2 %), 31 % du halo nu ; sans anneau = modèle nu ; anneau du côté opposé à la lumière sans effet. **Mutations** : appel retiré, étendue de l'anneau ignorée : le test échoue. `./scripts/check.sh` OK (fmt, clippy, **1041 tests**, build, deny ; aucune dépendance ajoutée) ; l'application n'utilise pas le traceur et n'a pas été relancée.

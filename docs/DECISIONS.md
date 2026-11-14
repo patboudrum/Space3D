@@ -1306,3 +1306,18 @@ L'éclipse (ADR-0057) ne connaissait que les ellipsoïdes ; l'ombre d'un anneau 
 ### Conséquences
 - **Vérifié** (`tests/ring_shadow.rs`, `llvmpipe`) : monde nu sous un géant annelé (rayon 2, anneau 2,8 à 5,2, soleil incliné de 22°) : halo 1,368 contre 1,345 pour l'intégration CPU (2 %), 31 % du halo sans anneau ; sans anneau le halo est celui du modèle nu (1 %) ; anneau du côté opposé à la lumière : aucun effet (3 %). **Mutations** : appel retiré, étendue de l'anneau ignorée dans le masque : le test échoue dans les deux cas.
 - Coût : un plan et deux bruits de valeur par pas pour chaque corps annelé retenu dans le masque.
+
+## ADR-0062 — Ombre de l'anneau sur le halo de sa planète dans le viewport (suite de P7.1d)
+- **Date** : 2026-11-14
+- **Statut** : Accepté (aucune dépendance ajoutée ; format de projet inchangé)
+
+### Contexte
+Le traceur ombre le halo d'une planète avec son anneau (ADR-0059) ; le halo du viewport (`atmosphere.wgsl`) restait pleinement éclairé sous l'anneau : les deux rendus divergeaient.
+
+### Décision
+- **`ring_light(pu, to_light)`** dans `shaders/atmosphere.wgsl` : dans l'espace unité de la planète (ADR-0060) le plan de l'anneau est `y = 0` et ses rayons sont en rayons de planète ; la droite du point d'air vers la lumière (direction ramenée dans l'espace unité, `to_unit(l)`, une transformation linéaire donc une droite) coupe ce plan une fois, et la lumière qui passe est `1 − ring_density(r)` — la même densité (`ring_surface.wgsl`) que le traceur. Multiplié au facteur `lit` de chaque pas de la marche. Lumière dans le plan (`|n·l| < 1e-4`) ou point du côté de la lumière : pas d'ombre. La lumière est à l'infini dans le viewport : pas de limite de distance.
+- **Hors périmètre** : l'éclipse par un autre corps et l'ombre de l'anneau d'une **autre** planète sur ce halo (le shader du viewport ne connaît que l'objet qu'il dessine ; il faudrait lui passer les autres corps) ; la pénombre du disque de la lumière sur l'anneau.
+
+### Conséquences
+- **Vérifié** (`crates/space3d-render/tests/ring_halo.rs`, `llvmpipe`) : caméra dans le plan de l'anneau (anneau invisible), lumière à 25° du plan : moitié du halo du côté de la lumière inchangée (64335 / 64335), moitié opposée à 60 % (27041 / 44802) ; lumière dans le plan : halo inchangé (1 %). **Mutation** : appel retiré → le test d'ombre échoue. Pas de comparaison à un modèle CPU de la marche (seulement la structure : quelle moitié, quel sens).
+- Coût : un plan et deux bruits de valeur par pas pour les planètes à anneau seulement.
