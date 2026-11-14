@@ -19,9 +19,15 @@ const FOG_INFINITE: f32 = 1e29;
 
 // True while the lights are sampled for a point in the fog rather than on a surface.
 var<private> in_medium: bool;
-// The geometric normal of the surface being lit (facing the ray): a smooth or bumped shading
-// normal must not let light in from behind the triangle itself.
+// The geometric normal of the surface being lit (facing the ray): the bounce starts off it.
 var<private> geo_n: vec3<f32>;
+// The normal that cuts off light from behind the surface: a bumped shading normal must not let
+// light in from behind it. The geometric normal on a flat triangle, the mesh's smooth normal
+// on a smoothed one (whose facets are lit past their own horizon: see `shadow_lift`).
+var<private> cut_n: vec3<f32>;
+// How far the shadow rays' start is raised (world units) to the smooth surface the facet
+// stands for; zero on a flat triangle, a body, and in the fog.
+var<private> lift: vec3<f32>;
 
 fn fog_on() -> bool {
     return p.fog1.w > 0.5;
@@ -99,7 +105,7 @@ fn no_surface() -> Surface {
 // Cosine of the light direction `l` with the surface, or less (the smaller of the shading and
 // the geometric ones: only its sign matters to the callers); 1 in the fog (nothing to be cut off).
 fn cos_term(n: vec3<f32>, l: vec3<f32>) -> f32 {
-    return select(min(dot(n, l), dot(geo_n, l)), 1.0, in_medium);
+    return select(min(dot(n, l), dot(cut_n, l)), 1.0, in_medium);
 }
 
 // BRDF times cosine on a surface, albedo times phase function in the fog.
@@ -122,7 +128,8 @@ fn sample_pdf(s: Surface, n: vec3<f32>, v: vec3<f32>, l: vec3<f32>) -> f32 {
 // fog lets through. `n` is the surface normal (zero in the fog) to start off the surface.
 fn visibility(x: vec3<f32>, n: vec3<f32>, l: vec3<f32>, reach: f32) -> f32 {
     let eps = 2e-5 * (1.0 + length(x));
-    if !is_miss(trace(x + n * eps, l, reach, true)) {
+    let raised = select(lift, vec3<f32>(0.0), in_medium);
+    if !is_miss(trace(x + raised + n * eps, l, reach, true)) {
         return 0.0;
     }
     return fog_transmittance(x, l, reach);

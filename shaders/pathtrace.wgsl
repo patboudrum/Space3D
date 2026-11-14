@@ -502,6 +502,7 @@ fn radiance(o_in: vec3<f32>, d_in: vec3<f32>) -> vec3<f32> {
         }
         let x = o + d * hit.t;
         var ng: vec3<f32>;
+        lift = vec3<f32>(0.0);
         var lay: Layered;
         var tag = 0u;
         var ring_far = false;
@@ -539,6 +540,7 @@ fn radiance(o_in: vec3<f32>, d_in: vec3<f32>) -> vec3<f32> {
             } else {
                 lay = planet_layers(b, ng, x);
             }
+            cut_n = ng;
         } else {
             let tri = world_tri(hit.inst, hit.tri);
             let m = materials[u32(tri.v0.w)];
@@ -547,15 +549,15 @@ fn radiance(o_in: vec3<f32>, d_in: vec3<f32>) -> vec3<f32> {
             // The shading normal: smooth where the mesh asks for it, on the geometric normal's
             // side (a mirrored instance reverses the winding), else the geometric normal.
             var ns = smooth_normal(hit.inst, tri, bary);
-            if dot(ns, ns) == 0.0 {
-                ns = ng;
-            } else if dot(ns, ng) < 0.0 {
-                ns = -ns;
-            }
+            let curved = dot(ns, ns) > 0.0;
             if dot(ng, d) > 0.0 {
                 ng = -ng;
-                ns = -ns;
             }
+            // The corner normals follow the winding, not the ray: `side` turns them to face it.
+            let side = select(1.0, -1.0, dot(ns, ng) < 0.0);
+            ns = select(ng, ns * side, curved);
+            lift = shadow_lift(hit.inst, tri, bary, side);
+            cut_n = ns;
             // The material's layers at this point: colour, coat, grooves (bent normal), emission.
             lay = layers(m, tri, bary, ns, pixel * (travel + hit.t), abs(dot(ng, d)));
             tag = u32(tri.e1.w);

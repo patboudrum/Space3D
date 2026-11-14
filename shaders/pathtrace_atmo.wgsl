@@ -311,7 +311,7 @@ fn direct_sky(s: Surface, x: vec3<f32>, n: vec3<f32>, v: vec3<f32>, sky: Sky) ->
         return vec3<f32>(0.0);
     }
     // Where the bounce would start from.
-    let o = x + geo_n * (2e-5 * (1.0 + length(x)));
+    let o = x + lift + geo_n * (2e-5 * (1.0 + length(x)));
     let hit = trace(o, l, 1e30, false);
     let halo = atmosphere_march(o, l, select(hit.t, 1e30, is_miss(hit)), true).light;
     let ps = sky_pdf(sky, l);

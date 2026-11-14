@@ -39,21 +39,51 @@ fn world_tri(instance: u32, k: u32) -> Tri {
     return t;
 }
 
-// The smooth normal of triangle `t` of `instance` at the point with weights `b` (of e1, e2), in
-// the world; zero for a flat triangle. The corner normals live in the instance's space, and a
-// normal follows the inverse transpose of the instance's matrix, whose rows are the rows of
-// the world-to-instance matrix `a`. The sign is the winding's: a mirror flips it.
-fn smooth_normal(instance: u32, t: Tri, b: vec2<f32>) -> vec3<f32> {
-    if (t.n0 | t.n1 | t.n2) == 0u {
-        return vec3<f32>(0.0);
-    }
-    var n = oct_decode(t.n0) * (1.0 - b.x - b.y) + oct_decode(t.n1) * b.x + oct_decode(t.n2) * b.y;
+// Corner `k` (0 = v0, 1 = v1, 2 = v2) of the triangle's smooth normal, in the world. The corner
+// normals live in the instance's space, and a normal follows the inverse transpose of the
+// instance's matrix, whose rows are the rows of the world-to-instance matrix `a`. The sign is
+// the winding's: a mirror flips it.
+fn corner_normal(instance: u32, t: Tri, k: u32) -> vec3<f32> {
+    var n = oct_decode(select(select(t.n2, t.n1, k == 1u), t.n0, k == 0u));
     let inst = instances[instance];
     if inst.info.z == 0u {
         n = inst.a0.xyz * n.x + inst.a1.xyz * n.y + inst.a2.xyz * n.z;
     }
+    return n;
+}
+
+// The smooth normal of triangle `t` of `instance` at the point with weights `b` (of e1, e2), in
+// the world; zero for a flat triangle.
+fn smooth_normal(instance: u32, t: Tri, b: vec2<f32>) -> vec3<f32> {
+    if (t.n0 | t.n1 | t.n2) == 0u {
+        return vec3<f32>(0.0);
+    }
+    let n = corner_normal(instance, t, 0u) * (1.0 - b.x - b.y) + corner_normal(instance, t, 1u) * b.x
+        + corner_normal(instance, t, 2u) * b.y;
     let len = length(n);
     return select(vec3<f32>(0.0), n / len, len > 1e-6);
+}
+
+// How far the point with weights `b` of a smooth triangle is raised so that it sits on the
+// surface the corner normals stand for, not on the flat facet. Each corner carries a tangent
+// plane; where the point is below it, it is pushed out along the corner's normal to reach it,
+// and the three pushes are blended by the weights. It starts the shadow rays: a coarse mesh
+// does not shadow itself past its own facets (the shadow terminator would show them), yet
+// anything else still does. `side` is the sign that turns the corner normals to the side the
+// ray came from; zero for a flat triangle.
+fn shadow_lift(instance: u32, t: Tri, b: vec2<f32>, side: f32) -> vec3<f32> {
+    if (t.n0 | t.n1 | t.n2) == 0u {
+        return vec3<f32>(0.0);
+    }
+    let p = t.v0.xyz + t.e1.xyz * b.x + t.e2 * b.y;
+    var up = vec3<f32>(0.0);
+    for (var k = 0u; k < 3u; k = k + 1u) {
+        let corner = t.v0.xyz + select(select(t.e2, t.e1.xyz, k == 1u), vec3<f32>(0.0), k == 0u);
+        let w = select(select(b.y, b.x, k == 1u), 1.0 - b.x - b.y, k == 0u);
+        let n = normalize(corner_normal(instance, t, k)) * side;
+        up = up - w * min(dot(p - corner, n), 0.0) * n;
+    }
+    return up;
 }
 
 struct TreeHit {

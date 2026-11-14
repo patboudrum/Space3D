@@ -1,5 +1,6 @@
-//! Smooth shading normals: a coarse sphere shades as a sphere, a cube keeps its edges, and
-//! instanced / mirrored / stretched copies shade like the same objects placed one by one.
+//! Smooth shading normals: a coarse sphere shades as a sphere (terminator included), a cube
+//! keeps its edges, and instanced / mirrored / stretched copies shade like the same objects
+//! placed one by one.
 
 mod common;
 
@@ -100,6 +101,118 @@ fn a_coarse_sphere_shades_like_lambert_on_a_sphere() {
         flat_mean > 2.0 * mean,
         "flat shading should show its facets: {flat_mean}"
     );
+}
+
+/// What a ball shows of its terminator.
+struct Terminator {
+    /// The first lit column of each row (`None` for an unlit row).
+    edges: Vec<Option<u32>>,
+    /// How many pixels of each row are lit.
+    widths: Vec<u32>,
+    /// The brightest pixel well on the night side of the true sphere (`n.l < -0.25`).
+    night: f32,
+}
+
+/// A ball of `rings` x `2 * rings` facets under `sun`, seen from above; `mirrored` turns the ball
+/// (and the sun) inside out along x, which must not change what is seen but a flip of the image.
+fn terminator(sun: DVec3, rings: u32, mirrored: bool) -> Option<Terminator> {
+    let gpu = device()?;
+    let flip = if mirrored { -1.0 } else { 1.0 };
+    let sun = DVec3::new(sun.x * flip, sun.y, sun.z);
+    let ball = flat(primitives::uv_sphere(1.0, 2 * rings, rings));
+    let matrix = DMat4::from_scale(DVec3::new(flip, 1.0, 1.0));
+    let scene = scene(
+        vec![PtObject::new(ball, matrix, 1)],
+        sun,
+        DEFAULT_SMOOTH_ANGLE,
+    );
+    let camera = top_camera(40.0, 3.0);
+    let image = render(&gpu, &scene, &camera, &options(W, H, 64));
+    dump(&format!("smooth_terminator_{rings}_{mirrored}"), &image, W);
+    let mut found = Terminator {
+        edges: Vec::new(),
+        widths: Vec::new(),
+        night: 0.0,
+    };
+    for y in 0..H {
+        let level = |x: u32| image[(y * W + x) as usize][1] / (ALBEDO * RADIANCE);
+        found.edges.push((0..W).find(|&x| level(x) > 0.003));
+        found
+            .widths
+            .push((0..W).filter(|&x| level(x) > 0.003).count() as u32);
+        for x in 0..W {
+            let ray = pixel_ray(&camera, x, y);
+            if let Some(p) = hit_unit_sphere(camera.eye, ray)
+                && p.y > 0.15
+                && p.dot(sun) < -0.25
+            {
+                found.night = found.night.max(level(x));
+            }
+        }
+    }
+    Some(found)
+}
+
+/// The sun low over the side of the ball: the terminator runs over its seen cap.
+fn low_sun() -> DVec3 {
+    DVec3::new(0.95, 0.2, 0.2).normalize()
+}
+
+#[test]
+fn the_shadow_terminator_of_a_coarse_sphere_is_not_faceted() {
+    let sun = low_sun();
+    let (Some(coarse), Some(fine)) = (terminator(sun, 8, false), terminator(sun, 48, false)) else {
+        return;
+    };
+    // Where the coarse ball's terminator is, against the fine ball's, in pixels: facets that
+    // shadow each other cut it into steps. (Facets of 22 degrees: the cut-off by the facet's
+    // own plane gives 0.73, the shadow rays starting on the facet 0.56, raised 0.38.)
+    let both: Vec<f32> = coarse
+        .edges
+        .iter()
+        .zip(&fine.edges)
+        .filter_map(|(a, b)| Some((*a)?.abs_diff((*b)?) as f32))
+        .collect();
+    assert!(
+        both.len() > 20,
+        "only {} rows have a terminator",
+        both.len()
+    );
+    let error = both.iter().sum::<f32>() / both.len() as f32;
+    eprintln!(
+        "terminator: {error} px off the fine ball's, night side {}",
+        coarse.night
+    );
+    assert!(error < 0.47, "terminator {error} px off");
+    assert!(
+        coarse.night < 0.01,
+        "light leaks to the night side: {}",
+        coarse.night
+    );
+}
+
+#[test]
+fn a_mirrored_ball_has_the_same_terminator() {
+    let sun = low_sun();
+    let (Some(plain), Some(mirror)) = (terminator(sun, 8, false), terminator(sun, 8, true)) else {
+        return;
+    };
+    // The corner normals of a mirrored mesh wind the other way round: the shadow rays still
+    // start raised out of the ball, not into it.
+    let rows = plain.widths.len() as f32;
+    let error = plain
+        .widths
+        .iter()
+        .zip(&mirror.widths)
+        .map(|(a, b)| a.abs_diff(*b) as f32)
+        .sum::<f32>()
+        / rows;
+    eprintln!("mirror: {error} px per row, night side {}", mirror.night);
+    assert!(
+        error < 0.1,
+        "the mirrored terminator differs by {error} px per row"
+    );
+    assert!(mirror.night < 0.01, "light leaks: {}", mirror.night);
 }
 
 #[test]

@@ -1390,3 +1390,21 @@ L'éclipse du viewport (ADR-0063/0064/0065) n'ombrait que le halo des planètes.
 ### Conséquences
 - **Vérifié** (`crates/space3d-render/tests/eclipse_surface.rs`, 5 tests `llvmpipe`) : lune de rayon 4 sur la ligne vers la lumière : sol 0 / 719 899 ; derrière la planète ou à côté : inchangé ; anneau d'un petit corps (corps seul hors de l'axe : inchangé) : sol 7 276 / 719 899 ; lune devant le soleil d'une planète annelée : anneau 168 342 / 316 016 ; lune hors de l'axe : anneau inchangé. **Mutations** : appel retiré de `planet.wgsl` → 2 tests échouent ; de `ring.wgsl` → le test de l'anneau échoue ; anneau de l'éclipseur ignoré → le test d'anneau voisin échoue. Test unitaire `a_bare_planet_is_eclipsed_too` (masque d'une planète sans halo, anneau qui élargit la portée).
 - **Non couvert** : GPU réel (RADV), Windows ; pénombre sur le sol et l'anneau (seule celle du halo est testée) ; éclipseur ellipsoïde étiré ; comparaison pixel à pixel avec le traceur.
+
+## ADR-0067 — Terminateur d'ombre des maillages lissés : origine des rayons d'ombre relevée sur la surface lissée (suite de P7.1c)
+- **Date** : 2026-11-14
+- **Statut** : Accepté (aucune dépendance ajoutée ; format de projet inchangé ; shaders seulement)
+
+### Contexte
+ADR-0052 laissait un défaut : sur un maillage grossier lissé, le côté nuit d'une facette dont la normale lissée regarde la lumière mais dont le plan lui tourne le dos était coupé net (`cos_term` prenait le plus petit des cosinus lissé / géométrique), et un rayon d'ombre parti de la facette retombait sur sa propre facette. Le terminateur se voyait en marches d'escalier.
+
+### Décision
+- **Relèvement** (`shadow_lift`, `pathtrace_instances.wgsl`) : chaque coin porte un plan tangent (sa normale lissée) ; là où le point est sous ce plan, il est poussé le long de la normale du coin pour l'atteindre, et les trois poussées sont mélangées par les poids barycentriques (méthode publiée de Hanika, « Hacking the Shadow Terminator », réécrite ici). Le résultat `lift` (monde) s'ajoute à l'origine des rayons d'ombre (`visibility`) et du rayon du ciel (`direct_sky`) ; pas au rebond (inchangé). Nul pour un triangle plat, un corps céleste, et dans le brouillard.
+- **Coupure de la lumière de derrière** : `cut_n` remplace `geo_n` dans `cos_term` : normale géométrique pour un triangle plat ou un corps, **normale lissée** pour un triangle lissé (le relief de coque, plus penché encore, reste coupé par le `min` avec la normale d'ombrage). `geo_n` ne sert plus qu'au départ des rebonds et du ciel.
+- **Sens** : les normales de coin suivent l'enroulement ; `side` (± 1, déduit de la normale géométrique tournée vers le rayon) les tourne vers le côté d'où vient le rayon (face arrière, miroir).
+- **Hors périmètre** : silhouette et ombres portées suivent toujours les triangles ; le relèvement n'est pas appliqué au rebond ; face arrière lissée sans test dédié.
+
+### Conséquences
+- **Vérifié** (`tests/smooth.rs`, `llvmpipe`) : boule de 8 anneaux (facettes de 22°) éclairée par un soleil rasant, position du bord éclairé de chaque ligne contre une boule de 48 anneaux : 0,73 px d'écart avant (coupure par le plan de la facette), 0,56 avec `cut_n` seul, **0,38** relevée (seuil 0,47) ; aucune lumière sur la face nuit ; boule en miroir : même largeur éclairée (0,04 px par ligne). **Mutations** : coupure géométrique rétablie → échec ; relèvement retiré → échec ; relèvement inversé → échec (7,9 px).
+- Un point peut partir de plus haut que la facette : un objet mince très proche sous le point pourrait le manquer (fuite de lumière), de l'ordre de la taille de la facette × sin(angle de pli).
+- Coût : trois décodages de normales de coin et un relèvement par impact lissé ; non mesuré sur GPU réel.
