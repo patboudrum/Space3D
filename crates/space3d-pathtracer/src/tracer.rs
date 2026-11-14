@@ -9,7 +9,7 @@ use wgpu::util::DeviceExt;
 use wgpu::{BindGroup, BindGroupEntry, Buffer, BufferUsages, ComputePipeline, Device, Queue};
 
 use crate::bodies::{BODIES_SIZE, body_bytes};
-use crate::bvh::{Bvh, triangles};
+use crate::instances::Geometry;
 use crate::material::material_bytes;
 use crate::pipeline::{self, PARAMS_SIZE};
 use crate::scene::{MAX_LIGHTS, PtCamera, PtScene};
@@ -103,11 +103,11 @@ impl PathTracer {
         if w == 0 || h == 0 || w > limit || h > limit {
             return Err(PtError::Size(w, h));
         }
-        let tris = triangles(scene, camera.eye);
-        if tris.len() > (1 << 24) {
-            return Err(PtError::TooLarge(tris.len()));
+        let geometry = Geometry::build(scene, camera.eye);
+        let bvh = &geometry.bvh;
+        if bvh.tris.len() > (1 << 24) || geometry.logical_triangles > (1 << 30) {
+            return Err(PtError::TooLarge(geometry.logical_triangles));
         }
-        let bvh = Bvh::build(tris);
         let make = |label, data: &[u8], usage| {
             // A storage binding may not be empty (nor smaller than one element: 128 covers all).
             let padded = [data, &[0u8; 128][..]].concat();
@@ -119,10 +119,20 @@ impl PathTracer {
                 })
         };
         let nodes = make("pt_nodes", &bvh.node_bytes(), BufferUsages::STORAGE);
-        let emissive = emitters::build(&bvh.tris, &scene.materials);
+        let emissive = emitters::build(
+            &bvh.tris,
+            &geometry.blas_ranges(),
+            &geometry.placements(),
+            &scene.materials,
+        );
         let tri_buffer = make(
             "pt_tris",
-            &bvh.tri_bytes_tagged(&emissive.tags),
+            &bvh.tri_bytes_tagged(&emissive.ranks),
+            BufferUsages::STORAGE,
+        );
+        let instance_buffer = make(
+            "pt_instances",
+            &geometry.instance_bytes(&emissive.bases),
             BufferUsages::STORAGE,
         );
         let emitter_buffer = make("pt_emitters", &emissive.bytes, BufferUsages::STORAGE);
@@ -202,6 +212,10 @@ impl PathTracer {
                     binding: 9,
                     resource: body_buffer.as_entire_binding(),
                 },
+                BindGroupEntry {
+                    binding: 10,
+                    resource: instance_buffer.as_entire_binding(),
+                },
             ],
         });
         let tile = options.tile.clamp(1, 4096);
@@ -239,7 +253,9 @@ impl PathTracer {
             body_count,
             tiles,
             step: 0,
-            triangles: bvh.tris.len(),
+            triangles: geometry.logical_triangles,
+            stored_triangles: bvh.tris.len(),
+            instances: geometry.instances.len(),
         })
     }
 }
@@ -264,12 +280,25 @@ pub struct Render {
     tiles: [u32; 2],
     step: u32,
     triangles: usize,
+    stored_triangles: usize,
+    instances: usize,
 }
 
 impl Render {
-    /// Triangles in the scene.
+    /// Triangles in the scene, as the image shows them (every copy of an instance counts).
     pub fn triangle_count(&self) -> usize {
         self.triangles
+    }
+
+    /// Triangles the tracer actually stores: instances share theirs.
+    pub fn stored_triangle_count(&self) -> usize {
+        self.stored_triangles
+    }
+
+    /// Placed copies of meshes in the scene (the world instance of single-use objects counts
+    /// as one).
+    pub fn instance_count(&self) -> usize {
+        self.instances
     }
 
     /// Number of steps in all (one per tile and sample).

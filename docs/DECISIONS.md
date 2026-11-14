@@ -1093,3 +1093,25 @@ Le viewport dessine planètes, anneaux et étoiles comme des **sphères et des d
 - Le coût est linéaire en nombre de corps (≤ 32) à chaque rayon ; sans corps, un test de boucle vide.
 - Le viewport est inchangé visuellement (simple déplacement de code WGSL).
 - À faire côté application (P7.7) : convertir `NodeKind` planète / étoile en `PtPlanet` / `PtStar`.
+
+
+## ADR-0051 — Instances et BVH à deux niveaux dans le traceur (suite de P7.1)
+- **Date** : 2026-11-14
+- **Statut** : Accepté (aucune dépendance ajoutée ; format de projet inchangé)
+
+### Contexte
+Jusqu'ici le traceur aplatissait chaque objet en triangles du monde : une ville de 1 000 immeubles issus du même maillage stockait 1 000 fois ses triangles (80 octets chacun) et construisait un BVH de ce volume. Les générateurs (villes, greebles) répètent massivement quelques maillages.
+
+### Décision
+- **Regroupement** : les objets qui partagent le même `Arc<FlatMesh>`, les mêmes `face_materials` (`Arc`) et le même matériau deviennent des **instances** d'un arbre du bas (BLAS) construit **une fois dans l'espace du maillage**. Les objets uniques restent aplatis, comme avant, dans une instance « monde » (identité, sans transformation : coût et résultats inchangés pour les scènes sans répétition). Le regroupement se fait par **identité des `Arc`** (pas par contenu) : l'application doit partager les `Arc` de maillages répétés (P7.7). Le matériau fait partie de la clé : il est cuit dans les triangles du BLAS (les rangs d'émission en dépendent).
+- **Arbre du haut (TLAS)** : même SAH à casiers (`Bvh::over_boxes`, feuilles d'une instance), sur les boîtes monde des instances (8 coins transformés en `f64`, marge relative 1e-5). Un seul tampon de nœuds : TLAS d'abord (racine = nœud 0), puis chaque BLAS avec des indices **globaux** de nœuds et de triangles (`Bvh::append`).
+- **Traversée** (`pathtrace_instances.wgsl`) : à une feuille du TLAS, le rayon (origine et direction **non normalisée**, donc `t` reste la distance monde) est ramené dans l'espace de l'instance par la matrice monde→instance (3 × 4, calculée en `f64` relativement à la caméra), le BLAS est parcouru, et le `Hit` mémorise `(instance, triangle)`. À l'ombrage, `world_tri` replace le triangle dans le monde avec la matrice instance→monde : normales, UV, aires, échelle non uniforme et miroirs (déterminant négatif) sont corrects ; les UV de motif restent ceux du maillage (unités locales).
+- **Émissifs** : la liste contient une entrée par **(instance, triangle lumineux)** (32 octets : instance, triangle, cdf, probabilité, **aire monde**). Un triangle lumineux porte son **rang** (1-based) parmi ceux de son BLAS ; les entrées d'une instance se suivent dans l'ordre des rangs depuis sa base, donc l'entrée d'un impact est `base − 1 + rang` (`inst.info.y`). Conséquences : le MIS, l'échantillonnage explicite et la puissance (émission × aire monde) restent exacts pour des instances de tailles différentes. La liste n'est plus triée par puissance : au-delà de `MAX_EMITTERS` (2²⁰), les **dernières instances** ne sont plus échantillonnées explicitement (elles brillent toujours).
+- **Rendu** : `Render::triangle_count` = triangles vus par l'image (chaque copie compte), `stored_triangle_count` = triangles stockés, `instance_count`. Nouveau `binding 10` (instances, 112 octets chacune) : le tracé utilise désormais **8 tampons de stockage** (la limite par défaut de wgpu) ; un 9ᵉ demandera de fusionner des tampons.
+- **Hors périmètre** : instances imbriquées (instance d'instance), instances à maillage animé, regroupement par contenu, matériau par instance partageant le BLAS (suite possible avec un indicateur « matériau de l'instance »), BLAS partagé entre rendus.
+
+### Conséquences
+- **Vérifié** (`tests/instances.rs`, `llvmpipe`) : 5 boîtes étirées / tournées / en miroir = la scène aplatie (écart moyen < 0,004, ombres comprises) avec 14 triangles stockés au lieu de 62 ; grille de 49 cubes de hauteurs différentes aux bonnes positions ; 4 quads lumineux de 2 maillages (rayonnements 20 et 5, échelles et rotations différentes) = somme analytique `ρ/π · Σ L·A·cos·cos/d²` (±6 %) et = scène aplatie (±3 %) ; enceinte lumineuse à instances = four blanc 0,96–1,03, et enceinte à deux maillages d'émission différente = scène aplatie (±2 %) ; 1 000 instances = 12 + 2 triangles stockés. **Mutations** : rayon non ramené dans l'espace de l'instance → comparaison aplatie et enceinte échouent ; triangle non replacé dans le monde → trois tests échouent ; étiquette d'émission sans la base de l'instance → l'enceinte à deux maillages échoue (2,47 contre 2,17). Les 977 tests précédents passent sans modification (l'instance monde ne transforme rien).
+- Mémoire : une ville de 1 300 tours = 26 triangles stockés (au lieu de ~16 000).
+- Coût : un niveau de plus à traverser (une instance monde seule : un seul test de boîte en plus) ; deux piles de 64 entrées par rayon ; non mesuré sur GPU réel.
+- Limite connue : un test de position ne suffit pas à voir une transformation de rayon fausse (la distance ne change pas la couleur d'un plan lisse) ; c'est la comparaison à la scène aplatie, avec ombres, qui la détecte.

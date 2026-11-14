@@ -6,10 +6,14 @@
 // `nebula` mirrors `crates/space3d-spacekit/src/sky.rs` (and `sky.wgsl`): keep them in step.
 
 struct Emitter {
-    tri: u32,
+    inst: u32, // the instance that places the triangle
+    tri: u32,  // the triangle (global index)
     cdf: f32,  // cumulative probability up to and including this triangle
     pick: f32, // probability of choosing it
-    area: f32,
+    area: f32, // world area
+    pad0: u32,
+    pad1: u32,
+    pad2: u32,
 }
 
 fn nebula(dir: vec3<f32>) -> vec3<f32> {
@@ -166,7 +170,7 @@ fn direct_emissive(s: Surface, x: vec3<f32>, n: vec3<f32>, v: vec3<f32>) -> vec3
         }
     }
     let e = emitters[lo];
-    let t = tris[e.tri];
+    let t = world_tri(e.inst, e.tri);
     let su = sqrt(rnd());
     let b2 = su * rnd();
     let b1 = su - b2;

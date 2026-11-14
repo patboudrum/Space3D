@@ -5,9 +5,9 @@
 //! laid out depth first: the left child of an inner node is the next node, the right child's
 //! index is stored. The same layout is walked by the GPU shader and by [`Bvh::closest_hit`].
 
-use glam::DVec3;
+use glam::{DMat4, DVec3};
 
-use crate::scene::PtScene;
+use crate::scene::{PtObject, PtScene};
 
 /// Most triangles in a leaf.
 const LEAF_SIZE: usize = 4;
@@ -66,34 +66,38 @@ pub struct Bvh {
 pub fn triangles(scene: &PtScene, eye: DVec3) -> Vec<Tri> {
     let mut out = Vec::new();
     for object in &scene.objects {
-        let mesh = &*object.mesh;
-        let m = object.world;
-        let place = |i: u32| {
-            let p = mesh.positions[i as usize];
-            m.transform_point3(DVec3::new(p[0].into(), p[1].into(), p[2].into())) - eye
-        };
-        for t in mesh.indices.as_chunks::<3>().0 {
-            let (a, b, c) = (place(t[0]), place(t[1]), place(t[2]));
-            let n = (b - a).cross(c - a);
-            if !(n.is_finite() && n.length_squared() > 0.0) {
-                continue;
-            }
-            let face = mesh.face_ids.get(t[0] as usize).copied().unwrap_or(0) as usize;
-            let material = object
-                .face_materials
-                .as_ref()
-                .and_then(|f| f.get(face).copied())
-                .unwrap_or(object.material);
-            out.push(Tri {
-                v0: a.as_vec3().to_array(),
-                e1: (b - a).as_vec3().to_array(),
-                e2: (c - a).as_vec3().to_array(),
-                material,
-                uv: t.map(|i| mesh.uvs.get(i as usize).copied().unwrap_or([0.0; 2])),
-            });
-        }
+        push_object(&mut out, object, object.world, eye);
     }
     out
+}
+
+/// Appends the triangles of `object` placed by `m` (instead of its own matrix), minus `eye`.
+pub(crate) fn push_object(out: &mut Vec<Tri>, object: &PtObject, m: DMat4, eye: DVec3) {
+    let mesh = &*object.mesh;
+    let place = |i: u32| {
+        let p = mesh.positions[i as usize];
+        m.transform_point3(DVec3::new(p[0].into(), p[1].into(), p[2].into())) - eye
+    };
+    for t in mesh.indices.as_chunks::<3>().0 {
+        let (a, b, c) = (place(t[0]), place(t[1]), place(t[2]));
+        let n = (b - a).cross(c - a);
+        if !(n.is_finite() && n.length_squared() > 0.0) {
+            continue;
+        }
+        let face = mesh.face_ids.get(t[0] as usize).copied().unwrap_or(0) as usize;
+        let material = object
+            .face_materials
+            .as_ref()
+            .and_then(|f| f.get(face).copied())
+            .unwrap_or(object.material);
+        out.push(Tri {
+            v0: a.as_vec3().to_array(),
+            e1: (b - a).as_vec3().to_array(),
+            e2: (c - a).as_vec3().to_array(),
+            material,
+            uv: t.map(|i| mesh.uvs.get(i as usize).copied().unwrap_or([0.0; 2])),
+        });
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -137,23 +141,30 @@ fn bounds(t: &Tri) -> Aabb {
 impl Bvh {
     /// Builds the tree over `tris`.
     pub fn build(tris: Vec<Tri>) -> Self {
-        if tris.is_empty() {
-            return Self::default();
-        }
         let boxes: Vec<Aabb> = tris.iter().map(bounds).collect();
-        let centers: Vec<[f32; 3]> = boxes
-            .iter()
-            .map(|b| [0, 1, 2].map(|k| 0.5 * (b.min[k] + b.max[k])))
-            .collect();
-        let mut order: Vec<u32> = (0..tris.len() as u32).collect();
-        let mut nodes = Vec::with_capacity(tris.len() / 2 + 1);
-        let ctx = Ctx {
-            boxes: &boxes,
-            centers: &centers,
-        };
-        ctx.split(&mut order, 0, &mut nodes);
+        let (order, nodes) = build_tree(&boxes, LEAF_SIZE);
         let tris = order.iter().map(|&i| tris[i as usize]).collect();
         Self { tris, nodes }
+    }
+
+    /// Appends `other` (its nodes after this tree's, its triangles after this one's) and
+    /// returns the index of its root and of its first triangle.
+    pub(crate) fn append(&mut self, other: Bvh) -> (u32, u32) {
+        let (node_at, tri_at) = (self.nodes.len() as u32, self.tris.len() as u32);
+        for mut n in other.nodes {
+            n.first += if n.count == 0 { node_at } else { tri_at };
+            self.nodes.push(n);
+        }
+        self.tris.extend(other.tris);
+        (node_at, tri_at)
+    }
+
+    /// A tree over boxes (`(min, max)` each), one box per leaf where it pays: returns the
+    /// order of the boxes (the leaf at `first` holds `order[first..first + count]`) and the
+    /// nodes, laid out like the triangle trees.
+    pub(crate) fn over_boxes(boxes: &[([f32; 3], [f32; 3])]) -> (Vec<u32>, Vec<Node>) {
+        let boxes: Vec<Aabb> = boxes.iter().map(|&(min, max)| Aabb { min, max }).collect();
+        build_tree(&boxes, 1)
     }
 
     /// The nearest hit of the ray `origin + t * dir` with `0 < t < t_max` (`dir` need not be
@@ -227,9 +238,30 @@ impl Bvh {
     }
 }
 
+/// The order of the primitives of `boxes` and the tree over them (leaves of up to `leaf`).
+fn build_tree(boxes: &[Aabb], leaf: usize) -> (Vec<u32>, Vec<Node>) {
+    if boxes.is_empty() {
+        return (Vec::new(), Vec::new());
+    }
+    let centers: Vec<[f32; 3]> = boxes
+        .iter()
+        .map(|b| [0, 1, 2].map(|k| 0.5 * (b.min[k] + b.max[k])))
+        .collect();
+    let mut order: Vec<u32> = (0..boxes.len() as u32).collect();
+    let mut nodes = Vec::with_capacity(boxes.len() / 2 + 1);
+    let ctx = Ctx {
+        boxes,
+        centers: &centers,
+        leaf,
+    };
+    ctx.split(&mut order, 0, &mut nodes);
+    (order, nodes)
+}
+
 struct Ctx<'a> {
     boxes: &'a [Aabb],
     centers: &'a [[f32; 3]],
+    leaf: usize,
 }
 
 impl Ctx<'_> {
@@ -249,7 +281,7 @@ impl Ctx<'_> {
             max: bx.max,
             count: order.len() as u32,
         });
-        if order.len() <= LEAF_SIZE {
+        if order.len() <= self.leaf {
             return me;
         }
         let Some(mid) = self.partition(order, &bx, &cb) else {
@@ -302,7 +334,7 @@ impl Ctx<'_> {
         }
         let (cost, axis, split) = best?;
         // A leaf costs one box-area per triangle; splitting must beat it (a node visit ~ 1 tri).
-        if order.len() <= 2 * LEAF_SIZE && cost >= bx.area() * order.len() as f32 {
+        if order.len() <= 2 * self.leaf && cost >= bx.area() * order.len() as f32 {
             return None;
         }
         let bin = |c: f32| {

@@ -67,6 +67,7 @@ struct Params {
 @group(0) @binding(5) var<storage, read_write> accum: array<vec4<f32>>;
 @group(0) @binding(6) var<storage, read> env_cdf: array<f32>;
 @group(0) @binding(7) var<storage, read> emitters: array<Emitter>;
+@group(0) @binding(10) var<storage, read> instances: array<Instance>;
 
 var<private> rng: u32;
 
@@ -95,9 +96,10 @@ fn luma(c: vec3<f32>) -> f32 {
 
 struct Hit {
     t: f32,
-    tri: u32,  // the triangle hit, 0xffffffff for none
+    tri: u32,  // the triangle hit (global index), 0xffffffff for none
     body: u32, // the planet, ring or star hit (`NO_BODY` for none), see pathtrace_bodies.wgsl
     part: u32, // 1 = the body's ring
+    inst: u32, // the instance that holds the triangle (see pathtrace_instances.wgsl)
 }
 
 fn is_miss(h: Hit) -> bool {
@@ -135,52 +137,6 @@ fn hit_tri(t: Tri, o: vec3<f32>, d: vec3<f32>) -> f32 {
     return dot(t.e2.xyz, q);
 }
 
-// Nearest triangle hit (any_hit = true: the first one found, for shadow rays).
-fn trace_tris(o: vec3<f32>, d: vec3<f32>, t_max: f32, any_hit: bool) -> Hit {
-    var best = Hit(t_max, 0xffffffffu, NO_BODY, 0u);
-    if p.limits.z == 0u {
-        return best;
-    }
-    let inv = 1.0 / safe_dir(d);
-    var stack: array<u32, MAX_STACK>;
-    var top = 1u;
-    stack[0] = 0u;
-    while top > 0u {
-        top = top - 1u;
-        let i = stack[top];
-        let n = nodes[i];
-        if !hit_box(n, o, inv, best.t) {
-            continue;
-        }
-        if n.count == 0u {
-            // Visit the nearer child first.
-            let l = nodes[i + 1u];
-            let r = nodes[n.first];
-            let cl = 0.5 * (l.lo + l.hi) - o;
-            let cr = 0.5 * (r.lo + r.hi) - o;
-            if dot(cl, cl) < dot(cr, cr) {
-                stack[top] = n.first;
-                stack[top + 1u] = i + 1u;
-            } else {
-                stack[top] = i + 1u;
-                stack[top + 1u] = n.first;
-            }
-            top = min(top + 2u, MAX_STACK - 1u);
-            continue;
-        }
-        for (var k = n.first; k < n.first + n.count; k = k + 1u) {
-            let t = hit_tri(tris[k], o, d);
-            if t > 1e-6 && t < best.t {
-                best = Hit(t, k, NO_BODY, 0u);
-                if any_hit {
-                    return best;
-                }
-            }
-        }
-    }
-    return best;
-}
-
 // Nearest hit of the scene: triangles, planets, stars and rings (any_hit = true: any blocker,
 // for shadow rays). A ring is a cloud of particles seen as a translucent disc: the ray goes
 // through it with the probability that its opacity leaves, so camera, bounces and shadow rays
@@ -192,7 +148,7 @@ fn trace(o: vec3<f32>, d: vec3<f32>, t_max: f32, any_hit: bool) -> Hit {
         var h = trace_tris(start, d, t_max - base, any_hit);
         let nearer = trace_bodies(start, d, h.t);
         if nearer.body != NO_BODY {
-            h = Hit(nearer.t, 0xffffffffu, nearer.body, nearer.part);
+            h = Hit(nearer.t, 0xffffffffu, nearer.body, nearer.part, 0u);
             if nearer.part == 1u && k < 7u {
                 let b = bodies[nearer.body];
                 use_body(b);
@@ -205,7 +161,7 @@ fn trace(o: vec3<f32>, d: vec3<f32>, t_max: f32, any_hit: bool) -> Hit {
         h.t = h.t + base;
         return h;
     }
-    return Hit(t_max, 0xffffffffu, NO_BODY, 0u);
+    return Hit(t_max, 0xffffffffu, NO_BODY, 0u, 0u);
 }
 
 fn frame(n: vec3<f32>) -> mat3x3<f32> {
@@ -538,7 +494,7 @@ fn radiance(o_in: vec3<f32>, d_in: vec3<f32>) -> vec3<f32> {
                 lay = planet_layers(b, ng, x);
             }
         } else {
-            let tri = tris[hit.tri];
+            let tri = world_tri(hit.inst, hit.tri);
             let m = materials[u32(tri.v0.w)];
             ng = normalize(cross(tri.e1.xyz, tri.e2.xyz));
             if dot(ng, d) > 0.0 {
