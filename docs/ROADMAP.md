@@ -66,7 +66,8 @@ Phases marquées *(ajoutée)* : détail non précisé dans le prompt initial, à
 - [x] **P6.5** Passes de rendu (beauty, depth, normal, emission, ID, AO). DoD : passes exportables. *(ADR-0044 ; `Pass` + `ExportOptions::pass`, pipelines `aov.rs` / `shaders/aov.wgsl`, profondeur PNG 16 bits logarithmique, ID sur 24 bits, un fichier par passe cochée dans « Exporter l'image… »)* — **Step 6 terminé**
 
 ## Step 7 — Path tracer (`step-7-pathtracer`)
-- [ ] **P7.1** Tracer progressif minimal (BVH, PBR). DoD : image de référence converge ; tuiles (pas de TDR).
+- [x] **P7.1** Tracer progressif minimal (BVH, PBR). DoD : image de référence converge ; tuiles (pas de TDR). *(ADR-0045 ; `bvh.rs` (SAH à casiers, relatif à la caméra), `tracer.rs` (`PathTracer` / `Render`, un pas = un échantillon d'une tuile, GPU attendu à chaque pas), `shaders/pathtrace.wgsl` (GGX + Lambert, soleil / point / surface avec rayons d'ombre) ; pas encore d'interface : P7.7)*
+  - [ ] *(suite P7.1, à placer)* Compensation de diffusion multiple du lobe GGX (Kulla-Conty) ; vernis, couches de coque, cartes d'émission, planètes / étoiles / anneaux et instances dans le traceur ; BVH à deux niveaux pour les villes.
 - [ ] **P7.2** Émissifs + éclairage environnement. DoD : nébuleuse éclaire la scène.
 - [ ] **P7.3** Volumétrie / atmosphère. DoD : haze/brouillard physiquement plausibles.
 - [ ] **P7.4** Débruitage (OIDN + filtre à-trous de secours). DoD : bruit réduit, albedo/normal utilisés.

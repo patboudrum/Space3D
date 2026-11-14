@@ -9,3 +9,15 @@ license.workspace = true
 
 [lints]
 workspace = true
+
+[dependencies]
+space3d-mesh = { path = "../space3d-mesh" }
+space3d-spacekit = { path = "../space3d-spacekit" }
+glam.workspace = true
+wgpu.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+pollster.workspace = true
+png.workspace = true

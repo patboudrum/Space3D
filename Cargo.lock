@@ -2714,6 +2714,16 @@ dependencies = [
 [[package]]
 name = "space3d-pathtracer"
 version = "0.0.1"
+dependencies = [
+ "glam",
+ "png",
+ "pollster",
+ "space3d-mesh",
+ "space3d-spacekit",
+ "thiserror 2.0.21",
+ "tracing",
+ "wgpu",
+]
 
 [[package]]
 name = "space3d-platform"

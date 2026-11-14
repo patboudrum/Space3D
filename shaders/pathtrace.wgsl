@@ -1,0 +1,420 @@
+// Progressive path tracer: one sample per pixel of one tile per dispatch, added to an
+// accumulation buffer (xyz = sum of radiance, w = number of samples).
+//
+// Conventions follow the viewport so both renderers agree: a light's colour is a Lambert
+// radiance (no 1/pi), so the irradiance it brings is `PI * radiance`; the sky's radiance is what
+// a diffuse white surface shows; emission is the radiance leaving the surface.
+
+const PI: f32 = 3.14159265;
+const MAX_STACK: u32 = 64u;
+const MAX_BOUNCES: u32 = 8u;
+
+struct Node {
+    lo: vec3<f32>,
+    first: u32,
+    hi: vec3<f32>,
+    count: u32,
+}
+
+struct Tri {
+    v0: vec4<f32>, // xyz = corner, w = material index (as a float)
+    e1: vec4<f32>,
+    e2: vec4<f32>,
+}
+
+struct Material {
+    base: vec4<f32>,     // rgb = base colour, w = metallic
+    emission: vec4<f32>, // rgb = emitted radiance, w = roughness
+    extra: vec4<f32>,    // x = specular
+}
+
+struct Light {
+    place: vec4<f32>,    // sun: xyz = direction towards it; else position; w = kind (0 sun, 1 point, 2 area)
+    radiance: vec4<f32>, // rgb = colour times intensity, w = size (sun: diameter in degrees)
+    shine: vec4<f32>,    // xyz = shine axis, w = area height
+    width: vec4<f32>,    // xyz = area width axis
+}
+
+struct Params {
+    right: vec4<f32>,   // xyz = right, w = tan(fov / 2) * aspect
+    up: vec4<f32>,      // xyz = up, w = tan(fov / 2)
+    forward: vec4<f32>,
+    sky: vec4<f32>,
+    tile: vec4<u32>,    // x, y, width, height of the tile in pixels
+    image: vec4<u32>,   // width, height, sample index, seed
+    limits: vec4<u32>,  // x = bounces, y = light count, z = node count
+}
+
+@group(0) @binding(0) var<uniform> p: Params;
+@group(0) @binding(1) var<storage, read> nodes: array<Node>;
+@group(0) @binding(2) var<storage, read> tris: array<Tri>;
+@group(0) @binding(3) var<storage, read> materials: array<Material>;
+@group(0) @binding(4) var<storage, read> lights: array<Light>;
+@group(0) @binding(5) var<storage, read_write> accum: array<vec4<f32>>;
+
+var<private> rng: u32;
+
+fn pcg(v: u32) -> u32 {
+    let s = v * 747796405u + 2891336453u;
+    let w = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u;
+    return (w >> 22u) ^ w;
+}
+
+fn rnd() -> f32 {
+    rng = pcg(rng);
+    return f32(rng >> 8u) * (1.0 / 16777216.0);
+}
+
+fn finite3(c: vec3<f32>) -> bool {
+    let b = bitcast<vec3<u32>>(c);
+    let e = b & vec3<u32>(0x7f800000u);
+    return all(e != vec3<u32>(0x7f800000u));
+}
+
+fn luma(c: vec3<f32>) -> f32 {
+    return dot(c, vec3<f32>(0.2126, 0.7152, 0.0722));
+}
+
+// ---- Geometry ---------------------------------------------------------------------------
+
+struct Hit {
+    t: f32,
+    tri: u32,
+}
+
+fn safe_dir(d: vec3<f32>) -> vec3<f32> {
+    // Keep components off zero so the slab test never multiplies 0 by infinity.
+    let s = select(vec3<f32>(-1.0), vec3<f32>(1.0), d >= vec3<f32>(0.0));
+    return select(d, s * 1e-20, abs(d) < vec3<f32>(1e-20));
+}
+
+fn hit_box(n: Node, o: vec3<f32>, inv: vec3<f32>, t_max: f32) -> bool {
+    let a = (n.lo - o) * inv;
+    let b = (n.hi - o) * inv;
+    let t0 = max(max(min(a.x, b.x), max(min(a.y, b.y), min(a.z, b.z))), 0.0);
+    let t1 = min(t_max, min(max(a.x, b.x), min(max(a.y, b.y), max(a.z, b.z))));
+    return t0 <= t1;
+}
+
+// Moller-Trumbore, both sides; -1 when missed.
+fn hit_tri(t: Tri, o: vec3<f32>, d: vec3<f32>) -> f32 {
+    let pv = cross(d, t.e2.xyz);
+    let det = dot(t.e1.xyz, pv);
+    if abs(det) < 1e-12 {
+        return -1.0;
+    }
+    let s = (o - t.v0.xyz) / det;
+    let u = dot(s, pv);
+    let q = cross(s, t.e1.xyz);
+    let w = dot(d, q);
+    if u < 0.0 || w < 0.0 || u + w > 1.0 {
+        return -1.0;
+    }
+    return dot(t.e2.xyz, q);
+}
+
+// Nearest hit (any_hit = true: the first one found, for shadow rays).
+fn trace(o: vec3<f32>, d: vec3<f32>, t_max: f32, any_hit: bool) -> Hit {
+    var best = Hit(t_max, 0xffffffffu);
+    if p.limits.z == 0u {
+        return best;
+    }
+    let inv = 1.0 / safe_dir(d);
+    var stack: array<u32, MAX_STACK>;
+    var top = 1u;
+    stack[0] = 0u;
+    while top > 0u {
+        top = top - 1u;
+        let i = stack[top];
+        let n = nodes[i];
+        if !hit_box(n, o, inv, best.t) {
+            continue;
+        }
+        if n.count == 0u {
+            // Visit the nearer child first.
+            let l = nodes[i + 1u];
+            let r = nodes[n.first];
+            let cl = 0.5 * (l.lo + l.hi) - o;
+            let cr = 0.5 * (r.lo + r.hi) - o;
+            if dot(cl, cl) < dot(cr, cr) {
+                stack[top] = n.first;
+                stack[top + 1u] = i + 1u;
+            } else {
+                stack[top] = i + 1u;
+                stack[top + 1u] = n.first;
+            }
+            top = min(top + 2u, MAX_STACK - 1u);
+            continue;
+        }
+        for (var k = n.first; k < n.first + n.count; k = k + 1u) {
+            let t = hit_tri(tris[k], o, d);
+            if t > 1e-6 && t < best.t {
+                best = Hit(t, k);
+                if any_hit {
+                    return best;
+                }
+            }
+        }
+    }
+    return best;
+}
+
+fn frame(n: vec3<f32>) -> mat3x3<f32> {
+    let s = select(-1.0, 1.0, n.z >= 0.0);
+    let a = -1.0 / (s + n.z);
+    let b = n.x * n.y * a;
+    let t = vec3<f32>(1.0 + s * n.x * n.x * a, s * b, -s * n.x);
+    let bt = vec3<f32>(b, s + n.y * n.y * a, -n.y);
+    return mat3x3<f32>(t, bt, n);
+}
+
+// ---- Surface ----------------------------------------------------------------------------
+
+fn d_ggx(ndh: f32, alpha: f32) -> f32 {
+    let a2 = alpha * alpha;
+    let d = ndh * ndh * (a2 - 1.0) + 1.0;
+    return a2 / (PI * d * d);
+}
+
+// Height-correlated Smith visibility, already divided by 4 * n.l * n.v.
+fn v_smith(ndl: f32, ndv: f32, alpha: f32) -> f32 {
+    let a2 = alpha * alpha;
+    let gv = ndl * sqrt(ndv * ndv * (1.0 - a2) + a2);
+    let gl = ndv * sqrt(ndl * ndl * (1.0 - a2) + a2);
+    return 0.5 / max(gv + gl, 1e-4);
+}
+
+fn fresnel(f0: vec3<f32>, vdh: f32) -> vec3<f32> {
+    return f0 + (vec3<f32>(1.0) - f0) * pow(1.0 - vdh, 5.0);
+}
+
+fn lambda_smith(x: f32, alpha: f32) -> f32 {
+    let a2 = alpha * alpha;
+    return 0.5 * (sqrt(1.0 + a2 * (1.0 - x * x) / max(x * x, 1e-6)) - 1.0);
+}
+
+// Split-sum environment BRDF, analytic fit (Karis), as in the viewport.
+fn env_brdf(ndv: f32, roughness: f32) -> vec2<f32> {
+    let c0 = vec4<f32>(-1.0, -0.0275, -0.572, 0.022);
+    let c1 = vec4<f32>(1.0, 0.0425, 1.04, -0.04);
+    let r = roughness * c0 + c1;
+    let a004 = min(r.x * r.x, exp2(-9.28 * ndv)) * r.x + r.y;
+    return vec2<f32>(-1.04, 1.04) * a004 + r.zw;
+}
+
+struct Surface {
+    f0: vec3<f32>,
+    diffuse: vec3<f32>, // weight of the Lambert lobe, already dimmed by the specular reflectance
+    spec_albedo: vec3<f32>,
+    alpha: f32,
+    roughness: f32,
+}
+
+fn surface(m: Material, ndv: f32) -> Surface {
+    let roughness = clamp(m.emission.w, 0.05, 1.0);
+    let f0 = mix(vec3<f32>(0.08 * m.extra.x), m.base.rgb, m.base.w);
+    let eb = env_brdf(ndv, roughness);
+    let spec_albedo = clamp(f0 * eb.x + eb.y, vec3<f32>(0.0), vec3<f32>(1.0));
+    let diffuse = m.base.rgb * (1.0 - m.base.w) * (vec3<f32>(1.0) - spec_albedo);
+    return Surface(f0, diffuse, spec_albedo, roughness * roughness, roughness);
+}
+
+// The BRDF (without the cosine) for the light direction `l`.
+fn brdf(s: Surface, n: vec3<f32>, v: vec3<f32>, l: vec3<f32>) -> vec3<f32> {
+    let ndl = max(dot(n, l), 0.0);
+    let ndv = max(dot(n, v), 1e-3);
+    let h = normalize(l + v);
+    let ndh = max(dot(n, h), 0.0);
+    let vdh = max(dot(v, h), 0.0);
+    return s.diffuse / PI + d_ggx(ndh, s.alpha) * v_smith(ndl, ndv, s.alpha) * fresnel(s.f0, vdh);
+}
+
+// ---- Lights -----------------------------------------------------------------------------
+
+// Direct light from every light at `x` (one shadow ray each), for the BRDF `s`.
+fn direct(s: Surface, x: vec3<f32>, n: vec3<f32>, v: vec3<f32>) -> vec3<f32> {
+    var total = vec3<f32>(0.0);
+    for (var i = 0u; i < p.limits.y; i = i + 1u) {
+        let light = lights[i];
+        let kind = light.place.w;
+        var l: vec3<f32>;
+        var e: vec3<f32>;      // what multiplies BRDF * cosine
+        var reach = 1e30;
+        if kind < 0.5 {
+            // Sun: a cone of the given apparent diameter; its irradiance is PI * radiance.
+            let cos_max = cos(radians(light.radiance.w) * 0.5);
+            let cz = 1.0 - rnd() * (1.0 - cos_max);
+            let sz = sqrt(max(1.0 - cz * cz, 0.0));
+            let phi = 2.0 * PI * rnd();
+            l = frame(normalize(light.place.xyz)) * vec3<f32>(sz * cos(phi), sz * sin(phi), cz);
+            e = PI * light.radiance.rgb;
+        } else if kind < 1.5 {
+            // Point light: a ball; its surface radiance is radiance / r^2.
+            let to = light.place.xyz - x;
+            let dist = length(to);
+            let r = max(light.radiance.w, 0.01);
+            if dist <= r {
+                continue;
+            }
+            let cos_max = sqrt(max(1.0 - (r * r) / (dist * dist), 0.0));
+            let cz = 1.0 - rnd() * (1.0 - cos_max);
+            let sz = sqrt(max(1.0 - cz * cz, 0.0));
+            let phi = 2.0 * PI * rnd();
+            l = frame(to / dist) * vec3<f32>(sz * cos(phi), sz * sin(phi), cz);
+            e = light.radiance.rgb / (r * r) * (2.0 * PI * (1.0 - cos_max));
+            reach = (dist - r) * 0.999;
+        } else {
+            // Area light: one-sided rectangle, a point chosen uniformly on it.
+            let shine = light.shine.xyz;
+            let wx = light.width.xyz;
+            let wy = cross(-shine, wx);
+            let pos = light.place.xyz
+                + wx * (rnd() - 0.5) * light.radiance.w
+                + wy * (rnd() - 0.5) * light.shine.w;
+            let to = pos - x;
+            let dist = length(to);
+            l = to / max(dist, 1e-6);
+            let cos_e = dot(shine, -l);
+            if cos_e <= 0.0 {
+                continue;
+            }
+            e = PI * light.radiance.rgb * cos_e / max(dist * dist, 1e-6);
+            reach = dist * 0.999;
+        }
+        let ndl = dot(n, l);
+        if ndl <= 0.0 {
+            continue;
+        }
+        let eps = 2e-5 * (1.0 + length(x));
+        if trace(x + n * eps, l, reach, true).tri != 0xffffffffu {
+            continue;
+        }
+        total = total + brdf(s, n, v, l) * ndl * e;
+    }
+    return total;
+}
+
+// ---- Path -------------------------------------------------------------------------------
+
+struct Bounce {
+    dir: vec3<f32>,
+    weight: vec3<f32>, // BRDF * cosine / pdf, including the lobe choice; zero = absorbed
+}
+
+// Picks the Lambert or the GGX lobe and samples it.
+fn bounce(s: Surface, n: vec3<f32>, v: vec3<f32>) -> Bounce {
+    let ls = luma(s.spec_albedo);
+    let ld = luma(s.diffuse);
+    if ls + ld <= 1e-6 {
+        return Bounce(n, vec3<f32>(0.0));
+    }
+    var p_spec = ls / (ls + ld);
+    if ls > 0.0 && ld > 0.0 {
+        p_spec = clamp(p_spec, 0.1, 0.9);
+    }
+    let tbn = frame(n);
+    if rnd() >= p_spec {
+        // Cosine-weighted hemisphere: BRDF * cosine / pdf = diffuse weight.
+        let r = sqrt(rnd());
+        let phi = 2.0 * PI * rnd();
+        let local = vec3<f32>(r * cos(phi), r * sin(phi), sqrt(max(1.0 - r * r, 0.0)));
+        return Bounce(tbn * local, s.diffuse / (1.0 - p_spec));
+    }
+    // Visible-normal sampling of GGX (Heitz 2018).
+    let vl = transpose(tbn) * v;
+    let vh = normalize(vec3<f32>(s.alpha * vl.x, s.alpha * vl.y, vl.z));
+    let lensq = vh.x * vh.x + vh.y * vh.y;
+    var t1v = vec3<f32>(1.0, 0.0, 0.0);
+    if lensq > 0.0 {
+        t1v = vec3<f32>(-vh.y, vh.x, 0.0) / sqrt(lensq);
+    }
+    let t2v = cross(vh, t1v);
+    let r = sqrt(rnd());
+    let phi = 2.0 * PI * rnd();
+    let a = r * cos(phi);
+    let k = 0.5 * (1.0 + vh.z);
+    let b = (1.0 - k) * sqrt(max(1.0 - a * a, 0.0)) + k * r * sin(phi);
+    let nh = a * t1v + b * t2v + sqrt(max(1.0 - a * a - b * b, 0.0)) * vh;
+    let hl = normalize(vec3<f32>(s.alpha * nh.x, s.alpha * nh.y, max(nh.z, 0.0)));
+    let h = tbn * hl;
+    let l = reflect(-v, h);
+    let ndl = dot(n, l);
+    let ndv = max(dot(n, v), 1e-3);
+    if ndl <= 0.0 {
+        return Bounce(n, vec3<f32>(0.0));
+    }
+    let vdh = max(dot(v, h), 0.0);
+    let lv = lambda_smith(ndv, s.alpha);
+    let ll = lambda_smith(ndl, s.alpha);
+    let g = (1.0 + lv) / (1.0 + lv + ll); // G2 / G1
+    return Bounce(l, fresnel(s.f0, vdh) * g / p_spec);
+}
+
+fn radiance(o_in: vec3<f32>, d_in: vec3<f32>) -> vec3<f32> {
+    var o = o_in;
+    var d = d_in;
+    var through = vec3<f32>(1.0);
+    var sum = vec3<f32>(0.0);
+    for (var depth = 0u; depth <= p.limits.x; depth = depth + 1u) {
+        let hit = trace(o, d, 1e30, false);
+        if hit.tri == 0xffffffffu {
+            sum = sum + through * p.sky.rgb;
+            break;
+        }
+        let tri = tris[hit.tri];
+        let m = materials[u32(tri.v0.w)];
+        var n = normalize(cross(tri.e1.xyz, tri.e2.xyz));
+        if dot(n, d) > 0.0 {
+            n = -n;
+        }
+        let x = o + d * hit.t;
+        sum = sum + through * m.emission.rgb;
+        let v = -d;
+        let s = surface(m, max(dot(n, v), 1e-3));
+        sum = sum + through * direct(s, x, n, v);
+        if depth == p.limits.x {
+            break;
+        }
+        let b = bounce(s, n, v);
+        through = through * b.weight;
+        let peak = max(through.x, max(through.y, through.z));
+        if peak <= 1e-4 {
+            break;
+        }
+        if depth >= 3u {
+            let q = clamp(peak, 0.05, 1.0);
+            if rnd() > q {
+                break;
+            }
+            through = through / q;
+        }
+        o = x + n * 2e-5 * (1.0 + length(x));
+        d = b.dir;
+    }
+    return sum;
+}
+
+@compute @workgroup_size(8, 8)
+fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
+    if gid.x >= p.tile.z || gid.y >= p.tile.w {
+        return;
+    }
+    let px = p.tile.x + gid.x;
+    let py = p.tile.y + gid.y;
+    let width = p.image.x;
+    // Seeded by pixel, sample and seed only: the picture does not depend on the tiling.
+    rng = pcg(pcg(px + py * width) ^ pcg(p.image.z * 0x9e3779b9u + p.image.w));
+    let jx = rnd();
+    let jy = rnd();
+    let ndc = vec2<f32>(
+        (f32(px) + jx) / f32(width) * 2.0 - 1.0,
+        1.0 - (f32(py) + jy) / f32(p.image.y) * 2.0,
+    );
+    let dir = normalize(p.forward.xyz + p.right.xyz * (ndc.x * p.right.w) + p.up.xyz * (ndc.y * p.up.w));
+    var c = radiance(vec3<f32>(0.0), dir);
+    if !finite3(c) {
+        c = vec3<f32>(0.0);
+    }
+    let i = py * width + px;
+    accum[i] = accum[i] + vec4<f32>(c, 1.0);
+}

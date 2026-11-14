@@ -32,7 +32,7 @@ Générateurs (seed+params) ─► Mesh ─► Scene (core, undo/redo) ─► Re
 `space3d-ui` pilote la scène uniquement par **commandes** (undo/redo partout). Les tâches longues (génération, path tracing, export) tournent hors du thread UI avec progression + annulation.
 
 ## Dépendances autorisées (sens unique)
-`app → ui → {core, render, pathtracer, compositor, gen, spacekit, io, i18n, platform}` ; `core → mesh, gen, spacekit` (nœuds de maillage, picking, recette des objets générés, monde de la scène) ; `gen → mesh, spacekit` ; `spacekit → (rien pour l'instant)` ; `render → mesh, spacekit, platform` ; `pathtracer → core, mesh, platform` ; `compositor → render (passes)` ; aucune crate du cœur ne dépend de `ui` ni de `app`.
+`app → ui → {core, render, pathtracer, compositor, gen, spacekit, io, i18n, platform}` ; `core → mesh, gen, spacekit` (nœuds de maillage, picking, recette des objets générés, monde de la scène) ; `gen → mesh, spacekit` ; `spacekit → (rien pour l'instant)` ; `render → mesh, spacekit, platform` ; `pathtracer → mesh, spacekit` (la scène arrive convertie en `PtScene`, ADR-0045) ; `compositor → render (passes)` ; aucune crate du cœur ne dépend de `ui` ni de `app`.
 
 **Scène 3D et édition (ADR-0010)** : l'app construit la liste d'objets (`SceneObject` fournie par le shell) puis la donne au renderer (`DrawObject`) ; l'UI reçoit la caméra (`ViewportView`) pour le picking (`space3d_core::pick`) et dessiner les gizmos. Un glisser n'est qu'un aperçu : une seule commande est enregistrée au relâchement.
 
