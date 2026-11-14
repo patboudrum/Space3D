@@ -1197,3 +1197,21 @@ Une planète du traceur était une sphère de rayon « longueur de la première 
 - **Non couvert** : le terminateur du halo d'un ellipsoïde (normale de l'ellipsoïde remplacée par la direction radiale : aucun test ne l'attrape).
 - **Écart avec le viewport** : le viewport dessine toujours une sphère de rayon « première colonne » (`sphere.wgsl`) : un nœud étiré n'y paraît pas ellipsoïdal. À placer au ROADMAP (impostor d'ellipsoïde).
 - Le coût d'un rayon contre une planète passe de ~10 à ~25 opérations (deux produits en plus, une division).
+
+## ADR-0056 — Étoiles du ciel vues par la caméra dans le traceur (suite de P7.1d)
+- **Date** : 2026-11-14
+- **Statut** : Accepté (aucune dépendance ajoutée ; format de projet inchangé)
+
+### Contexte
+Le viewport dessine un champ d'étoiles procédural (`sky.wgsl` : `star_layer`, deux couches) ; le traceur ne montrait que la nébuleuse (ADR-0046) : le ciel d'une image tracée était vide là où le viewport était étoilé.
+
+### Décision
+- **Même ciel que le viewport** : `star_layer` est porté dans `pathtrace_env.wgsl` à l'identique (cellules d'une grille 3D, une étoile par cellule, mêmes hachages, teinte, éclat, couches 70 / 24, graine = `seed_offset`), `env_radiance` l'ajoute à la nébuleuse. `WorldParams::star_density` / `star_brightness` voyagent dans les voies `w` libres des deux premières couleurs de la palette (`env::params`) : pas de nouveau tampon (le tracé est à la limite de 8 tampons de stockage).
+- **Taille du point** : le viewport la prend aux dérivées d'écran (`|dpdx| + |dpdy|` = 2 pixels). Le traceur n'en a pas : l'empreinte vient de la caméra, `4 · échelle · tan(fov / 2) / hauteur`. Comme le viewport, une étoile garde donc une taille **fixe en pixels** (≈ 2 pixels de large) quelle que soit la résolution ; l'anticrénelage vient de la moyenne des échantillons décalés. Comme dans le viewport aussi, la lueur est coupée là où sa cellule finit (gênant seulement quand l'empreinte est une bonne part d'une cellule, soit un très faible nombre de pixels pour le champ).
+- **Vues par la caméra seulement** : les étoiles n'éclairent rien (`lighting` = faux) : trop petites et trop faibles pour compter, et les échantillonner n'ajouterait que du bruit. Conséquence : elles ne se voient pas dans un reflet de miroir (un rebond compte comme éclairage). Ce qui passe devant (corps, maillage, halo d'atmosphère, brouillard) les cache ou les atténue sans code de plus : elles sont ajoutées à la radiance du ciel, après `through`.
+- **Hors périmètre** : étoiles dans les reflets, éclat de lentille (compositing), étoiles colorées par des `StarParams` de la scène (ce sont des corps, ADR-0050).
+
+### Conséquences
+- **Vérifié** (`tests/stars.rs`, `llvmpipe`) : une étoile isolée choisie par un **port CPU** de la disposition des cellules (hachage, teinte, éclat) a le **flux** `éclat · teinte · π · (2 · 0,9)²` (±5 %, trois canaux) et se trouve au centre ; la taille en pixels ne dépend pas de la résolution (±4 %) ; l'éclat ×2 double le flux, densité ou éclat 0 = ciel noir exact ; même graine = même image bit à bit, autre graine = autre ciel ; **un sol sous un ciel d'étoiles de densité 1 et d'éclat 4 reste noir** ; une boule noire cache les étoiles. **Mutations** : empreinte de pixel ÷ 2 (test de flux), étoiles comptées comme éclairage (sol éclairé, boule trouée).
+- `tests/lighting.rs` : le test « la caméra voit la nébuleuse comme le viewport » met `star_density: 0` (il compare la nébuleuse seule).
+- Coût : deux couches de hachage par rayon qui quitte la scène (≈ 10 hachages), nul si densité ou éclat valent 0 ou sans monde.

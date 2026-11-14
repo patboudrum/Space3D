@@ -194,7 +194,11 @@ fn the_nebula_gives_the_scene_its_own_colours_and_a_dark_world_does_not() {
 #[test]
 fn the_camera_sees_the_nebula_as_the_viewport_paints_it() {
     let Some(gpu) = device() else { return };
-    let world = bright_world(0.5);
+    // Stars are checked in `stars.rs`: here the sky is the nebula alone.
+    let world = WorldParams {
+        star_density: 0.0,
+        ..bright_world(0.5)
+    };
     let scene = PtScene {
         world: Some(world),
         ..PtScene::default()

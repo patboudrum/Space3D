@@ -35,12 +35,46 @@ fn nebula(dir: vec3<f32>) -> vec3<f32> {
     return colour * (p.env1.x * (cloud * 0.6 + p.env1.z * core));
 }
 
-// Radiance of the sky along `dir`. The camera sees the nebula as it looks; what it lights the
-// scene with is scaled by the world's light intensity.
+// One layer of stars, laid out exactly like `star_layer` in `sky.wgsl` (same cells, hash and
+// look), but the size of a pixel comes from the camera instead of screen derivatives: the
+// viewport's `|dpdx| + |dpdy|` is twice the angle one pixel spans, times `scale`. The shader
+// averages the jittered samples of a pixel, so the glow is anti-aliased by the accumulation.
+fn star_layer(dir: vec3<f32>, scale: f32, salt: i32, size: f32) -> vec3<f32> {
+    let pt = dir * scale;
+    let cell = vec3<i32>(floor(pt));
+    let key = cell + vec3<i32>(p.env0.xyz * 1000.0) + vec3<i32>(salt * 7919, salt * 104729, salt * 1299709);
+    if unit(hash3(key)) > p.pal0.w * 0.5 {
+        return vec3<f32>(0.0);
+    }
+    let q = vec3<f32>(cell) + 0.15 + 0.7 * vec3<f32>(
+        unit(hash3(key + vec3<i32>(11, 0, 0))),
+        unit(hash3(key + vec3<i32>(0, 13, 0))),
+        unit(hash3(key + vec3<i32>(0, 0, 17))),
+    );
+    let star = normalize(q) * scale;
+    let inside = fract(star);
+    if any(vec3<i32>(floor(star)) != cell) || any(inside < vec3<f32>(0.12)) || any(inside > vec3<f32>(0.88)) {
+        return vec3<f32>(0.0);
+    }
+    let pixel = 4.0 * scale * p.up.w / f32(p.image.y);
+    let radius = max(pixel * size, 1e-5);
+    let d = length(star - pt) / radius;
+    let power = unit(hash3(key + vec3<i32>(3, 5, 9)));
+    let brightness = (0.15 + 4.0 * power * power * power) * p.pal1.w;
+    let tint = mix(vec3<f32>(1.0, 0.75, 0.55), vec3<f32>(0.65, 0.8, 1.0), unit(hash3(key + vec3<i32>(21, 4, 2))));
+    return tint * brightness * exp(-d * d);
+}
+
+// Radiance of the sky along `dir`. The camera sees the nebula as it looks and the stars; what
+// the nebula lights the scene with is scaled by the world's light intensity, the stars light
+// nothing (they are too faint and too small to matter, and sampling them would be all noise).
 fn env_radiance(dir: vec3<f32>, lighting: bool) -> vec3<f32> {
     var c = p.sky.rgb;
     if p.env1.x > 0.0 {
         c += nebula(dir) * select(1.0, p.env0.w, lighting);
+    }
+    if !lighting && p.pal0.w > 0.0 && p.pal1.w > 0.0 {
+        c += star_layer(dir, 70.0, 0, 0.9) + star_layer(dir, 24.0, 1, 1.3);
     }
     return c;
 }

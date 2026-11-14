@@ -25,8 +25,9 @@ fn lit_world(scene: &PtScene) -> Option<&space3d_spacekit::WorldParams> {
         .filter(|w| w.validate().is_ok() && w.nebula_amount > 0.0 && w.light_intensity > 0.0)
 }
 
-/// Five `vec4` for the shader: seed offset + light gain, nebula (amount, scale, glow), palette.
-/// Amount 0 switches the nebula off.
+/// Five `vec4` for the shader: seed offset + light gain, nebula (amount, scale, glow), palette
+/// (the spare lanes of its first two colours carry the star density and brightness). Amount 0
+/// switches the nebula off, density or brightness 0 the stars.
 pub(crate) fn params(scene: &PtScene) -> [f32; 20] {
     let Some(w) = scene.world.as_ref().filter(|w| w.validate().is_ok()) else {
         return [0.0; 20];
@@ -37,8 +38,8 @@ pub(crate) fn params(scene: &PtScene) -> [f32; 20] {
     let rows = [
         [ox, oy, oz, w.light_intensity],
         [w.nebula_amount, w.nebula_scale, w.nebula_glow, 0.0],
-        [a[0], a[1], a[2], 0.0],
-        [b[0], b[1], b[2], 0.0],
+        [a[0], a[1], a[2], w.star_density],
+        [b[0], b[1], b[2], w.star_brightness],
         [c[0], c[1], c[2], 0.0],
     ];
     for (i, row) in rows.iter().enumerate() {
