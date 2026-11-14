@@ -268,7 +268,7 @@ fn direct_star(s: Surface, x: vec3<f32>, n: vec3<f32>, v: vec3<f32>) -> vec3<f32
         let le = star_emit(b, normalize(x + l * t - b.centre.xyz), l);
         let pl = 1.0 / cone.y;
         let pb = sample_pdf(s, n, v, l);
-        total = total + scatter(s, n, v, l) * le * seen * (pl / (pl * pl + pb * pb));
+        total = total + scatter(s, n, v, l) * le * (seen * air_transmit(x, l, t * 0.999)) * (pl / (pl * pl + pb * pb));
     }
     return total;
 }

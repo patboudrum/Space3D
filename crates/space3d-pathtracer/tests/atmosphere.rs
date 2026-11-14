@@ -73,7 +73,7 @@ fn camera_at(eye: DVec3, target: DVec3) -> PtCamera {
 /// The model of the shader by numerical integration: light scattered towards the eye along the
 /// ray from `eye` along `d` (cut by the unit planet when it is hit) and the share let through.
 /// `to_light` points to the light, `key` is its Lambert radiance (before the halo's boost of 1.3).
-fn halo(eye: DVec3, d: DVec3, to_light: DVec3, key: f64, atmosphere: f32) -> ([f64; 3], f64) {
+fn halo(eye: DVec3, d: DVec3, to_light: DVec3, key: f64, atmosphere: f32) -> ([f64; 3], [f64; 3]) {
     halo_with(eye, d, to_light, key, atmosphere, MIE_SHARE)
 }
 
@@ -84,13 +84,13 @@ fn halo_with(
     key: f64,
     atmosphere: f32,
     mie_share: f64,
-) -> ([f64; 3], f64) {
+) -> ([f64; 3], [f64; 3]) {
     let shell = f64::from(atmosphere_shell(atmosphere));
     let b = -eye.dot(d);
     let q = eye + d * b;
     let disc = shell * shell - q.length_squared();
     if disc <= 0.0 {
-        return ([0.0; 3], 1.0);
+        return ([0.0; 3], [1.0; 3]);
     }
     let (t0, mut t1) = ((b - disc.sqrt()).max(0.0), b + disc.sqrt());
     let planet = 1.0 - q.length_squared();
@@ -98,7 +98,7 @@ fn halo_with(
         t1 = t1.min(b - planet.sqrt());
     }
     if t1 <= t0 {
-        return ([0.0; 3], 1.0);
+        return ([0.0; 3], [1.0; 3]);
     }
     let thickness = shell - 1.0;
     let (c, g) = (d.dot(to_light), 0.76f64);
@@ -106,7 +106,9 @@ fn halo_with(
     let phase_m = (1.0 - g * g) / (1.0 + g * g - 2.0 * g * c).powf(1.5);
     let steps = 1000;
     let ds = (t1 - t0) / f64::from(steps);
-    let (mut light, mut trans) = ([0.0; 3], 1.0);
+    let (mut light, mut trans) = ([0.0; 3], [1.0; 3]);
+    // The extinction's colour: the tint's hue at its mean level (blue goes first).
+    let mean = COLOUR.iter().map(|&c| f64::from(c)).sum::<f64>() / 3.0;
     for i in 0..steps {
         let pos = eye + d * (t0 + (f64::from(i) + 0.5) * ds);
         let alt = ((pos.length() - 1.0) / thickness).clamp(0.0, 1.0);
@@ -120,9 +122,9 @@ fn halo_with(
         for k in 0..3 {
             let tint = f64::from(COLOUR[k]) * (1.0 - twilight * 0.55) + red[k] * twilight * 0.55;
             light[k] +=
-                key * 1.3 * lit * trans * (tint * phase_r * optical_r + phase_m * optical_m);
+                key * 1.3 * lit * trans[k] * (tint * phase_r * optical_r + phase_m * optical_m);
+            trans[k] *= (-(f64::from(COLOUR[k]) / mean * optical_r + optical_m)).exp();
         }
-        trans *= (-(optical_r + optical_m)).exp();
     }
     (light, trans)
 }
@@ -275,7 +277,7 @@ fn the_ground_is_seen_through_the_air() {
     };
     let bare = render(&gpu, &scene(0.0, -to_light), &camera, &opts);
     let air = render(&gpu, &scene(1.0, -to_light), &camera, &opts);
-    let (mut got, mut want) = (0.0, 0.0);
+    let (mut got, mut want) = ([0.0; 3], [0.0; 3]);
     for y in 0..H {
         for x in 0..W {
             let d = pixel_dir(&camera, x, y);
@@ -286,11 +288,20 @@ fn the_ground_is_seen_through_the_air() {
             }
             let (light, trans) = halo(camera.eye, d, to_light, 1.0, 1.0);
             let i = (y * W + x) as usize;
-            got += f64::from(air[i][1]);
-            want += f64::from(bare[i][1]) * trans + light[1];
+            for k in 0..3 {
+                got[k] += f64::from(air[i][k]);
+                want[k] += f64::from(bare[i][k]) * trans[k] + light[k];
+            }
         }
     }
-    assert_close("disc through the air", (got, want), 0.06);
+    // Per colour: the air takes the blue first, so the ground behind it turns warm.
+    for (k, name) in ["red", "green", "blue"].iter().enumerate() {
+        assert_close(
+            &format!("disc through the air ({name})"),
+            (got[k], want[k]),
+            0.06,
+        );
+    }
 }
 
 #[test]

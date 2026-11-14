@@ -1233,3 +1233,22 @@ Le halo marché (ADR-0054) recevait la lumière principale sans se demander si u
 ### Conséquences
 - **Vérifié** (`tests/eclipses.rs`, `llvmpipe`) : une grosse boule entre le soleil et la planète éteint le halo (< 2 %) ; une boule dont le bord rase l'équateur éteint la moitié nord (< 5 %) sans toucher le sud (3 %) ; un corps derrière la planète ou loin de l'axe de la lumière ne change rien (1 %) ; le bord de l'ombre s'étale sur ≤ 3 lignes pour un soleil ponctuel et sur ~12 lignes pour une étoile de rayon angulaire 0,05 (attendu ~14, tolérance 50 %). **Mutations** : éclipse retirée, pénombre ignorée, borne `t ≥ 0` et filtre de direction retirés ensemble (chacun seul est rattrapé par l'autre).
 - La surface et le halo se calculent différemment (rayon d'ombre tiré dans un cône / bord adouci analytique) : le bord de l'ombre sur le halo est lisse, celui sur le sol bruité puis moyenné ; ils s'accordent en moyenne, pas échantillon par échantillon.
+
+## ADR-0058 — Lumière du halo pour le sol : extinction chromatique et échantillonnage du ciel (suite de P7.1d)
+- **Date** : 2026-11-14
+- **Statut** : Accepté (aucune dépendance ajoutée ; format de projet inchangé)
+
+### Contexte
+Le halo (ADR-0054) ne s'ajoutait qu'à ce que voit un rayon : un sol dans l'air (un maillage posé sur une planète) ne recevait le ciel que par hasard, par les rebonds, et son soleil n'était ni atténué ni rougi par l'air qu'il traverse (pas de couchant). La transmittance du halo était grise.
+
+### Décision
+- **Extinction par couleur** : l'air éteint `teinte / moyenne(teinte) × optique_Rayleigh + optique_Mie` (la teinte de l'atmosphère, donc le bleu part le premier ; Mie reste neutre). Elle remplace la transmittance grise **partout** (`AtmoPass.trans` est un `vec3`) : ce qui se trouve derrière un halo (sol, étoiles, ciel) prend lui aussi la teinte chaude, comme la lumière qui arrive au sol, et NEE et rebonds restent cohérents.
+- **`air_transmit(x, l, reach)`** : part de la lumière d'une lampe, du soleil ou d'une étoile qui franchit les coques entre le point `x` et la lumière (même marche à 24 pas que le halo, sans diffusion : `atmosphere_march(…, scattering = false)`). Appliquée dans `direct` et `direct_star`.
+- **`direct_sky`** : pour un point de maillage dans une coque (`sky_of`), une direction tirée dans un mélange moitié sphère uniforme, moitié lobe de Mie autour de la lumière (`sky_sample`, `sky_pdf`), le halo marché le long de ce rayon jusqu'à ce qu'il rencontre (un `trace`), pondéré par l'heuristique de puissance **contre le rebond** qui aurait pu tirer la même direction : le halo trouvé par le rebond suivant est multiplié par `pb² / (pb² + ps²)` (`prev_sky`). Les deux estiment la même intégrale (halo × BRDF × cosinus).
+- **Périmètre** : `air_lit` est faux pour les corps (planète, anneau) : ils restent éclairés comme dans le viewport (leur ombrage connaît déjà leur atmosphère) et ne reçoivent ni filtre ni échantillonnage du ciel. Pas d'échantillonnage du ciel dans le brouillard (un événement de diffusion couperait le segment que mesure le rebond) ni sans lumière.
+
+### Conséquences
+- **Vérifié** (`tests/skylight.rs`, `llvmpipe`, sol de 100 % de diffusion mat sur une planète de rayon 50) contre un modèle CPU indépendant (400 pas, soleil dimmé + halo intégré sur l'hémisphère + air caméra → sol) : soleil à 60° (≤ 3 %), à 4° (≤ 7 % ; le biais est celui de la quadrature à 24 pas), à −3° (ciel seul) ; un sol au-dessus de la coque reste inchangé (2 %) ; le rapport rouge / bleu à 4° dépasse 1,5 fois celui à 60°. **Mutations** : MIS retiré (double comptage), échantillonnage retiré, `air_transmit` retiré, extinction grise : chacune fait échouer ≥ 2 tests. `tests/atmosphere.rs` vérifie désormais les trois canaux du « sol vu à travers l'air ».
+- Les planètes vues de l'espace ne changent pas d'aspect (seule la couleur de ce qui se voit à travers leur halo vire au chaud).
+- Coût : un `trace` et une marche de halo de plus par sommet de chemin dans l'air, plus une marche d'extinction par lumière. Non mesuré.
+- Limites : un sommet de chemin à la dernière profondeur échantillonne le ciel sans le rebond qui l'équilibre (comme `direct_star`) ; la direction de la lumière du ciel est celle du point, celle du halo celle du centre de la planète ; la lumière du soleil ne dépend pas de la planète éclipsée entre le sol et le soleil par un halo (seulement par son corps).

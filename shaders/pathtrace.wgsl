@@ -351,7 +351,7 @@ fn direct(s: Surface, x: vec3<f32>, n: vec3<f32>, v: vec3<f32>) -> vec3<f32> {
         if seen <= 0.0 {
             continue;
         }
-        total = total + scatter(s, n, v, l) * e * seen;
+        total = total + scatter(s, n, v, l) * e * (seen * air_transmit(x, l, reach));
     }
     return total;
 }
@@ -442,6 +442,8 @@ fn radiance(o_in: vec3<f32>, d_in: vec3<f32>) -> vec3<f32> {
     // Density with which the last bounce chose its direction (for weighing it against the
     // explicit light sampling); unused for the camera ray.
     var prev_pb = 0.0;
+    // The sky sampled from the last surface (for weighing the halo its bounce finds).
+    var prev_sky = Sky(false, vec3<f32>(0.0, 1.0, 0.0));
     // Length of the path so far: how wide a pixel's cone has grown (for the patterns' filtering).
     var travel = 0.0;
     let pixel = 2.0 * p.up.w / f32(p.image.y);
@@ -458,6 +460,7 @@ fn radiance(o_in: vec3<f32>, d_in: vec3<f32>) -> vec3<f32> {
                 let s = no_surface();
                 record_features(p.fog0.rgb, vec3<f32>(0.0));
                 in_medium = true;
+                air_lit = true;
                 sum = sum + through * (direct(s, x, vec3<f32>(0.0), -d)
                     + direct_env(s, x, vec3<f32>(0.0), -d)
                     + direct_emissive(s, x, vec3<f32>(0.0), -d) + direct_star(s, x, vec3<f32>(0.0), -d));
@@ -471,6 +474,7 @@ fn radiance(o_in: vec3<f32>, d_in: vec3<f32>) -> vec3<f32> {
                 }
                 let bent = hg_sample(d);
                 prev_pb = hg(dot(bent, d));
+                prev_sky.on = false;
                 d = bent;
                 o = x;
                 continue;
@@ -478,7 +482,12 @@ fn radiance(o_in: vec3<f32>, d_in: vec3<f32>) -> vec3<f32> {
         }
         // The planets' atmospheres along the segment: they add their halo and dim what lies beyond.
         let air = atmosphere_pass(o, d, select(hit.t, 1e30, escaped));
-        sum = sum + through * air.light;
+        var w_air = 1.0;
+        if depth > 0u && prev_sky.on {
+            let ps = sky_pdf(prev_sky, d);
+            w_air = prev_pb * prev_pb / (prev_pb * prev_pb + ps * ps);
+        }
+        sum = sum + through * air.light * w_air;
         through = through * air.trans;
         if escaped {
             var w = 1.0;
@@ -569,8 +578,10 @@ fn radiance(o_in: vec3<f32>, d_in: vec3<f32>) -> vec3<f32> {
             v = v - 2.0 * n * dot(n, v);
         }
         let s = surface(lay.pbr, max(dot(n, v), 1e-3));
+        air_lit = hit.body == NO_BODY;
+        prev_sky = sky_of(x);
         sum = sum + through * (direct(s, x, n, v) + direct_env(s, x, n, v) + direct_emissive(s, x, n, v)
-            + direct_star(s, x, n, v));
+            + direct_star(s, x, n, v) + direct_sky(s, x, n, v, prev_sky));
         if depth == p.limits.x {
             break;
         }

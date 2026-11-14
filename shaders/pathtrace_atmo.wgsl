@@ -10,6 +10,11 @@
 // the segment and the share of the light that survives it, to dim what lies beyond (the ground,
 // the stars, the sky). Another body that stands between a point of the air and the light puts
 // it in its shadow (an eclipse): see `eclipse`.
+//
+// The air also extinguishes the light that crosses it, per colour (Rayleigh-like: the tint's own
+// hue, so blue goes first), which is what reddens a sun near the horizon. `air_transmit` gives
+// that share for the light that reaches a point of a mesh, and `direct_sky` samples the halo
+// itself as a light for a point inside the air (see below), weighed against the bounces.
 
 const ATMO_STEPS: u32 = 24u;
 // Mie optical depth relative to the Rayleigh one, and the sharpness of its forward lobe.
@@ -110,14 +115,19 @@ fn eclipse(x: vec3<f32>, key: Key, mask: u32) -> f32 {
     return seen;
 }
 
+// Whether the surface being lit is lit through the air: meshes and the fog are; a planet or a
+// ring is lit as the viewport lights it (its own shading already knows its atmosphere).
+var<private> air_lit: bool;
+
 struct AtmoPass {
     light: vec3<f32>, // radiance scattered towards the eye along the segment
-    trans: f32,       // share of what lies beyond the segment that gets through
+    trans: vec3<f32>, // share of what lies beyond the segment that gets through, per colour
 }
 
 // The halos along the ray from `o` along `d` up to `t_end` (the nearest geometry, or 1e30).
-fn atmosphere_pass(o: vec3<f32>, d: vec3<f32>, t_end: f32) -> AtmoPass {
-    var out = AtmoPass(vec3<f32>(0.0), 1.0);
+// `scattering` false only follows the extinction (the light is left at zero).
+fn atmosphere_march(o: vec3<f32>, d: vec3<f32>, t_end: f32, scattering: bool) -> AtmoPass {
+    var out = AtmoPass(vec3<f32>(0.0), vec3<f32>(1.0));
     for (var i = 0u; i < min(p.limits.w, MAX_BODIES); i = i + 1u) {
         if bodies[i].ax.w > 0.5 || bodies[i].planet2.y <= 0.0 {
             continue;
@@ -142,13 +152,18 @@ fn atmosphere_pass(o: vec3<f32>, d: vec3<f32>, t_end: f32) -> AtmoPass {
         if t1 <= t0 {
             continue;
         }
-        let key = key_light(b.centre.xyz);
+        var key = Key(vec3<f32>(0.0, 1.0, 0.0), vec3<f32>(0.0), 0.0, 1e30, NO_BODY);
+        var casters = 0u;
+        if scattering {
+            key = key_light(b.centre.xyz);
+            casters = shadow_casters(i, key);
+        }
         let sun = key.radiance * ATMO_KEY_BOOST;
-        let casters = shadow_casters(i, key);
+        // Extinction per unit of Rayleigh optical depth: the tint's hue at its mean level.
+        let hue = b.atmo.rgb / max(dot(b.atmo.rgb, vec3<f32>(1.0 / 3.0)), 1e-3);
         let c = dot(d, key.dir);
         let phase_r = 0.6 + 0.4 * c * c;
-        let g2 = MIE_G * MIE_G;
-        let phase_m = (1.0 - g2) / pow(max(1.0 + g2 - 2.0 * MIE_G * c, 1e-4), 1.5);
+        let phase_m = mie_phase(c);
         let ds = (t1 - t0) / f32(ATMO_STEPS);
         for (var k = 0u; k < ATMO_STEPS; k = k + 1u) {
             let t = t0 + (f32(k) + 0.5) * ds;
@@ -160,18 +175,116 @@ fn atmosphere_pass(o: vec3<f32>, d: vec3<f32>, t_end: f32) -> AtmoPass {
             let air = (1.0 - alt) * ds * 2.5 / thickness;
             let optical_r = exp(-alt * 5.0) * air;
             let optical_m = exp(-alt * 15.0) * air * MIE_SHARE;
-            // Sunlit side, reaching a little past the terminator, reddened right at it.
-            let mu = dot(surface_normal(b, pos / r), key.dir);
-            var lit = smoothstep(-0.25, 0.35, mu);
-            if casters != 0u {
-                lit = lit * eclipse(b.centre.xyz + to_world(b, pos * b.semi.xyz), key, casters);
+            if scattering {
+                // Sunlit side, reaching a little past the terminator, reddened right at it.
+                let mu = dot(surface_normal(b, pos / r), key.dir);
+                var lit = smoothstep(-0.25, 0.35, mu);
+                if casters != 0u {
+                    lit = lit * eclipse(b.centre.xyz + to_world(b, pos * b.semi.xyz), key, casters);
+                }
+                let twilight = exp(-mu * mu * 18.0);
+                let tint = mix(b.atmo.rgb, vec3<f32>(1.0, 0.45, 0.2), twilight * 0.55);
+                out.light = out.light
+                    + sun * (lit * out.trans) * (tint * (phase_r * optical_r) + vec3<f32>(phase_m * optical_m));
             }
-            let twilight = exp(-mu * mu * 18.0);
-            let tint = mix(b.atmo.rgb, vec3<f32>(1.0, 0.45, 0.2), twilight * 0.55);
-            out.light = out.light
-                + sun * (lit * out.trans) * (tint * (phase_r * optical_r) + vec3<f32>(phase_m * optical_m));
-            out.trans = out.trans * exp(-(optical_r + optical_m));
+            out.trans = out.trans * exp(-(hue * optical_r + vec3<f32>(optical_m)));
         }
     }
     return out;
+}
+
+fn atmosphere_pass(o: vec3<f32>, d: vec3<f32>, t_end: f32) -> AtmoPass {
+    return atmosphere_march(o, d, t_end, true);
+}
+
+// The share of a light at distance `reach` along `l` from the mesh point `x` that the air lets
+// through (1 for a planet, a ring or when there is no air).
+fn air_transmit(x: vec3<f32>, l: vec3<f32>, reach: f32) -> vec3<f32> {
+    if !air_lit || p.limits.w == 0u {
+        return vec3<f32>(1.0);
+    }
+    return atmosphere_march(x, l, reach, false).trans;
+}
+
+// ---- The halo as a light for the ground --------------------------------------------------
+//
+// A point inside the air (a mesh on a planet) is lit by the sky as well: the halo seen in every
+// direction. The bounces find it by chance, mostly in the wide, dim part of the sky and rarely in
+// the bright aureole round the light; `direct_sky` also draws a direction from a mix of the
+// uniform sphere and the Mie lobe round the light, and the two ways are weighed against each
+// other (power heuristic) like the stars are. Both estimate the same integral, the halo along
+// the segment up to what stops it, times the BRDF and the cosine.
+
+// Mie phase function (Henyey-Greenstein, unnormalised: the sphere's integral is 4 pi).
+fn mie_phase(c: f32) -> f32 {
+    let g2 = MIE_G * MIE_G;
+    return (1.0 - g2) / pow(max(1.0 + g2 - 2.0 * MIE_G * c, 1e-4), 1.5);
+}
+
+struct Sky {
+    on: bool,           // false: nothing is sampled here and the bounces keep all the weight
+    dir: vec3<f32>,     // towards the light
+}
+
+// Whether the mesh point `x` is inside the shell of a planet.
+fn inside_shell(x: vec3<f32>) -> bool {
+    for (var i = 0u; i < min(p.limits.w, MAX_BODIES); i = i + 1u) {
+        let b = bodies[i];
+        if b.ax.w > 0.5 || b.planet2.y <= 0.0 {
+            continue;
+        }
+        let ou = to_unit(b, x - b.centre.xyz);
+        if dot(ou, ou) < b.planet2.w * b.planet2.w {
+            return true;
+        }
+    }
+    return false;
+}
+
+// The sky is sampled for the mesh points in the air, when there is a light and no fog (a
+// scattering event of the fog would cut the segment the bounce measures).
+fn sky_of(x: vec3<f32>) -> Sky {
+    if !air_lit || fog_on() || p.limits.w == 0u || !inside_shell(x) {
+        return Sky(false, vec3<f32>(0.0, 1.0, 0.0));
+    }
+    let key = key_light(x);
+    return Sky(max(key.radiance.x, max(key.radiance.y, key.radiance.z)) > 0.0, key.dir);
+}
+
+// Density (per steradian) of the directions `sky_sample` draws.
+fn sky_pdf(sky: Sky, l: vec3<f32>) -> f32 {
+    return (0.5 * mie_phase(dot(l, sky.dir)) + 0.5) / (4.0 * PI);
+}
+
+fn sky_sample(sky: Sky) -> vec3<f32> {
+    let phi = 2.0 * PI * rnd();
+    var c = 1.0 - 2.0 * rnd();
+    if rnd() < 0.5 {
+        let s = (1.0 - MIE_G * MIE_G) / (1.0 - MIE_G + 2.0 * MIE_G * rnd());
+        c = (1.0 + MIE_G * MIE_G - s * s) / (2.0 * MIE_G);
+        let sc = sqrt(max(1.0 - c * c, 0.0));
+        return frame(sky.dir) * vec3<f32>(sc * cos(phi), sc * sin(phi), c);
+    }
+    let sc = sqrt(max(1.0 - c * c, 0.0));
+    return vec3<f32>(sc * cos(phi), sc * sin(phi), c);
+}
+
+// The halo as a light at the mesh point `x` (normal `n`, eye direction `v`): one direction, the
+// halo along it up to the first thing it meets, weighed against the bounce that could have
+// drawn the same direction.
+fn direct_sky(s: Surface, x: vec3<f32>, n: vec3<f32>, v: vec3<f32>, sky: Sky) -> vec3<f32> {
+    if !sky.on {
+        return vec3<f32>(0.0);
+    }
+    let l = sky_sample(sky);
+    if cos_term(n, l) <= 0.0 {
+        return vec3<f32>(0.0);
+    }
+    // Where the bounce would start from.
+    let o = x + geo_n * (2e-5 * (1.0 + length(x)));
+    let hit = trace(o, l, 1e30, false);
+    let halo = atmosphere_march(o, l, select(hit.t, 1e30, is_miss(hit)), true).light;
+    let ps = sky_pdf(sky, l);
+    let pb = sample_pdf(s, n, v, l);
+    return scatter(s, n, v, l) * halo * (ps / (ps * ps + pb * pb));
 }

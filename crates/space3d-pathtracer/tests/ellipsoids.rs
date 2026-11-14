@@ -293,8 +293,10 @@ fn the_halo_of_an_ellipsoid_dims_the_sky_by_its_own_thickness() {
     // `exp(-optical depth)`. The shell is thinner towards the poles of a flattened planet.
     const SIZE: u32 = 128;
     let semi = DVec3::new(1.0, 0.5, 1.0);
+    // A white air extinguishes all colours alike (a tinted one dims the red channel less).
     let planet = PlanetParams {
         atmosphere: 1.0,
+        atmosphere_color: [1.0; 3],
         ..plain(PlanetKind::Terrestrial, 5)
     };
     let shell = f64::from(space3d_spacekit::atmosphere_shell(planet.atmosphere));
