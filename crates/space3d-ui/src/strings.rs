@@ -30,7 +30,8 @@ pub use greebles::{GreebleText, greeble_style, greeble_text};
 pub use image::button as image_button;
 pub use image::{
     cancelled as image_cancelled, done as image_done, failed as image_failed, hint as image_hint,
-    menu as image_menu, progress as image_progress, size_label as image_size_label,
+    menu as image_menu, pass as image_pass, pass_hint as image_pass_hint,
+    passes_label as image_passes_label, progress as image_progress, size_label as image_size_label,
     size_option as image_size_option, title as image_title,
 };
 pub use light::{LensText, LightText, lens, lens_fov, light, light_kind_name};

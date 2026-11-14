@@ -2,33 +2,50 @@
 //! it by one drawn sample per frame (so the interface stays alive and can cancel), writes the PNG
 //! row by row as the tiles come, and reports how it went.
 
+use std::collections::VecDeque;
 use std::fs::File;
 use std::io::BufWriter;
 use std::path::{Path, PathBuf};
 
 use anyhow::Context;
 use space3d_render::{
-    Camera, DrawObject, Export, ExportOptions, ExportStatus, InstanceBatch, ViewportRenderer,
+    Camera, DrawObject, Export, ExportOptions, ExportStatus, InstanceBatch, Pass, ViewportRenderer,
 };
-use space3d_ui::ImageRequest;
+use space3d_ui::{ImagePass, ImageRequest};
 
 type Writer = png::StreamWriter<'static, BufWriter<File>>;
+type Scene = (Camera, Vec<DrawObject>, Vec<InstanceBatch>);
 
 /// What the exporter tells the application after a step.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Event {
     /// Share done, `0..1`.
     Progress(f32),
-    /// The file is complete.
+    /// Every file is complete (`path` is the first of them).
     Done { path: PathBuf, size: [u32; 2] },
     /// The export stopped; nothing is left on disk.
     Failed(String),
 }
 
+/// The export of a request: its passes one after the other, each into its own file.
 struct Active {
     job: Export<Writer>,
-    path: PathBuf,
     size: [u32; 2],
+    /// The scene of the frame the export started on, drawn again for every pass.
+    scene: Scene,
+    /// The passes still to draw after the current one.
+    rest: VecDeque<(Pass, PathBuf)>,
+    /// Files created so far, the current one last.
+    files: Vec<PathBuf>,
+    total: usize,
+}
+
+impl Active {
+    fn delete_files(&self) {
+        self.files.iter().for_each(|f| {
+            let _ = std::fs::remove_file(f);
+        });
+    }
 }
 
 /// The image export of the application: at most one at a time.
@@ -36,6 +53,28 @@ struct Active {
 pub struct ImageExporter {
     pending: Option<ImageRequest>,
     active: Option<Active>,
+}
+
+/// The renderer's pass for the one the dialog names.
+fn render_pass(pass: ImagePass) -> Pass {
+    match pass {
+        ImagePass::Beauty => Pass::Beauty,
+        ImagePass::Depth => Pass::Depth,
+        ImagePass::Normal => Pass::Normal,
+        ImagePass::Emission => Pass::Emission,
+        ImagePass::Id => Pass::Id,
+        ImagePass::Ao => Pass::Ao,
+    }
+}
+
+/// Where a pass goes: the picture at `path`, the others next to it (`name.depth.png`).
+fn pass_path(path: &Path, pass: Pass) -> PathBuf {
+    if pass == Pass::Beauty {
+        return path.to_path_buf();
+    }
+    let stem = path.file_stem().unwrap_or_default().to_string_lossy();
+    let ext = path.extension().unwrap_or_default().to_string_lossy();
+    path.with_file_name(format!("{stem}.{}.{ext}", pass.name()))
 }
 
 impl ImageExporter {
@@ -60,12 +99,11 @@ impl ImageExporter {
         self.pending.take()
     }
 
-    /// Stops the export and deletes the partial file.
+    /// Stops the export and deletes the partial files.
     pub fn cancel(&mut self) {
         self.pending = None;
         if let Some(active) = self.active.take() {
-            drop(active.job);
-            let _ = std::fs::remove_file(&active.path);
+            active.delete_files();
         }
     }
 
@@ -74,19 +112,30 @@ impl ImageExporter {
         &mut self,
         renderer: &mut ViewportRenderer,
         request: ImageRequest,
-        scene: (Camera, Vec<DrawObject>, Vec<InstanceBatch>),
+        scene: Scene,
     ) -> Option<Event> {
-        match begin(renderer, &request, scene) {
+        let mut rest: VecDeque<(Pass, PathBuf)> = request
+            .passes
+            .iter()
+            .map(|&p| render_pass(p))
+            .map(|p| (p, pass_path(&request.path, p)))
+            .collect();
+        let total = rest.len();
+        let (pass, path) = rest.pop_front()?;
+        match begin(renderer, request.size, pass, &path, scene.clone()) {
             Ok(job) => {
                 self.active = Some(Active {
                     job,
-                    path: request.path,
                     size: request.size,
+                    scene,
+                    rest,
+                    files: vec![path],
+                    total,
                 });
                 Some(Event::Progress(0.0))
             }
             Err(err) => {
-                let _ = std::fs::remove_file(&request.path);
+                let _ = std::fs::remove_file(&path);
                 Some(Event::Failed(format!("{err:#}")))
             }
         }
@@ -96,43 +145,96 @@ impl ImageExporter {
     pub fn step(&mut self, renderer: &mut ViewportRenderer) -> Option<Event> {
         let active = self.active.as_mut()?;
         match renderer.step_export(&mut active.job) {
-            Ok(ExportStatus::Running(share)) => Some(Event::Progress(share)),
-            Ok(ExportStatus::Done) => {
-                let Active { job, path, size } = self.active.take()?;
-                match job.finish().finish().context("cannot finish the PNG") {
-                    Ok(()) => Some(Event::Done { path, size }),
-                    Err(err) => {
-                        let _ = std::fs::remove_file(&path);
-                        Some(Event::Failed(format!("{err:#}")))
-                    }
-                }
+            Ok(ExportStatus::Running(share)) => {
+                let done = (active.total - active.rest.len() - 1) as f32;
+                Some(Event::Progress((done + share) / active.total as f32))
+            }
+            Ok(ExportStatus::Done) => self.next_pass(renderer),
+            Err(err) => self.fail(&err.to_string()),
+        }
+    }
+
+    /// The current file is complete: starts the next pass, or ends the export.
+    fn next_pass(&mut self, renderer: &mut ViewportRenderer) -> Option<Event> {
+        let Active {
+            job,
+            size,
+            scene,
+            mut rest,
+            mut files,
+            total,
+        } = self.active.take()?;
+        let delete = |files: &[PathBuf]| {
+            files.iter().for_each(|f| {
+                let _ = std::fs::remove_file(f);
+            });
+        };
+        if let Err(err) = job.finish().finish().context("cannot finish the PNG") {
+            delete(&files);
+            return Some(Event::Failed(format!("{err:#}")));
+        }
+        let Some((pass, path)) = rest.pop_front() else {
+            return Some(Event::Done {
+                path: files[0].clone(),
+                size,
+            });
+        };
+        files.push(path.clone());
+        match begin(renderer, size, pass, &path, scene.clone()) {
+            Ok(job) => {
+                let share = (total - rest.len() - 1) as f32 / total as f32;
+                self.active = Some(Active {
+                    job,
+                    size,
+                    scene,
+                    rest,
+                    files,
+                    total,
+                });
+                Some(Event::Progress(share))
             }
             Err(err) => {
-                let Active { path, .. } = self.active.take()?;
-                let _ = std::fs::remove_file(&path);
-                Some(Event::Failed(err.to_string()))
+                delete(&files);
+                Some(Event::Failed(format!("{err:#}")))
             }
         }
+    }
+
+    /// The export failed: nothing is kept.
+    fn fail(&mut self, message: &str) -> Option<Event> {
+        self.active.take()?.delete_files();
+        Some(Event::Failed(message.to_owned()))
     }
 }
 
 fn begin(
     renderer: &mut ViewportRenderer,
-    request: &ImageRequest,
-    scene: (Camera, Vec<DrawObject>, Vec<InstanceBatch>),
+    size: [u32; 2],
+    pass: Pass,
+    path: &Path,
+    scene: Scene,
 ) -> anyhow::Result<Export<Writer>> {
-    let [width, height] = request.size;
-    let file = create(&request.path)?;
+    let [width, height] = size;
+    let file = create(path)?;
     let mut encoder = png::Encoder::new(BufWriter::new(file), width, height);
-    encoder.set_color(png::ColorType::Rgba);
-    encoder.set_depth(png::BitDepth::Eight);
+    if pass == Pass::Depth {
+        encoder.set_color(png::ColorType::Grayscale);
+        encoder.set_depth(png::BitDepth::Sixteen);
+    } else {
+        encoder.set_color(png::ColorType::Rgba);
+        encoder.set_depth(png::BitDepth::Eight);
+    }
     encoder.set_compression(png::Compression::Balanced);
     let writer = encoder
         .write_header()
         .context("cannot start the PNG")?
         .into_stream_writer()
         .context("cannot start the PNG")?;
-    Ok(renderer.begin_export(&ExportOptions::new(request.size), scene, writer)?)
+    let options = ExportOptions {
+        pass,
+        ..ExportOptions::new(size)
+    };
+    Ok(renderer.begin_export(&options, scene, writer)?)
 }
 
 fn create(path: &Path) -> anyhow::Result<File> {
@@ -148,9 +250,23 @@ pub fn from_env() -> Option<ImageRequest> {
     let value = std::env::var("SPACE3D_EXPORT_IMAGE").ok()?;
     let (path, size) = value.rsplit_once('@')?;
     let (w, h) = size.split_once('x')?;
+    // `SPACE3D_EXPORT_PASSES=depth,normal,...` adds passes to the picture.
+    let mut passes = vec![ImagePass::Beauty];
+    for name in std::env::var("SPACE3D_EXPORT_PASSES")
+        .unwrap_or_default()
+        .split(',')
+    {
+        if let Some(pass) = ImagePass::ALL
+            .into_iter()
+            .find(|&p| render_pass(p).name() == name.trim() && p != ImagePass::Beauty)
+        {
+            passes.push(pass);
+        }
+    }
     Some(ImageRequest {
         path: PathBuf::from(path),
         size: [w.parse().ok()?, h.parse().ok()?],
+        passes,
     })
 }
 

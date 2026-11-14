@@ -5,7 +5,7 @@ use egui_dock::{DockArea, TabViewer};
 use space3d_core::{History, Material, MaterialId, NodeId, Scene};
 
 pub use files::{FileOp, FileRequest};
-pub use image_export::{IMAGE_SIZES, ImageRequest};
+pub use image_export::{IMAGE_SIZES, ImagePass, ImageRequest};
 
 use crate::GpuSummary;
 use crate::layout::Layouts;

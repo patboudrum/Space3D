@@ -948,3 +948,23 @@ P6.4 demande un PNG jusqu'à 8K (7680 × 4320) « sans crash mémoire ». Une se
 - Les effets en pixels ne grandissent pas avec la résolution : le **bloom** et le plafond de rayon de l'**AO** (96 px) sont plus petits relativement à l'image qu'à l'écran ; la DOF, elle, est proportionnelle à la hauteur. Les **ombres** gardent la résolution de carte du projet (au plus 4096) : plus flou en 8K qu'en 1080p.
 - Un pas bloque le fil d'interface le temps d'un échantillon de tuile (relecture synchrone) : l'interface est vivante mais saccadée pendant l'export. Un vrai fil dédié viendra avec le rendu en arrière-plan (P7.7).
 - Sortie en PNG 8 bits RGBA sRGB, sans HDR ni passes (P6.5).
+
+
+## ADR-0044 — Passes de rendu exportables (P6.5)
+- **Date** : 2026-11-14
+- **Statut** : Accepté (aucune dépendance ajoutée ; format de projet inchangé)
+
+### Contexte
+P6.5 : exporter, à côté de l'image finale, la profondeur, les normales, l'émission, les identifiants d'objets et l'AO — matière première du compositeur (P8.5 : masques depuis les passes d'ID) et du path tracer (P7.5 reprendra les mêmes conventions). Pas encore d'EXR (P8.8) : tout sort en PNG.
+
+### Décision
+- **Une passe = un export** : `ExportOptions::pass` (`Pass` : Beauty, Depth, Normal, Emission, Id, Ao). Le même découpage en tuiles, la même marge et la même fenêtre servent à toutes ; l'application enchaîne un export par passe cochée, chacune dans son fichier (`nom.png`, `nom.depth.png`, `nom.normal.png`…), refait avec la même scène.
+- **Géométrie redessinée avec des pipelines « AOV »** (`aov.rs`, `shaders/aov.wgsl`) : mêmes sommets, mêmes impostors sphériques (planètes, étoiles — `fs_aov_planet` / `fs_aov_star`), mêmes instances, mêmes anneaux (seuil de densité 0,5 : dedans ou dehors) ; `ScenePass` les choisit (`aov: Option<couleur de fond>`) : ni ciel, ni grille, ni contour, ni halo, ni brouillard. Cible 8 bits **non encodée** (vue `Rgba8Unorm`) : le shader écrit l'octet final lui-même. Le mode (normale / ID / émission) est un `vec4` de plus dans les globals (`pass0`).
+- **Codages** : *Normale* = repère monde, `n × 0,5 + 0,5`, alpha 0 hors objets. *ID* = identifiant sur 24 bits réparti sur RGB (rouge = octet faible, `encode_id` / `decode_id`), alpha 0 hors objets ; l'application donne à un nœud l'identifiant « numéro + 1 » (0 = rien), une ville ou un champ d'astéroïdes = un seul identifiant (`InstanceBatch::id`). *Profondeur* = PNG **gris 16 bits** : distance le long de l'axe de la caméra, **logarithmique** de 0,001 à 10¹² unités (≈ 1300 pas par octave, `encode_depth` / `decode_depth`), 65535 = rien ; lue dans le tampon de profondeur de la passe des normales (une texture de profondeur ne se copie qu'entière : la tuile est découpée après la copie). *Émission* = lumière émise seule (matériau × carte d'émission, écrêtage doux comme l'image, corps des étoiles, lumières de villes des planètes), sRVB 8 bits. *AO* = occlusion seule : le shader d'AO multiplie un fond blanc, gris sRVB ; **forcée même si l'AO est coupée dans la vue** (réglages du projet conservés).
+- **Anticrénelage** : *Beauty*, *Émission* et *AO* sont des couleurs : moyenne de 8 échantillons en lumière linéaire. *Profondeur*, *normale* et *ID* sont des **données** : un seul échantillon sans décalage, pour qu'aucun pixel ne mélange deux objets (un masque flou ou une profondeur moyennée entre premier plan et fond seraient faux).
+- **Interface** : cases à cocher des six passes dans « Exporter l'image… » (`ImagePass`, choix mémorisé), tooltip = contenu et codage ; `SPACE3D_EXPORT_PASSES=depth,normal,…` pour l'export sans interface.
+
+### Conséquences
+- Les ombres ne sont pas calculées pour les passes de données (elles n'en ont pas besoin) : une passe coûte une passe géométrique + la relecture, moins que l'image finale.
+- Les anneaux et le verre ne sont pas translucides dans les passes ; la normale est celle de la géométrie (pas de la coque procédurale ni du relief des planètes) ; la profondeur d'un impostor est celle de la sphère exacte.
+- Pas de HDR : l'émission est écrêtée à 1 comme l'image. L'EXR 16/32 bits (P8.8) remplacera ces PNG pour la profondeur et l'émission ; les conventions (repère monde, ID, 0,001–10¹²) resteront.

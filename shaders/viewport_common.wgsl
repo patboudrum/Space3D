@@ -35,6 +35,7 @@ struct Globals {
     post1: vec4<f32>,       // x = bloom threshold, y = intensity, z = spread, w = bloom on
     win0: vec4<f32>,        // export tile: ndc of the whole image = ndc * xy + zw (1, 1, 0, 0 when the target is the image)
     win1: vec4<f32>,        // xy = pixel of the whole image under the target's top-left corner
+    pass0: vec4<f32>,       // x = what a data pass writes: 0 normal, 1 object ID, 2 emission (see aov.wgsl)
 }
 
 // NDC of the pixel in the whole image, from its NDC in the target (the same except in an export tile).

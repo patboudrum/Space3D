@@ -19,6 +19,7 @@ use crate::instances::InstanceBatch;
 use crate::lights::DrawLight;
 use crate::material::MaterialParams;
 use crate::mesh::DrawObject;
+use crate::pass::{Pass, depth_codes};
 use crate::postfx::PostFx;
 use crate::target::Target;
 use crate::window::Window;
@@ -42,17 +43,21 @@ pub struct ExportOptions {
     pub size: [u32; 2],
     /// Largest tile drawn at once, margin excluded (the GPU memory in use grows with its square).
     pub tile: u32,
-    /// Samples per pixel, `1..=`[`MAX_SAMPLES`]: 1 is the image as drawn, more anti-alias.
+    /// Samples per pixel, `1..=`[`MAX_SAMPLES`]: 1 is the image as drawn, more anti-alias. The
+    /// data passes (depth, normal, ID) are always drawn once.
     pub samples: u32,
+    /// Which image to draw.
+    pub pass: Pass,
 }
 
 impl ExportOptions {
-    /// An export of `size` pixels with the defaults: tiles of 2048 and 8 samples.
+    /// An export of the picture at `size` pixels with the defaults: tiles of 2048, 8 samples.
     pub fn new(size: [u32; 2]) -> Self {
         Self {
             size,
             tile: 2048,
             samples: MAX_SAMPLES,
+            pass: Pass::Beauty,
         }
     }
 }
@@ -115,6 +120,7 @@ impl Settings {
 /// An export in progress; see [`ViewportRenderer::begin_export`].
 pub struct Export<W: Write> {
     plan: Plan,
+    pass: Pass,
     samples: u32,
     out: W,
     camera: Camera,
@@ -201,7 +207,8 @@ impl ViewportRenderer {
         };
         Ok(Export {
             plan,
-            samples: options.samples,
+            pass: options.pass,
+            samples: options.pass.samples(options.samples),
             out,
             camera,
             objects,
@@ -212,7 +219,7 @@ impl ViewportRenderer {
             tile: 0,
             sample: 0,
             sum: Vec::new(),
-            strip: vec![0; w as usize * plan.tile[1] as usize * 4],
+            strip: vec![0; w as usize * plan.tile[1] as usize * options.pass.bytes_per_pixel()],
             done: false,
         })
     }
@@ -247,6 +254,7 @@ impl ViewportRenderer {
         // The job's target, settings and (empty) post-processing history stand in for the live
         // view's while the tile is drawn.
         self.window = Some(window);
+        self.pass = job.pass;
         std::mem::swap(&mut self.target, &mut job.target);
         std::mem::swap(&mut self.post_fx, &mut job.post_fx);
         job.settings.swap(self);
@@ -255,10 +263,18 @@ impl ViewportRenderer {
         std::mem::swap(&mut self.post_fx, &mut job.post_fx);
         std::mem::swap(&mut self.target, &mut job.target);
         self.window = None;
+        self.pass = Pass::Beauty;
 
-        let texture = &job.target.as_ref().expect("export target").color;
+        let target = job.target.as_ref().expect("export target");
         let rect = (margin, size);
-        let pixels = read_back(&self.device, &self.queue, texture, rect)?;
+        let pixels = if job.pass == Pass::Depth {
+            let depth = (&target.depth, wgpu::TextureAspect::DepthOnly);
+            let raw = read_back(&self.device, &self.queue, depth, rect)?;
+            depth_codes(&raw, job.camera.near() as f32)
+        } else {
+            let color = (&target.color, wgpu::TextureAspect::All);
+            read_back(&self.device, &self.queue, color, rect)?
+        };
         job.accumulate(&pixels, size);
         job.sample += 1;
         if job.sample == job.samples {
@@ -285,7 +301,8 @@ impl<W: Write> Export<W> {
     fn accumulate(&mut self, rgba: &[u8], size: [u32; 2]) {
         let len = size[0] as usize * size[1] as usize * 4;
         if self.samples == 1 {
-            // A single sample is stored as drawn: no round trip through linear light.
+            // A single sample is stored as drawn (whatever the pixel): no round trip through
+            // linear light.
             self.sum = rgba.iter().map(|&b| f32::from(b)).collect();
             return;
         }
@@ -310,23 +327,23 @@ impl<W: Write> Export<W> {
 
     /// Averages the samples of the finished tile into the strip.
     fn store_tile(&mut self, origin: [u32; 2], size: [u32; 2]) {
-        let [x0, _] = origin;
+        let bpp = self.pass.bytes_per_pixel();
         let [w, h] = size.map(|v| v as usize);
-        let stride = self.plan.full[0] as usize * 4;
+        let stride = self.plan.full[0] as usize * bpp;
         let n = self.samples as f32;
         for row in 0..h {
-            let dst = &mut self.strip[row * stride + x0 as usize * 4..][..w * 4];
-            let src = &self.sum[row * w * 4..][..w * 4];
+            let dst = &mut self.strip[row * stride + origin[0] as usize * bpp..][..w * bpp];
+            let src = &self.sum[row * w * bpp..][..w * bpp];
+            if self.samples == 1 {
+                dst.iter_mut().zip(src).for_each(|(d, s)| *d = *s as u8);
+                continue;
+            }
             for (d, s) in dst
                 .as_chunks_mut::<4>()
                 .0
                 .iter_mut()
                 .zip(src.as_chunks::<4>().0)
             {
-                if self.samples == 1 {
-                    d.iter_mut().zip(s).for_each(|(d, s)| *d = *s as u8);
-                    continue;
-                }
                 for c in 0..3 {
                     d[c] = linear_to_srgb(s[c] / n);
                 }
@@ -337,7 +354,7 @@ impl<W: Write> Export<W> {
 
     /// Writes the `rows` rows of the strip that belong to the image.
     fn write_row(&mut self, rows: u32) -> Result<(), ExportError> {
-        let bytes = self.plan.full[0] as usize * rows as usize * 4;
+        let bytes = self.plan.full[0] as usize * rows as usize * self.pass.bytes_per_pixel();
         self.out.write_all(&self.strip[..bytes])?;
         Ok(())
     }

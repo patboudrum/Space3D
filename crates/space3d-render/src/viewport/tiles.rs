@@ -1,7 +1,7 @@
 //! The tiling of an export and the pieces of it that touch pixels: the plan of the tiles, the
 //! sRGB conversions of the averaging, and the read-back of a tile from the GPU.
 
-use wgpu::{Extent3d, MapMode, Texture};
+use wgpu::{Extent3d, MapMode, Texture, TextureAspect};
 
 use super::export::{ExportError, GRID};
 
@@ -80,18 +80,26 @@ pub(super) fn linear_to_srgb(v: f32) -> u8 {
     (c * 255.0 + 0.5) as u8
 }
 
-/// The pixels of `size` at `from` of `texture`, as tightly packed RGBA rows.
+/// The 4-byte pixels of `size` at `from` of `texture` (read as `aspect`: the colour, or the depth
+/// of a depth texture), as tightly packed rows. A depth texture can only be copied whole, so it
+/// is, and the rectangle is cut out of the copy.
 pub(super) fn read_back(
     device: &wgpu::Device,
     queue: &wgpu::Queue,
-    texture: &Texture,
+    (texture, aspect): (&Texture, TextureAspect),
     (from, size): ([u32; 2], [u32; 2]),
 ) -> Result<Vec<u8>, ExportError> {
-    let row = size[0] * 4;
+    let whole = aspect == TextureAspect::DepthOnly;
+    let (copy_from, copy_size) = if whole {
+        ([0, 0], [texture.width(), texture.height()])
+    } else {
+        (from, size)
+    };
+    let row = copy_size[0] * 4;
     let padded = row.next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
     let buffer = device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("export_readback"),
-        size: u64::from(padded) * u64::from(size[1]),
+        size: u64::from(padded) * u64::from(copy_size[1]),
         usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
         mapped_at_creation: false,
     });
@@ -99,9 +107,10 @@ pub(super) fn read_back(
         label: Some("export_copy"),
     });
     let mut source = texture.as_image_copy();
+    source.aspect = aspect;
     source.origin = wgpu::Origin3d {
-        x: from[0],
-        y: from[1],
+        x: copy_from[0],
+        y: copy_from[1],
         z: 0,
     };
     encoder.copy_texture_to_buffer(
@@ -111,12 +120,12 @@ pub(super) fn read_back(
             layout: wgpu::TexelCopyBufferLayout {
                 offset: 0,
                 bytes_per_row: Some(padded),
-                rows_per_image: Some(size[1]),
+                rows_per_image: Some(copy_size[1]),
             },
         },
         Extent3d {
-            width: size[0],
-            height: size[1],
+            width: copy_size[0],
+            height: copy_size[1],
             depth_or_array_layers: 1,
         },
     );
@@ -135,9 +144,18 @@ pub(super) fn read_back(
     let mapped = buffer
         .get_mapped_range(..)
         .map_err(|_| ExportError::Readback)?;
-    let mut pixels = Vec::with_capacity(row as usize * size[1] as usize);
-    for line in mapped.chunks_exact(padded as usize) {
-        pixels.extend_from_slice(&line[..row as usize]);
+    let (skip, width) = if whole {
+        (from[1] as usize, from[0] as usize * 4)
+    } else {
+        (0, 0)
+    };
+    let mut pixels = Vec::with_capacity(size[0] as usize * size[1] as usize * 4);
+    for line in mapped
+        .chunks_exact(padded as usize)
+        .skip(skip)
+        .take(size[1] as usize)
+    {
+        pixels.extend_from_slice(&line[width..width + size[0] as usize * 4]);
     }
     Ok(pixels)
 }

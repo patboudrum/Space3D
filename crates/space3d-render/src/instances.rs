@@ -81,6 +81,8 @@ pub struct InstanceBatch {
     pub box_pixels: f32,
     /// The copies to draw.
     pub instances: Arc<[Instance]>,
+    /// What the ID pass writes for every copy (see [`DrawObject::id`](crate::DrawObject)).
+    pub id: u32,
 }
 
 /// What a frame did with a batch's instances (summed over the batches of the frame).
@@ -118,6 +120,8 @@ pub(crate) struct Draw {
     pub proxy: bool,
     pub material: u32,
     pub face_materials: Option<Arc<[u32]>>,
+    /// What the ID pass writes for these instances.
+    pub id: u32,
     /// First instance in the packed buffer, and how many.
     pub first: u32,
     pub count: u32,
@@ -229,6 +233,7 @@ pub(crate) fn prepare(
                 } else {
                     level.face_materials.clone()
                 },
+                id: batch.id,
                 first: u32::try_from(out.bytes.len() / INSTANCE_STRIDE as usize)
                     .expect("instance count fits u32"),
                 count: u32::try_from(count).expect("instance count fits u32"),

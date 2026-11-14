@@ -16,13 +16,44 @@ const IMAGE_EXTENSION: &str = "png";
 /// Resolutions offered, in pixels.
 pub const IMAGE_SIZES: [[u32; 2]; 4] = [[1920, 1080], [3840, 2160], [7680, 4320], [4096, 4096]];
 
+/// One of the images a render can be exported as (see ADR-0044).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ImagePass {
+    /// The finished picture.
+    Beauty,
+    /// Distance to the surface along the view axis.
+    Depth,
+    /// World-space normals.
+    Normal,
+    /// The light the surfaces emit alone.
+    Emission,
+    /// One colour per object, for masks.
+    Id,
+    /// Ambient occlusion alone.
+    Ao,
+}
+
+impl ImagePass {
+    /// Every pass, in the order of the dialog.
+    pub const ALL: [Self; 6] = [
+        Self::Beauty,
+        Self::Depth,
+        Self::Normal,
+        Self::Emission,
+        Self::Id,
+        Self::Ao,
+    ];
+}
+
 /// An image the user asked the application to export.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ImageRequest {
-    /// Where to write the PNG.
+    /// Where to write the PNG of the picture; the other passes go next to it (`name.depth.png`).
     pub path: PathBuf,
     /// Size of the image in pixels.
     pub size: [u32; 2],
+    /// The passes to write (at least one), in the order of [`ImagePass::ALL`].
+    pub passes: Vec<ImagePass>,
 }
 
 #[derive(Debug)]
@@ -30,6 +61,7 @@ struct ImageDialog {
     text: String,
     size: usize,
     focus: bool,
+    passes: [bool; ImagePass::ALL.len()],
 }
 
 /// State of the image export in the shell.
@@ -42,6 +74,8 @@ pub(super) struct ImageExportState {
     cancel: bool,
     /// The resolution chosen last time.
     size: usize,
+    /// The passes chosen last time (none yet: the picture alone).
+    passes: [bool; ImagePass::ALL.len()],
 }
 
 impl Shell {
@@ -101,6 +135,11 @@ impl Shell {
             text: text.display().to_string(),
             size: self.files.image.size.min(IMAGE_SIZES.len() - 1),
             focus: true,
+            passes: if self.files.image.passes.iter().any(|&on| on) {
+                self.files.image.passes
+            } else {
+                [true, false, false, false, false, false]
+            },
         });
     }
 
@@ -168,6 +207,11 @@ impl Shell {
                             }
                         });
                 });
+                ui.label(strings::image_passes_label());
+                for (i, pass) in ImagePass::ALL.into_iter().enumerate() {
+                    ui.checkbox(&mut d.passes[i], strings::image_pass(pass))
+                        .on_hover_text(strings::image_pass_hint(pass));
+                }
                 ui.label(RichText::new(strings::image_hint()).color(theme::TEXT_DIM));
                 if exists {
                     ui.label(RichText::new(strings::file_exists()).color(theme::ERROR));
@@ -179,26 +223,36 @@ impl Shell {
                     } else {
                         strings::image_button()
                     };
-                    accept |= ui
-                        .add_enabled(target.is_some(), Button::new(label))
-                        .clicked();
+                    let ready = target.is_some() && d.passes.iter().any(|&on| on);
+                    accept |= ui.add_enabled(ready, Button::new(label)).clicked();
                     cancel |= ui.button(strings::button_cancel()).clicked();
                 });
             });
         cancel |= ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape));
         self.files.image.size = d.size;
+        self.files.image.passes = d.passes;
         if cancel {
             return;
         }
-        if accept && let Some(path) = target {
+        if accept && let Some(path) = target.filter(|_| d.passes.iter().any(|&on| on)) {
             self.files.image.request = Some(ImageRequest {
                 path,
                 size: IMAGE_SIZES[d.size],
+                passes: chosen(&d.passes),
             });
             return;
         }
         self.files.image.dialog = Some(d);
     }
+}
+
+/// The passes whose box is ticked, in dialog order.
+fn chosen(on: &[bool; ImagePass::ALL.len()]) -> Vec<ImagePass> {
+    ImagePass::ALL
+        .into_iter()
+        .zip(on)
+        .filter_map(|(pass, &on)| on.then_some(pass))
+        .collect()
 }
 
 #[cfg(test)]
@@ -268,15 +322,44 @@ mod tests {
         shell.files.image.request = Some(ImageRequest {
             path: shell.image_path(&d.text).unwrap(),
             size: IMAGE_SIZES[d.size],
+            passes: chosen(&d.passes),
         });
         frame(&ctx, &mut shell);
         let request = shell.take_image_request().expect("a request");
         assert_eq!(request.size, [7680, 4320]);
+        assert_eq!(
+            request.passes,
+            [ImagePass::Beauty],
+            "the picture alone by default"
+        );
         assert_eq!(request.path, PathBuf::from("/proj/ciel.png"));
         assert_eq!(shell.take_image_request(), None, "taken once");
         // The size is remembered for the next time.
         shell.open_image_dialog();
         assert_eq!(shell.files.image.dialog.as_ref().unwrap().size, 2);
+    }
+
+    #[test]
+    fn the_ticked_passes_are_asked_for_in_dialog_order_and_remembered() {
+        let (ctx, mut shell) = shell();
+        shell.open_image_dialog();
+        let ticked = [true, true, false, false, true, true];
+        shell.files.image.dialog.as_mut().unwrap().passes = ticked;
+        assert_eq!(
+            chosen(&ticked),
+            [
+                ImagePass::Beauty,
+                ImagePass::Depth,
+                ImagePass::Id,
+                ImagePass::Ao
+            ]
+        );
+        // The dialog keeps the choice when it is drawn again, and the next one starts from it.
+        frame(&ctx, &mut shell);
+        assert_eq!(shell.files.image.passes, ticked);
+        shell.files.image.dialog = None;
+        shell.open_image_dialog();
+        assert_eq!(shell.files.image.dialog.as_ref().unwrap().passes, ticked);
     }
 
     #[test]

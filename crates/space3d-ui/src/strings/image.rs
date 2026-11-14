@@ -2,6 +2,8 @@
 
 use space3d_i18n::{t, t_args};
 
+use crate::shell::ImagePass;
+
 /// File menu entry.
 pub fn menu() -> String {
     t("image-export-menu")
@@ -36,6 +38,32 @@ pub fn size_option(index: usize, [width, height]: [u32; 2]) -> String {
         _ => "image-size-square",
     });
     format!("{name} ({width} × {height})")
+}
+
+/// Label of the list of passes.
+pub fn passes_label() -> String {
+    t("image-export-passes")
+}
+
+/// Name of a pass, as the dialog's check box says it.
+pub fn pass(pass: ImagePass) -> String {
+    t(&format!("image-pass-{}", key(pass)))
+}
+
+/// What a pass contains and how it is stored (the tooltip of its box).
+pub fn pass_hint(pass: ImagePass) -> String {
+    t(&format!("image-pass-{}-hint", key(pass)))
+}
+
+fn key(pass: ImagePass) -> &'static str {
+    match pass {
+        ImagePass::Beauty => "beauty",
+        ImagePass::Depth => "depth",
+        ImagePass::Normal => "normal",
+        ImagePass::Emission => "emission",
+        ImagePass::Id => "id",
+        ImagePass::Ao => "ao",
+    }
 }
 
 /// Message of the progress window.

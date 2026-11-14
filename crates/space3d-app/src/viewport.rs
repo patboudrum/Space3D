@@ -18,6 +18,11 @@ use crate::asteroids::FieldLayer;
 use crate::city::CityLayer;
 use crate::image_export::{Event, ImageExporter};
 
+/// What the ID pass writes for a scene node: its number plus one (0 is "nothing").
+pub fn object_id(node: space3d_ui::NodeId) -> u32 {
+    (node.raw() as u32).saturating_add(1)
+}
+
 /// Owns the camera and the offscreen renderer of the (single, shared) 3D viewport.
 pub struct ViewportBridge {
     state: RenderState,
@@ -147,6 +152,7 @@ impl ViewportBridge {
                     material: object_material,
                     planet: object.planet,
                     star: object.star,
+                    id: object_id(object.node),
                     face_materials: object.face_materials.as_ref().map(|faces| {
                         faces
                             .iter()

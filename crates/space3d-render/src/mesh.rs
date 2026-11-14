@@ -75,6 +75,8 @@ pub struct DrawObject {
     /// Draw as a star (glowing sphere and lens flare) instead of `mesh`; the node's scale is
     /// its radius. Ignored if `planet` is set.
     pub star: Option<StarParams>,
+    /// What the ID pass writes where this object is seen (its low 24 bits; 0 reads as "nothing").
+    pub id: u32,
 }
 
 impl DrawObject {
@@ -89,6 +91,7 @@ impl DrawObject {
             face_materials: None,
             planet: None,
             star: None,
+            id: 0,
         }
     }
 }
@@ -108,7 +111,7 @@ pub fn vertex_bytes(mesh: &FlatMesh) -> Vec<u8> {
 
 /// Per-object uniforms: camera-relative model matrix, normal matrix (inverse transpose of the
 /// linear part, one column per `vec4`), `(selected, face, open, 0)` and the integers
-/// `(material, face table offset, face table length, 0)`.
+/// `(material, face table offset, face table length, id)`.
 pub fn object_bytes(
     object: &DrawObject,
     eye: DVec3,
@@ -133,7 +136,12 @@ pub fn object_bytes(
         eye_altitude(object, eye),
     ]);
     let mut bytes = f32_bytes(&f);
-    bytes.extend(u32_bytes(&[object.material, face_table.0, face_table.1, 0]));
+    bytes.extend(u32_bytes(&[
+        object.material,
+        face_table.0,
+        face_table.1,
+        object.id,
+    ]));
     let block = match (&object.planet, &object.star) {
         (Some(planet), _) => planet_block(Some(planet)),
         (None, Some(star)) => star_block(star),

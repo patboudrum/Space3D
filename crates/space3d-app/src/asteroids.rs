@@ -14,6 +14,8 @@ use space3d_gen::{AsteroidModel, GenError, Recipe, RockPlacement, asteroid_model
 use space3d_render::{Instance, InstanceBatch, LodLevel, MeshKey, ViewportRenderer};
 use space3d_ui::{MaterialId, NodeId, SceneField};
 
+use crate::viewport::object_id;
+
 use crate::city::Focus;
 
 /// Rock meshes live in their own key space, between the scene meshes and the cities'.
@@ -98,8 +100,11 @@ impl FieldLayer {
                 ready.keys.iter().for_each(|k| out.keep.extend(k));
                 ready.refresh(field.world);
                 let material = index_of(field.material);
-                out.batches
-                    .extend(ready.batches(material, view_height as f32));
+                out.batches.extend(ready.batches(
+                    material,
+                    object_id(field.node),
+                    view_height as f32,
+                ));
             }
         }
         out
@@ -175,7 +180,7 @@ impl Ready {
         }
     }
 
-    fn batches(&self, material: u32, view_height: f32) -> Vec<InstanceBatch> {
+    fn batches(&self, material: u32, id: u32, view_height: f32) -> Vec<InstanceBatch> {
         self.keys
             .iter()
             .zip(&self.instances)
@@ -192,6 +197,7 @@ impl Ready {
                     .collect(),
                 box_pixels: BOX_MIN_PIXELS,
                 instances: Arc::clone(instances),
+                id,
             })
             .collect()
     }

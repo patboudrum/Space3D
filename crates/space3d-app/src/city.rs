@@ -14,6 +14,8 @@ use space3d_gen::{CityModel, CityParams, GenError, Placement, Recipe, Surface, c
 use space3d_render::{Instance, InstanceBatch, LodLevel, MeshKey, ViewportRenderer};
 use space3d_ui::{MaterialId, NodeId, SceneCity};
 
+use crate::viewport::object_id;
+
 /// City meshes live in their own key space, far above the ids of scene meshes (see
 /// `SharedMesh::id`).
 const FIRST_KEY: MeshKey = 1 << 62;
@@ -220,6 +222,7 @@ impl Ready {
                     ],
                     box_pixels: BOX_MIN_PIXELS,
                     instances: Arc::clone(instances),
+                    id: object_id(city.node),
                 },
             )
             .collect()

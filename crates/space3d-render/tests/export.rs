@@ -31,6 +31,7 @@ fn options(size: [u32; 2], tile: u32, samples: u32) -> ExportOptions {
         size,
         tile,
         samples,
+        ..ExportOptions::new(size)
     }
 }
 

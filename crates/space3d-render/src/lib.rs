@@ -3,6 +3,7 @@
 //! No UI toolkit here: the renderer draws into a texture that the UI layer displays.
 
 mod ao;
+mod aov;
 mod bloom;
 mod camera;
 mod cull;
@@ -16,6 +17,7 @@ mod instances;
 mod lights;
 mod material;
 mod mesh;
+mod pass;
 mod pipelines;
 mod postfx;
 mod scene_pass;
@@ -32,6 +34,9 @@ pub use instances::{Instance, InstanceBatch, InstanceStats, LodLevel};
 pub use lights::DrawLight;
 pub use material::{EmissionMapParams, HullParams, MaterialParams};
 pub use mesh::{DrawObject, MeshKey};
+pub use pass::{
+    DEPTH_MAX, DEPTH_MIN, DEPTH_NONE, Pass, decode_depth, decode_id, encode_depth, encode_id,
+};
 pub use viewport::{
     COLOR_FORMAT, DEPTH_FORMAT, DISPLAY_FORMAT, Export, ExportError, ExportOptions, ExportStatus,
     PLANET_MESH, ViewportRenderer,

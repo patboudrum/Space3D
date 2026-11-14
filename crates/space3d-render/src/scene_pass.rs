@@ -1,9 +1,11 @@
 //! The main pass of a frame: sky, objects (and their selection outlines), instanced meshes,
-//! rings and, unless depth of field or fog redraws it later, the grid.
+//! rings and, unless depth of field or fog redraws it later, the grid. For a data pass (see
+//! `aov.rs`) the same objects are drawn with the pipelines of that pass, on a transparent
+//! background, without sky, outline or grid.
 
 use wgpu::{
     BindGroup, CommandEncoder, LoadOp, Operations, RenderPassColorAttachment,
-    RenderPassDepthStencilAttachment, RenderPassDescriptor, StoreOp, TextureView,
+    RenderPassDepthStencilAttachment, RenderPassDescriptor, RenderPipeline, StoreOp, TextureView,
 };
 
 use crate::gpu_mesh::GpuMesh;
@@ -37,6 +39,17 @@ pub(crate) struct ScenePass<'a> {
     pub depth: &'a TextureView,
     /// Draw the grid here (otherwise a later pass redraws it, sharp and unveiled).
     pub grid: bool,
+    /// Draw a data pass instead of the picture, on this background.
+    pub aov: Option<wgpu::Color>,
+}
+
+/// The pipelines a pass draws the objects with.
+struct Set<'a> {
+    mesh: &'a RenderPipeline,
+    instanced: &'a RenderPipeline,
+    planet: &'a RenderPipeline,
+    star: &'a RenderPipeline,
+    ring: &'a RenderPipeline,
 }
 
 impl ScenePass<'_> {
@@ -44,9 +57,33 @@ impl ScenePass<'_> {
         u32::try_from(slot * self.stride).expect("object offset fits u32")
     }
 
+    fn set(&self) -> Set<'_> {
+        let p = self.pipelines;
+        if self.aov.is_some() {
+            let a = &p.aov;
+            Set {
+                mesh: &a.mesh,
+                instanced: &a.instanced,
+                planet: &a.planet,
+                star: &a.star,
+                ring: &a.ring,
+            }
+        } else {
+            Set {
+                mesh: &p.mesh,
+                instanced: &p.instanced,
+                planet: &p.planet,
+                star: &p.star,
+                ring: &p.ring,
+            }
+        }
+    }
+
     /// Records the pass into `encoder`.
     pub fn encode(&self, encoder: &mut CommandEncoder) {
         let pipelines = self.pipelines;
+        let set = self.set();
+        let clear = self.aov.unwrap_or(CLEAR);
         let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {
             label: Some("viewport_pass"),
             color_attachments: &[Some(RenderPassColorAttachment {
@@ -54,7 +91,7 @@ impl ScenePass<'_> {
                 depth_slice: None,
                 resolve_target: None,
                 ops: Operations {
-                    load: LoadOp::Clear(CLEAR),
+                    load: LoadOp::Clear(clear),
                     store: StoreOp::Store,
                 },
             })],
@@ -71,21 +108,23 @@ impl ScenePass<'_> {
             multiview_mask: None,
         });
         pass.set_bind_group(0, self.globals, &[]);
-        pass.set_pipeline(&pipelines.sky);
-        pass.draw(0..3, 0..1);
+        if self.aov.is_none() {
+            pass.set_pipeline(&pipelines.sky);
+            pass.draw(0..3, 0..1);
+        }
         pass.set_bind_group(2, self.materials, &[]);
         pass.set_bind_group(3, self.shadow_maps, &[]);
         for outline in [false, true] {
             for (i, (object, mesh)) in self.drawable.iter().enumerate() {
-                if outline && !object.selected {
+                if outline && (self.aov.is_some() || !object.selected) {
                     continue;
                 }
                 pass.set_pipeline(
                     match (outline, object.planet.is_some(), object.star.is_some()) {
                         (true, _, _) => &pipelines.outline,
-                        (false, true, _) => &pipelines.planet,
-                        (false, false, true) => &pipelines.star,
-                        (false, false, false) => &pipelines.mesh,
+                        (false, true, _) => set.planet,
+                        (false, false, true) => set.star,
+                        (false, false, false) => set.mesh,
                     },
                 );
                 pass.set_bind_group(1, &self.slots.bind_group, &[self.offset(i)]);
@@ -99,7 +138,7 @@ impl ScenePass<'_> {
                 pass.draw_indexed(0..mesh.index_count, 0, 0..1);
             }
         }
-        pass.set_pipeline(&pipelines.instanced);
+        pass.set_pipeline(set.instanced);
         for (k, (draw, mesh)) in self.instanced.iter().enumerate() {
             let offset = self.offset(self.drawable.len() + k);
             pass.set_bind_group(1, &self.slots.bind_group, &[offset]);
@@ -109,7 +148,7 @@ impl ScenePass<'_> {
             pass.draw_indexed(0..mesh.index_count, 0, 0..draw.count);
         }
         // Rings are blended over the planets (and hidden by them where they pass behind).
-        pass.set_pipeline(&pipelines.ring);
+        pass.set_pipeline(set.ring);
         for (i, (object, _)) in self.drawable.iter().enumerate() {
             if object.planet.is_none_or(|p| p.ring <= 0.0) {
                 continue;

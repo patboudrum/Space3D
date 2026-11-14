@@ -168,6 +168,7 @@ pub fn batch(levels: Vec<LodLevel>, instances: Vec<Instance>) -> InstanceBatch {
         levels,
         box_pixels: 1.5,
         instances: instances.into(),
+        id: 0,
     }
 }
 

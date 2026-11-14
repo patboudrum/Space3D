@@ -628,3 +628,16 @@ image-export-progress = Exporting the image: { $percent }%
 image-export-done = Image { $file } exported ({ $width } × { $height }).
 image-export-failed = Could not export the image: { $error }
 image-export-cancelled = Image export cancelled.
+image-export-passes = Images to export:
+image-pass-beauty = Final image
+image-pass-beauty-hint = The image as seen: 8-bit PNG, anti-aliased.
+image-pass-depth = Depth
+image-pass-depth-hint = Distance of the surface along the camera axis: 16-bit grey PNG, logarithmic from 0.001 to 10¹² units (white = nothing).
+image-pass-normal = Normals
+image-pass-normal-hint = World-space normal, n × 0.5 + 0.5 in RGB; transparent where nothing is drawn. Not anti-aliased.
+image-pass-emission = Emission
+image-pass-emission-hint = Only the light the surfaces emit (lit windows, light strips, stars, city lights), in sRGB.
+image-pass-id = Object IDs
+image-pass-id-hint = Node number + 1 over 24 bits (red = lowest byte); transparent where nothing is drawn. Not anti-aliased: to make masks.
+image-pass-ao = Ambient occlusion
+image-pass-ao-hint = The occlusion alone, sRGB grey (white = unoccluded), even when it is off in the view. Passes are written next to the image: name.depth.png, name.normal.png…

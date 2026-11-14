@@ -14,12 +14,11 @@ use crate::flare::{self, FlareBinds, Overlays};
 use crate::fog::FogUniform;
 use crate::globals::{GLOBALS_SIZE, globals_bytes};
 use crate::gpu_mesh::GpuMesh;
-use crate::instances::{
-    Draw, INSTANCE_STRIDE, InstanceBatch, InstanceBuffer, InstanceStats, prepare,
-};
+use crate::instances::{INSTANCE_STRIDE, InstanceBatch, InstanceBuffer, InstanceStats, prepare};
 use crate::lights::DrawLight;
 use crate::material::{MaterialBuffers, MaterialParams};
 use crate::mesh::{DrawObject, MeshKey, OBJECT_SIZE};
+use crate::pass::Pass;
 use crate::pipelines::Pipelines;
 use crate::postfx::PostFx;
 use crate::scene_pass::ScenePass;
@@ -75,6 +74,8 @@ pub struct ViewportRenderer {
     target: Option<Target>,
     /// The part of a larger image the target shows, while an export tile is drawn.
     window: Option<Window>,
+    /// The image drawn: the picture, or (while an export tile is drawn) one of its other passes.
+    pass: Pass,
 }
 
 impl ViewportRenderer {
@@ -132,6 +133,7 @@ impl ViewportRenderer {
             instance_buffer: InstanceBuffer::new(device),
             target: None,
             window: None,
+            pass: Pass::Beauty,
         }
     }
 
@@ -209,10 +211,17 @@ impl ViewportRenderer {
             return InstanceStats::default();
         };
         // With depth of field or TAA the scene goes to a texture that the next pass reads.
+        let pass = self.pass;
+        let aov = pass != Pass::Beauty;
+        // The occlusion pass shows the occlusion even where the view has it off.
+        let ao_params = AoParams {
+            enabled: self.ao.enabled || pass == Pass::Ao,
+            ..self.ao
+        };
         let blur = self.lens.dof;
         let taa = self.post.taa;
         let fog = self.fog.enabled;
-        let ao = self.ao.enabled;
+        let ao = ao_params.enabled;
         let post = fog || ao || taa;
         let mut post_uniform = self.post_fx.begin(&self.post, target.size);
         // What the screen-space effects and the projection see: the whole image, of which an
@@ -229,36 +238,13 @@ impl ViewportRenderer {
             &target.color_view
         };
 
-        let drawable: Vec<(&DrawObject, &GpuMesh)> = objects
-            .iter()
-            .filter_map(|o| {
-                let key = if o.planet.is_some() || o.star.is_some() {
-                    PLANET_MESH
-                } else {
-                    o.mesh
-                };
-                self.meshes.get(&key).map(|m| (o, m))
-            })
-            .collect();
+        let drawable = slots::drawable(objects, &self.meshes);
         let view = View::new(camera, full);
         let prepared = prepare(batches, &self.meshes, &view);
-        // The mesh and box proxy of every instanced draw, in draw order.
-        let instanced: Vec<(&Draw, &GpuMesh)> = prepared
-            .draws
-            .iter()
-            .filter_map(|d| {
-                let mesh = self.meshes.get(&d.mesh)?;
-                let mesh = if d.proxy {
-                    mesh.proxy.as_deref()?
-                } else {
-                    mesh
-                };
-                Some((d, mesh))
-            })
-            .collect();
+        let instanced = slots::instanced(&prepared.draws, &self.meshes);
         // The key light, and with shadows on the cascades that fit the view and what casts.
         let world_light = lighting(&self.world);
-        let shadow = self.shadows.enabled.then(|| {
+        let shadow = (self.shadows.enabled && !aov).then(|| {
             let to_light = glam::DVec3::from_array(world_light.key_dir.map(f64::from));
             let aspect = f64::from(full[0]) / f64::from(full[1].max(1));
             let base = u32::try_from(prepared.bytes.len() / INSTANCE_STRIDE as usize)
@@ -284,9 +270,10 @@ impl ViewportRenderer {
                     crate::dof::lens_uniform(&self.lens, camera.distance, full[1] as f32),
                     FogUniform::new(&self.fog, camera.eye().y),
                     &CascadeSet::floats(shadow_set.map(|set| (set, &self.shadows))),
-                    AoUniform::new(&self.ao, camera.distance),
+                    AoUniform::new(&ao_params, camera.distance),
                     post_uniform,
                 ),
+                pass,
             ),
         );
         self.slots.ensure(
@@ -339,15 +326,24 @@ impl ViewportRenderer {
             instance_buffer: &self.instance_buffer,
             drawable: &drawable,
             instanced: &instanced,
-            color: scene_view,
+            // A data pass is written as plain bytes, not gamma-encoded.
+            color: if aov {
+                &target.display_view
+            } else {
+                scene_view
+            },
             depth: &target.depth_view,
             // With depth of field, fog, occlusion or TAA the grid comes after them instead, sharp
             // and clear.
-            grid: !blur && !post,
+            grid: !blur && !post && !aov,
+            // Emitted light is opaque (black where nothing glows); the rest is transparent there.
+            aov: aov.then_some(if pass == Pass::Emission {
+                wgpu::Color::BLACK
+            } else {
+                wgpu::Color::TRANSPARENT
+            }),
         }
         .encode(&mut encoder);
-        // Atmospheres are blended, then lens flares added, over the finished image.
-        let (atmospheres, stars) = flare::draws(&drawable, stride);
         let binds = FlareBinds {
             globals: &self.globals_bind,
             objects: &self.slots.bind_group,
@@ -355,21 +351,30 @@ impl ViewportRenderer {
             depth: &target.depth_bind,
             shadow_maps: &self.shadow_maps.bind,
         };
-        flare::encode(
-            &mut encoder,
-            scene_view,
-            &self.pipelines,
-            &binds,
-            &atmospheres,
-            &stars,
-            Overlays { ao, fog },
-        );
-        self.post_fx.finish(
-            (&self.device, &self.queue, &mut encoder),
-            (&self.pipelines, &self.globals_bind),
-            (target, camera),
-            (&self.post, scene_view, blur, post),
-        );
+        if aov {
+            if pass == Pass::Ao {
+                crate::aov::occlusion(&mut encoder, &target.color_view, &self.pipelines, &binds);
+            }
+        } else {
+            // Atmospheres are blended, then lens flares added, over the finished image.
+            let (atmospheres, stars) = flare::draws(&drawable, stride);
+            let overlays = Overlays { ao, fog };
+            flare::encode(
+                &mut encoder,
+                scene_view,
+                &self.pipelines,
+                &binds,
+                &atmospheres,
+                &stars,
+                overlays,
+            );
+            self.post_fx.finish(
+                (&self.device, &self.queue, &mut encoder),
+                (&self.pipelines, &self.globals_bind),
+                (target, camera),
+                (&self.post, scene_view, blur, post),
+            );
+        }
         self.queue.submit([encoder.finish()]);
         let mut stats = prepared.stats;
         if let Some(plan) = &shadow {

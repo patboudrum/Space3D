@@ -14,6 +14,8 @@ pub(crate) struct Target {
     pub color_view: TextureView,
     pub display_view: TextureView,
     pub depth_view: TextureView,
+    /// The depth texture, for the depth pass of an export to read back.
+    pub depth: Texture,
     /// The depth alone, for the passes that read it as a texture.
     pub depth_only: TextureView,
     /// The depth as a texture, for the lens flares (see `flare.rs`).
@@ -56,7 +58,9 @@ impl Target {
             sample_count: 1,
             dimension: TextureDimension::D2,
             format: DEPTH_FORMAT,
-            usage: TextureUsages::RENDER_ATTACHMENT | TextureUsages::TEXTURE_BINDING,
+            usage: TextureUsages::RENDER_ATTACHMENT
+                | TextureUsages::TEXTURE_BINDING
+                | TextureUsages::COPY_SRC,
             view_formats: &[],
         });
         let depth_only = depth.create_view(&TextureViewDescriptor {
@@ -90,6 +94,7 @@ impl Target {
                 &depth_only,
             ),
             depth_only,
+            depth,
         }
     }
 }

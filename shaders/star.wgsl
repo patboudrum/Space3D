@@ -6,12 +6,8 @@
 // The ghost layout mirrors `flare_ghosts` of `crates/space3d-spacekit/src/star.rs`: keep in step.
 // Appended to mesh_lit.wgsl (object block, SphereVsOut) and noise.wgsl.
 
-@fragment
-fn fs_star(in: SphereVsOut) -> SphereOut {
-    let px = sphere_pixel(in.pos.xy);
-    if !px.hit {
-        discard;
-    }
+// The light of the star's surface at a pixel of its disc (also the star's emission pass).
+fn star_emission(px: SphereHit) -> vec3<f32> {
     let dir = px.dir;
     let mu = clamp(dot(px.normal, -normalize(px.rel)), 0.0, 1.0);
     let gran = obj.planet1.y;
@@ -27,8 +23,16 @@ fn fs_star(in: SphereVsOut) -> SphereOut {
     let base = obj.pal0.rgb * obj.planet1.x;
     let k = max(max(base.r, max(base.g, base.b)), 1.0);
     var emit = base * (surface * limb / k);
-    emit = mix(emit, vec3<f32>(max(emit.r, max(emit.g, emit.b))), clamp((k - 1.0) * 0.1, 0.0, 0.3));
-    return SphereOut(vec4<f32>(emit, 1.0), depth_of(px.rel));
+    return mix(emit, vec3<f32>(max(emit.r, max(emit.g, emit.b))), clamp((k - 1.0) * 0.1, 0.0, 0.3));
+}
+
+@fragment
+fn fs_star(in: SphereVsOut) -> SphereOut {
+    let px = sphere_pixel(in.pos.xy);
+    if !px.hit {
+        discard;
+    }
+    return SphereOut(vec4<f32>(star_emission(px), 1.0), depth_of(px.rel));
 }
 
 // Depth of the scene, read by the flare pass to know what hides the star.

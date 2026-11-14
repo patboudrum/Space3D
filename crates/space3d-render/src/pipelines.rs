@@ -58,6 +58,8 @@ pub(crate) struct Pipelines {
     pub shadow_matrix_layout: BindGroupLayout,
     /// Layout of the shadow maps as the lit pipelines read them (group 3).
     pub shadow_map_layout: BindGroupLayout,
+    /// Pipelines of the data passes (normal, ID, emission, depth).
+    pub aov: crate::aov::AovPipelines,
 }
 
 fn uniform_layout(device: &Device, label: &str, dynamic: bool) -> BindGroupLayout {
@@ -152,6 +154,7 @@ impl Pipelines {
                 include_str!("../../../shaders/atmosphere.wgsl"),
                 include_str!("../../../shaders/ring.wgsl"),
                 include_str!("../../../shaders/star.wgsl"),
+                include_str!("../../../shaders/aov.wgsl"),
             ],
         );
 
@@ -299,6 +302,7 @@ impl Pipelines {
                 cull: None,
             },
         );
+        let aov = crate::aov::AovPipelines::new(device, &mesh_module, &mesh_layout);
         let star = build(
             device,
             Spec {
@@ -390,6 +394,7 @@ impl Pipelines {
             shadow_instanced,
             shadow_matrix_layout,
             shadow_map_layout,
+            aov,
         }
     }
 }

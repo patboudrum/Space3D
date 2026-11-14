@@ -628,3 +628,16 @@ image-export-progress = Export de l'image : { $percent } %
 image-export-done = Image { $file } exportée ({ $width } × { $height }).
 image-export-failed = Échec de l'export de l'image : { $error }
 image-export-cancelled = Export de l'image annulé.
+image-export-passes = Images à exporter :
+image-pass-beauty = Image finale
+image-pass-beauty-hint = L'image telle qu'elle est vue : PNG 8 bits, anticrénelée.
+image-pass-depth = Profondeur
+image-pass-depth-hint = Distance de la surface le long de l'axe de la caméra : PNG gris 16 bits, logarithmique de 0,001 à 10¹² unités (blanc = rien).
+image-pass-normal = Normales
+image-pass-normal-hint = Normale en repère monde, n × 0,5 + 0,5 en RGB ; transparent là où rien n'est dessiné. Sans anticrénelage.
+image-pass-emission = Émission
+image-pass-emission-hint = La seule lumière émise par les surfaces (fenêtres allumées, bandes lumineuses, étoiles, lumières de villes), en sRVB.
+image-pass-id = Identifiants d'objets
+image-pass-id-hint = Numéro du nœud + 1 sur 24 bits (rouge = octet de poids faible) ; transparent là où rien n'est dessiné. Sans anticrénelage : pour fabriquer des masques.
+image-pass-ao = Occlusion ambiante
+image-pass-ao-hint = L'occlusion seule, gris sRVB (blanc = non occulté), même si elle est désactivée dans la vue. Les passes sont écrites à côté de l'image : nom.depth.png, nom.normal.png…

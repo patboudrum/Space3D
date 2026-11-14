@@ -4,8 +4,11 @@ use wgpu::{BindGroup, Buffer, BufferUsages, Device};
 
 use crate::gpu_mesh::GpuMesh;
 use crate::instances::Draw;
-use crate::mesh::{DrawObject, OBJECT_SIZE, object_bytes};
+use std::collections::HashMap;
+
+use crate::mesh::{DrawObject, MeshKey, OBJECT_SIZE, object_bytes};
 use crate::pipelines::Pipelines;
+use crate::viewport::PLANET_MESH;
 
 /// The object blocks of one frame in a single buffer; grows on demand.
 pub(crate) struct ObjectSlots {
@@ -76,9 +79,48 @@ pub(crate) fn blocks(
         let object = DrawObject {
             material: draw.material,
             face_materials: draw.face_materials.clone(),
+            id: draw.id,
             ..DrawObject::new(draw.mesh, glam::DMat4::IDENTITY)
         };
         write(drawable.len() + k, &object, !mesh.closed);
     }
     (block, face_table)
+}
+
+/// The objects that can be drawn, with their mesh: planets and stars use the unit sphere, and an
+/// object whose mesh was not uploaded is left out.
+pub(crate) fn drawable<'a>(
+    objects: &'a [DrawObject],
+    meshes: &'a HashMap<MeshKey, GpuMesh>,
+) -> Vec<(&'a DrawObject, &'a GpuMesh)> {
+    objects
+        .iter()
+        .filter_map(|o| {
+            let key = if o.planet.is_some() || o.star.is_some() {
+                PLANET_MESH
+            } else {
+                o.mesh
+            };
+            meshes.get(&key).map(|m| (o, m))
+        })
+        .collect()
+}
+
+/// The mesh and box proxy of every instanced draw, in draw order.
+pub(crate) fn instanced<'a>(
+    draws: &'a [Draw],
+    meshes: &'a HashMap<MeshKey, GpuMesh>,
+) -> Vec<(&'a Draw, &'a GpuMesh)> {
+    draws
+        .iter()
+        .filter_map(|d| {
+            let mesh = meshes.get(&d.mesh)?;
+            let mesh = if d.proxy {
+                mesh.proxy.as_deref()?
+            } else {
+                mesh
+            };
+            Some((d, mesh))
+        })
+        .collect()
 }

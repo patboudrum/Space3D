@@ -63,7 +63,7 @@ Phases marquées *(ajoutée)* : détail non précisé dans le prompt initial, à
 - [x] **P6.2** AO. DoD : SSAO/GTAO activable. *(ADR-0041 ; `AoParams` + `SetAo`, passe plein écran sur la profondeur `ao.rs` / `shaders/ao.wgsl` (estimateur Alchemy, rayon automatique qui suit le zoom, qualité 1–3), projet v18, section « Occlusion ambiante »)*
 - [x] **P6.3** Bloom + TAA. DoD : pas de scintillement ; bloom réglable. *(ADR-0042 ; `PostParams` + `SetPost`, bloom `bloom.rs` / `shaders/bloom.wgsl` (chaîne de 6 niveaux, seuil / intensité / rayon), TAA `taa.rs` / `postfx.rs` / `shaders/taa.wgsl` (jitter Halton, reprojection par la profondeur, contrainte au voisinage, bruit AO / rayons animé), projet v19, section « Post-traitement »)*
 - [x] **P6.4** Export haute résolution hors-écran (jusqu'à 8K, tuilé). DoD : PNG 8K sans crash mémoire. *(ADR-0043 ; `Window` + `full_ndc` (la tuile voit le frustum de l'image entière), marge, moyenne de 8 échantillons en lumière linéaire, `Export` piloté par pas (`begin_export` / `step_export`), bandes écrites en PNG en flux, Fichier → « Exporter l'image… » avec progression et annulation)*
-- [ ] **P6.5** Passes de rendu (beauty, depth, normal, emission, ID, AO). DoD : passes exportables.
+- [x] **P6.5** Passes de rendu (beauty, depth, normal, emission, ID, AO). DoD : passes exportables. *(ADR-0044 ; `Pass` + `ExportOptions::pass`, pipelines `aov.rs` / `shaders/aov.wgsl`, profondeur PNG 16 bits logarithmique, ID sur 24 bits, un fichier par passe cochée dans « Exporter l'image… »)* — **Step 6 terminé**
 
 ## Step 7 — Path tracer (`step-7-pathtracer`)
 - [ ] **P7.1** Tracer progressif minimal (BVH, PBR). DoD : image de référence converge ; tuiles (pas de TDR).
