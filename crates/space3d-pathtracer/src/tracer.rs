@@ -13,7 +13,7 @@ use crate::instances::Geometry;
 use crate::material::material_bytes;
 use crate::pipeline::{self, PARAMS_SIZE};
 use crate::scene::{MAX_LIGHTS, PtCamera, PtScene};
-use crate::upload::{bytes, light_bytes, srgb8};
+use crate::upload::{bytes, light_bytes};
 use crate::{emitters, env, fog, multiscatter};
 
 /// Why a render could not start or go on.
@@ -158,7 +158,7 @@ impl PathTracer {
         let body_buffer = make("pt_bodies", &body_data, BufferUsages::UNIFORM);
         let accum = self.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("pt_accum"),
-            size: u64::from(w) * u64::from(h) * 16,
+            size: u64::from(w) * u64::from(h) * crate::readback::PIXEL_BYTES,
             usage: BufferUsages::STORAGE | BufferUsages::COPY_SRC | BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
@@ -262,15 +262,15 @@ impl PathTracer {
 
 /// One render in progress: an accumulation buffer and the next tile / sample to draw.
 pub struct Render {
-    device: Device,
-    queue: Queue,
+    pub(crate) device: Device,
+    pub(crate) queue: Queue,
     pipeline: ComputePipeline,
     bind: BindGroup,
     params: Buffer,
-    accum: Buffer,
+    pub(crate) accum: Buffer,
     /// The first eleven `vec4` of the parameters (camera, sky, world, fog): constant.
     base: Vec<u8>,
-    options: RenderOptions,
+    pub(crate) options: RenderOptions,
     light_count: u32,
     emitter_count: u32,
     /// Cells of the sky sampling table (0 x 0 = none).
@@ -373,54 +373,5 @@ impl Render {
     /// Runs every remaining step.
     pub fn finish(&mut self) {
         while self.step() != Progress::Done {}
-    }
-
-    /// The image so far: linear RGBA (alpha 1), row by row from the top; pixels not yet drawn
-    /// are black.
-    pub fn read_linear(&self) -> Result<Vec<[f32; 4]>, PtError> {
-        let size = self.accum.size();
-        let staging = self.device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("pt_readback"),
-            size,
-            usage: BufferUsages::COPY_DST | BufferUsages::MAP_READ,
-            mapped_at_creation: false,
-        });
-        let mut encoder = self
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                label: Some("pt_readback"),
-            });
-        encoder.copy_buffer_to_buffer(&self.accum, 0, &staging, 0, size);
-        self.queue.submit([encoder.finish()]);
-        let (sender, receiver) = std::sync::mpsc::channel();
-        staging.map_async(wgpu::MapMode::Read, .., move |r| {
-            let _ = sender.send(r);
-        });
-        self.device
-            .poll(wgpu::PollType::wait_indefinitely())
-            .map_err(|_| PtError::Readback)?;
-        receiver
-            .recv()
-            .map_err(|_| PtError::Readback)?
-            .map_err(|_| PtError::Readback)?;
-        let mapped = staging
-            .get_mapped_range(..)
-            .map_err(|_| PtError::Readback)?;
-        let pixels = mapped
-            .as_chunks::<16>()
-            .0
-            .iter()
-            .map(|c| {
-                let f = |i: usize| f32::from_le_bytes([c[i], c[i + 1], c[i + 2], c[i + 3]]);
-                let n = f(12).max(1.0);
-                [f(0) / n, f(4) / n, f(8) / n, 1.0]
-            })
-            .collect();
-        Ok(pixels)
-    }
-
-    /// The image so far as 8-bit sRGB RGBA (values above 1 are clipped).
-    pub fn read_srgb8(&self) -> Result<Vec<u8>, PtError> {
-        Ok(srgb8(&self.read_linear()?))
     }
 }

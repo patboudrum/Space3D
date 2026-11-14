@@ -51,6 +51,8 @@ rand_core = "=0.10.1"
 rand_pcg = "=0.10.2"
 anyhow = "1"
 tracing = "0.1"
+# Runtime loading of Intel OIDN (ADR-0053): ISC; already in the lock file through wgpu.
+libloading = "=0.8.9"
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "env-filter", "ansi"] }
 fluent-bundle = "=0.16.0"
 unic-langid = "=0.9.6"

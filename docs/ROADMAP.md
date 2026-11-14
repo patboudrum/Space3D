@@ -78,7 +78,8 @@ Phases marquées *(ajoutée)* : détail non précisé dans le prompt initial, à
   - [ ] *(suite P7.2, à placer)* Arbre de lumières (beaucoup de petites sources) ; étoiles dans le ciel vu par la caméra ; planètes / étoiles émissives du `spacekit` comme sources.
 - [x] **P7.3** Volumétrie / atmosphère. DoD : haze/brouillard physiquement plausibles. *(ADR-0048 ; `FogParams` tracé comme milieu participatif : distance de diffusion par inversion analytique, phase de Henyey-Greenstein, éclairage direct (lampes, ciel, émissifs) partagé avec les surfaces + transmittance sur les rayons d'ombre ; `fog.rs`, `shaders/pathtrace_fog.wgsl`)*
   - [ ] *(suite P7.3, à placer)* Brume hétérogène (bruit de densité, nuages), volumes locaux (boîtes / sphères de brume), atmosphère planétaire de diffusion Rayleigh / Mie vue de l'espace.
-- [ ] **P7.4** Débruitage (OIDN + filtre à-trous de secours). DoD : bruit réduit, albedo/normal utilisés.
+- [x] **P7.4** Débruitage (OIDN + filtre à-trous de secours). DoD : bruit réduit, albedo/normal utilisés. *(ADR-0053 ; guides albedo / normale accumulés par le tracé (`readback.rs`, `Render::read_features`), `denoise/` : à-trous guidé démodulé par l'albedo (`atrous.rs`) + OIDN chargé à l'exécution via `libloading` (`oidn.rs`), repli automatique ; **le chemin OIDN n'a pas pu être exécuté ici**)*
+  - [ ] *(suite P7.4, à placer)* Dispositif GPU d'OIDN, guides préfiltrés (`cleanAux`) et reflets suivis pour les miroirs, variance plus fine (temporelle / par échantillon), débruitage progressif pendant le rendu (P7.7), bascule dans l'interface (P7.7).
 - [ ] **P7.5** Passes (depth/normal/ID/emission). DoD : cohérentes avec le temps réel.
 - [ ] **P7.6** Repli CPU (rayon) / GPU faible. DoD : image CPU ≈ image GPU (test de cohérence).
 - [ ] **P7.7** Rendu en arrière-plan, annulation, progression. DoD : UI jamais gelée.

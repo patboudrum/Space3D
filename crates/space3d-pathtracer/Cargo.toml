@@ -16,6 +16,7 @@ space3d-spacekit = { path = "../space3d-spacekit" }
 glam.workspace = true
 wgpu.workspace = true
 thiserror.workspace = true
+libloading.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]

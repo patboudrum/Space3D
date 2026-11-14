@@ -1,5 +1,6 @@
 // Progressive path tracer: one sample per pixel of one tile per dispatch, added to an
-// accumulation buffer (xyz = sum of radiance, w = number of samples).
+// accumulation buffer of three `vec4` per pixel: (sum of radiance, number of samples), then the
+// sums of the first hit's albedo and of its shading normal (the denoiser's guides).
 //
 // Conventions follow the viewport so both renderers agree: a light's colour is a Lambert
 // radiance (no 1/pi), so the irradiance it brings is `PI * radiance`; the sky's radiance is what
@@ -73,6 +74,19 @@ struct Params {
 @group(0) @binding(10) var<storage, read> instances: array<Instance>;
 
 var<private> rng: u32;
+// What the camera ray sees first, for the denoiser: reflectance and shading normal (zero when
+// there is no surface, as for the sky). `feat_set` is false until the first hit is recorded.
+var<private> feat_albedo: vec3<f32>;
+var<private> feat_normal: vec3<f32>;
+var<private> feat_set: bool;
+
+fn record_features(albedo: vec3<f32>, normal: vec3<f32>) {
+    if !feat_set {
+        feat_set = true;
+        feat_albedo = clamp(albedo, vec3<f32>(0.0), vec3<f32>(1.0));
+        feat_normal = normal;
+    }
+}
 
 fn pcg(v: u32) -> u32 {
     let s = v * 747796405u + 2891336453u;
@@ -442,6 +456,7 @@ fn radiance(o_in: vec3<f32>, d_in: vec3<f32>) -> vec3<f32> {
             if tau < share * fog_tau(o, d, reach) {
                 let x = o + d * fog_distance(o, d, tau / share, reach);
                 let s = no_surface();
+                record_features(p.fog0.rgb, vec3<f32>(0.0));
                 in_medium = true;
                 sum = sum + through * (direct(s, x, vec3<f32>(0.0), -d)
                     + direct_env(s, x, vec3<f32>(0.0), -d)
@@ -467,7 +482,9 @@ fn radiance(o_in: vec3<f32>, d_in: vec3<f32>) -> vec3<f32> {
                 let pl = env_pdf(d);
                 w = prev_pb * prev_pb / (prev_pb * prev_pb + pl * pl);
             }
-            sum = sum + through * env_radiance(d, depth > 0u) * w;
+            let sky = env_radiance(d, depth > 0u);
+            record_features(sky, vec3<f32>(0.0));
+            sum = sum + through * sky * w;
             break;
         }
         let x = o + d * hit.t;
@@ -484,7 +501,9 @@ fn radiance(o_in: vec3<f32>, d_in: vec3<f32>) -> vec3<f32> {
                     let pl = star_pdf(b, o);
                     ws = prev_pb * prev_pb / (prev_pb * prev_pb + pl * pl);
                 }
-                sum = sum + through * star_emit(b, normalize(rel), d) * ws;
+                let glow = star_emit(b, normalize(rel), d);
+                record_features(glow, vec3<f32>(0.0));
+                sum = sum + through * glow * ws;
                 break;
             }
             ng = select(normalize(rel), b.ay.xyz, hit.part == 1u);
@@ -518,6 +537,7 @@ fn radiance(o_in: vec3<f32>, d_in: vec3<f32>) -> vec3<f32> {
             tag = u32(tri.e1.w);
         }
         let n = lay.normal;
+        record_features(lay.pbr.albedo, n);
         geo_n = ng;
         travel = travel + hit.t;
         var we = 1.0;
@@ -568,10 +588,15 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
         1.0 - (f32(py) + jy) / f32(p.image.y) * 2.0,
     );
     let dir = normalize(p.forward.xyz + p.right.xyz * (ndc.x * p.right.w) + p.up.xyz * (ndc.y * p.up.w));
+    feat_set = false;
+    feat_albedo = vec3<f32>(0.0);
+    feat_normal = vec3<f32>(0.0);
     var c = radiance(vec3<f32>(0.0), dir);
     if !finite3(c) {
         c = vec3<f32>(0.0);
     }
-    let i = py * width + px;
+    let i = (py * width + px) * 3u;
     accum[i] = accum[i] + vec4<f32>(c, 1.0);
+    accum[i + 1u] = accum[i + 1u] + vec4<f32>(feat_albedo, 0.0);
+    accum[i + 2u] = accum[i + 2u] + vec4<f32>(feat_normal, 0.0);
 }

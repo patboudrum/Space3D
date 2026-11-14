@@ -2716,6 +2716,7 @@ name = "space3d-pathtracer"
 version = "0.0.1"
 dependencies = [
  "glam",
+ "libloading",
  "png",
  "pollster",
  "space3d-mesh",
