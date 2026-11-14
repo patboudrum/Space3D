@@ -33,10 +33,27 @@ fn world_tri(instance: u32, k: u32) -> Tri {
     if inst.info.z == 0u {
         t.v0 = vec4<f32>(xf_pt(inst.b0, inst.b1, inst.b2, t.v0.xyz), t.v0.w);
         t.e1 = vec4<f32>(xf_dir(inst.b0, inst.b1, inst.b2, t.e1.xyz), 0.0);
-        t.e2 = vec4<f32>(xf_dir(inst.b0, inst.b1, inst.b2, t.e2.xyz), 0.0);
+        t.e2 = xf_dir(inst.b0, inst.b1, inst.b2, t.e2);
     }
     t.e1.w = f32(tag);
     return t;
+}
+
+// The smooth normal of triangle `t` of `instance` at the point with weights `b` (of e1, e2), in
+// the world; zero for a flat triangle. The corner normals live in the instance's space, and a
+// normal follows the inverse transpose of the instance's matrix, whose rows are the rows of
+// the world-to-instance matrix `a`. The sign is the winding's: a mirror flips it.
+fn smooth_normal(instance: u32, t: Tri, b: vec2<f32>) -> vec3<f32> {
+    if (t.n0 | t.n1 | t.n2) == 0u {
+        return vec3<f32>(0.0);
+    }
+    var n = oct_decode(t.n0) * (1.0 - b.x - b.y) + oct_decode(t.n1) * b.x + oct_decode(t.n2) * b.y;
+    let inst = instances[instance];
+    if inst.info.z == 0u {
+        n = inst.a0.xyz * n.x + inst.a1.xyz * n.y + inst.a2.xyz * n.z;
+    }
+    let len = length(n);
+    return select(vec3<f32>(0.0), n / len, len > 1e-6);
 }
 
 struct TreeHit {

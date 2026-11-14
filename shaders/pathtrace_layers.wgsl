@@ -21,12 +21,22 @@ struct Pbr {
 // UV of the point of a triangle with weights `b1` (of e1) and `b2` (of e2).
 fn tri_uv(t: Tri, b1: f32, b2: f32) -> vec2<f32> {
     let a = t.uv0.xy;
-    return a + (t.uv0.zw - a) * b1 + (t.uv1.xy - a) * b2;
+    return a + (t.uv0.zw - a) * b1 + (t.uv1 - a) * b2;
+}
+
+// A unit vector packed in 32 bits (octahedral map, 16 bits per axis; `normals.rs::encode`).
+fn oct_decode(code: u32) -> vec3<f32> {
+    let f = vec2<f32>(f32(code & 0xffffu), f32(code >> 16u)) * (2.0 / 65535.0) - vec2<f32>(1.0);
+    var n = vec3<f32>(f.x, f.y, 1.0 - abs(f.x) - abs(f.y));
+    let fold = max(-n.z, 0.0);
+    n.x = n.x + select(fold, -fold, n.x >= 0.0);
+    n.y = n.y + select(fold, -fold, n.y >= 0.0);
+    return normalize(n);
 }
 
 // Weights of e1 and e2 of the point where the ray (o, d) crosses the triangle.
 fn hit_bary(t: Tri, o: vec3<f32>, d: vec3<f32>) -> vec2<f32> {
-    let pv = cross(d, t.e2.xyz);
+    let pv = cross(d, t.e2);
     let s = (o - t.v0.xyz) / dot(t.e1.xyz, pv);
     return vec2<f32>(dot(s, pv), dot(d, cross(s, t.e1.xyz)));
 }
@@ -60,9 +70,9 @@ fn layers(m: Material, t: Tri, bary: vec2<f32>, n_in: vec3<f32>, footprint: f32,
     if hull_active(m) {
         let a = t.uv0.xy;
         let d1 = t.uv0.zw - a;
-        let d2 = t.uv1.xy - a;
+        let d2 = t.uv1 - a;
         let det = d1.x * d2.y - d2.x * d1.y;
-        let area = length(cross(t.e1.xyz, t.e2.xyz));
+        let area = length(cross(t.e1.xyz, t.e2));
         // UV units per world unit, stretched at grazing angles; never finer than a tenth of a
         // panel line, so the grooves' normals stay smooth enough to differentiate.
         let per_world = sqrt(abs(det) / max(area, 1e-20));
@@ -71,8 +81,8 @@ fn layers(m: Material, t: Tri, bary: vec2<f32>, n_in: vec3<f32>, footprint: f32,
         var p_u = vec3<f32>(0.0);
         var p_v = vec3<f32>(0.0);
         if abs(det) > 1e-20 {
-            p_u = (t.e1.xyz * d2.y - t.e2.xyz * d1.y) / det;
-            p_v = (t.e2.xyz * d1.x - t.e1.xyz * d2.x) / det;
+            p_u = (t.e1.xyz * d2.y - t.e2 * d1.y) / det;
+            p_v = (t.e2 * d1.x - t.e1.xyz * d2.x) / det;
         }
         let h = hull_apply(m, s, n, uv, p_u * f, p_v * f, vec2<f32>(f, 0.0), vec2<f32>(0.0, f));
         s = h.surface;

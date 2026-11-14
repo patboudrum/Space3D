@@ -19,6 +19,9 @@ const FOG_INFINITE: f32 = 1e29;
 
 // True while the lights are sampled for a point in the fog rather than on a surface.
 var<private> in_medium: bool;
+// The geometric normal of the surface being lit (facing the ray): a smooth or bumped shading
+// normal must not let light in from behind the triangle itself.
+var<private> geo_n: vec3<f32>;
 
 fn fog_on() -> bool {
     return p.fog1.w > 0.5;
@@ -93,9 +96,10 @@ fn no_surface() -> Surface {
     );
 }
 
-// Cosine of the light direction `l` with the surface; 1 in the fog (nothing to be cut off).
+// Cosine of the light direction `l` with the surface, or less (the smaller of the shading and
+// the geometric ones: only its sign matters to the callers); 1 in the fog (nothing to be cut off).
 fn cos_term(n: vec3<f32>, l: vec3<f32>) -> f32 {
-    return select(dot(n, l), 1.0, in_medium);
+    return select(min(dot(n, l), dot(geo_n, l)), 1.0, in_medium);
 }
 
 // BRDF times cosine on a surface, albedo times phase function in the fog.

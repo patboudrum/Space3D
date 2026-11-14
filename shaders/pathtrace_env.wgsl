@@ -174,11 +174,11 @@ fn direct_emissive(s: Surface, x: vec3<f32>, n: vec3<f32>, v: vec3<f32>) -> vec3
     let su = sqrt(rnd());
     let b2 = su * rnd();
     let b1 = su - b2;
-    let pos = t.v0.xyz + t.e1.xyz * b1 + t.e2.xyz * b2;
+    let pos = t.v0.xyz + t.e1.xyz * b1 + t.e2 * b2;
     let to = pos - x;
     let dist = length(to);
     let l = to / max(dist, 1e-6);
-    let nl = normalize(cross(t.e1.xyz, t.e2.xyz));
+    let nl = normalize(cross(t.e1.xyz, t.e2));
     let cos_l = abs(dot(nl, l));
     if cos_l < 1e-4 || cos_term(n, l) <= 0.0 {
         return vec3<f32>(0.0);

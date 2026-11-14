@@ -139,6 +139,7 @@ mod tests {
             e2: [0.0, scale, 0.0],
             material,
             uv: [[0.0; 2]; 3],
+            normals: [0; 3],
         }
     }
 

@@ -7,6 +7,7 @@
 
 use glam::{DMat4, DVec3};
 
+use crate::normals::packed_normals;
 use crate::scene::{PtObject, PtScene};
 
 /// Most triangles in a leaf.
@@ -14,7 +15,7 @@ const LEAF_SIZE: usize = 4;
 /// Candidate split planes per axis.
 const BINS: usize = 16;
 
-/// A triangle: first corner, two edges, material palette index, UV of the corners.
+/// A triangle: first corner, two edges, material palette index, UV and normals of the corners.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Tri {
     /// First corner (relative to the camera).
@@ -27,6 +28,9 @@ pub struct Tri {
     pub material: u32,
     /// Triplanar UV of the three corners (object-local units), for procedural patterns.
     pub uv: [[f32; 2]; 3],
+    /// Smooth normals of the three corners, packed (see `normals::encode`) in the triangle's own
+    /// space (the mesh's, for an instanced tree); all zero = flat shading.
+    pub normals: [u32; 3],
 }
 
 /// A node as the shader reads it (32 bytes): a leaf has `count > 0` triangles from `first`;
@@ -66,19 +70,27 @@ pub struct Bvh {
 pub fn triangles(scene: &PtScene, eye: DVec3) -> Vec<Tri> {
     let mut out = Vec::new();
     for object in &scene.objects {
-        push_object(&mut out, object, object.world, eye);
+        push_object(&mut out, object, object.world, eye, scene.smooth_angle);
     }
     out
 }
 
-/// Appends the triangles of `object` placed by `m` (instead of its own matrix), minus `eye`.
-pub(crate) fn push_object(out: &mut Vec<Tri>, object: &PtObject, m: DMat4, eye: DVec3) {
+/// Appends the triangles of `object` placed by `m` (instead of its own matrix), minus `eye`,
+/// with smooth normals across edges flatter than `smooth_angle` degrees (0 = flat shading).
+pub(crate) fn push_object(
+    out: &mut Vec<Tri>,
+    object: &PtObject,
+    m: DMat4,
+    eye: DVec3,
+    smooth_angle: f32,
+) {
     let mesh = &*object.mesh;
+    let smooth = packed_normals(mesh, smooth_angle, m);
     let place = |i: u32| {
         let p = mesh.positions[i as usize];
         m.transform_point3(DVec3::new(p[0].into(), p[1].into(), p[2].into())) - eye
     };
-    for t in mesh.indices.as_chunks::<3>().0 {
+    for (k, t) in mesh.indices.as_chunks::<3>().0.iter().enumerate() {
         let (a, b, c) = (place(t[0]), place(t[1]), place(t[2]));
         let n = (b - a).cross(c - a);
         if !(n.is_finite() && n.length_squared() > 0.0) {
@@ -96,6 +108,7 @@ pub(crate) fn push_object(out: &mut Vec<Tri>, object: &PtObject, m: DMat4, eye: 
             e2: (c - a).as_vec3().to_array(),
             material,
             uv: t.map(|i| mesh.uvs.get(i as usize).copied().unwrap_or([0.0; 2])),
+            normals: smooth.get(k).copied().unwrap_or([0; 3]),
         });
     }
 }
@@ -211,8 +224,8 @@ impl Bvh {
         out
     }
 
-    /// The triangles as the shader reads them (five `vec4`, 80 bytes each; the material index
-    /// rides in the `w` of the first).
+    /// The triangles as the shader reads them (five 16-byte slots, 80 bytes each; the material
+    /// index rides in the `w` of the first, the packed normals in the free words of the last two).
     pub fn tri_bytes(&self) -> Vec<u8> {
         self.tri_bytes_tagged(&[])
     }
@@ -226,13 +239,15 @@ impl Bvh {
             out.extend((t.material as f32).to_le_bytes());
             t.e1.iter().for_each(|v| out.extend(v.to_le_bytes()));
             out.extend((tags.get(i).copied().unwrap_or(0) as f32).to_le_bytes());
+            // `e2` and the packed normal of the third corner share a 16-byte slot.
             t.e2.iter().for_each(|v| out.extend(v.to_le_bytes()));
-            out.extend(0u32.to_le_bytes());
-            // `vec4(u0, v0, u1, v1)`, `vec4(u2, v2, 0, 0)`.
+            out.extend(t.normals[2].to_le_bytes());
+            // `vec4(u0, v0, u1, v1)`, `vec4(u2, v2, normal 0, normal 1)`.
             t.uv.iter()
                 .flatten()
                 .for_each(|v| out.extend(v.to_le_bytes()));
-            out.extend([0u8; 8]);
+            out.extend(t.normals[0].to_le_bytes());
+            out.extend(t.normals[1].to_le_bytes());
         }
         out
     }

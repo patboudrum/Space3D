@@ -104,7 +104,7 @@ impl Geometry {
         for g in groups {
             if let [only] = g[..] {
                 let o = &scene.objects[only];
-                push_object(&mut world, o, o.world, eye);
+                push_object(&mut world, o, o.world, eye, scene.smooth_angle);
             } else {
                 shared.push(g);
             }
@@ -120,6 +120,7 @@ impl Geometry {
                 &scene.objects[g[0]],
                 DMat4::IDENTITY,
                 DVec3::ZERO,
+                scene.smooth_angle,
             );
             if local.is_empty() {
                 continue;

@@ -19,9 +19,12 @@ struct Node {
 struct Tri {
     v0: vec4<f32>, // xyz = corner, w = material index (as a float)
     e1: vec4<f32>, // w = 1-based position in the glowing-triangle list (0 = not listed)
-    e2: vec4<f32>,
+    e2: vec3<f32>,
+    n2: u32,             // packed smooth normal of the third corner (octahedral; see oct_decode)
     uv0: vec4<f32>,      // corner UVs (u0, v0, u1, v1)
-    uv1: vec4<f32>,      // (u2, v2, 0, 0)
+    uv1: vec2<f32>,      // (u2, v2)
+    n0: u32,             // packed smooth normals of the first two corners (all three 0 = flat)
+    n1: u32,
 }
 
 struct Material {
@@ -122,7 +125,7 @@ fn hit_box(n: Node, o: vec3<f32>, inv: vec3<f32>, t_max: f32) -> bool {
 
 // Moller-Trumbore, both sides; -1 when missed.
 fn hit_tri(t: Tri, o: vec3<f32>, d: vec3<f32>) -> f32 {
-    let pv = cross(d, t.e2.xyz);
+    let pv = cross(d, t.e2);
     let det = dot(t.e1.xyz, pv);
     if abs(det) < 1e-12 {
         return -1.0;
@@ -134,7 +137,7 @@ fn hit_tri(t: Tri, o: vec3<f32>, d: vec3<f32>) -> f32 {
     if u < 0.0 || w < 0.0 || u + w > 1.0 {
         return -1.0;
     }
-    return dot(t.e2.xyz, q);
+    return dot(t.e2, q);
 }
 
 // Nearest hit of the scene: triangles, planets, stars and rings (any_hit = true: any blocker,
@@ -496,21 +499,32 @@ fn radiance(o_in: vec3<f32>, d_in: vec3<f32>) -> vec3<f32> {
         } else {
             let tri = world_tri(hit.inst, hit.tri);
             let m = materials[u32(tri.v0.w)];
-            ng = normalize(cross(tri.e1.xyz, tri.e2.xyz));
+            ng = normalize(cross(tri.e1.xyz, tri.e2));
+            let bary = hit_bary(tri, o, d);
+            // The shading normal: smooth where the mesh asks for it, on the geometric normal's
+            // side (a mirrored instance reverses the winding), else the geometric normal.
+            var ns = smooth_normal(hit.inst, tri, bary);
+            if dot(ns, ns) == 0.0 {
+                ns = ng;
+            } else if dot(ns, ng) < 0.0 {
+                ns = -ns;
+            }
             if dot(ng, d) > 0.0 {
                 ng = -ng;
+                ns = -ns;
             }
             // The material's layers at this point: colour, coat, grooves (bent normal), emission.
-            lay = layers(m, tri, hit_bary(tri, o, d), ng, pixel * (travel + hit.t), abs(dot(ng, d)));
+            lay = layers(m, tri, bary, ns, pixel * (travel + hit.t), abs(dot(ng, d)));
             tag = u32(tri.e1.w);
         }
         let n = lay.normal;
+        geo_n = ng;
         travel = travel + hit.t;
         var we = 1.0;
         if depth > 0u && tag > 0u {
             // A glowing triangle that is also sampled as a light: weigh the two strategies.
             let e = emitters[tag - 1u];
-            let pl = e.pick * hit.t * hit.t / (e.area * max(abs(dot(n, d)), 1e-6));
+            let pl = e.pick * hit.t * hit.t / (e.area * max(abs(dot(ng, d)), 1e-6));
             we = prev_pb * prev_pb / (prev_pb * prev_pb + pl * pl);
         }
         sum = sum + through * lay.emission * we;

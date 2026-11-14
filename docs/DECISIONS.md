@@ -1115,3 +1115,23 @@ Jusqu'ici le traceur aplatissait chaque objet en triangles du monde : une ville 
 - Mémoire : une ville de 1 300 tours = 26 triangles stockés (au lieu de ~16 000).
 - Coût : un niveau de plus à traverser (une instance monde seule : un seul test de boîte en plus) ; deux piles de 64 entrées par rayon ; non mesuré sur GPU réel.
 - Limite connue : un test de position ne suffit pas à voir une transformation de rayon fausse (la distance ne change pas la couleur d'un plan lisse) ; c'est la comparaison à la scène aplatie, avec ombres, qui la détecte.
+
+
+## ADR-0052 — Normales lissées dans le traceur (suite de P7.1c)
+- **Date** : 2026-11-14
+- **Statut** : Accepté (aucune dépendance ajoutée ; format de projet inchangé)
+
+### Contexte
+`FlatMesh` ne porte que des normales de face : une sphère de 16 × 8 segments se voyait à facettes dans le traceur, et un vernis lisse ne montrait un reflet net que sur une facette bien orientée.
+
+### Décision
+- **Calcul sur le CPU** (`normals.rs::corner_normals`) : les coins de même position sont soudés ; chaque coin reçoit la moyenne des normales des faces voisines **à moins de `PtScene::smooth_angle` degrés de la sienne**, pondérées par l'angle de la face au sommet (les arêtes plus vives restent dures : un cube reste un cube). Coplanaire = toujours compté. Déterministe (la table de soudure n'est jamais parcourue). `smooth_angle = 0` (défaut) = facettes, comme avant ; `DEFAULT_SMOOTH_ANGLE` = 30° est la valeur usuelle, à poser par la conversion de P7.7.
+- **Stockage sans nouveau tampon ni octet** : normale en carte octaédrique, 2 × 16 bits = 1 mot par coin, rangée dans les 3 mots libres du triangle de 80 octets (`e2.w`, `uv1.zw`). Le `Tri` WGSL passe de cinq `vec4<f32>` à des membres typés (`e2: vec3`, `n2: u32`, `uv1: vec2`, `n0`, `n1` : u32) pour ne pas faire transiter des motifs binaires par des flottants (NaN / dénormaux). Tout à zéro = triangle à plat (jamais un code valide : `encode` renvoie au moins 1).
+- **Espaces** : une instance seule est aplatie sur le CPU (normales portées par l'inverse transposée de la matrice monde, en `f64`) ; un arbre partagé garde ses normales dans l'espace du maillage et `smooth_normal` (`pathtrace_instances.wgsl`) les porte au monde par l'inverse transposée (lignes de la matrice monde→instance). Le sens est celui de l'enroulement : le shader le recale sur la normale géométrique (un miroir inverse l'enroulement), puis sur la face du rayon.
+- **Ombrage vs géométrie** : `layers` reçoit la normale lissée (le relief de coque s'y greffe) ; les rayons d'ombre et le rebond restent décalés le long de la normale **géométrique** ; `geo_n` (privé) coupe la lumière venue de derrière le triangle (`cos_term` = min des deux cosinus) ; la conversion de densité de la source émissive utilise la normale géométrique.
+- **Hors périmètre** : normale lissée aussi pour les passes P7.5 ; normales fournies par le maillage (importées de glTF) ; adoucissement du terminateur d'ombre (facettes qui se masquent entre elles près du terminateur).
+
+### Conséquences
+- **Vérifié** (`tests/smooth.rs`, `llvmpipe`) : sphère de 16 × 8 face à la loi de Lambert sur la vraie sphère (zone loin de la silhouette et du terminateur) : écart moyen 0,012 lissée contre 0,042 à facettes (pire 0,046 contre 0,19) ; face du dessus d'un cube partout égale à Lambert (±3 %, arêtes dures ; mutation seuil 100° → écart 0,69) ; deux copies étirées / tournées / en miroir d'un même maillage = les mêmes objets posés un à un (écart moyen < 0,004 ; mutation « matrice au lieu de l'inverse transposée » → 0,018).
+- Aucun surcoût mémoire ; un décodage ×3 et une normalisation par impact lissé.
+- Limites connues : la silhouette et les ombres suivent les triangles (un lissage ne cache pas la géométrie) ; près du terminateur, les facettes se masquent entre elles (on voit les facettes de l'ombre propre) ; soudure par position exacte (des sommets presque égaux mais pas identiques ne sont pas soudés).

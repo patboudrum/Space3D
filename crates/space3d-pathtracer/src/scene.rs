@@ -77,7 +77,15 @@ pub struct PtScene {
     /// goes on to the sky). `rays` has no meaning here: shafts always appear where the lamps'
     /// shadows cut the haze.
     pub fog: FogParams,
+    /// Smooth shading: across an edge flatter than this angle (degrees) the normal of a mesh is
+    /// interpolated between its corners, so a coarse sphere shades as a sphere while a cube keeps
+    /// its edges (the usual crease angle is [`DEFAULT_SMOOTH_ANGLE`]). `0` (the default) shades
+    /// every triangle flat. Shadows and the silhouette still follow the triangles.
+    pub smooth_angle: f32,
 }
+
+/// The usual crease angle for [`PtScene::smooth_angle`], in degrees.
+pub const DEFAULT_SMOOTH_ANGLE: f32 = 30.0;
 
 /// A pinhole camera.
 #[derive(Debug, Clone, Copy, PartialEq)]
