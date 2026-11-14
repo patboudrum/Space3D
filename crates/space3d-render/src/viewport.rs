@@ -9,6 +9,7 @@ use wgpu::{BindGroup, Buffer, BufferUsages, Device, Queue, Texture, TextureForma
 
 use crate::ao::AoUniform;
 use crate::camera::Camera;
+use crate::casters::Casters;
 use crate::cull::View;
 use crate::flare::{self, FlareBinds, Overlays};
 use crate::fog::FogUniform;
@@ -258,6 +259,14 @@ impl ViewportRenderer {
             )
         });
         let shadow_set = shadow.as_ref().map(|plan| &plan.set);
+        // The other bodies that shade a planet's halo.
+        let casters = Casters::new(drawable.iter().map(|(object, _)| *object));
+        let to_light = glam::DVec3::from_array(world_light.key_dir.map(f64::from));
+        let masks: Vec<u32> = drawable
+            .iter()
+            .enumerate()
+            .map(|(i, (object, _))| casters.mask(i, object, to_light))
+            .collect();
         self.queue.write_buffer(
             &self.globals,
             0,
@@ -274,6 +283,7 @@ impl ViewportRenderer {
                     post_uniform,
                 ),
                 pass,
+                &casters.floats(camera.eye()),
             ),
         );
         self.slots.ensure(
@@ -283,7 +293,8 @@ impl ViewportRenderer {
             drawable.len() + instanced.len(),
         );
         let stride = self.slot_stride as usize;
-        let (block, face_table) = slots::blocks(&drawable, &instanced, camera.eye(), stride);
+        let (block, face_table) =
+            slots::blocks(&drawable, &instanced, (camera.eye(), &masks), stride);
         self.material_buffers.update(
             (&self.device, &self.queue),
             &self.pipelines.material_layout,

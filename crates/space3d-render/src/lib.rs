@@ -6,6 +6,7 @@ mod ao;
 mod aov;
 mod bloom;
 mod camera;
+mod casters;
 mod cull;
 mod dof;
 mod flare;

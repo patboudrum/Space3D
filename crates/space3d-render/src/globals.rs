@@ -4,6 +4,7 @@ use space3d_spacekit::{WorldLight, WorldParams};
 
 use crate::ao::AoUniform;
 use crate::camera::Camera;
+use crate::casters::CASTERS_BYTES;
 use crate::fog::FogUniform;
 use crate::lights::{DrawLight, LIGHTS_BYTES, lights_floats};
 use crate::mesh::f32_bytes;
@@ -13,8 +14,10 @@ use crate::window::Window;
 
 /// Size in bytes of the uniform block: one `mat4x4`, nineteen `vec4` (the last three are the fog),
 /// the lights, then the shadows (five `vec4` and four `mat4x4`), the occlusion (one `vec4`), the
-/// post-processing (two `vec4`), the export window (two `vec4`) and the render pass (one `vec4`).
-pub const GLOBALS_SIZE: u64 = (16 + 19 * 4) * 4 + LIGHTS_BYTES + SHADOW_BYTES + 16 + 32 + 32 + 16;
+/// post-processing (two `vec4`), the export window (two `vec4`), the render pass (one `vec4`) and
+/// the bodies that shade the halos (`casters.rs`).
+pub const GLOBALS_SIZE: u64 =
+    (16 + 19 * 4) * 4 + LIGHTS_BYTES + SHADOW_BYTES + 16 + 32 + 32 + 16 + CASTERS_BYTES;
 
 /// Bytes of the shadow part of the block.
 const SHADOW_BYTES: u64 = (5 * 4 + 4 * 16) * 4;
@@ -51,6 +54,7 @@ pub(crate) fn globals_bytes(
     lights: &[DrawLight],
     (lens, fog, shadow, ao, post): (LensUniform, FogUniform, &[f32], AoUniform, PostUniform),
     pass: Pass,
+    casters: &[f32],
 ) -> Vec<u8> {
     // A tile of an export is drawn through its part of the frustum of the whole image.
     let aspect = window.map_or(size[0] as f32 / size[1].max(1) as f32, Window::aspect);
@@ -117,6 +121,7 @@ pub(crate) fn globals_bytes(
         [w.origin[0] as f32, w.origin[1] as f32, 0.0, 0.0]
     }));
     f.extend([pass.shader_mode(), 0.0, 0.0, 0.0]);
+    f.extend_from_slice(casters);
     f32_bytes(&f)
 }
 
@@ -141,6 +146,7 @@ mod tests {
                 PostUniform::default(),
             ),
             Pass::Beauty,
+            &[0.0; CASTERS_BYTES as usize / 4],
         );
         assert_eq!(bytes.len() as u64, GLOBALS_SIZE);
     }

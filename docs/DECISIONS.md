@@ -1321,3 +1321,21 @@ Le traceur ombre le halo d'une planète avec son anneau (ADR-0059) ; le halo du 
 ### Conséquences
 - **Vérifié** (`crates/space3d-render/tests/ring_halo.rs`, `llvmpipe`) : caméra dans le plan de l'anneau (anneau invisible), lumière à 25° du plan : moitié du halo du côté de la lumière inchangée (64335 / 64335), moitié opposée à 60 % (27041 / 44802) ; lumière dans le plan : halo inchangé (1 %). **Mutation** : appel retiré → le test d'ombre échoue. Pas de comparaison à un modèle CPU de la marche (seulement la structure : quelle moitié, quel sens).
 - Coût : un plan et deux bruits de valeur par pas pour les planètes à anneau seulement.
+
+## ADR-0063 — Éclipse et ombre d'anneau d'un autre corps sur le halo du viewport (suite de P7.1d)
+- **Date** : 2026-11-14
+- **Statut** : Accepté (aucune dépendance ajoutée ; format de projet inchangé)
+
+### Contexte
+Le traceur ombre le halo d'une planète par les autres corps (ADR-0057) et par leurs anneaux (ADR-0061) ; le halo du viewport (`atmosphere.wgsl`) ne connaissait que son propre objet (anneau propre : ADR-0062) et restait pleinement éclairé derrière une lune ou sous l'anneau d'un géant voisin.
+
+### Décision
+- **Bloc « éclipseurs » dans les globales** (`Globals::casters`, 8 entrées de six `vec4` : trois axes, centre relatif à l'œil, `ring0`, `planet0` du corps ; `casters.rs`) : les 8 premiers corps (planètes et étoiles) de l'ordre de dessin. Une étoile reste ronde (`round`), comme dans le traceur.
+- **Masque par planète** : `Casters::mask` met un bit par corps dont le cylindre d'ombre (élargi de la pénombre) peut toucher la coque de la planète ; il est écrit dans le quatrième mot libre de `atmo` du bloc objet (`atmo.w`, exact en `f32` jusqu'à 8 bits). Même test que `shadow_casters` du traceur, lumière à l'infini ; un corps annelé compte avec l'étendue de son anneau ; la planète elle-même est exclue (sa nuit = le terminateur, son anneau = `ring_light`, ADR-0062).
+- **`eclipse(x, l, mask)`** dans `atmosphere.wgsl`, appelée à chaque pas de la marche et multipliée à `lit` : ellipsoïde = sphère unité dans l'espace du corps (`caster_unit`), bord `smoothstep` de largeur `max(rayon de la lumière · distance · 3 / somme des demi-axes, 0,02)` ; anneau : plan `axis1`, `1 − ring_density_at(rayon dans l'espace unité)`, la même densité moyenne que le traceur. Rayon angulaire de la lumière **constant** (0,0047, un Soleil) : le viewport n'a qu'une lumière directionnelle.
+- **`ring_surface.wgsl`** : `ring_bands_at` / `ring_density_at` prennent les blocs `ring0` et `planet0` **entiers** en argument (`ring_density` et `ring_bands` en sont les enveloppes sur `obj`). Les passer en `vec3` (`planet0.yzw`) décalait `planet0.y` en `off.x` : la fente de l'anneau bougeait et `tests/bodies.rs` du traceur l'a attrapé.
+- **Hors périmètre** : plus de 8 corps (les suivants n'ombrent pas) ; la pénombre ne dépend pas de la taille des lumières de la scène ; ni la surface des planètes ni leurs anneaux ne reçoivent l'éclipse (le viewport les ombre par les cartes d'ombre) ; ombre de la planète sur l'anneau d'un autre.
+
+### Conséquences
+- **Vérifié** (`crates/space3d-render/tests/eclipse_halo.rs`, `llvmpipe`, lumière ajoutée au ciel sur les pixels que ni l'un ni l'autre corps ne couvre) : une lune de rayon 4 sur la ligne vers la lumière : halo 0 sur 123 956 ; derrière la planète ou à côté de la ligne : inchangé (< 1 %) ; l'anneau d'un petit corps (bande la plus dense, lumière à 55° du plan) : 99 903 sur 123 956 (81 %) ; lumière dans le plan de l'anneau : inchangé. **Mutations** : anneau ignoré → le test d'anneau échoue ; sphère ignorée → le test d'ombre échoue. 3 tests unitaires dans `casters.rs` (taille du bloc, camera-relatif, masque, étendue de l'anneau).
+- **Non couvert** : comparaison à un modèle CPU de la marche (le test compare avec / sans l'autre corps, pas à une valeur absolue) ; pénombre ; ellipsoïde étiré comme éclipseur ; plus de 8 corps.

@@ -6,7 +6,7 @@ use crate::gpu_mesh::GpuMesh;
 use crate::instances::Draw;
 use std::collections::HashMap;
 
-use crate::mesh::{DrawObject, MeshKey, OBJECT_SIZE, object_bytes};
+use crate::mesh::{DrawObject, MeshKey, OBJECT_SIZE, object_bytes, set_caster_mask};
 use crate::pipelines::Pipelines;
 use crate::viewport::PLANET_MESH;
 
@@ -55,11 +55,12 @@ impl ObjectSlots {
 
 /// The object blocks of a frame, `stride` bytes apart: first the `drawable` objects, then one per
 /// instanced draw (identity transform, the draw's material). Also returns the table of
-/// per-face materials that the blocks index into.
+/// per-face materials that the blocks index into. `masks` holds, for each `drawable` object, the
+/// bodies that shade its halo (`Casters::mask`).
 pub(crate) fn blocks(
     drawable: &[(&DrawObject, &GpuMesh)],
     instanced: &[(&Draw, &GpuMesh)],
-    eye: glam::DVec3,
+    (eye, masks): (glam::DVec3, &[u32]),
     stride: usize,
 ) -> (Vec<u8>, Vec<u32>) {
     let mut block = vec![0u8; stride * (drawable.len() + instanced.len())];
@@ -69,7 +70,8 @@ pub(crate) fn blocks(
         let offset = u32::try_from(face_table.len()).expect("face table fits u32");
         face_table.extend_from_slice(faces);
         let len = u32::try_from(faces.len()).expect("face table fits u32");
-        let bytes = object_bytes(object, eye, open, (offset, len));
+        let mut bytes = object_bytes(object, eye, open, (offset, len));
+        set_caster_mask(&mut bytes, masks.get(i).copied().unwrap_or(0));
         block[i * stride..i * stride + bytes.len()].copy_from_slice(&bytes);
     };
     for (i, (object, mesh)) in drawable.iter().enumerate() {

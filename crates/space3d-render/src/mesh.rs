@@ -157,8 +157,18 @@ pub fn object_bytes(
     bytes
 }
 
+/// Float index, in an [`object_bytes`] block, of the bit mask of the other bodies whose shadow may
+/// reach this planet's halo (the free fourth slot of the atmosphere colour).
+const CASTER_MASK: usize = 16 + 12 + 4 + 4 + 27;
+
+/// Writes into an [`object_bytes`] block the mask of the bodies that shade its halo
+/// (`Casters::mask`; at most [`MAX_CASTERS`](crate::casters::MAX_CASTERS) bits, exact in `f32`).
+pub(crate) fn set_caster_mask(block: &mut [u8], mask: u32) {
+    block[CASTER_MASK * 4..CASTER_MASK * 4 + 4].copy_from_slice(&(mask as f32).to_le_bytes());
+}
+
 /// The matrix with its three axes as long as the first one (a sphere of the same radius).
-fn round(world: DMat4) -> DMat4 {
+pub(crate) fn round(world: DMat4) -> DMat4 {
     let radius = world.x_axis.truncate().length();
     let axis = |c: glam::DVec4| c.truncate().normalize_or_zero() * radius;
     DMat4::from_cols(

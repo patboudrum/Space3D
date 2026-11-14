@@ -36,6 +36,18 @@ struct Globals {
     win0: vec4<f32>,        // export tile: ndc of the whole image = ndc * xy + zw (1, 1, 0, 0 when the target is the image)
     win1: vec4<f32>,        // xy = pixel of the whole image under the target's top-left corner
     pass0: vec4<f32>,       // x = what a data pass writes: 0 normal, 1 object ID, 2 emission (see aov.wgsl)
+    casters: array<Caster, 8>, // the bodies that may shade another planet's halo (see casters.rs)
+}
+
+// A body that can shade the halo of another planet: an ellipsoid (the node's axes and centre,
+// camera-relative) and the ring it may carry.
+struct Caster {
+    axis0: vec4<f32>,  // xyz = first axis of the body (its length is the semi-axis)
+    axis1: vec4<f32>,  // the second axis; the ring's plane is perpendicular to it
+    axis2: vec4<f32>,
+    centre: vec4<f32>, // xyz = centre relative to the eye
+    ring: vec4<f32>,   // as `ring0` of the object block: x = opacity (0 = no ring), y = inner radius, z = outer radius (body radii)
+    seed: vec4<f32>,   // as `planet0` of the object block: yzw = seed offset of the ring's bands
 }
 
 // NDC of the pixel in the whole image, from its NDC in the target (the same except in an export tile).
