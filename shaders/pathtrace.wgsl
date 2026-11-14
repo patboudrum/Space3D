@@ -476,6 +476,10 @@ fn radiance(o_in: vec3<f32>, d_in: vec3<f32>) -> vec3<f32> {
                 continue;
             }
         }
+        // The planets' atmospheres along the segment: they add their halo and dim what lies beyond.
+        let air = atmosphere_pass(o, d, select(hit.t, 1e30, escaped));
+        sum = sum + through * air.light;
+        through = through * air.trans;
         if escaped {
             var w = 1.0;
             if depth > 0u && p.extra.y > 0u {
@@ -491,6 +495,7 @@ fn radiance(o_in: vec3<f32>, d_in: vec3<f32>) -> vec3<f32> {
         var ng: vec3<f32>;
         var lay: Layered;
         var tag = 0u;
+        var ring_far = false;
         if hit.body != NO_BODY {
             let b = bodies[hit.body];
             let rel = x - b.centre.xyz;
@@ -512,6 +517,16 @@ fn radiance(o_in: vec3<f32>, d_in: vec3<f32>) -> vec3<f32> {
             }
             if hit.part == 1u {
                 lay = ring_layers(b, rel, ng);
+                // A ring is a thin sheet of particles that scatters light through itself as
+                // well: now and then the path takes the far side, where the light that comes
+                // from behind the ring (as seen from the camera) lands. The weights keep the
+                // lit side as it was and give the far side `RING_TRANSMISSION` of it.
+                if rnd() * (1.0 + RING_TRANSMISSION) > 1.0 {
+                    ng = -ng;
+                    lay.normal = -lay.normal;
+                    ring_far = true;
+                }
+                through = through * (1.0 + RING_TRANSMISSION);
             } else {
                 lay = planet_layers(b, ng, x);
             }
@@ -548,7 +563,11 @@ fn radiance(o_in: vec3<f32>, d_in: vec3<f32>) -> vec3<f32> {
             we = prev_pb * prev_pb / (prev_pb * prev_pb + pl * pl);
         }
         sum = sum + through * lay.emission * we;
-        let v = -d;
+        var v = -d;
+        if ring_far {
+            // Lit as if seen from the side of the normal (a Lambert sheet looks the same).
+            v = v - 2.0 * n * dot(n, v);
+        }
         let s = surface(lay.pbr, max(dot(n, v), 1e-3));
         sum = sum + through * (direct(s, x, n, v) + direct_env(s, x, n, v) + direct_emissive(s, x, n, v)
             + direct_star(s, x, n, v));

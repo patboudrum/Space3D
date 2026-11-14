@@ -3,7 +3,7 @@
 //! `ring_surface.wgsl`) and stars as light sources.
 
 use glam::{DMat4, DVec3};
-use space3d_spacekit::{PlanetParams, StarParams};
+use space3d_spacekit::{PlanetParams, StarParams, atmosphere_shell};
 
 use crate::scene::PtScene;
 use crate::upload::bytes;
@@ -40,7 +40,7 @@ pub struct PtStar {
 }
 
 /// `vec4` per body in the shader (see `Body` in `pathtrace_bodies.wgsl`).
-const VEC4S: usize = 12;
+const VEC4S: usize = 13;
 /// Bytes of the whole uniform array.
 pub(crate) const BODIES_SIZE: u64 = (MAX_BODIES * VEC4S * 16) as u64;
 
@@ -78,12 +78,23 @@ fn planet_block(p: &PlanetParams) -> Vec<f32> {
     let [x, y, z] = p.seed_offset();
     let mut out = vec![p.kind.shader_code() as f32, x, y, z];
     out.extend([p.scale, p.relief, p.coverage, p.caps]);
-    out.extend([p.clouds, p.atmosphere, p.city_lights, 0.0]);
+    out.extend([
+        p.clouds,
+        p.atmosphere,
+        p.city_lights,
+        atmosphere_shell(p.atmosphere),
+    ]);
     for c in p.palette {
         out.extend([c[0], c[1], c[2], 0.0]);
     }
     out.extend([p.ring, p.ring_inner, p.ring_outer, 0.0]);
     out.extend([p.ring_color[0], p.ring_color[1], p.ring_color[2], 0.0]);
+    out.extend([
+        p.atmosphere_color[0],
+        p.atmosphere_color[1],
+        p.atmosphere_color[2],
+        0.0,
+    ]);
     out
 }
 
@@ -100,7 +111,7 @@ fn star_block(s: &StarParams) -> Vec<f32> {
     out.extend([s.intensity, s.granulation, 0.0, 0.0]);
     out.extend([0.0; 4]);
     out.extend([r, g, b, 0.0]);
-    out.extend([0.0; 4 * 4]);
+    out.extend([0.0; 5 * 4]);
     out
 }
 

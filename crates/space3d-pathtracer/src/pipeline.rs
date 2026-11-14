@@ -32,6 +32,7 @@ pub(crate) fn create(device: &Device) -> ComputePipeline {
         include_str!("../../../shaders/planet_surface.wgsl"),
         include_str!("../../../shaders/ring_surface.wgsl"),
         include_str!("../../../shaders/pathtrace_bodies.wgsl"),
+        include_str!("../../../shaders/pathtrace_atmo.wgsl"),
         include_str!("../../../shaders/pathtrace_instances.wgsl"),
         include_str!("../../../shaders/pathtrace_layers.wgsl"),
         include_str!("../../../shaders/pathtrace_ms.wgsl"),

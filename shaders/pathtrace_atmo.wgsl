@@ -1,0 +1,114 @@
+// Atmosphere halos of the planets, seen from space (or from inside the air), in the path tracer.
+// Joined with `pathtrace_bodies.wgsl` (`bodies`, `is_star`) and `pathtrace.wgsl` (`p`, `PI`).
+//
+// Every segment of a path (camera ray or bounce) that crosses a planet's shell is marched with
+// single scattering of the scene's key light, as the viewport's halo (`atmosphere.wgsl`) does:
+// the same shell radius, density profile, optical thickness and reddening at the terminator, so
+// both renderers agree. On top of that Rayleigh-like, tinted scattering, a thin layer of Mie
+// scattering (white, strongly forward) brightens the limb when the light is behind the planet.
+// The march is deterministic (no noise to average away); the result is the light added along
+// the segment and the share of the light that survives it, to dim what lies beyond (the ground,
+// the stars, the sky).
+
+const ATMO_STEPS: u32 = 24u;
+// Mie optical depth relative to the Rayleigh one, and the sharpness of its forward lobe.
+const MIE_SHARE: f32 = 0.3;
+const MIE_G: f32 = 0.76;
+// Boost of the key light in the halo (the viewport's `key_color * 1.3`).
+const ATMO_KEY_BOOST: f32 = 1.3;
+// Mean of a star's limb-darkened disc (`star_emit`: 1 - 0.65 (1 - mu), mean of mu = 2/3).
+const STAR_DISC_MEAN: f32 = 0.78;
+
+// The light the halos are lit by: the direction towards it and its Lambert radiance there
+// (what a white diffuse surface facing it shows). Zero radiance when there is no light.
+struct Key {
+    dir: vec3<f32>,
+    radiance: vec3<f32>,
+}
+
+// The first lamp, else the first star (the choice `main_light` makes for the planets' night).
+fn key_light(x: vec3<f32>) -> Key {
+    if p.limits.y > 0u {
+        let l = lights[0];
+        if l.place.w < 0.5 {
+            return Key(normalize(l.place.xyz), l.radiance.rgb);
+        }
+        let to = l.place.xyz - x;
+        let d2 = max(dot(to, to), 1e-6);
+        // Irradiance over pi: a ball of surface radiance `radiance / r^2` gives `radiance / d^2`,
+        // a rectangle of radiance `radiance` and area `A`, `radiance A / (pi d^2)`.
+        var scale = 1.0 / d2;
+        if l.place.w > 1.5 {
+            scale = l.radiance.w * l.shine.w / (PI * d2);
+        }
+        return Key(to * inverseSqrt(d2), l.radiance.rgb * scale);
+    }
+    for (var i = 0u; i < min(p.limits.w, MAX_BODIES); i = i + 1u) {
+        if is_star(bodies[i]) {
+            let b = bodies[i];
+            let to = b.centre.xyz - x;
+            let d2 = max(dot(to, to), 1e-6);
+            let f = min(b.centre.w * b.centre.w / d2, 1.0) * STAR_DISC_MEAN;
+            return Key(to * inverseSqrt(d2), b.pal0.rgb * f);
+        }
+    }
+    return Key(vec3<f32>(0.0, 1.0, 0.0), vec3<f32>(0.0));
+}
+
+struct AtmoPass {
+    light: vec3<f32>, // radiance scattered towards the eye along the segment
+    trans: f32,       // share of what lies beyond the segment that gets through
+}
+
+// The halos along the ray from `o` along `d` up to `t_end` (the nearest geometry, or 1e30).
+fn atmosphere_pass(o: vec3<f32>, d: vec3<f32>, t_end: f32) -> AtmoPass {
+    var out = AtmoPass(vec3<f32>(0.0), 1.0);
+    for (var i = 0u; i < min(p.limits.w, MAX_BODIES); i = i + 1u) {
+        if bodies[i].ax.w > 0.5 || bodies[i].planet2.y <= 0.0 {
+            continue;
+        }
+        let b = bodies[i];
+        let rp = b.centre.w;
+        let ra = rp * b.planet2.w;
+        // The part of the ray inside the shell; `q` is its closest point to the centre.
+        let t_mid = -dot(o - b.centre.xyz, d);
+        let q = o - b.centre.xyz + d * t_mid;
+        let disc = (ra - length(q)) * (ra + length(q));
+        if disc <= 0.0 {
+            continue;
+        }
+        let s = sqrt(disc);
+        let t0 = max(t_mid - s, 0.0);
+        let t1 = min(t_mid + s, t_end);
+        if t1 <= t0 {
+            continue;
+        }
+        let key = key_light(b.centre.xyz);
+        let sun = key.radiance * ATMO_KEY_BOOST;
+        let c = dot(d, key.dir);
+        let phase_r = 0.6 + 0.4 * c * c;
+        let g2 = MIE_G * MIE_G;
+        let phase_m = (1.0 - g2) / pow(max(1.0 + g2 - 2.0 * MIE_G * c, 1e-4), 1.5);
+        let thickness = ra - rp;
+        let kappa = 2.5 / thickness;
+        let ds = (t1 - t0) / f32(ATMO_STEPS);
+        for (var k = 0u; k < ATMO_STEPS; k = k + 1u) {
+            let t = t0 + (f32(k) + 0.5) * ds;
+            let pos = q + d * (t - t_mid); // relative to the centre, without large offsets
+            let r = length(pos);
+            let alt = clamp((r - rp) / thickness, 0.0, 1.0);
+            let air = (1.0 - alt) * ds * kappa;
+            let optical_r = exp(-alt * 5.0) * air;
+            let optical_m = exp(-alt * 15.0) * air * MIE_SHARE;
+            // Sunlit side, reaching a little past the terminator, reddened right at it.
+            let mu = dot(pos / r, key.dir);
+            let lit = smoothstep(-0.25, 0.35, mu);
+            let twilight = exp(-mu * mu * 18.0);
+            let tint = mix(b.atmo.rgb, vec3<f32>(1.0, 0.45, 0.2), twilight * 0.55);
+            out.light = out.light
+                + sun * (lit * out.trans) * (tint * (phase_r * optical_r) + vec3<f32>(phase_m * optical_m));
+            out.trans = out.trans * exp(-(optical_r + optical_m));
+        }
+    }
+    return out;
+}

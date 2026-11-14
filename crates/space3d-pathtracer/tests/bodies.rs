@@ -120,6 +120,7 @@ fn a_planets_surface_is_the_viewports_and_follows_its_rotation() {
                 clouds: 0.0,
                 city_lights: 0.0,
                 relief: 0.0,
+                atmosphere: 0.0,
                 ..PlanetParams::new(kind, 11)
             };
             let scene = planet_scene(planet, world, -to_sun);
@@ -176,6 +177,7 @@ fn city_lights_glow_on_the_night_side_only() {
         .map(|seed| PlanetParams {
             clouds: 0.0,
             city_lights: 1.0,
+            atmosphere: 0.0,
             ..PlanetParams::new(PlanetKind::Terrestrial, seed)
         })
         .find(|p| {

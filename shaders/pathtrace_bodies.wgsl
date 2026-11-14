@@ -7,6 +7,8 @@
 
 const NO_BODY: u32 = 0xffffffffu;
 const MAX_BODIES: u32 = 32u;
+// Share of the light a ring sends through itself, relative to what it reflects.
+const RING_TRANSMISSION: f32 = 0.5;
 
 // One planet or star; positions relative to the eye. `ax.w` = 1 for a star.
 struct Body {
@@ -22,6 +24,7 @@ struct Body {
     pal2: vec4<f32>,
     ring0: vec4<f32>,
     ring1: vec4<f32>,
+    atmo: vec4<f32>,   // rgb = atmosphere colour (planet2.y = its strength, planet2.w = shell radius / radius)
 }
 
 @group(0) @binding(9) var<uniform> bodies: array<Body, 32>;
