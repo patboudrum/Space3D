@@ -1,0 +1,69 @@
+//! The compute pipeline: shader sources put together, bind group layout.
+
+use wgpu::{
+    BindGroupLayoutEntry, BindingType, BufferBindingType, ComputePipeline, Device, ShaderStages,
+};
+
+/// Bytes of the uniform block: 13 `vec4` (see `Params` in `pathtrace.wgsl`).
+pub(crate) const PARAMS_SIZE: u64 = 13 * 16;
+
+fn buffer(binding: u32, ty: BufferBindingType) -> BindGroupLayoutEntry {
+    BindGroupLayoutEntry {
+        binding,
+        visibility: ShaderStages::COMPUTE,
+        ty: BindingType::Buffer {
+            ty,
+            has_dynamic_offset: false,
+            min_binding_size: None,
+        },
+        count: None,
+    }
+}
+
+/// Compiles the tracer. Bindings: 0 parameters, 1 nodes, 2 triangles, 3 materials, 4 lights,
+/// 5 accumulation (written), 6 sky sampling table, 7 emissive triangles.
+pub(crate) fn create(device: &Device) -> ComputePipeline {
+    // Declaration order does not matter in WGSL: the files are simply joined.
+    let source = [
+        include_str!("../../../shaders/noise.wgsl"),
+        include_str!("../../../shaders/pathtrace_env.wgsl"),
+        include_str!("../../../shaders/pathtrace.wgsl"),
+    ]
+    .join("\n");
+    let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some("pathtrace"),
+        source: wgpu::ShaderSource::Wgsl(source.into()),
+    });
+    let read = BufferBindingType::Storage { read_only: true };
+    let entries: Vec<_> = [
+        BufferBindingType::Uniform,
+        read,
+        read,
+        read,
+        read,
+        BufferBindingType::Storage { read_only: false },
+        read,
+        read,
+    ]
+    .into_iter()
+    .enumerate()
+    .map(|(i, ty)| buffer(i as u32, ty))
+    .collect();
+    let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("pathtrace_layout"),
+        entries: &entries,
+    });
+    let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+        label: Some("pathtrace_pipeline_layout"),
+        bind_group_layouts: &[Some(&layout)],
+        immediate_size: 0,
+    });
+    device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+        label: Some("pathtrace"),
+        layout: Some(&pipeline_layout),
+        module: &module,
+        entry_point: Some("main"),
+        compilation_options: Default::default(),
+        cache: None,
+    })
+}

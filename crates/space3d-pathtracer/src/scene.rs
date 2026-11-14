@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use glam::{DMat4, DVec3};
 use space3d_mesh::FlatMesh;
-use space3d_spacekit::LightParams;
+use space3d_spacekit::{LightParams, WorldParams};
 
 /// Most lights the tracer shades with (the first ones of the scene).
 pub const MAX_LIGHTS: usize = 64;
@@ -83,6 +83,10 @@ pub struct PtScene {
     pub lights: Vec<PtLight>,
     /// Radiance of the sky seen by rays that leave the scene (black = deep space).
     pub sky: [f32; 3],
+    /// The world's nebula, added to [`Self::sky`]: the camera sees it as the viewport does and
+    /// it lights the scene, scaled by `light_intensity` (1 = as bright as it looks). Stars are
+    /// not traced (too small to light anything).
+    pub world: Option<WorldParams>,
 }
 
 /// A pinhole camera.

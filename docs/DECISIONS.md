@@ -989,3 +989,22 @@ Step 7 : un rendu physique (GPU, WGSL compute, BVH maison — ADR-0001) à côt�
 - Non traités en P7.1 (dans le viewport ils existent) : vernis (`clearcoat`), couches de coque procédurales, cartes d'émission, damier, planètes / étoiles / anneaux analytiques (le traceur ne voit que des maillages), instances, normales lissées (surfaces à facettes comme le viewport), profondeur de champ, transmission. Le ciel du viewport (étoiles, nébuleuse) est remplacé par une radiance uniforme jusqu'à P7.2.
 - Un pas de 256 × 256 px est court sur un GPU réel ; sur `llvmpipe` (CPU) une image 640 × 400 à 256 échantillons prend ≈ 13 s.
 - Pas encore d'interface ni d'export dans l'application : le crate est utilisé par les tests (P7.7 : rendu en arrière-plan + UI ; P7.5 : passes).
+
+
+## ADR-0046 — Émissifs et monde comme sources de lumière (P7.2)
+- **Date** : 2026-11-14
+- **Statut** : Accepté (aucune dépendance ajoutée ; format de projet inchangé)
+
+### Contexte
+P7.1 n'éclairait qu'avec des lampes analytiques ; l'émission d'un matériau n'était vue que par les rayons qui la touchaient (très bruyant pour une petite source) et le ciel était une couleur unie. P7.2 : les maillages émissifs et la nébuleuse du monde éclairent la scène.
+
+### Décision
+- **Monde** : `PtScene::world: Option<WorldParams>`, ajouté à `sky` (couleur unie). La nébuleuse est évaluée **dans le shader** (`pathtrace_env.wgsl::nebula`, portage de `nebula_color` de `spacekit` comme `sky.wgsl`, mêmes fonctions de bruit `noise.wgsl`) : la caméra la voit comme le viewport (force 1) ; ce qui **éclaire** la scène est multiplié par `light_intensity` (1 = aussi lumineux qu'il en a l'air, 0 = n'éclaire rien). Les étoiles ne sont pas tracées (trop petites pour éclairer, et sans dérivées d'écran en compute pour leur taille).
+- **Échantillonnage du ciel** (`env.rs`) : une table de 128 × 64 cellules **d'égale aire** (azimut, `y = 1 − 2v`) pondérées par la luminance de `sky + gain × nebula_color` au centre (+ 5 % de la moyenne : toute direction reste atteignable), distribution marginale puis conditionnelle (recherche dichotomique dans le shader). Un rayon d'ombre par impact vers une direction de la table, **pondéré avec l'échantillonnage de la surface** (MIS, heuristique de puissance : `f·cos·L · pl / (pl² + pb²)` ; un rayon qui s'échappe est pondéré `pb² / (pb² + pl²)`). La densité de la surface (`bsdf_pdf`) est celle exacte du tirage de `bounce` (mélange diffus cosinus / GGX normales visibles, `lobe_prob` partagé). Sans nébuleuse éclairante, pas de table (le ciel uni reste échantillonné par la surface seule : le four blanc de P7.1 est inchangé).
+- **Émissifs** (`emitters.rs`) : chaque triangle dont le matériau émet est listé (au plus 2²⁰, les plus puissants ; puissance = somme des canaux × aire), tiré par **puissance** (CDF globale) puis uniformément sur sa surface ; rayon d'ombre limité à 99,9 % de la distance. Le triangle porte sa position (base 1) dans `e1.w` pour que le shader retrouve sa probabilité quand un rayon le touche : même MIS. Un triangle non listé garde l'émission pleine (jamais comptée deux fois). L'émission reste **sur les deux faces**, comme en P7.1. Lampes analytiques inchangées (invisibles, sans MIS).
+- **Découpage** : `pipeline.rs` (shader = `noise.wgsl` + `pathtrace_env.wgsl` + `pathtrace.wgsl` joints, liaisons 6 : table du ciel, 7 : émissifs), `tracer.rs` repasse sous 400 lignes. Uniform à 13 `vec4`.
+
+### Conséquences
+- **Vérifié contre des formes fermées** (`tests/lighting.rs`) : sol mat sous une boule émissive = `albedo·L·(r/d)²` (±6 %), enclos émissif = four blanc (diffus, rugueux 0,3, métal 0,2 : 0,96–1,03), sol sous la nébuleuse = irradiance intégrée sur le CPU avec `nebula_color` (±5 %, gain 1 et 2), nébuleuse bleue ⇒ sol bleu, `light_intensity` 0 ⇒ noir, ciel vu par la caméra = `nebula_color` (erreur moyenne < 6 %). Sur la boule émissive à 16 échantillons, le bruit tombe de 0,208 à 0,049 (écart-type) avec NEE + MIS ; sur la nébuleuse lisse le gain est plus modeste (0,025 → 0,018).
+- Une source émissive énorme en nombre de triangles (> 2²⁰) n'est échantillonnée que par ses plus puissants ; la CDF est globale (pas par point d'impact) : beaucoup de petites sources éparses restent bruyantes (arbre de lumières : au ROADMAP).
+- Le temps de construction de la table (8 192 évaluations de la nébuleuse) est négligeable ; elle est refaite à chaque `begin`.

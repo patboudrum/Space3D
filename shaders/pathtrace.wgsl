@@ -18,7 +18,7 @@ struct Node {
 
 struct Tri {
     v0: vec4<f32>, // xyz = corner, w = material index (as a float)
-    e1: vec4<f32>,
+    e1: vec4<f32>, // w = 1-based position in the glowing-triangle list (0 = not listed)
     e2: vec4<f32>,
 }
 
@@ -40,9 +40,15 @@ struct Params {
     up: vec4<f32>,      // xyz = up, w = tan(fov / 2)
     forward: vec4<f32>,
     sky: vec4<f32>,
+    env0: vec4<f32>,    // xyz = nebula seed offset, w = how strongly the nebula lights the scene
+    env1: vec4<f32>,    // x = nebula amount (0 = none), y = scale, z = glow
+    pal0: vec4<f32>,    // nebula palette
+    pal1: vec4<f32>,
+    pal2: vec4<f32>,
     tile: vec4<u32>,    // x, y, width, height of the tile in pixels
     image: vec4<u32>,   // width, height, sample index, seed
     limits: vec4<u32>,  // x = bounces, y = light count, z = node count
+    extra: vec4<u32>,   // x = glowing triangles, y / z = sky sampling cells (0 = none)
 }
 
 @group(0) @binding(0) var<uniform> p: Params;
@@ -51,6 +57,8 @@ struct Params {
 @group(0) @binding(3) var<storage, read> materials: array<Material>;
 @group(0) @binding(4) var<storage, read> lights: array<Light>;
 @group(0) @binding(5) var<storage, read_write> accum: array<vec4<f32>>;
+@group(0) @binding(6) var<storage, read> env_cdf: array<f32>;
+@group(0) @binding(7) var<storage, read> emitters: array<Emitter>;
 
 var<private> rng: u32;
 
@@ -303,15 +311,10 @@ struct Bounce {
 
 // Picks the Lambert or the GGX lobe and samples it.
 fn bounce(s: Surface, n: vec3<f32>, v: vec3<f32>) -> Bounce {
-    let ls = luma(s.spec_albedo);
-    let ld = luma(s.diffuse);
-    if ls + ld <= 1e-6 {
+    if luma(s.spec_albedo) + luma(s.diffuse) <= 1e-6 {
         return Bounce(n, vec3<f32>(0.0));
     }
-    var p_spec = ls / (ls + ld);
-    if ls > 0.0 && ld > 0.0 {
-        p_spec = clamp(p_spec, 0.1, 0.9);
-    }
+    let p_spec = lobe_prob(s);
     let tbn = frame(n);
     if rnd() >= p_spec {
         // Cosine-weighted hemisphere: BRDF * cosine / pdf = diffuse weight.
@@ -355,23 +358,40 @@ fn radiance(o_in: vec3<f32>, d_in: vec3<f32>) -> vec3<f32> {
     var d = d_in;
     var through = vec3<f32>(1.0);
     var sum = vec3<f32>(0.0);
+    // Density with which the last bounce chose its direction (for weighing it against the
+    // explicit light sampling); unused for the camera ray.
+    var prev_pb = 0.0;
     for (var depth = 0u; depth <= p.limits.x; depth = depth + 1u) {
         let hit = trace(o, d, 1e30, false);
         if hit.tri == 0xffffffffu {
-            sum = sum + through * p.sky.rgb;
+            var w = 1.0;
+            if depth > 0u && p.extra.y > 0u {
+                let pl = env_pdf(d);
+                w = prev_pb * prev_pb / (prev_pb * prev_pb + pl * pl);
+            }
+            sum = sum + through * env_radiance(d, depth > 0u) * w;
             break;
         }
         let tri = tris[hit.tri];
         let m = materials[u32(tri.v0.w)];
-        var n = normalize(cross(tri.e1.xyz, tri.e2.xyz));
+        let cross_e = cross(tri.e1.xyz, tri.e2.xyz);
+        var n = normalize(cross_e);
         if dot(n, d) > 0.0 {
             n = -n;
         }
         let x = o + d * hit.t;
-        sum = sum + through * m.emission.rgb;
+        var we = 1.0;
+        let tag = u32(tri.e1.w);
+        if depth > 0u && tag > 0u {
+            // A glowing triangle that is also sampled as a light: weigh the two strategies.
+            let e = emitters[tag - 1u];
+            let pl = e.pick * hit.t * hit.t / (e.area * max(abs(dot(n, d)), 1e-6));
+            we = prev_pb * prev_pb / (prev_pb * prev_pb + pl * pl);
+        }
+        sum = sum + through * m.emission.rgb * we;
         let v = -d;
         let s = surface(m, max(dot(n, v), 1e-3));
-        sum = sum + through * direct(s, x, n, v);
+        sum = sum + through * (direct(s, x, n, v) + direct_env(s, x, n, v) + direct_emissive(s, x, n, v));
         if depth == p.limits.x {
             break;
         }
@@ -388,6 +408,7 @@ fn radiance(o_in: vec3<f32>, d_in: vec3<f32>) -> vec3<f32> {
             }
             through = through / q;
         }
+        prev_pb = bsdf_pdf(s, n, v, b.dir);
         o = x + n * 2e-5 * (1.0 + length(x));
         d = b.dir;
     }

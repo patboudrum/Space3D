@@ -6,14 +6,13 @@
 //! at any moment and is always unbiased (each pixel carries its own sample count).
 
 use wgpu::util::DeviceExt;
-use wgpu::{
-    BindGroup, BindGroupEntry, BindGroupLayoutEntry, BindingType, Buffer, BufferBindingType,
-    BufferUsages, ComputePipeline, Device, Queue, ShaderStages,
-};
+use wgpu::{BindGroup, BindGroupEntry, Buffer, BufferUsages, ComputePipeline, Device, Queue};
 
 use crate::bvh::{Bvh, triangles};
+use crate::pipeline::{self, PARAMS_SIZE};
 use crate::scene::{MAX_LIGHTS, PtCamera, PtScene};
 use crate::upload::{bytes, light_bytes, material_bytes, srgb8};
+use crate::{emitters, env};
 
 /// Why a render could not start or go on.
 #[derive(Debug, thiserror::Error)]
@@ -72,67 +71,13 @@ pub struct PathTracer {
     pipeline: ComputePipeline,
 }
 
-const PARAMS_SIZE: u64 = 7 * 16;
-
-fn storage(binding: u32, read_only: bool) -> BindGroupLayoutEntry {
-    BindGroupLayoutEntry {
-        binding,
-        visibility: ShaderStages::COMPUTE,
-        ty: BindingType::Buffer {
-            ty: BufferBindingType::Storage { read_only },
-            has_dynamic_offset: false,
-            min_binding_size: None,
-        },
-        count: None,
-    }
-}
-
 impl PathTracer {
     /// Compiles the shader and creates the pipeline.
     pub fn new(device: &Device, queue: &Queue) -> Self {
-        let source = include_str!("../../../shaders/pathtrace.wgsl");
-        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("pathtrace"),
-            source: wgpu::ShaderSource::Wgsl(source.into()),
-        });
-        let uniform = BindGroupLayoutEntry {
-            binding: 0,
-            visibility: ShaderStages::COMPUTE,
-            ty: BindingType::Buffer {
-                ty: BufferBindingType::Uniform,
-                has_dynamic_offset: false,
-                min_binding_size: None,
-            },
-            count: None,
-        };
-        let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("pathtrace_layout"),
-            entries: &[
-                uniform,
-                storage(1, true),
-                storage(2, true),
-                storage(3, true),
-                storage(4, true),
-                storage(5, false),
-            ],
-        });
-        let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("pathtrace_pipeline_layout"),
-            bind_group_layouts: &[Some(&layout)],
-            immediate_size: 0,
-        });
-        let pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
-            label: Some("pathtrace"),
-            layout: Some(&pipeline_layout),
-            module: &module,
-            entry_point: Some("main"),
-            compilation_options: Default::default(),
-            cache: None,
-        });
         Self {
             device: device.clone(),
             queue: queue.clone(),
-            pipeline,
+            pipeline: pipeline::create(device),
         }
     }
 
@@ -165,7 +110,19 @@ impl PathTracer {
                 })
         };
         let nodes = make("pt_nodes", &bvh.node_bytes(), BufferUsages::STORAGE);
-        let tri_buffer = make("pt_tris", &bvh.tri_bytes(), BufferUsages::STORAGE);
+        let emissive = emitters::build(&bvh.tris, &scene.materials);
+        let tri_buffer = make(
+            "pt_tris",
+            &bvh.tri_bytes_tagged(&emissive.tags),
+            BufferUsages::STORAGE,
+        );
+        let emitter_buffer = make("pt_emitters", &emissive.bytes, BufferUsages::STORAGE);
+        let table = env::table(scene);
+        let env_buffer = make(
+            "pt_env",
+            &table.as_deref().map(bytes).unwrap_or_default(),
+            BufferUsages::STORAGE,
+        );
         let materials = make(
             "pt_materials",
             &material_bytes(&scene.materials),
@@ -217,6 +174,14 @@ impl PathTracer {
                     binding: 5,
                     resource: accum.as_entire_binding(),
                 },
+                BindGroupEntry {
+                    binding: 6,
+                    resource: env_buffer.as_entire_binding(),
+                },
+                BindGroupEntry {
+                    binding: 7,
+                    resource: emitter_buffer.as_entire_binding(),
+                },
             ],
         });
         let tile = options.tile.clamp(1, 4096);
@@ -232,6 +197,7 @@ impl PathTracer {
             base.extend(bytes(&[v.x as f32, v.y as f32, v.z as f32, k as f32]));
         }
         base.extend(bytes(&[scene.sky[0], scene.sky[1], scene.sky[2], 0.0]));
+        base.extend(bytes(&env::params(scene)));
         Ok(Render {
             device: self.device.clone(),
             queue: self.queue.clone(),
@@ -242,6 +208,12 @@ impl PathTracer {
             base,
             options: *options,
             light_count: lights.len() as u32,
+            emitter_count: emissive.count,
+            env_size: if table.is_some() {
+                [env::ENV_W, env::ENV_H]
+            } else {
+                [0, 0]
+            },
             node_count: bvh.nodes.len() as u32,
             tiles,
             step: 0,
@@ -258,10 +230,13 @@ pub struct Render {
     bind: BindGroup,
     params: Buffer,
     accum: Buffer,
-    /// The first three `vec4` of the parameters (camera) and the sky: constant.
+    /// The first nine `vec4` of the parameters (camera, sky, world): constant.
     base: Vec<u8>,
     options: RenderOptions,
     light_count: u32,
+    emitter_count: u32,
+    /// Cells of the sky sampling table (0 x 0 = none).
+    env_size: [u32; 2],
     node_count: u32,
     tiles: [u32; 2],
     step: u32,
@@ -309,6 +284,10 @@ impl Render {
             self.options.bounces,
             self.light_count,
             self.node_count,
+            0,
+            self.emitter_count,
+            self.env_size[0],
+            self.env_size[1],
             0,
         ] {
             params.extend(v.to_le_bytes());

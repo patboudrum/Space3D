@@ -200,12 +200,18 @@ impl Bvh {
     /// The triangles as the shader reads them (three `vec4`, 48 bytes each; the material index
     /// rides in the `w` of the first).
     pub fn tri_bytes(&self) -> Vec<u8> {
+        self.tri_bytes_tagged(&[])
+    }
+
+    /// Like [`Self::tri_bytes`], with a per-triangle number (missing = 0) in the `w` of the
+    /// second `vec4`, as a float: the shader's emissive-list position of the triangle.
+    pub fn tri_bytes_tagged(&self, tags: &[u32]) -> Vec<u8> {
         let mut out = Vec::with_capacity(self.tris.len() * 48);
-        for t in &self.tris {
+        for (i, t) in self.tris.iter().enumerate() {
             t.v0.iter().for_each(|v| out.extend(v.to_le_bytes()));
             out.extend((t.material as f32).to_le_bytes());
             t.e1.iter().for_each(|v| out.extend(v.to_le_bytes()));
-            out.extend(0u32.to_le_bytes());
+            out.extend((tags.get(i).copied().unwrap_or(0) as f32).to_le_bytes());
             t.e2.iter().for_each(|v| out.extend(v.to_le_bytes()));
             out.extend(0u32.to_le_bytes());
         }

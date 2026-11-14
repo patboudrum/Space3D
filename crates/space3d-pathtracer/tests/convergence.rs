@@ -230,6 +230,7 @@ fn busy_scene() -> PtScene {
             ),
         ],
         sky: [0.15, 0.2, 0.3],
+        ..PtScene::default()
     }
 }
 

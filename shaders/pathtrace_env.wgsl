@@ -1,0 +1,176 @@
+// Light that is not an analytic lamp: the world's nebula and glowing triangles, sampled
+// explicitly and weighed against the surface's own sampling (multiple importance sampling,
+// power heuristic). Joined with `noise.wgsl` and `pathtrace.wgsl` into one module: names,
+// bindings and `Params` live in the latter.
+//
+// `nebula` mirrors `crates/space3d-spacekit/src/sky.rs` (and `sky.wgsl`): keep them in step.
+
+struct Emitter {
+    tri: u32,
+    cdf: f32,  // cumulative probability up to and including this triangle
+    pick: f32, // probability of choosing it
+    area: f32,
+}
+
+fn nebula(dir: vec3<f32>) -> vec3<f32> {
+    let pt = dir * p.env1.y + p.env0.xyz;
+    let warp = vec3<f32>(
+        fbm(pt + vec3<f32>(31.7, 0.0, 0.0)),
+        fbm(pt + vec3<f32>(0.0, 17.1, 0.0)),
+        fbm(pt + vec3<f32>(0.0, 0.0, 43.3)),
+    );
+    let q = pt + (warp - 0.5) * 1.5;
+    let density = fbm(q);
+    let cloud = smoothstep(0.38, 0.78, density);
+    let core = smoothstep(0.62, 0.9, density);
+    let t = fbm(q * 0.5 + 9.0);
+    var colour = mix(p.pal0.rgb, p.pal1.rgb, t * 2.0);
+    if t >= 0.5 {
+        colour = mix(p.pal1.rgb, p.pal2.rgb, (t - 0.5) * 2.0);
+    }
+    return colour * (p.env1.x * (cloud * 0.6 + p.env1.z * core));
+}
+
+// Radiance of the sky along `dir`. The camera sees the nebula as it looks; what it lights the
+// scene with is scaled by the world's light intensity.
+fn env_radiance(dir: vec3<f32>, lighting: bool) -> vec3<f32> {
+    var c = p.sky.rgb;
+    if p.env1.x > 0.0 {
+        c += nebula(dir) * select(1.0, p.env0.w, lighting);
+    }
+    return c;
+}
+
+// ---- Surface sampling probabilities -----------------------------------------------------
+
+// Chance that a path leaves a surface through its specular lobe rather than the diffuse one.
+fn lobe_prob(s: Surface) -> f32 {
+    let ls = luma(s.spec_albedo);
+    let ld = luma(s.diffuse);
+    if ls + ld <= 1e-6 {
+        return 0.0;
+    }
+    var p_spec = ls / (ls + ld);
+    if ls > 0.0 && ld > 0.0 {
+        p_spec = clamp(p_spec, 0.1, 0.9);
+    }
+    return p_spec;
+}
+
+// Density (per steradian) with which `bounce` picks the direction `l`.
+fn bsdf_pdf(s: Surface, n: vec3<f32>, v: vec3<f32>, l: vec3<f32>) -> f32 {
+    let ndl = max(dot(n, l), 0.0);
+    let ndv = max(dot(n, v), 1e-3);
+    let h = normalize(l + v);
+    let ndh = max(dot(n, h), 0.0);
+    let p_spec = lobe_prob(s);
+    // Visible normals: D * G1(v) / (4 n.v) for the reflected direction.
+    let spec = d_ggx(ndh, s.alpha) / (4.0 * ndv * (1.0 + lambda_smith(ndv, s.alpha)));
+    return (1.0 - p_spec) * ndl / PI + p_spec * spec;
+}
+
+// ---- The sky as a light -----------------------------------------------------------------
+
+// First index in cdf[base .. base + count) whose value exceeds r.
+fn search_env(base: u32, count: u32, r: f32) -> u32 {
+    var lo = 0u;
+    var hi = count - 1u;
+    while lo < hi {
+        let mid = (lo + hi) / 2u;
+        if env_cdf[base + mid] > r {
+            hi = mid;
+        } else {
+            lo = mid + 1u;
+        }
+    }
+    return lo;
+}
+
+// Equal-area cells: u = azimuth, v = height, y = 1 - 2v (the CPU table, `env.rs`).
+fn env_pdf(d: vec3<f32>) -> f32 {
+    let w = p.extra.y;
+    let h = p.extra.z;
+    let v = clamp((1.0 - d.y) * 0.5, 0.0, 0.99999);
+    var u = atan2(d.z, d.x) / (2.0 * PI);
+    u = u - floor(u);
+    let j = min(u32(v * f32(h)), h - 1u);
+    let i = min(u32(u * f32(w)), w - 1u);
+    let at = h + j * w + i;
+    let row = env_cdf[j] - select(0.0, env_cdf[max(j, 1u) - 1u], j > 0u);
+    let col = env_cdf[at] - select(0.0, env_cdf[max(at, 1u) - 1u], i > 0u);
+    return row * col * f32(w * h) / (4.0 * PI);
+}
+
+// One shadow ray towards a direction drawn from the sky's distribution.
+fn direct_env(s: Surface, x: vec3<f32>, n: vec3<f32>, v: vec3<f32>) -> vec3<f32> {
+    if p.extra.y == 0u {
+        return vec3<f32>(0.0);
+    }
+    let w = p.extra.y;
+    let h = p.extra.z;
+    let j = search_env(0u, h, rnd());
+    let i = search_env(h + j * w, w, rnd());
+    let u = (f32(i) + rnd()) / f32(w);
+    let y = 1.0 - 2.0 * (f32(j) + rnd()) / f32(h);
+    let sy = sqrt(max(1.0 - y * y, 0.0));
+    let l = vec3<f32>(sy * cos(2.0 * PI * u), y, sy * sin(2.0 * PI * u));
+    let ndl = dot(n, l);
+    if ndl <= 0.0 {
+        return vec3<f32>(0.0);
+    }
+    let pl = env_pdf(l);
+    if pl <= 0.0 {
+        return vec3<f32>(0.0);
+    }
+    let eps = 2e-5 * (1.0 + length(x));
+    if trace(x + n * eps, l, 1e30, true).tri != 0xffffffffu {
+        return vec3<f32>(0.0);
+    }
+    let pb = bsdf_pdf(s, n, v, l);
+    // (f * cos * L / pl) * pl^2 / (pl^2 + pb^2)
+    return brdf(s, n, v, l) * ndl * env_radiance(l, true) * (pl / (pl * pl + pb * pb));
+}
+
+// ---- Glowing triangles as lights --------------------------------------------------------
+
+// One shadow ray towards a point of a glowing triangle (chosen by power, then by area).
+fn direct_emissive(s: Surface, x: vec3<f32>, n: vec3<f32>, v: vec3<f32>) -> vec3<f32> {
+    let count = p.extra.x;
+    if count == 0u {
+        return vec3<f32>(0.0);
+    }
+    let r = rnd();
+    var lo = 0u;
+    var hi = count - 1u;
+    while lo < hi {
+        let mid = (lo + hi) / 2u;
+        if emitters[mid].cdf > r {
+            hi = mid;
+        } else {
+            lo = mid + 1u;
+        }
+    }
+    let e = emitters[lo];
+    let t = tris[e.tri];
+    let su = sqrt(rnd());
+    let b2 = su * rnd();
+    let b1 = su - b2;
+    let pos = t.v0.xyz + t.e1.xyz * b1 + t.e2.xyz * b2;
+    let to = pos - x;
+    let dist = length(to);
+    let l = to / max(dist, 1e-6);
+    let nl = normalize(cross(t.e1.xyz, t.e2.xyz));
+    let cos_l = abs(dot(nl, l));
+    let ndl = dot(n, l);
+    if cos_l < 1e-4 || ndl <= 0.0 {
+        return vec3<f32>(0.0);
+    }
+    let eps = 2e-5 * (1.0 + length(x));
+    if trace(x + n * eps, l, dist * 0.999, true).tri != 0xffffffffu {
+        return vec3<f32>(0.0);
+    }
+    let pl = e.pick * dist * dist / (e.area * cos_l);
+    let pb = bsdf_pdf(s, n, v, l);
+    let le = materials[u32(t.v0.w)].emission.rgb;
+    return brdf(s, n, v, l) * ndl * le * (pl / (pl * pl + pb * pb));
+}

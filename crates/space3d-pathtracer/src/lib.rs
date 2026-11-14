@@ -5,6 +5,9 @@
 //! sample of one tile per step (short GPU jobs, progressive, cancellable between steps).
 
 mod bvh;
+mod emitters;
+mod env;
+mod pipeline;
 mod scene;
 mod tracer;
 mod upload;
