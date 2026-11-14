@@ -9,7 +9,7 @@ use space3d_spacekit::atmosphere_shell;
 
 use crate::mesh::{DrawObject, round};
 
-/// Bodies the frame's block holds (the first ones in draw order; the mask has a bit for each).
+/// Bodies the frame's block holds (the mask has a bit for each).
 pub const MAX_CASTERS: usize = 8;
 
 /// Floats per body: three axes, the centre, the ring and its seed (six `vec4`).
@@ -39,10 +39,13 @@ pub(crate) struct Casters {
 }
 
 impl Casters {
-    /// The planets and stars among `objects` (in draw order), at most [`MAX_CASTERS`].
-    pub fn new<'a>(objects: impl Iterator<Item = &'a DrawObject>) -> Self {
-        let mut bodies = Vec::new();
-        let mut slot = Vec::new();
+    /// The planets and stars among `objects` (in draw order). With more than [`MAX_CASTERS`] of
+    /// them, the ones that look largest from `eye` (radius, ring included, over distance) are
+    /// kept: they are the nearest and the biggest, so the shadows that show most. Ties go to the
+    /// earlier object, so the choice is stable from frame to frame.
+    pub fn new<'a>(objects: impl Iterator<Item = &'a DrawObject>, eye: DVec3) -> Self {
+        let mut found: Vec<(usize, Body)> = Vec::new();
+        let mut count = 0;
         for object in objects {
             let body = match (&object.planet, &object.star) {
                 (Some(p), _) => Some((
@@ -53,26 +56,40 @@ impl Casters {
                 (None, Some(_)) => Some((round(object.world), [0.0; 3], [0.0; 3])),
                 (None, None) => None,
             };
-            slot.push(
-                body.filter(|_| bodies.len() < MAX_CASTERS)
-                    .map(|(world, ring, seed)| {
-                        let radius = (0..3)
-                            .map(|k| world.col(k).truncate().length())
-                            .fold(0.0, f64::max);
-                        let extent = if ring[0] > 0.0 {
-                            ring[2].max(1.0) as f64
-                        } else {
-                            1.0
-                        };
-                        bodies.push(Body {
-                            world,
-                            reach: radius * extent,
-                            ring,
-                            seed,
-                        });
-                        bodies.len() - 1
-                    }),
-            );
+            if let Some((world, ring, seed)) = body {
+                let radius = (0..3)
+                    .map(|k| world.col(k).truncate().length())
+                    .fold(0.0, f64::max);
+                let extent = if ring[0] > 0.0 {
+                    ring[2].max(1.0) as f64
+                } else {
+                    1.0
+                };
+                found.push((
+                    count,
+                    Body {
+                        world,
+                        reach: radius * extent,
+                        ring,
+                        seed,
+                    },
+                ));
+            }
+            count += 1;
+        }
+        if found.len() > MAX_CASTERS {
+            let apparent =
+                |b: &Body| b.reach / (b.world.col(3).truncate() - eye).length().max(1e-9);
+            // Stable sort: equal sizes keep the draw order.
+            found.sort_by(|a, b| apparent(&b.1).total_cmp(&apparent(&a.1)));
+            found.truncate(MAX_CASTERS);
+            found.sort_by_key(|(i, _)| *i);
+        }
+        let mut slot = vec![None; count];
+        let mut bodies = Vec::with_capacity(found.len());
+        for (i, body) in found {
+            slot[i] = Some(bodies.len());
+            bodies.push(body);
         }
         Self { bodies, slot }
     }
@@ -151,7 +168,7 @@ mod tests {
     #[test]
     fn block_has_the_declared_size_and_is_camera_relative() {
         let objects = [planet_at(1.0e9 + 5.0, 2.0, 0.0, 0.0)];
-        let casters = Casters::new(objects.iter());
+        let casters = Casters::new(objects.iter(), DVec3::ZERO);
         let f = casters.floats(DVec3::new(1.0e9, 0.0, 0.0));
         assert_eq!(f.len() as u64 * 4, CASTERS_BYTES);
         assert_eq!(f[0], 2.0, "first axis");
@@ -172,7 +189,7 @@ mod tests {
                 ..planet_at(0.0, 2.0, 0.0, 0.0)
             },
         ];
-        let casters = Casters::new(objects.iter());
+        let casters = Casters::new(objects.iter(), DVec3::ZERO);
         let mask = casters.mask(0, &objects[0], light);
         assert_eq!(mask, 0b0010, "on the axis towards the light only");
         assert_eq!(casters.mask(1, &objects[1], light), 0, "no halo, no mask");
@@ -188,7 +205,39 @@ mod tests {
         };
         let with = [planet_at(0.0, 1.0, 0.8, 0.0), aside(1.0)];
         let without = [planet_at(0.0, 1.0, 0.8, 0.0), aside(0.0)];
-        assert_eq!(Casters::new(without.iter()).mask(0, &without[0], light), 0);
-        assert_eq!(Casters::new(with.iter()).mask(0, &with[0], light), 0b10);
+        assert_eq!(
+            Casters::new(without.iter(), DVec3::ZERO).mask(0, &without[0], light),
+            0
+        );
+        assert_eq!(
+            Casters::new(with.iter(), DVec3::ZERO).mask(0, &with[0], light),
+            0b10
+        );
+    }
+
+    #[test]
+    fn beyond_the_limit_the_biggest_looking_bodies_are_kept() {
+        // Ten bodies in draw order; the last two are the nearest, the first is the farthest.
+        let objects: Vec<DrawObject> = (0..10)
+            .map(|i| planet_at(100.0 - 10.0 * f64::from(i), 1.0, 0.0, 0.0))
+            .collect();
+        let casters = Casters::new(objects.iter(), DVec3::ZERO);
+        assert_eq!(casters.bodies.len(), MAX_CASTERS);
+        assert_eq!(casters.slot[0], None, "the farthest is dropped");
+        assert_eq!(casters.slot[1], None, "so is the next one");
+        assert_eq!(
+            casters.slot[2],
+            Some(0),
+            "draw order is kept among the others"
+        );
+        assert_eq!(casters.slot[9], Some(7), "the nearest is in");
+        // A big body far away still beats a small one close by.
+        let mut objects = objects;
+        objects[0] = planet_at(100.0, 80.0, 0.0, 0.0);
+        let casters = Casters::new(objects.iter(), DVec3::ZERO);
+        assert!(
+            casters.slot[0].is_some(),
+            "apparent size, not distance alone"
+        );
     }
 }

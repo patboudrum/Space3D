@@ -169,6 +169,28 @@ fn a_body_out_of_the_way_changes_nothing() {
     }
 }
 
+#[test]
+fn a_body_in_the_way_still_counts_among_more_than_eight() {
+    let gpu = gpu_or_skip!();
+    let gpu = (&gpu.0, &gpu.1);
+    let mut renderer = renderer_with_cube(gpu.0, gpu.1);
+    // Nine small, far bodies off the line to the light, drawn before the moon that is in the way:
+    // in draw order the moon would be the eleventh body and lose its shadow.
+    let l = key_dir();
+    let side = l.cross(DVec3::Z).normalize();
+    let mut others: Vec<DrawObject> = (0..9)
+        .map(|i| other(centre() + side * (80.0 + 5.0 * f64::from(i)), 0.3, 0.0, 0.0))
+        .collect();
+    others.push(other(centre() + l * 9.0, 4.0, 0.0, 0.0));
+    let (alone, with) = halos(gpu, &mut renderer, &others);
+    eprintln!("halo {with} / {alone}");
+    assert!(alone > 500.0, "the planet has a halo: {alone}");
+    assert!(
+        with < alone * 0.1,
+        "the moon still shades it: {with} / {alone}"
+    );
+}
+
 /// The tilt about z that puts the light `elevation` radians off the plane of a ring.
 fn tilt_for(elevation: f64) -> f64 {
     let l = key_dir();

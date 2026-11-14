@@ -260,7 +260,7 @@ impl ViewportRenderer {
         });
         let shadow_set = shadow.as_ref().map(|plan| &plan.set);
         // The other bodies that shade a planet's halo.
-        let casters = Casters::new(drawable.iter().map(|(object, _)| *object));
+        let casters = Casters::new(drawable.iter().map(|(object, _)| *object), camera.eye());
         let to_light = glam::DVec3::from_array(world_light.key_dir.map(f64::from));
         let masks: Vec<u32> = drawable
             .iter()

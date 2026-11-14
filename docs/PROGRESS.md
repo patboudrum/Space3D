@@ -2,6 +2,14 @@
 
 Une session neuve doit pouvoir reprendre avec `CLAUDE.md` + ce fichier. Ajouter une entrée après chaque phase.
 
+## P7.1d (suite) — Éclipse du viewport au-delà de 8 corps (2026-11-14) — branche `step-7-pathtracer`
+- **Fait** : `Casters::new(objects, eye)` (`crates/space3d-render/src/casters.rs`) garde les 8 corps de plus grande taille apparente au lieu des 8 premiers dessinés ; appel adapté dans `viewport.rs` (shader inchangé). ADR-0064.
+- **Vérifié (Linux)** : test unitaire de sélection ; `tests/eclipse_halo.rs::a_body_in_the_way_still_counts_among_more_than_eight` (`llvmpipe`) : halo 0 / 123 956 avec 10 corps ; **mutation** (ordre de dessin) : le test échoue. `./scripts/check.sh` OK (fmt, clippy, tests, build, deny ; aucune dépendance ajoutée).
+- **Non vérifié** : Windows/CI ; **GPU réel** (RADV) ; application non pilotée à la main.
+- **Suite** : **P7.5** — passes (depth / normal / ID / emission). Attendre le « go ». Reste (ROADMAP, à placer) : pénombre selon les lumières de la scène, éclipse sur la surface des planètes et leurs anneaux.
+- **Problèmes connus** : sélection globale à l'image, pas par planète ; rayon de la lumière constant (0,0047) ; `viewport.rs` à 397 lignes.
+- **Reprendre** : `cd /data/Devel/PROJETS_VIBE/Space3D && git switch step-7-pathtracer && ./scripts/check.sh && cargo test -p space3d-render --test eclipse_halo`.
+
 ## P7.1d (suite) — Éclipse et ombre d'anneau d'un autre corps sur le halo du viewport (2026-11-14) — branche `step-7-pathtracer`
 - **Fait** : `crates/space3d-render/src/casters.rs` (8 corps dans les globales + masque par planète dans `atmo.w`), `shaders/atmosphere.wgsl` (`eclipse` : sphère / ellipsoïde à bord de pénombre + anneau de l'autre corps), `shaders/ring_surface.wgsl` (`ring_density_at` / `ring_bands_at` prennent `ring0` et `planet0` en argument), `viewport_common.wgsl` (`Caster`). ADR-0063. Capture : `docs/screenshots/p7.1d-eclipse-halo-viewport.png` (halo seul / lune dans l'axe de la lumière / anneau d'un petit corps, `llvmpipe`).
 - **Vérifié (Linux)** : `tests/eclipse_halo.rs` (4 tests `llvmpipe` + 1 démo ignorée) : lune dans l'axe : halo 0 / 123 956 ; derrière ou à côté : inchangé ; anneau d'un autre corps : 81 % du halo ; lumière dans le plan de l'anneau : inchangé. **Mutations** : anneau ignoré, sphère ignorée : chacune fait échouer son test. `./scripts/check.sh` OK (fmt, clippy, **1050 tests**, build, deny ; aucune dépendance ajoutée). Application lancée 15 s sans erreur ni avertissement (RADV ; elle n'a pas été pilotée à la main). **Incident** : mon premier refactor de `ring_density` (arguments `vec3`) décalait la fente de l'anneau ; `tests/bodies.rs` du traceur l'a attrapé, corrigé (blocs `vec4` entiers).

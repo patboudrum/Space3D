@@ -1339,3 +1339,19 @@ Le traceur ombre le halo d'une planète par les autres corps (ADR-0057) et par l
 ### Conséquences
 - **Vérifié** (`crates/space3d-render/tests/eclipse_halo.rs`, `llvmpipe`, lumière ajoutée au ciel sur les pixels que ni l'un ni l'autre corps ne couvre) : une lune de rayon 4 sur la ligne vers la lumière : halo 0 sur 123 956 ; derrière la planète ou à côté de la ligne : inchangé (< 1 %) ; l'anneau d'un petit corps (bande la plus dense, lumière à 55° du plan) : 99 903 sur 123 956 (81 %) ; lumière dans le plan de l'anneau : inchangé. **Mutations** : anneau ignoré → le test d'anneau échoue ; sphère ignorée → le test d'ombre échoue. 3 tests unitaires dans `casters.rs` (taille du bloc, camera-relatif, masque, étendue de l'anneau).
 - **Non couvert** : comparaison à un modèle CPU de la marche (le test compare avec / sans l'autre corps, pas à une valeur absolue) ; pénombre ; ellipsoïde étiré comme éclipseur ; plus de 8 corps.
+
+## ADR-0064 — Éclipse du viewport au-delà de 8 corps : les plus gros vus de l'œil (suite de P7.1d)
+- **Date** : 2026-11-14
+- **Statut** : Accepté (aucune dépendance ajoutée ; format de projet et disposition des globales inchangés)
+
+### Contexte
+Le bloc « éclipseurs » (ADR-0063) tient 8 corps et prenait les 8 premiers dans l'ordre de dessin : dans une scène plus fournie, une lune en travers de la lumière pouvait ne pas ombrer un halo parce qu'elle était dessinée après huit autres corps, lointains.
+
+### Décision
+- `Casters::new(objects, eye)` : avec plus de 8 planètes / étoiles, on garde les 8 dont la taille apparente (rayon, anneau compris, sur distance à l'œil) est la plus grande ; ce sont les plus proches et les plus gros, donc les ombres qui se voient le plus. Égalité : l'objet dessiné en premier (tri stable), pour que le choix ne bascule pas d'une image à l'autre.
+- Les corps retenus reprennent l'ordre de dessin ; les bits du masque par planète (`atmo.w`) et le shader sont inchangés.
+- **Limite connue** : le choix est global à l'image (l'œil), pas par planète ; un halo lointain peut perdre un éclipseur proche de lui mais éloigné de l'œil. Une sélection par planète demanderait un bloc par objet.
+
+### Conséquences
+- **Vérifié** : test unitaire (10 corps : les deux plus lointains tombent, l'ordre est gardé, un grand corps lointain l'emporte sur un petit proche) ; `tests/eclipse_halo.rs::a_body_in_the_way_still_counts_among_more_than_eight` (`llvmpipe`, 9 petits corps lointains puis la lune : halo 0 sur 123 956 ; **mutation** : choix par ordre de dessin → 123 956 / 123 956, le test échoue).
+- **Non couvert** : sélection par planète ; GPU réel ; Windows.
