@@ -54,6 +54,7 @@ fn closest_hit_matches_brute_force() {
                 e1: rng.vec(2.0),
                 e2: rng.vec(2.0),
                 material: 0,
+                uv: [[0.0; 2]; 3],
             }
         })
         .collect();
@@ -86,6 +87,7 @@ fn every_node_contains_its_children_and_leaves_cover_the_triangles_once() {
             e1: rng.vec(1.0),
             e2: rng.vec(1.0),
             material: 0,
+            uv: [[0.0; 2]; 3],
         })
         .collect();
     let bvh = Bvh::build(tris);

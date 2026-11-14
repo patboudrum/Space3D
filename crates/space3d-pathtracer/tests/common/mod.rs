@@ -57,6 +57,7 @@ pub fn matte(base: [f32; 3]) -> PtMaterial {
         roughness: 1.0,
         specular: 0.0,
         emission: [0.0; 3],
+        ..PtMaterial::DEFAULT
     }
 }
 

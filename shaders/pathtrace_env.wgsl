@@ -43,21 +43,30 @@ fn env_radiance(dir: vec3<f32>, lighting: bool) -> vec3<f32> {
 
 // ---- Surface sampling probabilities -----------------------------------------------------
 
-// Chance that a path leaves a surface through its specular lobe rather than the diffuse one.
-fn lobe_prob(s: Surface) -> f32 {
+// Chances that a path leaves a surface through its base specular lobe (x) or its clear coat
+// (y); otherwise it takes the diffuse lobe (with the multiple-scattering one).
+fn lobe_prob(s: Surface) -> vec2<f32> {
     let ls = luma(s.spec_albedo);
     let ld = luma(s.diffuse);
     // The multiple-scattering lobe is sampled like the diffuse one, but never forces a share
     // of paths away from a near-mirror (where it is almost nothing).
     let lm = luma(s.ms_albedo);
-    if ls + ld + lm <= 1e-6 {
-        return 0.0;
+    let lc = s.c_albedo;
+    let total = ls + ld + lm + lc;
+    if total <= 1e-6 {
+        return vec2<f32>(0.0);
     }
-    var p_spec = ls / (ls + ld + lm);
-    if ls > 0.0 && ld > 0.0 {
-        p_spec = clamp(p_spec, 0.1, 0.9);
+    if lc <= 0.0 {
+        var p_spec = ls / total;
+        if ls > 0.0 && ld > 0.0 {
+            p_spec = clamp(p_spec, 0.1, 0.9);
+        }
+        return vec2<f32>(p_spec, 0.0);
     }
-    return p_spec;
+    // With a coat, every lobe that really exists keeps at least a tenth of the paths.
+    var q = vec3<f32>(ls, lc, ld + lm) / total;
+    q = select(q, max(q, vec3<f32>(0.1)), vec3<bool>(ls > 0.0, lc > 0.0, ld > 0.0));
+    return (q / (q.x + q.y + q.z)).xy;
 }
 
 // Density (per steradian) with which `bounce` picks the direction `l`.
@@ -66,10 +75,14 @@ fn bsdf_pdf(s: Surface, n: vec3<f32>, v: vec3<f32>, l: vec3<f32>) -> f32 {
     let ndv = max(dot(n, v), 1e-3);
     let h = normalize(l + v);
     let ndh = max(dot(n, h), 0.0);
-    let p_spec = lobe_prob(s);
+    let picks = lobe_prob(s);
     // Visible normals: D * G1(v) / (4 n.v) for the reflected direction.
     let spec = d_ggx(ndh, s.alpha) / (4.0 * ndv * (1.0 + lambda_smith(ndv, s.alpha)));
-    return (1.0 - p_spec) * ndl / PI + p_spec * spec;
+    var pdf = (1.0 - picks.x - picks.y) * ndl / PI + picks.x * spec;
+    if picks.y > 0.0 {
+        pdf = pdf + picks.y * d_ggx(ndh, s.c_alpha) / (4.0 * ndv * (1.0 + lambda_smith(ndv, s.c_alpha)));
+    }
+    return pdf;
 }
 
 // ---- The sky as a light -----------------------------------------------------------------
@@ -172,6 +185,6 @@ fn direct_emissive(s: Surface, x: vec3<f32>, n: vec3<f32>, v: vec3<f32>) -> vec3
     }
     let pl = e.pick * dist * dist / (e.area * cos_l);
     let pb = sample_pdf(s, n, v, l);
-    let le = materials[u32(t.v0.w)].emission.rgb;
+    let le = emitted_at(materials[u32(t.v0.w)], t, b1, b2);
     return scatter(s, n, v, l) * le * seen * (pl / (pl * pl + pb * pb));
 }

@@ -14,7 +14,7 @@ const LEAF_SIZE: usize = 4;
 /// Candidate split planes per axis.
 const BINS: usize = 16;
 
-/// A triangle: first corner, two edges, material palette index.
+/// A triangle: first corner, two edges, material palette index, UV of the corners.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Tri {
     /// First corner (relative to the camera).
@@ -25,6 +25,8 @@ pub struct Tri {
     pub e2: [f32; 3],
     /// Palette index (0 = default).
     pub material: u32,
+    /// Triplanar UV of the three corners (object-local units), for procedural patterns.
+    pub uv: [[f32; 2]; 3],
 }
 
 /// A node as the shader reads it (32 bytes): a leaf has `count > 0` triangles from `first`;
@@ -87,6 +89,7 @@ pub fn triangles(scene: &PtScene, eye: DVec3) -> Vec<Tri> {
                 e1: (b - a).as_vec3().to_array(),
                 e2: (c - a).as_vec3().to_array(),
                 material,
+                uv: t.map(|i| mesh.uvs.get(i as usize).copied().unwrap_or([0.0; 2])),
             });
         }
     }
@@ -197,7 +200,7 @@ impl Bvh {
         out
     }
 
-    /// The triangles as the shader reads them (three `vec4`, 48 bytes each; the material index
+    /// The triangles as the shader reads them (five `vec4`, 80 bytes each; the material index
     /// rides in the `w` of the first).
     pub fn tri_bytes(&self) -> Vec<u8> {
         self.tri_bytes_tagged(&[])
@@ -206,7 +209,7 @@ impl Bvh {
     /// Like [`Self::tri_bytes`], with a per-triangle number (missing = 0) in the `w` of the
     /// second `vec4`, as a float: the shader's emissive-list position of the triangle.
     pub fn tri_bytes_tagged(&self, tags: &[u32]) -> Vec<u8> {
-        let mut out = Vec::with_capacity(self.tris.len() * 48);
+        let mut out = Vec::with_capacity(self.tris.len() * 80);
         for (i, t) in self.tris.iter().enumerate() {
             t.v0.iter().for_each(|v| out.extend(v.to_le_bytes()));
             out.extend((t.material as f32).to_le_bytes());
@@ -214,6 +217,11 @@ impl Bvh {
             out.extend((tags.get(i).copied().unwrap_or(0) as f32).to_le_bytes());
             t.e2.iter().for_each(|v| out.extend(v.to_le_bytes()));
             out.extend(0u32.to_le_bytes());
+            // `vec4(u0, v0, u1, v1)`, `vec4(u2, v2, 0, 0)`.
+            t.uv.iter()
+                .flatten()
+                .for_each(|v| out.extend(v.to_le_bytes()));
+            out.extend([0u8; 8]);
         }
         out
     }

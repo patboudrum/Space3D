@@ -8,6 +8,7 @@ mod bvh;
 mod emitters;
 mod env;
 mod fog;
+mod material;
 mod multiscatter;
 mod pipeline;
 mod scene;
@@ -15,5 +16,6 @@ mod tracer;
 mod upload;
 
 pub use bvh::{Bvh, Hit, Node, Tri, triangles};
-pub use scene::{MAX_LIGHTS, PtCamera, PtLight, PtMaterial, PtObject, PtScene};
+pub use material::{PtEmissionMap, PtHull, PtMaterial};
+pub use scene::{MAX_LIGHTS, PtCamera, PtLight, PtObject, PtScene};
 pub use tracer::{PathTracer, Progress, PtError, Render, RenderOptions};

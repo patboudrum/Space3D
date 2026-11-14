@@ -28,6 +28,7 @@ fn a_rough_coloured_metal_follows_the_kulla_conty_albedo() {
                 roughness,
                 specular: 0.5,
                 emission: [0.0; 3],
+                ..PtMaterial::DEFAULT
             }],
             sky: [1.0; 3],
             ..PtScene::default()
@@ -77,6 +78,7 @@ fn demo_rough_metals() {
             roughness: r,
             specular: 0.5,
             emission: [0.0; 3],
+            ..PtMaterial::DEFAULT
         });
     }
     let scene = PtScene {

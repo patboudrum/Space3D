@@ -6,7 +6,7 @@
 //! `e1.w` holds its 1-based position in this list (0 = not listed, plain emission).
 
 use crate::bvh::Tri;
-use crate::scene::PtMaterial;
+use crate::material::PtMaterial;
 
 /// Most emissive triangles listed (the strongest ones; the rest still glow, unsampled).
 pub(crate) const MAX_EMITTERS: usize = 1 << 20;
@@ -25,7 +25,9 @@ pub(crate) struct Emitters {
 fn emission(palette: &[PtMaterial], index: u32) -> [f32; 3] {
     match index {
         0 => [0.0; 3],
-        i => palette.get(i as usize - 1).map_or([0.0; 3], |m| m.emission),
+        i => palette
+            .get(i as usize - 1)
+            .map_or([0.0; 3], PtMaterial::mean_emission),
     }
 }
 
@@ -78,6 +80,7 @@ mod tests {
             e1: [scale, 0.0, 0.0],
             e2: [0.0, scale, 0.0],
             material,
+            uv: [[0.0; 2]; 3],
         }
     }
 

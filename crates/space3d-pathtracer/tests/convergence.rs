@@ -44,6 +44,7 @@ fn white_furnace_keeps_the_sky_radiance() {
                 roughness,
                 specular: 0.5,
                 emission: [0.0; 3],
+                ..PtMaterial::DEFAULT
             }],
             sky: [1.0; 3],
             ..PtScene::default()
@@ -206,6 +207,7 @@ fn busy_scene() -> PtScene {
                 roughness: 0.5,
                 specular: 0.5,
                 emission: [0.0; 3],
+                ..PtMaterial::DEFAULT
             },
         ],
         lights: vec![

@@ -18,6 +18,7 @@ fn glow(strength: f32) -> PtMaterial {
         roughness: 1.0,
         specular: 0.0,
         emission: [strength; 3],
+        ..PtMaterial::DEFAULT
     }
 }
 

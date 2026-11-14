@@ -1048,3 +1048,27 @@ Le brouillard du viewport (ADR-0036) est un voile analytique de post-traitement 
 - **Vérifié contre des formes fermées** (`tests/fog.rs`) : sol émissif sous brouillard absorbant = `exp(−τ)` (à la verticale et en oblique, ±5 %) ; diffusion simple du soleil sur un mur noir = intégrale numérique `∫ σ·albédo·phase·E·T_œil·T_soleil dt` (± 4 %, rayon incliné, gradient de densité) ; **four blanc** avec brouillard d'albédo 1 (ciel, sol, boule : 0,96–1,03) ; enclos émissif dans le brouillard à `glow` 0 / 1 / 2 = 1 (0,95–1,04 : NEE, phase, transmittance, MIS d'accord). Mutations : transmittance retirée des rayons d'ombre ⇒ le test du soleil échoue (×4) ; phase échantillonnée en isotrope ⇒ le test de l'enclos échoue (0,92). Faisceaux : une trouée dans un toit éclaire le brouillard (part de lumière 0,85 dans le faisceau contre 0,42–0,59 dans l'ombre) ; capture `docs/screenshots/p7.3-light-shafts.png`.
 - Milieu **homogène en x / z** (comme le viewport) : pas de bruit de densité ni de nuages de brume (ROADMAP). Un seul milieu pour toute la scène (pas de volumes locaux) ; la caméra est supposée dans le brouillard ou au-dessus, jamais derrière une interface.
 - Le viewport garde son brouillard analytique : les deux ne coïncident qu'approximativement (le glow du viewport est un terme à part, le brouillard du traceur est éclairé par ce qu'il voit ; en l'absence de lumière il est noir, alors que le viewport le teinte quand même).
+
+
+## ADR-0049 — Couches de matériau dans le traceur : vernis, coque, carte d'émission, damier (suite de P7.1)
+- **Date** : 2026-11-14
+- **Statut** : Accepté (aucune dépendance ajoutée ; format de projet inchangé)
+
+### Contexte
+ADR-0045 laissait de côté ce que le viewport sait faire d'un matériau au-delà de métal / rugosité : vernis (ADR-0032), coque procédurale (ADR-0033), carte d'émission (ADR-0034), damier d'essai. Le traceur doit lire **le même modèle** pour que les deux rendus racontent la même scène.
+
+### Décision
+- **Données** : `PtMaterial` reprend les champs du viewport (`clearcoat`, `clearcoat_roughness`, `hull: PtHull`, `emission_map: PtEmissionMap`, `checker`, `uv_scale`) ; entrée de palette de 48 → 112 octets (7 `vec4`, mêmes blocs `hull0/1` et `emap0/1` que le viewport). Le crate ne dépend toujours pas de `space3d-render` : l'application convertit (les structures sont des copies, comme `LightParams` côté lumières).
+- **UV** : chaque triangle porte les UV triplanaires de ses trois coins (`Tri::uv`, `FlatMesh::uvs`, unités locales de l'objet) ; le triangle passe de 48 à 80 octets. Les UV sont affines sur un triangle (projection plane) : le shader les interpole par les poids barycentriques de l'impact (`hit_bary`).
+- **Même WGSL que le viewport** : `hull.wgsl` et `emission.wgsl` sont inclus tels quels dans le module (avec `noise.wgsl`, `Pbr` et `Material` aux mêmes noms de champs) : une seule implémentation des motifs. `pathtrace_layers.wgsl` fait le lien (UV, damier, `layers()` → surface, normale, émission).
+- **Sans dérivées d'écran** : l'empreinte d'un pixel à l'impact (`2·tan(fov/2)/hauteur × longueur du chemin`, élargie en rasant) remplace `dpdx/dpdy` pour l'anti-crénelage des lignes de panneau et le *bump* (les rainures courbent la normale ; la base du plan UV → monde vient des UV des coins, plancher d'un dixième de largeur de ligne pour des normales dérivables). La **carte d'émission est évaluée nette** : les échantillons du pixel la moyennent, et surtout l'échantillonnage explicite des émissifs et les rebonds voient *la même* fonction.
+- **Vernis** = 3ᵉ lobe : GGX propre (`c_alpha`), Fresnel de Schlick de F0 4 % × force (`coat_fresnel`), albédo directionnel `force·(0,04·E + F90)` (ajustement de Karis). La base est atténuée du facteur `under = 1 − albédo du vernis` (diffus, spéculaire, diffusion multiple) : conservation d'énergie. Un chemin tire un lobe parmi diffus / spéculaire de base / vernis ; sans vernis, probabilités et tirages sont **ceux d'avant** (bit à bit). Avec : chaque lobe existant garde au moins 10 % des chemins.
+- **Émissifs** : `emitted_at` évalue la carte au point tiré par l'échantillonnage explicite ; la liste des triangles pondère par la **moyenne** du motif (`PtEmissionMap::mean`), sans biais puisque la densité de choix d'un point reste `pick / aire`. Le MIS contre les rebonds est inchangé.
+- **Normale de rainure** : un rebond qui sortirait par la face géométrique est absorbé ; les décalages de rayons suivent la normale géométrique.
+
+### Conséquences
+- **Vérifié** (`tests/layers.rs`) : vernis sur base noire = 4 % × force du ciel (±10 %) ; four blanc avec vernis 0,9–1,02 (le vernis ne crée pas d'énergie ; sans l'atténuation de la base : 1,04, le test échoue) ; reflet du soleil ×10 sur une base mate ; damier = rapport 0,4 ; fenêtres = `fill² × lit` de l'émission (±12 %), plein éclat ×1 dans les fenêtres, `lit = 0` éteint ; **un plafond de fenêtres éclaire le sol comme un plafond uniforme de même moyenne** (±7 % ; avec la carte ignorée au point tiré : ×2,8, le test échoue) ; coque : lignes sombres, saleté, usure, graine.
+- Le triangle plus gros (80 octets) coûte de la mémoire sur les grandes scènes (instances aplaties tant que P7.1e n'est pas faite).
+- Les passes de données du traceur (P7.5) devront lire la même normale de coque.
+- Pas de comparaison numérique viewport ↔ traceur d'un même matériau (les crates sont séparés) : seuls les motifs sont partagés par construction.
+

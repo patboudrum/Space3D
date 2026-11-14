@@ -20,12 +20,18 @@ struct Tri {
     v0: vec4<f32>, // xyz = corner, w = material index (as a float)
     e1: vec4<f32>, // w = 1-based position in the glowing-triangle list (0 = not listed)
     e2: vec4<f32>,
+    uv0: vec4<f32>,      // corner UVs (u0, v0, u1, v1)
+    uv1: vec4<f32>,      // (u2, v2, 0, 0)
 }
 
 struct Material {
     base: vec4<f32>,     // rgb = base colour, w = metallic
     emission: vec4<f32>, // rgb = emitted radiance, w = roughness
-    extra: vec4<f32>,    // x = specular
+    extra: vec4<f32>,    // x = specular, y = clear coat, z = its roughness, w = checker scale (0 = off)
+    hull0: vec4<f32>,    // the viewport's hull and emission-map blocks (hull.wgsl, emission.wgsl)
+    hull1: vec4<f32>,
+    emap0: vec4<f32>,
+    emap1: vec4<f32>,
 }
 
 struct Light {
@@ -220,25 +226,43 @@ struct Surface {
     ms_albedo: vec3<f32>, // what that lobe returns in all: F_ms (1 - E(mu_o))
     alpha: f32,
     roughness: f32,
+    under: f32,    // share of the light that gets through the clear coat to the base (1 = none)
+    coat: f32,     // clear-coat strength (0 = none)
+    c_alpha: f32,  // its GGX alpha
+    c_albedo: f32, // what the coat lobe returns in all, coat * (0.04 E + F90 term)
 }
 
-fn surface(m: Material, ndv: f32) -> Surface {
-    let roughness = clamp(m.emission.w, 0.05, 1.0);
-    let f0 = mix(vec3<f32>(0.08 * m.extra.x), m.base.rgb, m.base.w);
+fn surface(s_in: Pbr, ndv: f32) -> Surface {
+    let roughness = clamp(s_in.roughness, 0.05, 1.0);
+    let f0 = mix(vec3<f32>(0.08 * s_in.specular), s_in.albedo, s_in.metallic);
     let eb = env_brdf(ndv, roughness);
-    let spec_albedo = clamp(f0 * eb.x + eb.y, vec3<f32>(0.0), vec3<f32>(1.0));
+    // Clear coat: a second dielectric layer (F0 = 4 %) on top; the base gets what it lets by.
+    var coat = clamp(s_in.coat, 0.0, 1.0);
+    var c_rough = 1.0;
+    var c_albedo = 0.0;
+    if coat > 0.0 {
+        c_rough = clamp(s_in.coat_roughness, 0.03, 1.0);
+        let ceb = env_brdf(ndv, c_rough);
+        c_albedo = clamp(coat * (0.04 * ceb.x + ceb.y), 0.0, 1.0);
+    }
+    let under = 1.0 - c_albedo;
+    let spec_albedo = clamp(f0 * eb.x + eb.y, vec3<f32>(0.0), vec3<f32>(1.0)) * under;
     // Light that bounced several times between microfacets (Kulla-Conty): F_avg is the Fresnel
     // term averaged over the hemisphere (Schlick), F_ms what survives the extra bounces.
     let e_o = lobe_albedo(ndv, roughness);
     let e_avg = lobe_albedo_mean(roughness);
     let f_avg = f0 + (vec3<f32>(1.0) - f0) / 21.0;
     let f_ms = f_avg * f_avg * e_avg / (vec3<f32>(1.0) - f_avg * (1.0 - e_avg));
-    let ms_albedo = f_ms * (1.0 - e_o);
+    let ms_albedo = f_ms * (1.0 - e_o) * under;
     let ms = ms_albedo / max(1.0 - e_avg, 1e-3);
-    // The diffuse layer gets what neither the single nor the multiple scattering returned.
-    let diffuse = m.base.rgb * (1.0 - m.base.w)
-        * max(vec3<f32>(1.0) - spec_albedo - ms_albedo, vec3<f32>(0.0));
-    return Surface(f0, diffuse, spec_albedo, ms, ms_albedo, roughness * roughness, roughness);
+    // The diffuse layer gets what neither the single nor the multiple scattering returned
+    // (nor the coat).
+    let diffuse = s_in.albedo * (1.0 - s_in.metallic)
+        * max(vec3<f32>(under) - spec_albedo - ms_albedo, vec3<f32>(0.0));
+    return Surface(
+        f0, diffuse, spec_albedo, ms, ms_albedo, roughness * roughness, roughness,
+        under, coat, c_rough * c_rough, c_albedo,
+    );
 }
 
 // The BRDF (without the cosine) for the light direction `l`.
@@ -249,8 +273,17 @@ fn brdf(s: Surface, n: vec3<f32>, v: vec3<f32>, l: vec3<f32>) -> vec3<f32> {
     let ndh = max(dot(n, h), 0.0);
     let vdh = max(dot(v, h), 0.0);
     let multiple = s.ms * (1.0 - lobe_albedo(ndl, s.roughness));
-    return (s.diffuse + multiple) / PI
-        + d_ggx(ndh, s.alpha) * v_smith(ndl, ndv, s.alpha) * fresnel(s.f0, vdh);
+    var f = (s.diffuse + multiple) / PI
+        + d_ggx(ndh, s.alpha) * v_smith(ndl, ndv, s.alpha) * fresnel(s.f0, vdh) * s.under;
+    if s.coat > 0.0 {
+        f = f + vec3<f32>(d_ggx(ndh, s.c_alpha) * v_smith(ndl, ndv, s.c_alpha) * coat_fresnel(s, vdh));
+    }
+    return f;
+}
+
+// Fresnel reflectance of the clear coat (4 % at normal incidence), times its strength.
+fn coat_fresnel(s: Surface, vdh: f32) -> f32 {
+    return s.coat * (0.04 + 0.96 * pow(1.0 - vdh, 5.0));
 }
 
 // ---- Lights -----------------------------------------------------------------------------
@@ -324,25 +357,30 @@ struct Bounce {
     weight: vec3<f32>, // BRDF * cosine / pdf, including the lobe choice; zero = absorbed
 }
 
-// Picks the Lambert or the GGX lobe and samples it.
+// Picks the Lambert, the GGX or the clear-coat lobe and samples it.
 fn bounce(s: Surface, n: vec3<f32>, v: vec3<f32>) -> Bounce {
-    if luma(s.spec_albedo) + luma(s.diffuse) + luma(s.ms_albedo) <= 1e-6 {
+    if luma(s.spec_albedo) + luma(s.diffuse) + luma(s.ms_albedo) + s.c_albedo <= 1e-6 {
         return Bounce(n, vec3<f32>(0.0));
     }
-    let p_spec = lobe_prob(s);
+    let picks = lobe_prob(s);
+    let p_spec = picks.x;
+    let p_coat = picks.y;
     let tbn = frame(n);
-    if rnd() >= p_spec {
+    let r_lobe = rnd();
+    if r_lobe >= p_spec + p_coat {
         // Cosine-weighted hemisphere: BRDF * cosine / pdf = diffuse weight (+ the multiple-
         // scattering lobe, which depends on the direction chosen).
         let r = sqrt(rnd());
         let phi = 2.0 * PI * rnd();
         let local = vec3<f32>(r * cos(phi), r * sin(phi), sqrt(max(1.0 - r * r, 0.0)));
         let multiple = s.ms * (1.0 - lobe_albedo(local.z, s.roughness));
-        return Bounce(tbn * local, (s.diffuse + multiple) / (1.0 - p_spec));
+        return Bounce(tbn * local, (s.diffuse + multiple) / (1.0 - p_spec - p_coat));
     }
-    // Visible-normal sampling of GGX (Heitz 2018).
+    // Visible-normal sampling of GGX (Heitz 2018), for the coat's lobe or the base's.
+    let coated = r_lobe < p_coat;
+    let alpha = select(s.alpha, s.c_alpha, coated);
     let vl = transpose(tbn) * v;
-    let vh = normalize(vec3<f32>(s.alpha * vl.x, s.alpha * vl.y, vl.z));
+    let vh = normalize(vec3<f32>(alpha * vl.x, alpha * vl.y, vl.z));
     let lensq = vh.x * vh.x + vh.y * vh.y;
     var t1v = vec3<f32>(1.0, 0.0, 0.0);
     if lensq > 0.0 {
@@ -355,7 +393,7 @@ fn bounce(s: Surface, n: vec3<f32>, v: vec3<f32>) -> Bounce {
     let k = 0.5 * (1.0 + vh.z);
     let b = (1.0 - k) * sqrt(max(1.0 - a * a, 0.0)) + k * r * sin(phi);
     let nh = a * t1v + b * t2v + sqrt(max(1.0 - a * a - b * b, 0.0)) * vh;
-    let hl = normalize(vec3<f32>(s.alpha * nh.x, s.alpha * nh.y, max(nh.z, 0.0)));
+    let hl = normalize(vec3<f32>(alpha * nh.x, alpha * nh.y, max(nh.z, 0.0)));
     let h = tbn * hl;
     let l = reflect(-v, h);
     let ndl = dot(n, l);
@@ -364,10 +402,13 @@ fn bounce(s: Surface, n: vec3<f32>, v: vec3<f32>) -> Bounce {
         return Bounce(n, vec3<f32>(0.0));
     }
     let vdh = max(dot(v, h), 0.0);
-    let lv = lambda_smith(ndv, s.alpha);
-    let ll = lambda_smith(ndl, s.alpha);
+    let lv = lambda_smith(ndv, alpha);
+    let ll = lambda_smith(ndl, alpha);
     let g = (1.0 + lv) / (1.0 + lv + ll); // G2 / G1
-    return Bounce(l, fresnel(s.f0, vdh) * g / p_spec);
+    if coated {
+        return Bounce(l, vec3<f32>(coat_fresnel(s, vdh) * g / p_coat));
+    }
+    return Bounce(l, fresnel(s.f0, vdh) * (s.under * g / p_spec));
 }
 
 // Ends dim paths and, from the fourth bounce on, thins the others out by Russian roulette
@@ -395,6 +436,9 @@ fn radiance(o_in: vec3<f32>, d_in: vec3<f32>) -> vec3<f32> {
     // Density with which the last bounce chose its direction (for weighing it against the
     // explicit light sampling); unused for the camera ray.
     var prev_pb = 0.0;
+    // Length of the path so far: how wide a pixel's cone has grown (for the patterns' filtering).
+    var travel = 0.0;
+    let pixel = 2.0 * p.up.w / f32(p.image.y);
     for (var depth = 0u; depth <= p.limits.x; depth = depth + 1u) {
         let hit = trace(o, d, 1e30, false);
         let escaped = hit.tri == 0xffffffffu;
@@ -437,11 +481,15 @@ fn radiance(o_in: vec3<f32>, d_in: vec3<f32>) -> vec3<f32> {
         let tri = tris[hit.tri];
         let m = materials[u32(tri.v0.w)];
         let cross_e = cross(tri.e1.xyz, tri.e2.xyz);
-        var n = normalize(cross_e);
-        if dot(n, d) > 0.0 {
-            n = -n;
+        var ng = normalize(cross_e);
+        if dot(ng, d) > 0.0 {
+            ng = -ng;
         }
         let x = o + d * hit.t;
+        // The material's layers at this point: colour, coat, grooves (bent normal), emission.
+        let lay = layers(m, tri, hit_bary(tri, o, d), ng, pixel * (travel + hit.t), abs(dot(ng, d)));
+        let n = lay.normal;
+        travel = travel + hit.t;
         var we = 1.0;
         let tag = u32(tri.e1.w);
         if depth > 0u && tag > 0u {
@@ -450,20 +498,24 @@ fn radiance(o_in: vec3<f32>, d_in: vec3<f32>) -> vec3<f32> {
             let pl = e.pick * hit.t * hit.t / (e.area * max(abs(dot(n, d)), 1e-6));
             we = prev_pb * prev_pb / (prev_pb * prev_pb + pl * pl);
         }
-        sum = sum + through * m.emission.rgb * we;
+        sum = sum + through * lay.emission * we;
         let v = -d;
-        let s = surface(m, max(dot(n, v), 1e-3));
+        let s = surface(lay.pbr, max(dot(n, v), 1e-3));
         sum = sum + through * (direct(s, x, n, v) + direct_env(s, x, n, v) + direct_emissive(s, x, n, v));
         if depth == p.limits.x {
             break;
         }
         let b = bounce(s, n, v);
+        // Grooves can bend the normal so far that the new direction points into the surface.
+        if dot(b.dir, ng) <= 0.0 {
+            break;
+        }
         through = through * b.weight;
         if !survives(depth, &through) {
             break;
         }
         prev_pb = bsdf_pdf(s, n, v, b.dir);
-        o = x + n * 2e-5 * (1.0 + length(x));
+        o = x + ng * 2e-5 * (1.0 + length(x));
         d = b.dir;
     }
     return sum;

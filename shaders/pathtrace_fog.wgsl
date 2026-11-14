@@ -87,7 +87,10 @@ fn hg_sample(d: vec3<f32>) -> vec3<f32> {
 
 // A surface for the lights to shade when there is none (the medium's scattering ignores it).
 fn no_surface() -> Surface {
-    return Surface(vec3<f32>(0.0), vec3<f32>(0.0), vec3<f32>(0.0), vec3<f32>(0.0), vec3<f32>(0.0), 1.0, 1.0);
+    return Surface(
+        vec3<f32>(0.0), vec3<f32>(0.0), vec3<f32>(0.0), vec3<f32>(0.0), vec3<f32>(0.0), 1.0, 1.0,
+        1.0, 0.0, 1.0, 0.0,
+    );
 }
 
 // Cosine of the light direction `l` with the surface; 1 in the fog (nothing to be cut off).

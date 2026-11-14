@@ -7,34 +7,10 @@ use glam::{DMat4, DVec3};
 use space3d_mesh::FlatMesh;
 use space3d_spacekit::{FogParams, LightParams, WorldParams};
 
+use crate::material::PtMaterial;
+
 /// Most lights the tracer shades with (the first ones of the scene).
 pub const MAX_LIGHTS: usize = 64;
-
-/// A surface material (the subset of the viewport's materials the tracer understands).
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct PtMaterial {
-    /// Linear base colour.
-    pub base_color: [f32; 3],
-    /// 0 = dielectric, 1 = metal.
-    pub metallic: f32,
-    /// 0 = mirror-like, 1 = rough (clamped to `0.05..=1` like the viewport).
-    pub roughness: f32,
-    /// Dielectric reflectance at normal incidence is `0.08 * specular` (0.5 = 4 %).
-    pub specular: f32,
-    /// Linear emitted radiance (colour times strength).
-    pub emission: [f32; 3],
-}
-
-impl PtMaterial {
-    /// The look of an object without material (palette index 0).
-    pub const DEFAULT: PtMaterial = PtMaterial {
-        base_color: [0.34, 0.40, 0.53],
-        metallic: 0.0,
-        roughness: 0.6,
-        specular: 0.5,
-        emission: [0.0; 3],
-    };
-}
 
 /// A mesh placed in the world.
 #[derive(Debug, Clone)]

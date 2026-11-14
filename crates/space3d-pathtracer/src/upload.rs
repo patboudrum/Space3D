@@ -1,8 +1,8 @@
-//! Scene data as the shader reads it: byte layouts of the material palette and the lights.
+//! Scene data as the shader reads it: byte layouts of the lights and the image.
 
 use space3d_spacekit::LightKind;
 
-use crate::scene::{PtCamera, PtLight, PtMaterial};
+use crate::scene::{PtCamera, PtLight};
 
 pub(crate) fn bytes(values: &[f32]) -> Vec<u8> {
     values.iter().flat_map(|v| v.to_le_bytes()).collect()
@@ -10,29 +10,6 @@ pub(crate) fn bytes(values: &[f32]) -> Vec<u8> {
 
 fn vec3(v: glam::DVec3) -> [f32; 3] {
     v.as_vec3().to_array()
-}
-
-pub(crate) fn material_bytes(palette: &[PtMaterial]) -> Vec<u8> {
-    let mut out = Vec::new();
-    for m in std::iter::once(&PtMaterial::DEFAULT).chain(palette) {
-        let [r, g, b] = m.base_color;
-        let [er, eg, eb] = m.emission;
-        out.extend(bytes(&[
-            r,
-            g,
-            b,
-            m.metallic,
-            er,
-            eg,
-            eb,
-            m.roughness,
-            m.specular,
-            0.0,
-            0.0,
-            0.0,
-        ]));
-    }
-    out
 }
 
 /// Four `vec4` per light (see `pathtrace.wgsl`), positions relative to the camera.

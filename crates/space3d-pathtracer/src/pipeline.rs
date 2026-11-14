@@ -27,6 +27,9 @@ pub(crate) fn create(device: &Device) -> ComputePipeline {
     // Declaration order does not matter in WGSL: the files are simply joined.
     let source = [
         include_str!("../../../shaders/noise.wgsl"),
+        include_str!("../../../shaders/hull.wgsl"),
+        include_str!("../../../shaders/emission.wgsl"),
+        include_str!("../../../shaders/pathtrace_layers.wgsl"),
         include_str!("../../../shaders/pathtrace_ms.wgsl"),
         include_str!("../../../shaders/pathtrace_env.wgsl"),
         include_str!("../../../shaders/pathtrace_fog.wgsl"),

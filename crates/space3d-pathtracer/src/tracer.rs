@@ -9,9 +9,10 @@ use wgpu::util::DeviceExt;
 use wgpu::{BindGroup, BindGroupEntry, Buffer, BufferUsages, ComputePipeline, Device, Queue};
 
 use crate::bvh::{Bvh, triangles};
+use crate::material::material_bytes;
 use crate::pipeline::{self, PARAMS_SIZE};
 use crate::scene::{MAX_LIGHTS, PtCamera, PtScene};
-use crate::upload::{bytes, light_bytes, material_bytes, srgb8};
+use crate::upload::{bytes, light_bytes, srgb8};
 use crate::{emitters, env, fog, multiscatter};
 
 /// Why a render could not start or go on.
@@ -107,8 +108,8 @@ impl PathTracer {
         }
         let bvh = Bvh::build(tris);
         let make = |label, data: &[u8], usage| {
-            // A storage binding may not be empty.
-            let padded = [data, &[0u8; 64][..]].concat();
+            // A storage binding may not be empty (nor smaller than one element: 128 covers all).
+            let padded = [data, &[0u8; 128][..]].concat();
             self.device
                 .create_buffer_init(&wgpu::util::BufferInitDescriptor {
                     label: Some(label),

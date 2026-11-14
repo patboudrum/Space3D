@@ -18,6 +18,7 @@ fn glow(strength: f32) -> PtMaterial {
         roughness: 1.0,
         specular: 0.0,
         emission: [strength; 3],
+        ..PtMaterial::DEFAULT
     }
 }
 
@@ -83,6 +84,7 @@ fn a_glowing_enclosure_is_a_white_furnace() {
                     roughness,
                     specular: 0.5,
                     emission: [0.0; 3],
+                    ..PtMaterial::DEFAULT
                 },
                 glow(1.0),
             ],
@@ -253,6 +255,7 @@ fn demo_nebula_and_glow() {
                 roughness: 0.35,
                 specular: 0.5,
                 emission: [0.0; 3],
+                ..PtMaterial::DEFAULT
             },
             glow(12.0),
         ],
