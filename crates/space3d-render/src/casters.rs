@@ -18,10 +18,6 @@ const CASTER_FLOATS: usize = 24;
 /// Size in bytes of the casters part of the frame's block.
 pub const CASTERS_BYTES: u64 = (MAX_CASTERS * CASTER_FLOATS * 4) as u64;
 
-/// Apparent radius of the key light, which blurs the edge of a shadow (a Sun: half a degree
-/// across). Keep in step with `LIGHT_RADIUS` of `atmosphere.wgsl`.
-const LIGHT_RADIUS: f64 = 0.0047;
-
 /// A body that can cast a shadow: its matrix (the columns are the axes of the ellipsoid) and how
 /// far its shadow can reach in any direction (the larger of its radius and its ring's).
 struct Body {
@@ -112,11 +108,12 @@ impl Casters {
     }
 
     /// Bit mask of the bodies whose shadow may reach the halo of the `i`-th object (0 for an
-    /// object without a halo); `to_light` is the direction towards the key light. A body is kept
+    /// object without a halo); `to_light` is the direction towards the planet's light and `light_radius`
+    /// the tangent of that light's apparent radius (see `halo_light.rs`). A body is kept
     /// when the cylinder it shades away from the light, widened by the penumbra, may touch the
     /// shell; the planet itself is left out (its night is the terminator's business and its ring
     /// shades the halo through `ring_light`).
-    pub fn mask(&self, i: usize, object: &DrawObject, to_light: DVec3) -> u32 {
+    pub fn mask(&self, i: usize, object: &DrawObject, to_light: DVec3, light_radius: f64) -> u32 {
         let Some(planet) = object.planet.as_ref().filter(|p| p.atmosphere > 0.0) else {
             return 0;
         };
@@ -134,7 +131,7 @@ impl Casters {
             let rel = other.world.col(3).truncate() - centre;
             let along = rel.dot(to_light);
             let perp = (rel - to_light * along).length();
-            let reach = other.reach + shell + LIGHT_RADIUS * (along.abs() + shell);
+            let reach = other.reach + shell + light_radius * (along.abs() + shell);
             if along > -(other.reach + shell) && perp < reach {
                 mask |= 1 << j;
             }
@@ -146,6 +143,7 @@ impl Casters {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::halo_light::WORLD_LIGHT_RADIUS;
     use space3d_spacekit::{PlanetKind, PlanetParams};
 
     fn planet_at(x: f64, radius: f64, atmosphere: f32, ring: f32) -> DrawObject {
@@ -190,9 +188,13 @@ mod tests {
             },
         ];
         let casters = Casters::new(objects.iter(), DVec3::ZERO);
-        let mask = casters.mask(0, &objects[0], light);
+        let mask = casters.mask(0, &objects[0], light, WORLD_LIGHT_RADIUS);
         assert_eq!(mask, 0b0010, "on the axis towards the light only");
-        assert_eq!(casters.mask(1, &objects[1], light), 0, "no halo, no mask");
+        assert_eq!(
+            casters.mask(1, &objects[1], light, WORLD_LIGHT_RADIUS),
+            0,
+            "no halo, no mask"
+        );
     }
 
     #[test]
@@ -206,11 +208,16 @@ mod tests {
         let with = [planet_at(0.0, 1.0, 0.8, 0.0), aside(1.0)];
         let without = [planet_at(0.0, 1.0, 0.8, 0.0), aside(0.0)];
         assert_eq!(
-            Casters::new(without.iter(), DVec3::ZERO).mask(0, &without[0], light),
+            Casters::new(without.iter(), DVec3::ZERO).mask(
+                0,
+                &without[0],
+                light,
+                WORLD_LIGHT_RADIUS
+            ),
             0
         );
         assert_eq!(
-            Casters::new(with.iter(), DVec3::ZERO).mask(0, &with[0], light),
+            Casters::new(with.iter(), DVec3::ZERO).mask(0, &with[0], light, WORLD_LIGHT_RADIUS),
             0b10
         );
     }

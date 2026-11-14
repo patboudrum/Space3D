@@ -3,6 +3,7 @@
 
 use std::sync::Arc;
 
+use crate::halo_light::Halo;
 use glam::{DMat3, DMat4, DVec3};
 use space3d_mesh::FlatMesh;
 use space3d_spacekit::{PlanetParams, StarParams, atmosphere_shell};
@@ -49,8 +50,8 @@ pub const VERTEX_LAYOUT: VertexBufferLayout<'static> = VertexBufferLayout {
 };
 
 /// Size in bytes of one [`object_bytes`] block: `mat4` + three `vec4` + two `vec4` + nine `vec4`
-/// of planet data.
-pub const OBJECT_SIZE: u64 = (16 + 12 + 4 + 4 + 36) * 4;
+/// of planet data + the `vec4` of its light.
+pub const OBJECT_SIZE: u64 = (16 + 12 + 4 + 4 + 36 + 4) * 4;
 
 /// One mesh instance to draw.
 #[derive(Debug, Clone, PartialEq)]
@@ -154,6 +155,7 @@ pub fn object_bytes(
         (None, None) => [0.0; 36],
     };
     bytes.extend(f32_bytes(&block));
+    bytes.extend(f32_bytes(&[0.0; 4])); // the light, see `set_halo`
     bytes
 }
 
@@ -161,10 +163,23 @@ pub fn object_bytes(
 /// reach this planet's halo (the free fourth slot of the atmosphere colour).
 const CASTER_MASK: usize = 16 + 12 + 4 + 4 + 27;
 
-/// Writes into an [`object_bytes`] block the mask of the bodies that shade its halo
-/// (`Casters::mask`; at most [`MAX_CASTERS`](crate::casters::MAX_CASTERS) bits, exact in `f32`).
-pub(crate) fn set_caster_mask(block: &mut [u8], mask: u32) {
-    block[CASTER_MASK * 4..CASTER_MASK * 4 + 4].copy_from_slice(&(mask as f32).to_le_bytes());
+/// Float index, in an [`object_bytes`] block, of the `vec4` holding the direction towards the
+/// light that lights this planet and the tangent of its apparent radius.
+const HALO_LIGHT: usize = 16 + 12 + 4 + 4 + 36;
+
+/// Writes into an [`object_bytes`] block what a planet's light is (see `halo_light.rs`): the mask
+/// of the bodies that shade its halo (`Casters::mask`; at most
+/// [`MAX_CASTERS`](crate::casters::MAX_CASTERS) bits, exact in `f32`), and the light's direction
+/// and apparent radius.
+pub(crate) fn set_halo(block: &mut [u8], halo: &Halo) {
+    let mut put = |at: usize, values: &[f32]| {
+        block[at * 4..(at + values.len()) * 4].copy_from_slice(&f32_bytes(values));
+    };
+    put(CASTER_MASK, &[halo.mask as f32]);
+    put(
+        HALO_LIGHT,
+        &[halo.dir[0], halo.dir[1], halo.dir[2], halo.radius],
+    );
 }
 
 /// The matrix with its three axes as long as the first one (a sphere of the same radius).

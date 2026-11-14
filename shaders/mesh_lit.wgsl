@@ -19,6 +19,25 @@ struct Object {
     atmo: vec4<f32>,    // rgb = atmosphere colour
     ring0: vec4<f32>,   // x = ring opacity (0 = no ring), y = inner radius, z = outer radius (planet radii)
     ring1: vec4<f32>,   // rgb = ring colour
+    halo: vec4<f32>,    // planets: xyz = direction towards the light that lights it, w = tangent of the light's apparent radius (0 xyz = the world's key light)
+}
+
+// The light a planet is lit by (its terminator, ring, halo and the eclipses on the halo): the first
+// light of the scene, seen from the planet (see `halo_light.rs`), else the world's key light.
+fn body_light() -> vec3<f32> {
+    if dot(obj.halo.xyz, obj.halo.xyz) < 0.25 {
+        return normalize(g.light.xyz);
+    }
+    return normalize(obj.halo.xyz);
+}
+
+// Tangent of that light's apparent radius: the blur of the edge of a shadow it casts is that times
+// the distance. The world's key light is a Sun (half a degree across).
+fn body_light_radius() -> f32 {
+    if dot(obj.halo.xyz, obj.halo.xyz) < 0.25 {
+        return 0.0047;
+    }
+    return obj.halo.w;
 }
 
 struct Material {

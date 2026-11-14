@@ -2,6 +2,14 @@
 
 Une session neuve doit pouvoir reprendre avec `CLAUDE.md` + ce fichier. Ajouter une entrée après chaque phase.
 
+## P7.1d (suite) — Pénombre de l'éclipse du viewport selon la lumière de la scène (2026-11-14) — branche `step-7-pathtracer`
+- **Fait** : `crates/space3d-render/src/halo_light.rs` (première lumière valide de la scène vue de la planète : soleil = diamètre, boule = rayon / distance, rectangle = disque de même aire ; sans lumière : clé du monde, 0,0047), `Halo { mask, dir, radius }` dans le bloc objet (14ᵉ `vec4`, `mesh.rs` / `slots.rs`), `body_light()` / `body_light_radius()` (`mesh_lit.wgsl`) utilisés par `planet.wgsl`, `ring.wgsl`, `atmosphere.wgsl`, `aov.wgsl` ; `eclipse` prend le rayon, `Casters::mask` aussi. ADR-0065. Choix validé par l'utilisateur : direction ET taille de la première lumière (comme le traceur).
+- **Vérifié (Linux)** : 5 tests unitaires `halo_light` ; `tests/halo_light.rs` (2 tests `llvmpipe`) : lueur des villes côté nuit qui suit la lumière (41 041 / 1 007 puis 2 349 / 11 251), halo derrière une lune : 57 211 (soleil 0,5°) contre 71 602 (20°), halo nu 123 956. **Mutations** : rayon constant, `planet.wgsl` sur `g.light` : chacune fait échouer son test. Tests existants du crate inchangés. `./scripts/check.sh` : voir ci-dessous.
+- **Non vérifié** : Windows/CI ; **GPU réel** (RADV) ; application non pilotée à la main ; lampe ponctuelle proche (formule testée, pas le rendu) ; plusieurs lumières.
+- **Suite** : **P7.5** — passes (depth / normal / ID / emission). Attendre le « go ». Reste (ROADMAP, à placer) : éclipse sur la surface des planètes et leurs anneaux.
+- **Problèmes connus** : l'éclairage PBR (`shade`) des planètes et maillages reste « clé du monde + toutes les lumières » : seuls halo, anneau, villes et ombre d'anneau suivent la première lumière ; couleur / intensité du halo = celles de la clé du monde ; `viewport.rs` à 399 lignes (à extraire avant tout ajout).
+- **Reprendre** : `cd /data/Devel/PROJETS_VIBE/Space3D && git switch step-7-pathtracer && ./scripts/check.sh && cargo test -p space3d-render --test halo_light`.
+
 ## P7.1d (suite) — Éclipse du viewport au-delà de 8 corps (2026-11-14) — branche `step-7-pathtracer`
 - **Fait** : `Casters::new(objects, eye)` (`crates/space3d-render/src/casters.rs`) garde les 8 corps de plus grande taille apparente au lieu des 8 premiers dessinés ; appel adapté dans `viewport.rs` (shader inchangé). ADR-0064.
 - **Vérifié (Linux)** : test unitaire de sélection ; `tests/eclipse_halo.rs::a_body_in_the_way_still_counts_among_more_than_eight` (`llvmpipe`) : halo 0 / 123 956 avec 10 corps ; **mutation** (ordre de dessin) : le test échoue. `./scripts/check.sh` OK (fmt, clippy, tests, build, deny ; aucune dépendance ajoutée).

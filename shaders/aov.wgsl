@@ -51,7 +51,7 @@ fn fs_aov_planet(in: SphereVsOut) -> SphereOut {
     var emitted = vec3<f32>(0.0);
     if g.pass0.x > 1.5 {
         let s = planet_surface(px.dir);
-        let night = 1.0 - smoothstep(-0.02, 0.12, dot(px.normal, normalize(g.light.xyz)));
+        let night = 1.0 - smoothstep(-0.02, 0.12, dot(px.normal, body_light()));
         emitted = vec3<f32>(1.0, 0.72, 0.38) * (2.0 * s.city * night) * (1.0 - cloud_density(px.dir));
     }
     return SphereOut(aov_out(px.normal, emitted), depth_of(px.rel));

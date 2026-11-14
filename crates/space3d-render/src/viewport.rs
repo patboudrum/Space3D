@@ -15,6 +15,7 @@ use crate::flare::{self, FlareBinds, Overlays};
 use crate::fog::FogUniform;
 use crate::globals::{GLOBALS_SIZE, globals_bytes};
 use crate::gpu_mesh::GpuMesh;
+use crate::halo_light::halos;
 use crate::instances::{INSTANCE_STRIDE, InstanceBatch, InstanceBuffer, InstanceStats, prepare};
 use crate::lights::DrawLight;
 use crate::material::{MaterialBuffers, MaterialParams};
@@ -261,12 +262,13 @@ impl ViewportRenderer {
         let shadow_set = shadow.as_ref().map(|plan| &plan.set);
         // The other bodies that shade a planet's halo.
         let casters = Casters::new(drawable.iter().map(|(object, _)| *object), camera.eye());
-        let to_light = glam::DVec3::from_array(world_light.key_dir.map(f64::from));
-        let masks: Vec<u32> = drawable
-            .iter()
-            .enumerate()
-            .map(|(i, (object, _))| casters.mask(i, object, to_light))
-            .collect();
+        let world_key = glam::DVec3::from_array(world_light.key_dir.map(f64::from));
+        let halos = halos(
+            drawable.iter().map(|(object, _)| *object),
+            &casters,
+            &self.lights,
+            world_key,
+        );
         self.queue.write_buffer(
             &self.globals,
             0,
@@ -294,7 +296,7 @@ impl ViewportRenderer {
         );
         let stride = self.slot_stride as usize;
         let (block, face_table) =
-            slots::blocks(&drawable, &instanced, (camera.eye(), &masks), stride);
+            slots::blocks(&drawable, &instanced, (camera.eye(), &halos), stride);
         self.material_buffers.update(
             (&self.device, &self.queue),
             &self.pipelines.material_layout,

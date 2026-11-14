@@ -1355,3 +1355,20 @@ Le bloc « éclipseurs » (ADR-0063) tient 8 corps et prenait les 8 premiers dan
 ### Conséquences
 - **Vérifié** : test unitaire (10 corps : les deux plus lointains tombent, l'ordre est gardé, un grand corps lointain l'emporte sur un petit proche) ; `tests/eclipse_halo.rs::a_body_in_the_way_still_counts_among_more_than_eight` (`llvmpipe`, 9 petits corps lointains puis la lune : halo 0 sur 123 956 ; **mutation** : choix par ordre de dessin → 123 956 / 123 956, le test échoue).
 - **Non couvert** : sélection par planète ; GPU réel ; Windows.
+
+## ADR-0065 — Pénombre de l'éclipse du viewport selon la lumière de la scène (suite de P7.1d)
+- **Date** : 2026-11-14
+- **Statut** : Accepté (aucune dépendance ajoutée ; format de projet inchangé ; bloc objet du viewport : +1 `vec4`)
+
+### Contexte
+Le halo du viewport et l'éclipse (ADR-0063/0064) n'utilisaient que la lumière clé du monde, avec un rayon apparent constant (0,0047, un Soleil). Les lumières de la scène (soleil, ponctuelle, zone, étoiles converties en lumières ponctuelles par l'interface) ne servaient qu'aux maillages ; le traceur, lui, prend la première lumière (ADR-0057).
+
+### Décision
+- `halo_light.rs` : la lumière d'une planète est **la première lumière valide de la scène**, vue du centre de la planète : soleil = sa direction et son diamètre ; boule (ponctuelle, étoile) = direction vers son centre, rayon / distance ; rectangle = disque de même aire / distance (borné à 1, ~45°). Sans lumière (ou lumière sur le centre) : la lumière clé du monde et 0,0047, comme avant.
+- Le bloc objet porte une 14ᵉ `vec4` `halo` (direction, tangente du rayon apparent) ; `mesh_lit.wgsl` en tire `body_light()` / `body_light_radius()` (repli sur `g.light` si la direction est nulle). `planet.wgsl` (nuit des villes, décalage de l'ombre des nuages, ombre de l'anneau sur la planète), `ring.wgsl`, `atmosphere.wgsl` (terminateur du halo, `ring_light`, `eclipse`) et `aov.wgsl` l'utilisent ; `eclipse` reçoit le rayon de la lumière au lieu de la constante, et `Casters::mask` élargit le cylindre d'ombre avec lui.
+- `Halo { mask, dir, radius }` remplace le masque seul dans `slots::blocks`.
+- **Limites connues** : la lumière **éclairante** des maillages et des surfaces de planètes (`shade`, le PBR) reste la clé du monde plus toutes les lumières de la scène ; seuls le halo, l'anneau, la nuit des villes et l'ombre de l'anneau suivent la première lumière. La couleur / l'intensité du halo restent celles de la clé du monde (seuls direction et taille viennent de la lumière de la scène). Direction prise au centre de la planète (comme le traceur). Seule la première lumière compte (pas de pénombre multiple). Pas encore d'éclipse sur la surface des planètes et leurs anneaux.
+
+### Conséquences
+- **Vérifié** : tests unitaires de `halo_light` (soleil, boule plus petite de loin, rectangle, lumière sur le centre / autour) ; `tests/halo_light.rs` (`llvmpipe`) : lueur des villes côté nuit selon la lumière (41 041 / 1 007, puis 2 349 / 11 251), ombre de la lune sur le halo : 57 211 avec un soleil de 0,5°, 71 602 avec 20° (halo nu : 123 956). **Mutations** : rayon constant dans `eclipse` → le test de pénombre échoue ; `planet.wgsl` sur `g.light` → le test de la nuit échoue.
+- **Non couvert** : GPU réel ; Windows ; lampe ponctuelle proche (seule la formule est testée) ; plusieurs lumières.

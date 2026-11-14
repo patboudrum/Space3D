@@ -33,7 +33,7 @@ fn fs_ring(in: RingVsOut) -> @location(0) vec4<f32> {
         discard;
     }
     let n = normalize(world_normal(vec3<f32>(0.0, 1.0, 0.0)));
-    let l = normalize(g.light.xyz);
+    let l = body_light();
     let v = normalize(-in.rel);
     let to_light = normalize(to_unit(l));
     let sun = planet_shadow_on_ring(in.local, to_light);

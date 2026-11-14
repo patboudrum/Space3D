@@ -26,10 +26,6 @@ fn ring_light(pu: vec3<f32>, to_light: vec3<f32>) -> f32 {
     return 1.0 - ring_density(length((pu + to_light * t).xz));
 }
 
-// The apparent radius of the key light (a Sun: half a degree across), whose disc blurs the edge of
-// the shadows the other bodies cast.
-const LIGHT_RADIUS: f32 = 0.0047;
-
 // A camera-relative vector in the unit space of the caster `c` (it is the unit sphere there).
 fn caster_unit(c: Caster, v: vec3<f32>) -> vec3<f32> {
     let s = vec3<f32>(length(c.axis0.xyz), length(c.axis1.xyz), length(c.axis2.xyz));
@@ -39,11 +35,11 @@ fn caster_unit(c: Caster, v: vec3<f32>) -> vec3<f32> {
 // The share of the key light (`l`, towards the light, at infinity) that reaches the camera-relative
 // point `x` past the bodies of `mask` (a bit per entry of `g.casters`). Each is an ellipsoid, the
 // unit sphere in its own space: the line from `x` to the light passes at `|q|` from its centre
-// there, and the disc of the light blurs the edge of the shadow over `LIGHT_RADIUS * distance`,
+// there, and the disc of the light blurs the edge of the shadow over `light_radius * distance`,
 // so the share goes smoothly from 0 (|q| < 1 - w) to 1 (|q| > 1 + w). A ring the body carries
 // shades the point too: the line crosses the ring's plane once and lets through what the ring's
 // opacity there leaves (the same mean opacity as the path tracer's `ring_shadow`).
-fn eclipse(x: vec3<f32>, l: vec3<f32>, mask: u32) -> f32 {
+fn eclipse(x: vec3<f32>, l: vec3<f32>, mask: u32, light_radius: f32) -> f32 {
     var seen = 1.0;
     var m = mask;
     while m != 0u {
@@ -54,7 +50,7 @@ fn eclipse(x: vec3<f32>, l: vec3<f32>, mask: u32) -> f32 {
         let du = caster_unit(c, l);
         let t = max(-dot(ou, du) / dot(du, du), 0.0);
         let sum = length(c.axis0.xyz) + length(c.axis1.xyz) + length(c.axis2.xyz);
-        let width = max(LIGHT_RADIUS * t * 3.0 / sum, 0.02);
+        let width = max(light_radius * t * 3.0 / sum, 0.02);
         seen = seen * smoothstep(1.0 - width, 1.0 + width, length(ou + du * t));
         let up = normalize(c.axis1.xyz);
         let along = dot(up, l);
@@ -117,9 +113,10 @@ fn fs_atmosphere(in: SphereVsOut) -> @location(0) vec4<f32> {
         discard;
     }
     let oc = -centre; // eye relative to the planet's centre
-    let l = normalize(g.light.xyz);
+    let l = body_light();
     let to_light = normalize(to_unit(l));
     let shaded_by = u32(obj.atmo.w);
+    let light_radius = body_light_radius();
     let steps = 14;
     let ds = (t1 - t0) / f32(steps);
     let cos_view = dot(dir, l);
@@ -139,7 +136,7 @@ fn fs_atmosphere(in: SphereVsOut) -> @location(0) vec4<f32> {
         // Sunlit side, reaching a little past the terminator, reddened right at the terminator.
         var lit = smoothstep(-0.25, 0.35, mu) * ring_light(pu, to_light);
         if shaded_by != 0u {
-            lit = lit * eclipse(dir * (t0 + (f32(i) + 0.5) * ds), l, shaded_by);
+            lit = lit * eclipse(dir * (t0 + (f32(i) + 0.5) * ds), l, shaded_by, light_radius);
         }
         let twilight = exp(-mu * mu * 18.0);
         let tint = mix(obj.atmo.rgb, vec3<f32>(1.0, 0.45, 0.2), twilight * 0.55);

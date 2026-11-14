@@ -22,7 +22,7 @@ fn fs_planet(in: SphereVsOut) -> SphereOut {
     let local = normalize(dir - slope * obj.planet1.y * 0.6);
     let n = normalize(world_normal(local));
     let flat_n = normalize(world_normal(dir));
-    let l = normalize(g.light.xyz);
+    let l = body_light();
     // Clouds shade the ground under them, offset towards the light, and hide the city lights.
     let to_light = normalize(to_unit(l));
     let cloud = cloud_density(dir);
