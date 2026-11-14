@@ -214,6 +214,8 @@ struct Surface {
     f0: vec3<f32>,
     diffuse: vec3<f32>, // weight of the Lambert lobe, already dimmed by the specular reflectance
     spec_albedo: vec3<f32>,
+    ms: vec3<f32>,        // weight of the multiple-scattering lobe, F_ms (1 - E(mu_o)) / (1 - E_avg)
+    ms_albedo: vec3<f32>, // what that lobe returns in all: F_ms (1 - E(mu_o))
     alpha: f32,
     roughness: f32,
 }
@@ -223,8 +225,18 @@ fn surface(m: Material, ndv: f32) -> Surface {
     let f0 = mix(vec3<f32>(0.08 * m.extra.x), m.base.rgb, m.base.w);
     let eb = env_brdf(ndv, roughness);
     let spec_albedo = clamp(f0 * eb.x + eb.y, vec3<f32>(0.0), vec3<f32>(1.0));
-    let diffuse = m.base.rgb * (1.0 - m.base.w) * (vec3<f32>(1.0) - spec_albedo);
-    return Surface(f0, diffuse, spec_albedo, roughness * roughness, roughness);
+    // Light that bounced several times between microfacets (Kulla-Conty): F_avg is the Fresnel
+    // term averaged over the hemisphere (Schlick), F_ms what survives the extra bounces.
+    let e_o = lobe_albedo(ndv, roughness);
+    let e_avg = lobe_albedo_mean(roughness);
+    let f_avg = f0 + (vec3<f32>(1.0) - f0) / 21.0;
+    let f_ms = f_avg * f_avg * e_avg / (vec3<f32>(1.0) - f_avg * (1.0 - e_avg));
+    let ms_albedo = f_ms * (1.0 - e_o);
+    let ms = ms_albedo / max(1.0 - e_avg, 1e-3);
+    // The diffuse layer gets what neither the single nor the multiple scattering returned.
+    let diffuse = m.base.rgb * (1.0 - m.base.w)
+        * max(vec3<f32>(1.0) - spec_albedo - ms_albedo, vec3<f32>(0.0));
+    return Surface(f0, diffuse, spec_albedo, ms, ms_albedo, roughness * roughness, roughness);
 }
 
 // The BRDF (without the cosine) for the light direction `l`.
@@ -234,7 +246,9 @@ fn brdf(s: Surface, n: vec3<f32>, v: vec3<f32>, l: vec3<f32>) -> vec3<f32> {
     let h = normalize(l + v);
     let ndh = max(dot(n, h), 0.0);
     let vdh = max(dot(v, h), 0.0);
-    return s.diffuse / PI + d_ggx(ndh, s.alpha) * v_smith(ndl, ndv, s.alpha) * fresnel(s.f0, vdh);
+    let multiple = s.ms * (1.0 - lobe_albedo(ndl, s.roughness));
+    return (s.diffuse + multiple) / PI
+        + d_ggx(ndh, s.alpha) * v_smith(ndl, ndv, s.alpha) * fresnel(s.f0, vdh);
 }
 
 // ---- Lights -----------------------------------------------------------------------------
@@ -311,17 +325,19 @@ struct Bounce {
 
 // Picks the Lambert or the GGX lobe and samples it.
 fn bounce(s: Surface, n: vec3<f32>, v: vec3<f32>) -> Bounce {
-    if luma(s.spec_albedo) + luma(s.diffuse) <= 1e-6 {
+    if luma(s.spec_albedo) + luma(s.diffuse) + luma(s.ms_albedo) <= 1e-6 {
         return Bounce(n, vec3<f32>(0.0));
     }
     let p_spec = lobe_prob(s);
     let tbn = frame(n);
     if rnd() >= p_spec {
-        // Cosine-weighted hemisphere: BRDF * cosine / pdf = diffuse weight.
+        // Cosine-weighted hemisphere: BRDF * cosine / pdf = diffuse weight (+ the multiple-
+        // scattering lobe, which depends on the direction chosen).
         let r = sqrt(rnd());
         let phi = 2.0 * PI * rnd();
         let local = vec3<f32>(r * cos(phi), r * sin(phi), sqrt(max(1.0 - r * r, 0.0)));
-        return Bounce(tbn * local, s.diffuse / (1.0 - p_spec));
+        let multiple = s.ms * (1.0 - lobe_albedo(local.z, s.roughness));
+        return Bounce(tbn * local, (s.diffuse + multiple) / (1.0 - p_spec));
     }
     // Visible-normal sampling of GGX (Heitz 2018).
     let vl = transpose(tbn) * v;

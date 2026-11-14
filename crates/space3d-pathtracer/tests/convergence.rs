@@ -22,18 +22,18 @@ fn plane_scene(albedo: f32) -> PtScene {
 #[test]
 fn white_furnace_keeps_the_sky_radiance() {
     let Some(gpu) = device() else { return };
-    // A white ball in a sky of radiance 1 stays 1 whatever its roughness (energy conserved up
-    // to the single-scattering loss of the specular lobe).
-    // (metallic, roughness, lowest, highest accepted radiance). A rough metal loses the light
-    // that a single-scattering GGX lobe cannot return (0.92 at roughness 0.5, 0.31 at 1: the
-    // closed-form albedo of the lobe); it must never gain energy.
+    // A white ball in a sky of radiance 1 stays 1 whatever its roughness: the lobe's multiple
+    // scattering (Kulla-Conty) returns what a single-scattering GGX lobe loses (0.92 at
+    // roughness 0.5 and 0.31 at 1 for a white metal before the compensation). It must never gain
+    // energy either. (metallic, roughness, lowest, highest accepted radiance.)
     let cases = [
         (0.0, 1.0, 0.97, 1.02),
         (0.0, 0.3, 0.97, 1.02),
         (1.0, 0.05, 0.98, 1.02),
         (1.0, 0.2, 0.97, 1.02),
-        (1.0, 0.5, 0.89, 0.94),
-        (1.0, 1.0, 0.26, 0.36),
+        (1.0, 0.5, 0.97, 1.02),
+        (1.0, 0.8, 0.96, 1.02),
+        (1.0, 1.0, 0.95, 1.02),
     ];
     for (metallic, roughness, low, high) in cases {
         let scene = PtScene {

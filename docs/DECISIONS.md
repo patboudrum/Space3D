@@ -1008,3 +1008,23 @@ P7.1 n'éclairait qu'avec des lampes analytiques ; l'émission d'un matériau n'
 - **Vérifié contre des formes fermées** (`tests/lighting.rs`) : sol mat sous une boule émissive = `albedo·L·(r/d)²` (±6 %), enclos émissif = four blanc (diffus, rugueux 0,3, métal 0,2 : 0,96–1,03), sol sous la nébuleuse = irradiance intégrée sur le CPU avec `nebula_color` (±5 %, gain 1 et 2), nébuleuse bleue ⇒ sol bleu, `light_intensity` 0 ⇒ noir, ciel vu par la caméra = `nebula_color` (erreur moyenne < 6 %). Sur la boule émissive à 16 échantillons, le bruit tombe de 0,208 à 0,049 (écart-type) avec NEE + MIS ; sur la nébuleuse lisse le gain est plus modeste (0,025 → 0,018).
 - Une source émissive énorme en nombre de triangles (> 2²⁰) n'est échantillonnée que par ses plus puissants ; la CDF est globale (pas par point d'impact) : beaucoup de petites sources éparses restent bruyantes (arbre de lumières : au ROADMAP).
 - Le temps de construction de la table (8 192 évaluations de la nébuleuse) est négligeable ; elle est refaite à chaque `begin`.
+
+## ADR-0047 — Diffusion multiple du lobe GGX, Kulla-Conty (suite de P7.1)
+- **Date** : 2026-11-14
+- **Statut** : Accepté (aucune dépendance ajoutée ; format de projet inchangé)
+
+### Contexte
+Le lobe GGX de P7.1 est à simple diffusion : la lumière qui rebondit plusieurs fois entre micro-facettes est perdue, donc un métal rugueux est trop sombre (four blanc : 0,92 à rugosité 0,5, 0,31 à 1).
+
+### Décision
+- **Méthode** : Kulla & Conty (2017), implémentation propre. On ajoute un lobe « diffus » `f_ms = F_ms (1 − E(μo)) (1 − E(μi)) / (π (1 − E_avg))`, avec `E(μ)` l'albédo du lobe (Fresnel 1), `E_avg` sa moyenne pondérée par le cosinus, `F_avg = F0 + (1 − F0)/21` (Schlick) et `F_ms = F_avg² E_avg / (1 − F_avg (1 − E_avg))`, par canal : un métal coloré s'assombrit et se sature en rugueux, comme dans la réalité. Son albédo total est `F_ms (1 − E(μo))`.
+- **Table calculée sur le CPU** (`multiscatter.rs`, 32 cosines × 32 rugosités de 0,05 à 1, + `E_avg` par rugosité, ≈ 4 Ko, uniform `binding 8`, calculée une fois par processus, ≈ 0,1 s) avec **le même estimateur que le shader** (normales visibles, `G2/G1`) plutôt qu'un ajustement analytique : la compensation colle exactement au lobe échantillonné (un ajustement type Karis a quelques % d'erreur, qui passeraient tels quels dans le four blanc). Contrôlée contre une intégration brute de `D·V·cos` (±0,01).
+- **Échantillonnage** : le lobe est tiré comme le diffus (cosinus) ; le poids du rebond devient `(diffuse + ms (1 − E(μi))) / (1 − p_spec)`, la densité (`bsdf_pdf`) est inchangée (cosinus), `lobe_prob` compte l'albédo du lobe côté diffus **sans le plafonner** : un quasi-miroir garde p_spec ≈ 1 (pas de bruit ajouté). Les rayons d'ombre l'évaluent dans `brdf`.
+- **Diélectriques** : la couche diffuse reçoit `1 − spec_albedo − ms_albedo` (au lieu de `1 − spec_albedo`) : le total reste ≤ 1 et le four blanc diélectrique est inchangé.
+- Le viewport (`mesh_lit.wgsl`) n'est **pas** modifié : il garde la simple diffusion (le reflet du ciel y est une approximation de toute façon).
+
+### Conséquences
+- **Four blanc** (métal blanc) : 0,97–1,02 à toutes les rugosités (avant : 0,92 à 0,5, 0,31 à 1). Un enclos émissif donne la même chose à rugosité 0,6 et 1 : lobe cohérent entre rayons d'ombre et rebonds. Or de rugosité 1 vu de face : `(1,00, 0,58, 0,16)` = `F0·E + F_ms·(1 − E)` calculé à la main.
+- Un tirage de plus dans la table par impact et par rayon d'ombre (interpolation bilinéaire) : négligeable devant le BVH.
+- Écart connu : `spec_albedo` (ajustement de Karis) sert toujours à répartir diffus / spéculaire et à la probabilité des lobes ; son écart avec l'albédo exact (quelques %) reste dans le diffus des diélectriques (four blanc 0,97–1,02).
+

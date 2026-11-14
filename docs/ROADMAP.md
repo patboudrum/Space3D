@@ -67,7 +67,8 @@ Phases marquées *(ajoutée)* : détail non précisé dans le prompt initial, à
 
 ## Step 7 — Path tracer (`step-7-pathtracer`)
 - [x] **P7.1** Tracer progressif minimal (BVH, PBR). DoD : image de référence converge ; tuiles (pas de TDR). *(ADR-0045 ; `bvh.rs` (SAH à casiers, relatif à la caméra), `tracer.rs` (`PathTracer` / `Render`, un pas = un échantillon d'une tuile, GPU attendu à chaque pas), `shaders/pathtrace.wgsl` (GGX + Lambert, soleil / point / surface avec rayons d'ombre) ; pas encore d'interface : P7.7)*
-  - [ ] *(suite P7.1, à placer)* Compensation de diffusion multiple du lobe GGX (Kulla-Conty) ; vernis, couches de coque, cartes d'émission, planètes / étoiles / anneaux et instances dans le traceur ; BVH à deux niveaux pour les villes.
+  - [x] Compensation de diffusion multiple du lobe GGX (Kulla-Conty). *(ADR-0047 ; `multiscatter.rs` (table E(μ, rugosité) sur le CPU), `shaders/pathtrace_ms.wgsl`)*
+  - [ ] *(suite P7.1, à placer)* Vernis, couches de coque, cartes d'émission, planètes / étoiles / anneaux et instances dans le traceur ; BVH à deux niveaux pour les villes.
 - [x] **P7.2** Émissifs + éclairage environnement. DoD : nébuleuse éclaire la scène. *(ADR-0046 ; `env.rs` (table d'échantillonnage du ciel), `emitters.rs` (triangles émissifs tirés par puissance), `shaders/pathtrace_env.wgsl` (nébuleuse portée en WGSL, NEE + MIS), `pipeline.rs`)*
   - [ ] *(suite P7.2, à placer)* Arbre de lumières (beaucoup de petites sources) ; étoiles dans le ciel vu par la caméra ; planètes / étoiles émissives du `spacekit` comme sources.
 - [ ] **P7.3** Volumétrie / atmosphère. DoD : haze/brouillard physiquement plausibles.

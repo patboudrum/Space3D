@@ -12,7 +12,7 @@ use crate::bvh::{Bvh, triangles};
 use crate::pipeline::{self, PARAMS_SIZE};
 use crate::scene::{MAX_LIGHTS, PtCamera, PtScene};
 use crate::upload::{bytes, light_bytes, material_bytes, srgb8};
-use crate::{emitters, env};
+use crate::{emitters, env, multiscatter};
 
 /// Why a render could not start or go on.
 #[derive(Debug, thiserror::Error)]
@@ -69,6 +69,8 @@ pub struct PathTracer {
     device: Device,
     queue: Queue,
     pipeline: ComputePipeline,
+    /// Albedo of the GGX lobe, shared by every render (see `multiscatter.rs`).
+    multiscatter: Buffer,
 }
 
 impl PathTracer {
@@ -78,6 +80,11 @@ impl PathTracer {
             device: device.clone(),
             queue: queue.clone(),
             pipeline: pipeline::create(device),
+            multiscatter: device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: Some("pt_multiscatter"),
+                contents: &bytes(multiscatter::table()),
+                usage: BufferUsages::UNIFORM,
+            }),
         }
     }
 
@@ -181,6 +188,10 @@ impl PathTracer {
                 BindGroupEntry {
                     binding: 7,
                     resource: emitter_buffer.as_entire_binding(),
+                },
+                BindGroupEntry {
+                    binding: 8,
+                    resource: self.multiscatter.as_entire_binding(),
                 },
             ],
         });

@@ -7,6 +7,7 @@
 mod bvh;
 mod emitters;
 mod env;
+mod multiscatter;
 mod pipeline;
 mod scene;
 mod tracer;

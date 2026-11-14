@@ -47,10 +47,13 @@ fn env_radiance(dir: vec3<f32>, lighting: bool) -> vec3<f32> {
 fn lobe_prob(s: Surface) -> f32 {
     let ls = luma(s.spec_albedo);
     let ld = luma(s.diffuse);
-    if ls + ld <= 1e-6 {
+    // The multiple-scattering lobe is sampled like the diffuse one, but never forces a share
+    // of paths away from a near-mirror (where it is almost nothing).
+    let lm = luma(s.ms_albedo);
+    if ls + ld + lm <= 1e-6 {
         return 0.0;
     }
-    var p_spec = ls / (ls + ld);
+    var p_spec = ls / (ls + ld + lm);
     if ls > 0.0 && ld > 0.0 {
         p_spec = clamp(p_spec, 0.1, 0.9);
     }

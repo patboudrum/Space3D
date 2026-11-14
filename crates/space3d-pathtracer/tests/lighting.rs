@@ -66,6 +66,10 @@ fn a_glowing_enclosure_is_a_white_furnace() {
         (0.0, 1.0, 0.96, 1.03),
         (0.0, 0.3, 0.96, 1.03),
         (1.0, 0.2, 0.96, 1.03),
+        // Rough metals: the multiple-scattering lobe is evaluated by the shadow rays (`brdf`)
+        // and by the bounces (`bounce`); both must agree for the sum to stay 1.
+        (1.0, 0.6, 0.96, 1.03),
+        (1.0, 1.0, 0.94, 1.03),
     ] {
         let scene = PtScene {
             objects: vec![
