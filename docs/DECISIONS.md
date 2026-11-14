@@ -1028,3 +1028,23 @@ Le lobe GGX de P7.1 est à simple diffusion : la lumière qui rebondit plusieurs
 - Un tirage de plus dans la table par impact et par rayon d'ombre (interpolation bilinéaire) : négligeable devant le BVH.
 - Écart connu : `spec_albedo` (ajustement de Karis) sert toujours à répartir diffus / spéculaire et à la probabilité des lobes ; son écart avec l'albédo exact (quelques %) reste dans le diffus des diélectriques (four blanc 0,97–1,02).
 
+
+## ADR-0048 — Brouillard comme milieu participatif dans le traceur (P7.3)
+- **Date** : 2026-11-14
+- **Statut** : Accepté (aucune dépendance ajoutée ; format de projet inchangé)
+
+### Contexte
+Le brouillard du viewport (ADR-0036) est un voile analytique de post-traitement : pas de diffusion multiple, pas de volume qui reçoive l'éclairage du ciel ou des émissifs, rayons de lumière approchés par des ombres. Le traceur peut faire mieux : le même brouillard, simulé comme un vrai milieu.
+
+### Décision
+- **Mêmes paramètres que le viewport** : `PtScene::fog: FogParams` (`space3d-spacekit`), densité `σ(y) = σ_œil · exp(−y/h)` (altitude relative à la caméra, `σ_œil` calculé en `f64` sur le CPU, `fog.rs`). Éteint par défaut ; invalide ⇒ éteint.
+- **Distance de diffusion par inversion analytique** (pas de *delta tracking*) : la profondeur optique d'un rayon est une forme fermée (`fog_tau`, miroir de `FogParams::optical_depth`) et son inverse aussi (`fog_distance`) : on tire `τ = −ln(1−u)`, il y a diffusion avant la surface (ou le ciel) si `τ < τ_total`. Une diffusion compte comme un rebond (`bounces`) et pèse `albédo` (la **couleur** du brouillard est son albédo de diffusion : blanc = rien n'est absorbé) ; le passage sans diffusion pèse 1 (la transmittance s'annule avec sa probabilité).
+- **Phase de Henyey-Greenstein**, `g = 0,45 × glow` (0–0,9) : le « glow » du viewport devient l'anisotropie (halo autour du soleil), sans terme à part ; échantillonnée exactement (`hg_sample`).
+- **Éclairage direct du milieu = celui des surfaces** : `direct`, `direct_env`, `direct_emissive` sont partagés (`in_medium` global privé) : `scatter()` = BRDF × cos sur une surface, albédo × phase dans le brouillard ; `sample_pdf` pour le MIS ; `visibility()` = ombre + **transmittance du brouillard** sur chaque rayon d'ombre (soleil / ciel : jusqu'à l'infini). `survives()` (roulette russe) est partagée avec les surfaces.
+- **`sky`** : multiplie la densité le long des rayons qui quittent la scène (1 = la brume continue jusqu'au ciel). **`rays`** n'a pas de sens ici : les rayons de lumière viennent seuls des ombres.
+- `pathtrace_fog.wgsl` (nouveau) ; uniform à 15 `vec4` (+ `fog0`, `fog1`). Désactivé, le shader fait exactement le même travail qu'avant (aucun tirage de plus).
+
+### Conséquences
+- **Vérifié contre des formes fermées** (`tests/fog.rs`) : sol émissif sous brouillard absorbant = `exp(−τ)` (à la verticale et en oblique, ±5 %) ; diffusion simple du soleil sur un mur noir = intégrale numérique `∫ σ·albédo·phase·E·T_œil·T_soleil dt` (± 4 %, rayon incliné, gradient de densité) ; **four blanc** avec brouillard d'albédo 1 (ciel, sol, boule : 0,96–1,03) ; enclos émissif dans le brouillard à `glow` 0 / 1 / 2 = 1 (0,95–1,04 : NEE, phase, transmittance, MIS d'accord). Mutations : transmittance retirée des rayons d'ombre ⇒ le test du soleil échoue (×4) ; phase échantillonnée en isotrope ⇒ le test de l'enclos échoue (0,92). Faisceaux : une trouée dans un toit éclaire le brouillard (part de lumière 0,85 dans le faisceau contre 0,42–0,59 dans l'ombre) ; capture `docs/screenshots/p7.3-light-shafts.png`.
+- Milieu **homogène en x / z** (comme le viewport) : pas de bruit de densité ni de nuages de brume (ROADMAP). Un seul milieu pour toute la scène (pas de volumes locaux) ; la caméra est supposée dans le brouillard ou au-dessus, jamais derrière une interface.
+- Le viewport garde son brouillard analytique : les deux ne coïncident qu'approximativement (le glow du viewport est un terme à part, le brouillard du traceur est éclairé par ce qu'il voit ; en l'absence de lumière il est noir, alors que le viewport le teinte quand même).

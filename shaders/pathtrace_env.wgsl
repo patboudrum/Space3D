@@ -117,21 +117,20 @@ fn direct_env(s: Surface, x: vec3<f32>, n: vec3<f32>, v: vec3<f32>) -> vec3<f32>
     let y = 1.0 - 2.0 * (f32(j) + rnd()) / f32(h);
     let sy = sqrt(max(1.0 - y * y, 0.0));
     let l = vec3<f32>(sy * cos(2.0 * PI * u), y, sy * sin(2.0 * PI * u));
-    let ndl = dot(n, l);
-    if ndl <= 0.0 {
+    if cos_term(n, l) <= 0.0 {
         return vec3<f32>(0.0);
     }
     let pl = env_pdf(l);
     if pl <= 0.0 {
         return vec3<f32>(0.0);
     }
-    let eps = 2e-5 * (1.0 + length(x));
-    if trace(x + n * eps, l, 1e30, true).tri != 0xffffffffu {
+    let seen = visibility(x, n, l, 1e30);
+    if seen <= 0.0 {
         return vec3<f32>(0.0);
     }
-    let pb = bsdf_pdf(s, n, v, l);
+    let pb = sample_pdf(s, n, v, l);
     // (f * cos * L / pl) * pl^2 / (pl^2 + pb^2)
-    return brdf(s, n, v, l) * ndl * env_radiance(l, true) * (pl / (pl * pl + pb * pb));
+    return scatter(s, n, v, l) * env_radiance(l, true) * seen * (pl / (pl * pl + pb * pb));
 }
 
 // ---- Glowing triangles as lights --------------------------------------------------------
@@ -164,16 +163,15 @@ fn direct_emissive(s: Surface, x: vec3<f32>, n: vec3<f32>, v: vec3<f32>) -> vec3
     let l = to / max(dist, 1e-6);
     let nl = normalize(cross(t.e1.xyz, t.e2.xyz));
     let cos_l = abs(dot(nl, l));
-    let ndl = dot(n, l);
-    if cos_l < 1e-4 || ndl <= 0.0 {
+    if cos_l < 1e-4 || cos_term(n, l) <= 0.0 {
         return vec3<f32>(0.0);
     }
-    let eps = 2e-5 * (1.0 + length(x));
-    if trace(x + n * eps, l, dist * 0.999, true).tri != 0xffffffffu {
+    let seen = visibility(x, n, l, dist * 0.999);
+    if seen <= 0.0 {
         return vec3<f32>(0.0);
     }
     let pl = e.pick * dist * dist / (e.area * cos_l);
-    let pb = bsdf_pdf(s, n, v, l);
+    let pb = sample_pdf(s, n, v, l);
     let le = materials[u32(t.v0.w)].emission.rgb;
-    return brdf(s, n, v, l) * ndl * le * (pl / (pl * pl + pb * pb));
+    return scatter(s, n, v, l) * le * seen * (pl / (pl * pl + pb * pb));
 }

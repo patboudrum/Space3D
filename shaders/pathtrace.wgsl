@@ -45,6 +45,8 @@ struct Params {
     pal0: vec4<f32>,    // nebula palette
     pal1: vec4<f32>,
     pal2: vec4<f32>,
+    fog0: vec4<f32>,    // rgb = fog albedo, w = phase asymmetry (see pathtrace_fog.wgsl)
+    fog1: vec4<f32>,    // x = density at the eye, y = 1 / height, z = sky share, w = on
     tile: vec4<u32>,    // x, y, width, height of the tile in pixels
     image: vec4<u32>,   // width, height, sample index, seed
     limits: vec4<u32>,  // x = bounces, y = light count, z = node count
@@ -253,7 +255,7 @@ fn brdf(s: Surface, n: vec3<f32>, v: vec3<f32>, l: vec3<f32>) -> vec3<f32> {
 
 // ---- Lights -----------------------------------------------------------------------------
 
-// Direct light from every light at `x` (one shadow ray each), for the BRDF `s`.
+// Direct light from every light at `x` (one shadow ray each), for the BRDF `s` (or the fog).
 fn direct(s: Surface, x: vec3<f32>, n: vec3<f32>, v: vec3<f32>) -> vec3<f32> {
     var total = vec3<f32>(0.0);
     for (var i = 0u; i < p.limits.y; i = i + 1u) {
@@ -303,15 +305,14 @@ fn direct(s: Surface, x: vec3<f32>, n: vec3<f32>, v: vec3<f32>) -> vec3<f32> {
             e = PI * light.radiance.rgb * cos_e / max(dist * dist, 1e-6);
             reach = dist * 0.999;
         }
-        let ndl = dot(n, l);
-        if ndl <= 0.0 {
+        if cos_term(n, l) <= 0.0 {
             continue;
         }
-        let eps = 2e-5 * (1.0 + length(x));
-        if trace(x + n * eps, l, reach, true).tri != 0xffffffffu {
+        let seen = visibility(x, n, l, reach);
+        if seen <= 0.0 {
             continue;
         }
-        total = total + brdf(s, n, v, l) * ndl * e;
+        total = total + scatter(s, n, v, l) * e * seen;
     }
     return total;
 }
@@ -369,6 +370,23 @@ fn bounce(s: Surface, n: vec3<f32>, v: vec3<f32>) -> Bounce {
     return Bounce(l, fresnel(s.f0, vdh) * g / p_spec);
 }
 
+// Ends dim paths and, from the fourth bounce on, thins the others out by Russian roulette
+// (the survivors' weight grows to compensate). False = the path stops here.
+fn survives(depth: u32, through: ptr<function, vec3<f32>>) -> bool {
+    let peak = max((*through).x, max((*through).y, (*through).z));
+    if peak <= 1e-4 {
+        return false;
+    }
+    if depth >= 3u {
+        let q = clamp(peak, 0.05, 1.0);
+        if rnd() > q {
+            return false;
+        }
+        *through = *through / q;
+    }
+    return true;
+}
+
 fn radiance(o_in: vec3<f32>, d_in: vec3<f32>) -> vec3<f32> {
     var o = o_in;
     var d = d_in;
@@ -379,7 +397,35 @@ fn radiance(o_in: vec3<f32>, d_in: vec3<f32>) -> vec3<f32> {
     var prev_pb = 0.0;
     for (var depth = 0u; depth <= p.limits.x; depth = depth + 1u) {
         let hit = trace(o, d, 1e30, false);
-        if hit.tri == 0xffffffffu {
+        let escaped = hit.tri == 0xffffffffu;
+        if fog_on() {
+            // Does the ray scatter in the fog before it gets to the surface (or the sky)?
+            let share = select(1.0, p.fog1.z, escaped);
+            let reach = select(hit.t, 1e30, escaped);
+            let tau = -log(1.0 - rnd());
+            if tau < share * fog_tau(o, d, reach) {
+                let x = o + d * fog_distance(o, d, tau / share, reach);
+                let s = no_surface();
+                in_medium = true;
+                sum = sum + through * (direct(s, x, vec3<f32>(0.0), -d)
+                    + direct_env(s, x, vec3<f32>(0.0), -d)
+                    + direct_emissive(s, x, vec3<f32>(0.0), -d));
+                in_medium = false;
+                if depth == p.limits.x {
+                    break;
+                }
+                through = through * p.fog0.rgb;
+                if !survives(depth, &through) {
+                    break;
+                }
+                let bent = hg_sample(d);
+                prev_pb = hg(dot(bent, d));
+                d = bent;
+                o = x;
+                continue;
+            }
+        }
+        if escaped {
             var w = 1.0;
             if depth > 0u && p.extra.y > 0u {
                 let pl = env_pdf(d);
@@ -413,16 +459,8 @@ fn radiance(o_in: vec3<f32>, d_in: vec3<f32>) -> vec3<f32> {
         }
         let b = bounce(s, n, v);
         through = through * b.weight;
-        let peak = max(through.x, max(through.y, through.z));
-        if peak <= 1e-4 {
+        if !survives(depth, &through) {
             break;
-        }
-        if depth >= 3u {
-            let q = clamp(peak, 0.05, 1.0);
-            if rnd() > q {
-                break;
-            }
-            through = through / q;
         }
         prev_pb = bsdf_pdf(s, n, v, b.dir);
         o = x + n * 2e-5 * (1.0 + length(x));

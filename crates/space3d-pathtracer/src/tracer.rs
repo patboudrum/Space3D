@@ -12,7 +12,7 @@ use crate::bvh::{Bvh, triangles};
 use crate::pipeline::{self, PARAMS_SIZE};
 use crate::scene::{MAX_LIGHTS, PtCamera, PtScene};
 use crate::upload::{bytes, light_bytes, material_bytes, srgb8};
-use crate::{emitters, env, multiscatter};
+use crate::{emitters, env, fog, multiscatter};
 
 /// Why a render could not start or go on.
 #[derive(Debug, thiserror::Error)]
@@ -209,6 +209,7 @@ impl PathTracer {
         }
         base.extend(bytes(&[scene.sky[0], scene.sky[1], scene.sky[2], 0.0]));
         base.extend(bytes(&env::params(scene)));
+        base.extend(bytes(&fog::params(&scene.fog, camera)));
         Ok(Render {
             device: self.device.clone(),
             queue: self.queue.clone(),
@@ -241,7 +242,7 @@ pub struct Render {
     bind: BindGroup,
     params: Buffer,
     accum: Buffer,
-    /// The first nine `vec4` of the parameters (camera, sky, world): constant.
+    /// The first eleven `vec4` of the parameters (camera, sky, world, fog): constant.
     base: Vec<u8>,
     options: RenderOptions,
     light_count: u32,

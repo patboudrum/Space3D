@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use glam::{DMat4, DVec3};
 use space3d_mesh::FlatMesh;
-use space3d_spacekit::{LightParams, WorldParams};
+use space3d_spacekit::{FogParams, LightParams, WorldParams};
 
 /// Most lights the tracer shades with (the first ones of the scene).
 pub const MAX_LIGHTS: usize = 64;
@@ -87,6 +87,14 @@ pub struct PtScene {
     /// it lights the scene, scaled by `light_intensity` (1 = as bright as it looks). Stars are
     /// not traced (too small to light anything).
     pub world: Option<WorldParams>,
+    /// The fog, traced as a participating medium (off by default): it absorbs the light it
+    /// crosses and scatters the light of the lamps, the sky and the glowing meshes towards the
+    /// camera, so haze, glow around lights and light shafts come out of the same simulation.
+    /// `color` is its scattering albedo (white = nothing is absorbed), `glow` how far forward it
+    /// throws light; `sky` scales its density along rays that leave the scene (1 = the haze
+    /// goes on to the sky). `rays` has no meaning here: shafts always appear where the lamps'
+    /// shadows cut the haze.
+    pub fog: FogParams,
 }
 
 /// A pinhole camera.

@@ -4,8 +4,8 @@ use wgpu::{
     BindGroupLayoutEntry, BindingType, BufferBindingType, ComputePipeline, Device, ShaderStages,
 };
 
-/// Bytes of the uniform block: 13 `vec4` (see `Params` in `pathtrace.wgsl`).
-pub(crate) const PARAMS_SIZE: u64 = 13 * 16;
+/// Bytes of the uniform block: 15 `vec4` (see `Params` in `pathtrace.wgsl`).
+pub(crate) const PARAMS_SIZE: u64 = 15 * 16;
 
 fn buffer(binding: u32, ty: BufferBindingType) -> BindGroupLayoutEntry {
     BindGroupLayoutEntry {
@@ -29,6 +29,7 @@ pub(crate) fn create(device: &Device) -> ComputePipeline {
         include_str!("../../../shaders/noise.wgsl"),
         include_str!("../../../shaders/pathtrace_ms.wgsl"),
         include_str!("../../../shaders/pathtrace_env.wgsl"),
+        include_str!("../../../shaders/pathtrace_fog.wgsl"),
         include_str!("../../../shaders/pathtrace.wgsl"),
     ]
     .join("\n");
