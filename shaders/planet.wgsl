@@ -1,7 +1,8 @@
 // Procedural planets, drawn on a smooth unit sphere mesh scaled by the node (the radius is the
 // node's scale). The surface itself (`planet_surface`, `cloud_density`) lives in
 // `planet_surface.wgsl`, shared with the path tracer.
-// Appended to mesh_lit.wgsl (object block, `shade`, `world_normal`), noise.wgsl and planet_surface.wgsl.
+// Appended to mesh_lit.wgsl (object block, `shade`, `world_normal`), noise.wgsl, planet_surface.wgsl
+// and eclipse.wgsl.
 
 @fragment
 fn fs_planet(in: SphereVsOut) -> SphereOut {
@@ -38,6 +39,11 @@ fn fs_planet(in: SphereVsOut) -> SphereOut {
     var sun = 1.0;
     if obj.ring0.x > 0.0 {
         sun = 1.0 - 0.85 * ring_shadow_on_planet(dir, to_light);
+    }
+    // Another body in the way of the light (a moon, the ring of a neighbour) shades the ground.
+    let shaded_by = u32(obj.atmo.w);
+    if shaded_by != 0u {
+        sun = sun * eclipse(px.rel, l, shaded_by, body_light_radius());
     }
     let ground = shade(n, albedo, 0.0, s.roughness, px.rel) * sun;
     let night = 1.0 - smoothstep(-0.02, 0.12, dot(flat_n, l));

@@ -7,9 +7,10 @@
 // `atmosphere_shell` of `crates/space3d-spacekit/src/atmosphere.rs` gives the shell radius.
 // Drawn in the second pass (`flare.rs`), which reads the scene depth (`scene_depth`, star.wgsl).
 // The planet's own ring shades the air under it (`ring_light`, the same mean opacity as the path
-// tracer's `ring_shadow`); the other bodies of the scene shade it too (`eclipse`: their sphere and
-// their ring), those listed in `g.casters` that the object's mask (`obj.atmo.w`) selects.
-// Appended to mesh_lit.wgsl (object block), sphere.wgsl, noise.wgsl and ring_surface.wgsl.
+// tracer's `ring_shadow`); the other bodies of the scene shade it too (`eclipse`, eclipse.wgsl),
+// those listed in `g.casters` that the object's mask (`obj.atmo.w`) selects.
+// Appended to mesh_lit.wgsl (object block), sphere.wgsl, noise.wgsl, ring_surface.wgsl and
+// eclipse.wgsl.
 
 // The share of the key light that reaches `pu` (a point in the planet's unit space) through the
 // planet's ring: the line towards the light (`to_light`, unit space) crosses the ring's plane
@@ -24,46 +25,6 @@ fn ring_light(pu: vec3<f32>, to_light: vec3<f32>) -> f32 {
         return 1.0;
     }
     return 1.0 - ring_density(length((pu + to_light * t).xz));
-}
-
-// A camera-relative vector in the unit space of the caster `c` (it is the unit sphere there).
-fn caster_unit(c: Caster, v: vec3<f32>) -> vec3<f32> {
-    let s = vec3<f32>(length(c.axis0.xyz), length(c.axis1.xyz), length(c.axis2.xyz));
-    return vec3<f32>(dot(c.axis0.xyz, v), dot(c.axis1.xyz, v), dot(c.axis2.xyz, v)) / (s * s);
-}
-
-// The share of the key light (`l`, towards the light, at infinity) that reaches the camera-relative
-// point `x` past the bodies of `mask` (a bit per entry of `g.casters`). Each is an ellipsoid, the
-// unit sphere in its own space: the line from `x` to the light passes at `|q|` from its centre
-// there, and the disc of the light blurs the edge of the shadow over `light_radius * distance`,
-// so the share goes smoothly from 0 (|q| < 1 - w) to 1 (|q| > 1 + w). A ring the body carries
-// shades the point too: the line crosses the ring's plane once and lets through what the ring's
-// opacity there leaves (the same mean opacity as the path tracer's `ring_shadow`).
-fn eclipse(x: vec3<f32>, l: vec3<f32>, mask: u32, light_radius: f32) -> f32 {
-    var seen = 1.0;
-    var m = mask;
-    while m != 0u {
-        let j = firstTrailingBit(m);
-        m = m & (m - 1u);
-        let c = g.casters[j];
-        let ou = caster_unit(c, x - c.centre.xyz);
-        let du = caster_unit(c, l);
-        let t = max(-dot(ou, du) / dot(du, du), 0.0);
-        let sum = length(c.axis0.xyz) + length(c.axis1.xyz) + length(c.axis2.xyz);
-        let width = max(light_radius * t * 3.0 / sum, 0.02);
-        seen = seen * smoothstep(1.0 - width, 1.0 + width, length(ou + du * t));
-        let up = normalize(c.axis1.xyz);
-        let along = dot(up, l);
-        if c.ring.x > 0.0 && abs(along) >= 1e-4 {
-            let rel = x - c.centre.xyz;
-            let s = -dot(up, rel) / along;
-            if s > 0.0 {
-                let hit = caster_unit(c, rel + l * s);
-                seen = seen * (1.0 - ring_density_at(length(hit.xz), c.ring, c.seed));
-            }
-        }
-    }
-    return seen;
 }
 
 @fragment

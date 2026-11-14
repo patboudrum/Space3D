@@ -1,8 +1,8 @@
 // Rings of a planet: a flat quad in the planet's equatorial plane (y = 0 in planet space, units of
 // the planet's radius), blended over the scene. Opacity and colour come from the radius alone
 // (`ring_surface.wgsl`, shared with the path tracer); the planet blocks the light on the ring and
-// the ring blocks it on the planet.
-// Appended to mesh_lit.wgsl (object block), noise.wgsl and ring_surface.wgsl.
+// the ring blocks it on the planet, and the other bodies of the scene eclipse it.
+// Appended to mesh_lit.wgsl (object block), noise.wgsl, ring_surface.wgsl and eclipse.wgsl.
 
 struct RingVsOut {
     @builtin(position) pos: vec4<f32>,
@@ -36,7 +36,12 @@ fn fs_ring(in: RingVsOut) -> @location(0) vec4<f32> {
     let l = body_light();
     let v = normalize(-in.rel);
     let to_light = normalize(to_unit(l));
-    let sun = planet_shadow_on_ring(in.local, to_light);
+    var sun = planet_shadow_on_ring(in.local, to_light);
+    // So does another body in the way of the light (a moon, the ring of a neighbour).
+    let shaded_by = u32(obj.atmo.w);
+    if shaded_by != 0u {
+        sun = sun * eclipse(in.rel, l, shaded_by, body_light_radius());
+    }
     let t = clamp((r - obj.ring0.y) / (obj.ring0.z - obj.ring0.y), 0.0, 1.0);
     let colour = min(obj.ring1.rgb * mix(0.8, 1.2, ring_bands(t).x), vec3<f32>(1.0));
     // A cloud of particles lit from either side; seen from the unlit side it is only translucent.

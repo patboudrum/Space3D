@@ -1,7 +1,7 @@
-//! The other bodies of the scene that shade a planet's atmosphere halo (`eclipse` in
-//! `shaders/atmosphere.wgsl`): up to [`MAX_CASTERS`] planets and stars go to the frame's uniform
-//! block (an ellipsoid and the ring it may carry), and each planet with a halo gets a bit mask of
-//! the ones whose shadow may reach its shell. Mirror of `shadow_casters` of the path tracer
+//! The other bodies of the scene that shade a planet's halo, ground and ring (`eclipse` in
+//! `shaders/eclipse.wgsl`): up to [`MAX_CASTERS`] planets and stars go to the frame's uniform
+//! block (an ellipsoid and the ring it may carry), and each planet gets a bit mask of the ones
+//! whose shadow may reach it (its shell, its ring). Mirror of `shadow_casters` of the path tracer
 //! (`shaders/pathtrace_atmo.wgsl`), with the light at infinity.
 
 use glam::{DMat4, DVec3};
@@ -107,14 +107,16 @@ impl Casters {
         f
     }
 
-    /// Bit mask of the bodies whose shadow may reach the halo of the `i`-th object (0 for an
-    /// object without a halo); `to_light` is the direction towards the planet's light and `light_radius`
-    /// the tangent of that light's apparent radius (see `halo_light.rs`). A body is kept
-    /// when the cylinder it shades away from the light, widened by the penumbra, may touch the
-    /// shell; the planet itself is left out (its night is the terminator's business and its ring
-    /// shades the halo through `ring_light`).
+    /// Bit mask of the bodies whose shadow may reach the `i`-th object (0 for an object that is
+    /// not a planet): its halo, its ground or its ring, whichever reaches farthest.
+    /// `to_light` is the direction towards the planet's light and `light_radius` the tangent of
+    /// that light's apparent radius (see `halo_light.rs`). A body is kept when the cylinder it
+    /// shades away from the light, widened by the penumbra, may touch what the planet extends to
+    /// (its shell, its ring); the planet itself is left out (its night is the terminator's
+    /// business and its ring shades the halo and the ground through `ring_light` and
+    /// `ring_shadow_on_planet`).
     pub fn mask(&self, i: usize, object: &DrawObject, to_light: DVec3, light_radius: f64) -> u32 {
-        let Some(planet) = object.planet.as_ref().filter(|p| p.atmosphere > 0.0) else {
+        let Some(planet) = object.planet.as_ref() else {
             return 0;
         };
         let to_light = to_light.normalize_or_zero();
@@ -122,7 +124,17 @@ impl Casters {
         let radius = (0..3)
             .map(|k| object.world.col(k).truncate().length())
             .fold(0.0, f64::max);
-        let shell = radius * f64::from(atmosphere_shell(planet.atmosphere));
+        let shell = if planet.atmosphere > 0.0 {
+            f64::from(atmosphere_shell(planet.atmosphere))
+        } else {
+            1.0
+        };
+        let ring = if planet.ring > 0.0 {
+            f64::from(planet.ring_outer)
+        } else {
+            1.0
+        };
+        let shell = radius * shell.max(ring);
         let mut mask = 0;
         for (j, other) in self.bodies.iter().enumerate() {
             if self.slot.get(i) == Some(&Some(j)) {
@@ -193,8 +205,42 @@ mod tests {
         assert_eq!(
             casters.mask(1, &objects[1], light, WORLD_LIGHT_RADIUS),
             0,
-            "no halo, no mask"
+            "nothing is on the light's side of the planet at 20"
         );
+    }
+
+    #[test]
+    fn a_bare_planet_is_eclipsed_too() {
+        // No halo: the ground still gets the shadow of a body on the line to the light.
+        let objects = [
+            planet_at(0.0, 1.0, 0.0, 0.0),
+            planet_at(10.0, 2.0, 0.0, 0.0),
+        ];
+        let casters = Casters::new(objects.iter(), DVec3::ZERO);
+        assert_eq!(
+            casters.mask(0, &objects[0], DVec3::X, WORLD_LIGHT_RADIUS),
+            0b10
+        );
+        // A body beside the line misses the ground but not a wide ring.
+        let aside = |ring| {
+            [
+                planet_at(0.0, 1.0, 0.0, ring),
+                DrawObject {
+                    world: DMat4::from_translation(DVec3::new(10.0, 4.0, 0.0)),
+                    ..planet_at(0.0, 1.0, 0.0, 0.0)
+                },
+            ]
+        };
+        let mask = |objects: &[DrawObject]| {
+            Casters::new(objects.iter(), DVec3::ZERO).mask(
+                0,
+                &objects[0],
+                DVec3::X,
+                WORLD_LIGHT_RADIUS,
+            )
+        };
+        assert_eq!(mask(&aside(0.0)), 0);
+        assert_eq!(mask(&aside(1.0)), 0b10, "the ring (out to 3) reaches it");
     }
 
     #[test]

@@ -160,7 +160,7 @@ pub fn object_bytes(
 }
 
 /// Float index, in an [`object_bytes`] block, of the bit mask of the other bodies whose shadow may
-/// reach this planet's halo (the free fourth slot of the atmosphere colour).
+/// reach this planet's halo, ground or ring (the free fourth slot of the atmosphere colour).
 const CASTER_MASK: usize = 16 + 12 + 4 + 4 + 27;
 
 /// Float index, in an [`object_bytes`] block, of the `vec4` holding the direction towards the
@@ -168,7 +168,7 @@ const CASTER_MASK: usize = 16 + 12 + 4 + 4 + 27;
 const HALO_LIGHT: usize = 16 + 12 + 4 + 4 + 36;
 
 /// Writes into an [`object_bytes`] block what a planet's light is (see `halo_light.rs`): the mask
-/// of the bodies that shade its halo (`Casters::mask`; at most
+/// of the bodies that shade it (`Casters::mask`; at most
 /// [`MAX_CASTERS`](crate::casters::MAX_CASTERS) bits, exact in `f32`), and the light's direction
 /// and apparent radius.
 pub(crate) fn set_halo(block: &mut [u8], halo: &Halo) {

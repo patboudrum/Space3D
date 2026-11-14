@@ -155,6 +155,7 @@ impl Pipelines {
                 include_str!("../../../shaders/atmosphere.wgsl"),
                 include_str!("../../../shaders/ring_surface.wgsl"),
                 include_str!("../../../shaders/ring.wgsl"),
+                include_str!("../../../shaders/eclipse.wgsl"),
                 include_str!("../../../shaders/star.wgsl"),
                 include_str!("../../../shaders/aov.wgsl"),
             ],

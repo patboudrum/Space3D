@@ -1372,3 +1372,21 @@ Le halo du viewport et l'éclipse (ADR-0063/0064) n'utilisaient que la lumière 
 ### Conséquences
 - **Vérifié** : tests unitaires de `halo_light` (soleil, boule plus petite de loin, rectangle, lumière sur le centre / autour) ; `tests/halo_light.rs` (`llvmpipe`) : lueur des villes côté nuit selon la lumière (41 041 / 1 007, puis 2 349 / 11 251), ombre de la lune sur le halo : 57 211 avec un soleil de 0,5°, 71 602 avec 20° (halo nu : 123 956). **Mutations** : rayon constant dans `eclipse` → le test de pénombre échoue ; `planet.wgsl` sur `g.light` → le test de la nuit échoue.
 - **Non couvert** : GPU réel ; Windows ; lampe ponctuelle proche (seule la formule est testée) ; plusieurs lumières.
+
+## ADR-0066 — Éclipse sur la surface des planètes et leurs anneaux dans le viewport (suite de P7.1d)
+- **Date** : 2026-11-14
+- **Statut** : Accepté (aucune dépendance ajoutée ; format de projet et disposition des blocs inchangés)
+
+### Contexte
+L'éclipse du viewport (ADR-0063/0064/0065) n'ombrait que le halo des planètes. Leur sol et leur anneau, eux, ne connaissaient que leur propre ombre (terminateur, anneau sur le sol, planète sur l'anneau) : une lune devant le soleil ou l'anneau d'un géant voisin ne les assombrissait pas, contrairement au traceur (rayon d'ombre vers la lumière contre tous les corps).
+
+### Décision
+- **`shaders/eclipse.wgsl`** (nouveau) : `caster_unit` et `eclipse` sortent d'`atmosphere.wgsl` pour être partagés par le halo, `planet.wgsl` et `ring.wgsl`. Le calcul est inchangé (sphère / ellipsoïde à bord de pénombre + anneau du corps).
+- **Sol** (`planet.wgsl`) : `sun` (déjà modulé par l'ombre de l'anneau propre) est multiplié par `eclipse(px.rel, l, masque, rayon de la lumière)` ; il multiplie `shade` et la couche de nuages comme avant. **Anneau** (`ring.wgsl`) : même facteur sur `sun` (ombre de la planète), au point `in.rel`.
+- **Masque** (`Casters::mask`) : calculé pour **toute planète**, plus seulement celles qui ont un halo ; la portée qu'il vise est la plus grande de la coque du halo et de l'anneau (en rayons du corps), au lieu de la seule coque. Le halo n'en est pas modifié : un corps retenu en plus ne touche pas la coque, `eclipse` y vaut 1. La planète elle-même reste exclue.
+- Le masque tient toujours dans `atmo.w` du bloc objet : aucune disposition mémoire ne change.
+- **Hors périmètre** : étoiles (émissives, non ombrées) ; maillages (cartes d'ombre, `shadow_pass.rs`) ; plus d'une lumière (la première seule, comme ADR-0065) ; l'éclairage ambiant est ombré comme le reste de `sun` (même convention que l'ombre de l'anneau propre).
+
+### Conséquences
+- **Vérifié** (`crates/space3d-render/tests/eclipse_surface.rs`, 5 tests `llvmpipe`) : lune de rayon 4 sur la ligne vers la lumière : sol 0 / 719 899 ; derrière la planète ou à côté : inchangé ; anneau d'un petit corps (corps seul hors de l'axe : inchangé) : sol 7 276 / 719 899 ; lune devant le soleil d'une planète annelée : anneau 168 342 / 316 016 ; lune hors de l'axe : anneau inchangé. **Mutations** : appel retiré de `planet.wgsl` → 2 tests échouent ; de `ring.wgsl` → le test de l'anneau échoue ; anneau de l'éclipseur ignoré → le test d'anneau voisin échoue. Test unitaire `a_bare_planet_is_eclipsed_too` (masque d'une planète sans halo, anneau qui élargit la portée).
+- **Non couvert** : GPU réel (RADV), Windows ; pénombre sur le sol et l'anneau (seule celle du halo est testée) ; éclipseur ellipsoïde étiré ; comparaison pixel à pixel avec le traceur.
