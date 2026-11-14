@@ -1289,3 +1289,20 @@ Le traceur dessine une planète à échelle non uniforme comme un ellipsoïde (A
 ### Conséquences
 - **Vérifié** (`crates/space3d-render/tests/ellipsoid.rs`, `llvmpipe`) : silhouette d'un ellipsoïde de demi-axes (3, 1,2, 2) vu à 12 : 59,0 × 24,0 px contre 58,8 × 23,5 par la forme close (cône tangent), aire à 1 % ; tourné de 30° autour de l'axe de visée : 52,0 × 36,0 contre 52,2 × 35,7 ; le halo d'un monde aplati dépasse 2,7 fois plus sur l'axe long (attendu 2,5) ; une étoile écrasée garde son disque rond. **Mutation** : matrice d'étoile non arrondie → le test d'étoile échoue. Les tests existants du crate passent (planètes, atmosphère, étoiles, anneaux, passes, grandes échelles).
 - Non couvert : le terminateur du halo d'un ellipsoïde (aucun test ne l'attrape, comme dans le traceur) ; comparaison pixel à pixel viewport / traceur.
+
+## ADR-0061 — Ombre de l'anneau d'une autre planète sur un halo (suite de P7.1d)
+- **Date** : 2026-11-14
+- **Statut** : Accepté (aucune dépendance ajoutée ; format de projet inchangé)
+
+### Contexte
+L'éclipse (ADR-0057) ne connaissait que les ellipsoïdes ; l'ombre d'un anneau (ADR-0059) n'était calculée que pour l'anneau de la planète elle-même. Le halo d'un monde situé sous l'anneau d'un géant voisin restait donc pleinement éclairé, alors que son sol portait l'ombre (rayons d'ombre).
+
+### Décision
+- **`eclipse` appelle `ring_shadow`** pour chaque corps du masque qui a un anneau (le point d'air relatif à son centre) : même transmittance moyenne `1 − ring_density` que pour l'anneau propre, dans le même facteur `lit`.
+- **`shadow_casters`** mesure un corps annelé par l'étendue de son anneau (`rayon maximal × bord extérieur`) au lieu de sa seule sphère ; la sphère exacte reste évaluée dans `eclipse` (bornes seulement conservatrices).
+- **`ring_shadow` pose lui-même le bloc planète** (`use_body`) : le bloc privé lu par `ring_density` change d'un corps à l'autre au sein d'une même marche.
+- **Hors périmètre** : l'ombre de l'anneau (et l'éclipse) sur le halo **du viewport** (`atmosphere.wgsl`) ; la pénombre de la lumière étalée sur l'anneau ; l'ombre d'un anneau sur l'anneau d'un autre (rayons d'ombre seulement).
+
+### Conséquences
+- **Vérifié** (`tests/ring_shadow.rs`, `llvmpipe`) : monde nu sous un géant annelé (rayon 2, anneau 2,8 à 5,2, soleil incliné de 22°) : halo 1,368 contre 1,345 pour l'intégration CPU (2 %), 31 % du halo sans anneau ; sans anneau le halo est celui du modèle nu (1 %) ; anneau du côté opposé à la lumière : aucun effet (3 %). **Mutations** : appel retiré, étendue de l'anneau ignorée dans le masque : le test échoue dans les deux cas.
+- Coût : un plan et deux bruits de valeur par pas pour chaque corps annelé retenu dans le masque.

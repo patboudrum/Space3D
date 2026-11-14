@@ -69,8 +69,9 @@ fn key_light(x: vec3<f32>) -> Key {
 }
 
 // Bodies that can shade the halo of planet `i`: a bit per body whose shadow (the cylinder it
-// casts away from the light, widened by the penumbra) may reach the planet's shell. The planet
-// itself (its night is the terminator's business) and the star that is the light are left out.
+// casts away from the light, widened by the penumbra) may reach the planet's shell. A ringed
+// body counts with the extent of its ring. The planet itself (its night is the terminator's
+// business, its ring is `ring_shadow` in the march) and the star that is the light are left out.
 fn shadow_casters(i: u32, key: Key) -> u32 {
     let b = bodies[i];
     let reach_shell = b.centre.w * b.planet2.w;
@@ -80,11 +81,15 @@ fn shadow_casters(i: u32, key: Key) -> u32 {
             continue;
         }
         let o = bodies[j];
+        var size = o.centre.w;
+        if o.ring0.x > 0.0 {
+            size = size * max(o.ring0.z, 1.0);
+        }
         let rel = o.centre.xyz - b.centre.xyz;
         let along = dot(rel, key.dir);
         let perp = length(rel - key.dir * along);
-        let reach = o.centre.w + reach_shell + key.radius * (abs(along) + reach_shell);
-        if along > -(o.centre.w + reach_shell) && along - o.centre.w < key.dist && perp < reach {
+        let reach = size + reach_shell + key.radius * (abs(along) + reach_shell);
+        if along > -(size + reach_shell) && along - size < key.dist && perp < reach {
             mask = mask | (1u << j);
         }
     }
@@ -95,7 +100,8 @@ fn shadow_casters(i: u32, key: Key) -> u32 {
 // an ellipsoid, the unit sphere in its own space: the line from `x` to the light passes at
 // `|q|` from its centre there, and a disc light of angular radius `key.radius` blurs the edge of
 // the shadow over `key.radius * distance` (the penumbra), so the share goes smoothly from 0
-// (|q| < 1 - w) to 1 (|q| > 1 + w). A point inside a body is dark.
+// (|q| < 1 - w) to 1 (|q| > 1 + w). A point inside a body is dark. The ring of a body that has
+// one shades the point as well (`ring_shadow`, the body's own ring being the planet's business).
 fn eclipse(x: vec3<f32>, key: Key, mask: u32) -> f32 {
     var seen = 1.0;
     var m = mask;
@@ -106,11 +112,13 @@ fn eclipse(x: vec3<f32>, key: Key, mask: u32) -> f32 {
         let ou = to_unit(o, x - o.centre.xyz);
         let du = to_unit(o, key.dir);
         let t = max(-dot(ou, du) / dot(du, du), 0.0);
-        if t > key.dist {
-            continue;
+        if t <= key.dist {
+            let width = max(key.radius * t * 3.0 / (o.semi.x + o.semi.y + o.semi.z), 0.02);
+            seen = seen * smoothstep(1.0 - width, 1.0 + width, length(ou + du * t));
         }
-        let width = max(key.radius * t * 3.0 / (o.semi.x + o.semi.y + o.semi.z), 0.02);
-        seen = seen * smoothstep(1.0 - width, 1.0 + width, length(ou + du * t));
+        if o.ring0.x > 0.0 {
+            seen = seen * ring_shadow(o, x - o.centre.xyz, key);
+        }
     }
     return seen;
 }
@@ -122,6 +130,7 @@ fn eclipse(x: vec3<f32>, key: Key, mask: u32) -> f32 {
 // shadow. The disc of the light is not blurred over the ring (its bands are wider than the
 // penumbra a sun makes).
 fn ring_shadow(b: Body, rel: vec3<f32>, key: Key) -> f32 {
+    use_body(b); // `ring_density` reads the private planet block
     let dn = dot(b.ay.xyz, key.dir);
     if abs(dn) < 1e-4 {
         return 1.0;
@@ -175,7 +184,6 @@ fn atmosphere_march(o: vec3<f32>, d: vec3<f32>, t_end: f32, scattering: bool) ->
         if scattering {
             key = key_light(b.centre.xyz);
             casters = shadow_casters(i, key);
-            use_body(b); // `ring_density` reads the private planet block
         }
         let sun = key.radiance * ATMO_KEY_BOOST;
         // Extinction per unit of Rayleigh optical depth: the tint's hue at its mean level.

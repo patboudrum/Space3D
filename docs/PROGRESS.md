@@ -2,6 +2,14 @@
 
 Une session neuve doit pouvoir reprendre avec `CLAUDE.md` + ce fichier. Ajouter une entrée après chaque phase.
 
+## P7.1d (suite) — Ombre de l'anneau d'une autre planète sur un halo (2026-11-14) — branche `step-7-pathtracer`
+- **Fait** : `shaders/pathtrace_atmo.wgsl` : `eclipse` appelle `ring_shadow` pour chaque corps annelé du masque, `shadow_casters` compte l'étendue de l'anneau, `ring_shadow` pose son propre bloc planète (`use_body`). ADR-0061. Capture : `docs/screenshots/p7.1d-other-ring-demo.png` (960 × 540, 192 échantillons, `llvmpipe` : halo rayé par l'anneau d'un géant hors champ).
+- **Vérifié (Linux)** : `tests/ring_shadow.rs` (4 tests `llvmpipe` + 2 démos ignorées) : halo 1,368 contre 1,345 pour le modèle CPU (2 %), 31 % du halo nu ; sans anneau = modèle nu ; anneau du côté opposé à la lumière sans effet. **Mutations** : appel retiré, étendue de l'anneau ignorée : le test échoue. `./scripts/check.sh` OK (fmt, clippy, **1041 tests**, build, deny ; aucune dépendance ajoutée) ; l'application n'utilise pas le traceur et n'a pas été relancée.
+- **Non vérifié** : Windows/CI ; **GPU réel** (RADV), seul `llvmpipe` a tourné ; **l'application n'utilise pas le traceur** ; ombre avec une lampe ponctuelle proche (direction prise au centre de la planète) ; anneau d'un ellipsoïde étiré qui ombre un autre halo ; coût GPU.
+- **Suite** : **P7.5** — passes (depth / normal / ID / emission). Attendre le « go ». Reste de la suite P7.1d (ROADMAP) : ombre de l'anneau et éclipse sur le halo du viewport (`space3d-render`, `atmosphere.wgsl`).
+- **Problèmes connus** : le halo du viewport n'a ni éclipse ni ombre d'anneau (les deux rendus divergent) ; `tests/ring_shadow.rs` à ~370 lignes.
+- **Reprendre** : `cd /data/Devel/PROJETS_VIBE/Space3D && git switch step-7-pathtracer && ./scripts/check.sh && cargo test -p space3d-pathtracer --test ring_shadow`. Image de contrôle : `SPACE3D_PT_DUMP=$PWD/docs/screenshots cargo test -p space3d-pathtracer --test ring_shadow demo_other_ring -- --ignored` (chemin **absolu**).
+
 
 
 ## P7.1d (suite) — Impostor d'ellipsoïde dans le viewport (2026-11-14) — branche `step-7-pathtracer`
