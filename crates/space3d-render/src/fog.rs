@@ -28,19 +28,42 @@ pub(crate) struct FogUniform {
     pub on: bool,
     /// Share of the glow that the key light's shadows block (0 = no light shafts).
     pub rays: f32,
+    /// Depth of the density noise (0 = plain fog).
+    pub noise_amount: f32,
+    /// One over the size of a noise cell.
+    pub noise_inv_scale: f32,
+    /// Layers of the noise.
+    pub noise_octaves: f32,
+    /// Largest factor of the noise: the cap of the shader's `fog_factor`.
+    pub noise_max: f32,
+    /// The noise coordinates of the camera: a camera-relative position `x` samples the noise at
+    /// `x * noise_inv_scale + noise_camera`.
+    pub noise_camera: [f32; 3],
 }
 
 impl FogUniform {
-    /// The uniform for `fog` and a camera at altitude `eye_y` (worked out in `f64`: the
-    /// camera-relative shader never sees the huge altitude itself).
-    pub fn new(fog: &FogParams, eye_y: f64) -> Self {
+    /// The uniform for `fog` and a camera at `eye` (worked out in `f64`: the camera-relative
+    /// shader never sees the huge position itself).
+    pub fn new(fog: &FogParams, eye: [f64; 3]) -> Self {
         if !fog.enabled {
             return Self::default();
         }
+        let noise = &fog.noise;
+        let (scale, offset) = (f64::from(noise.scale), noise.offset());
+        let noisy = noise.is_active() && eye.iter().all(|c| c.is_finite());
         Self {
+            noise_amount: if noisy { noise.amount } else { 0.0 },
+            noise_max: if noisy { noise.max_factor() } else { 0.0 },
+            noise_inv_scale: 1.0 / noise.scale,
+            noise_octaves: noise.octaves as f32,
+            noise_camera: if noisy {
+                std::array::from_fn(|i| (eye[i] / scale + offset[i]) as f32)
+            } else {
+                [0.0; 3]
+            },
             color: fog.color,
             glow: fog.glow,
-            density: fog.density_at(eye_y) as f32,
+            density: fog.density_at(eye[1]) as f32,
             inv_height: 1.0 / fog.height,
             sky: fog.sky,
             on: true,
@@ -48,9 +71,10 @@ impl FogUniform {
         }
     }
 
-    /// The three `vec4` of the globals block (`fog0`, `fog1`, `fog2`).
-    pub fn floats(&self) -> [f32; 12] {
+    /// The four `vec4` of the globals block (`fog0` to `fog3`).
+    pub fn floats(&self) -> [f32; 16] {
         let [r, g, b] = self.color;
+        let [cx, cy, cz] = self.noise_camera;
         [
             r,
             g,
@@ -61,9 +85,13 @@ impl FogUniform {
             self.sky,
             f32::from(self.on),
             self.rays,
-            0.0,
-            0.0,
-            0.0,
+            self.noise_amount,
+            self.noise_inv_scale,
+            self.noise_octaves,
+            cx,
+            cy,
+            cz,
+            self.noise_max,
         ]
     }
 }
@@ -109,8 +137,8 @@ mod tests {
 
     #[test]
     fn an_off_fog_is_all_zero() {
-        let off = FogUniform::new(&FogParams::default(), 3.0);
-        assert_eq!(off.floats(), [0.0; 12]);
+        let off = FogUniform::new(&FogParams::default(), [0.0, 3.0, 0.0]);
+        assert_eq!(off.floats(), [0.0; 16]);
     }
 
     #[test]
@@ -122,14 +150,14 @@ mod tests {
             base: 0.0,
             ..FogParams::default()
         };
-        let low = FogUniform::new(&fog, 0.0);
-        let high = FogUniform::new(&fog, 10.0);
+        let low = FogUniform::new(&fog, [0.0; 3]);
+        let high = FogUniform::new(&fog, [0.0, 10.0, 0.0]);
         assert!((low.density - 3.912_023 / 100.0).abs() < 1e-6);
         assert!((high.density / low.density - (-1.0f32).exp()).abs() < 1e-5);
         assert!(low.on && low.floats()[7] == 1.0);
         // A camera at an absurd altitude gives a finite number, not NaN or infinity.
         for eye in [-1e12, 1e12] {
-            assert!(FogUniform::new(&fog, eye).density.is_finite());
+            assert!(FogUniform::new(&fog, [eye; 3]).density.is_finite());
         }
     }
 }

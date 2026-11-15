@@ -55,8 +55,8 @@ pub struct FogParams {
     /// (no light shafts), 1 = only the haze the key light actually reaches glows, so a gap in
     /// the shadows draws a shaft. Needs the shadows of the key light and some glow.
     pub rays: f32,
-    /// Patchy density (clouds and gaps in the haze). Only the path tracer draws it; off by
-    /// default.
+    /// Patchy density (clouds and gaps in the haze). The path tracer samples it along every ray;
+    /// the viewport marches the ray in 20 segments (`shaders/fog.wgsl`); off by default.
     pub noise: FogNoise,
 }
 

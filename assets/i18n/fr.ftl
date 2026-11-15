@@ -563,7 +563,7 @@ fog-sky-hint = Part de la brume qui recouvre aussi le ciel et ses étoiles (0 = 
 fog-rays = Rayons de lumière
 fog-rays-hint = Part de la lueur que les ombres de la lumière principale coupent : les trouées dans les ombres dessinent des rayons dans la brume (0 = aucun). Demande les ombres (Propriétés → Ombres) et de la lueur.
 fog-noise = Nuages de brume
-fog-noise-hint = Profondeur du bruit qui module la densité : 0 = brume uniforme, 1 = nuages avec des trouées. Dessiné par le traceur de chemins seulement (le viewport montre la brume lisse).
+fog-noise-hint = Profondeur du bruit qui module la densité : 0 = brume uniforme, 1 = nuages avec des trouées. Visible dans le viewport (marche de rayon, un peu de grain) et dans le rendu par chemins.
 fog-noise-scale = Taille des nuages
 fog-noise-scale-hint = Taille d'une cellule de bruit, en unités de la scène : les plus grands nuages font quelques cellules.
 fog-noise-octaves = Détail

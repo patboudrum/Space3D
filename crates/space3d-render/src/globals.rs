@@ -12,12 +12,12 @@ use crate::pass::Pass;
 use crate::postfx::PostUniform;
 use crate::window::Window;
 
-/// Size in bytes of the uniform block: one `mat4x4`, nineteen `vec4` (the last three are the fog),
+/// Size in bytes of the uniform block: one `mat4x4`, twenty `vec4` (the last four are the fog),
 /// the lights, then the shadows (five `vec4` and four `mat4x4`), the occlusion (one `vec4`), the
 /// post-processing (two `vec4`), the export window (two `vec4`), the render pass (one `vec4`) and
 /// the bodies that shade the halos (`casters.rs`).
 pub const GLOBALS_SIZE: u64 =
-    (16 + 19 * 4) * 4 + LIGHTS_BYTES + SHADOW_BYTES + 16 + 32 + 32 + 16 + CASTERS_BYTES;
+    (16 + 20 * 4) * 4 + LIGHTS_BYTES + SHADOW_BYTES + 16 + 32 + 32 + 16 + CASTERS_BYTES;
 
 /// Bytes of the shadow part of the block.
 const SHADOW_BYTES: u64 = (5 * 4 + 4 * 16) * 4;

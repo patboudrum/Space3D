@@ -563,7 +563,7 @@ fog-sky-hint = Share of the haze that also covers the sky and its stars (0 = cle
 fog-rays = Light shafts
 fog-rays-hint = Share of the glow that the shadows of the main light cut: gaps in the shadows draw shafts in the haze (0 = none). Needs shadows (Properties → Shadows) and some glow.
 fog-noise = Haze clouds
-fog-noise-hint = Depth of the noise that modulates the density: 0 = uniform haze, 1 = clouds with clear gaps. Drawn by the path tracer only (the viewport shows the smooth haze).
+fog-noise-hint = Depth of the noise that modulates the density: 0 = uniform haze, 1 = clouds with clear gaps. Shown in the viewport (ray marching, with a little grain) and in the path-traced render.
 fog-noise-scale = Cloud size
 fog-noise-scale-hint = Size of a noise cell, in scene units: the largest clouds are a few cells across.
 fog-noise-octaves = Detail

@@ -1,5 +1,6 @@
 //! Patchy haze: a noise that multiplies the fog's density. The path tracer samples it along every
-//! ray (`shaders/pathtrace_fog.wgsl` mirrors [`FogNoise::factor`]); it is part of the
+//! ray (`shaders/pathtrace_fog.wgsl` mirrors [`FogNoise::factor`]) and the viewport's fog pass
+//! marches the ray (`shaders/fog.wgsl`, same mirror); it is part of the
 //! [`crate::FogParams`], so the editor, the project file and the undo stack carry it.
 
 use crate::sky::value_noise;

@@ -279,7 +279,7 @@ impl ViewportRenderer {
                 &self.lights,
                 (
                     crate::dof::lens_uniform(&self.lens, camera.distance, full[1] as f32),
-                    FogUniform::new(&self.fog, camera.eye().y),
+                    FogUniform::new(&self.fog, camera.eye().to_array()),
                     &CascadeSet::floats(shadow_set.map(|set| (set, &self.shadows))),
                     AoUniform::new(&ao_params, camera.distance),
                     post_uniform,

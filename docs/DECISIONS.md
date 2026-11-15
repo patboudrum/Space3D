@@ -1722,3 +1722,23 @@ Les volumes locaux (ADR-0078) avaient un bord net et une densité constante : un
 - **Vérifié (Linux, `llvmpipe`)** : `tests/volumes_noise.rs` (6 tests) contre une quadrature CPU du même `factor` : dégradé sur sphère et boîte, bruit, les deux ensemble (paroi émissive, 4 blocs de pixels, ±6 %), ombre au soleil (±5 %), four blanc 0,95–1,04, bruit à 0 = image identique bit à bit ; tests unitaires (`VolumeParams`, `PtVolume`, uniforme) et projet (`core/tests/volume.rs`). **Mutations** : candidats toujours réels, ombre sans facteur, bord de boîte mesuré en euclidien, décalage de la graine oublié, `edge` ignoré à la lecture : chacune fait échouer un test.
 - **Non vérifié** : Windows/CI ; GPU réel (RADV) ; coût GPU (jusqu'à 128 candidats par volume et par rayon, un fbm chacun) ; aucun réglage dans l'interface (panneau Volume : prochaine étape) ; le traceur n'est pas encore alimenté depuis la scène (P7.7).
 - **Limites** : le bruit n'est pas lissé sur la hauteur du volume ; la majorante est globale (un volume très creux coûte autant de candidats que sa pointe).
+
+## ADR-0084 — Bruit de la brume dans le viewport : marche de rayon dans `fog.wgsl` (suite de P7.3, complète ADR-0036 et ADR-0080)
+- **Date** : 2026-11-15
+- **Statut** : Accepté (aucune dépendance ajoutée ; format de projet inchangé)
+
+### Contexte
+Le bruit de la brume (ADR-0077, 0080) était réglable dans le panneau Brouillard mais seul le traceur le dessinait : le viewport montrait une brume lisse, ce qui rendait le réglage aveugle.
+
+### Décision
+- La passe plein écran garde sa forme fermée pour la densité sans bruit (`fog_optical_depth`) et **découpe le rayon en 20 segments** (espacement quadratique, dense près de l'œil) : profondeur de chaque segment (différence de la forme fermée) × `fog_factor` en un point tiré dans le segment. Le point est décalé par pixel (`pixel_noise`) : le crénelage des 20 pas devient du grain, que le TAA moyenne.
+- `fog_factor` est le miroir WGSL de `FogNoise::factor` (même `value_noise` que le ciel, `noise.wgsl` ajouté au module). Le facteur vaut 1 en moyenne : la visibilité reste celle de la brume non modulée.
+- **Portée** : l'échantillonnage s'arrête où la brume simple a masqué 6 profondeurs optiques (ou 98 % de ce que le rayon masquera) ; le reste du rayon, et tout le ciel au-delà, compte avec le facteur moyen 1. Un rayon vers une surface qui masque ≤ 6 est échantillonné jusqu'à la surface.
+- **Précision** : les coordonnées de bruit de la caméra sont calculées en `f64` côté CPU (`FogUniform::new` prend la position de l'œil) ; les positions du shader restent relatives à la caméra. Le bloc de globales gagne un `vec4` (`fog3`) ; `fog2` porte profondeur, 1 / taille et octaves.
+- **Sans bruit** (`amount` 0) : branche non prise, image identique bit à bit.
+- **Rayons de lumière** : leurs pas restent analytiques (sans bruit) ; leur résultat est mis à l'échelle de la part masquée avec bruit. Les faisceaux ne suivent donc pas la forme des nuages, seulement leur quantité.
+
+### Conséquences
+- **Vérifié (Linux, `llvmpipe`)** : `render/tests/fog_noise.rs` (4 tests) : bruit à 0 = brume simple quels que soient taille / octaves / graine ; ciel bruité contre une quadrature CPU du même `FogNoise::factor` (moyenne ±0,03 ; pixel par pixel : erreur < la moitié de celle de la brume lisse) ; les nuages varient la brume, la graine les déplace, même réglage = même image ; extrêmes sans pixel transparent. **Mutations** attrapées : facteur ignoré, coordonnées de la caméra ignorées. **Non attrapées** (effet < 0,3 % ou sans biais) : reste du rayon au-delà de la portée, décalage par pixel des points.
+- **Non vérifié** : Windows/CI ; GPU réel (RADV) ; coût (20 fbm par pixel de brume, jusqu'à 5 octaves) ; l'interface n'a pas été relancée pour voir le panneau Brouillard à l'écran.
+- **Limites** : le grain est visible sans TAA ; une brume qui masque beaucoup dès les premiers mètres n'a pas de nuages visibles (c'est physique).

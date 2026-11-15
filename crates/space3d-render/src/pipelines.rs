@@ -337,7 +337,7 @@ impl Pipelines {
         let dof_module = module("dof", &[include_str!("../../../shaders/dof.wgsl")]);
         let dof_pipeline_layout = layout("dof_layout", &[Some(&globals_layout), Some(&dof_layout)]);
         let dof = crate::dof::pipeline(device, &dof_module, &dof_pipeline_layout);
-        let fog_module = module("fog", &[include_str!("../../../shaders/fog.wgsl")]);
+        let fog_module = module("fog", &[noise, include_str!("../../../shaders/fog.wgsl")]);
         let fog_layout = layout(
             "fog_layout",
             &[

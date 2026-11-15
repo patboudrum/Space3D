@@ -9,7 +9,16 @@
 // light the fog adds is its colour (plus a glow towards the key light) times the share it hides.
 //   g.fog0 = rgb colour, w = glow
 //   g.fog1 = x = density at the eye (worked out in f64 on the CPU), y = 1 / height, z = sky, w = on
-//   g.fog2 = x = rays, the share of the glow that the shadows of the key light block
+//   g.fog2 = x = rays, the share of the glow that the shadows of the key light block,
+//            y = noise amount (0 = plain fog), z = 1 / noise cell size, w = noise octaves
+//   g.fog3 = xyz = noise coordinates of the camera, w = largest noise factor
+//
+// Patchy haze: the density is multiplied by a noise factor (`fog_factor`, mirror of
+// `FogNoise::factor`). The closed form above holds for the plain density only, so the ray is cut
+// in `NOISE_STEPS` segments, each worth its closed-form optical depth times the factor at a
+// jittered point of it (the jitter turns the banding into grain, like the light shafts). Past the
+// distance where the plain fog has hidden `NOISE_REACH` optical depths the rest of the ray counts
+// with the mean factor, 1: that is what keeps the sky's infinite ray finite.
 //
 // Light shafts: the glow is the light the haze scatters towards the eye. Without shadows every
 // bit of haze on the ray glows, and the total is `hidden` = 1 - T(t). With shadows the ray is cut
@@ -26,6 +35,8 @@ const SKY_DISTANCE: f32 = 1e18;
 // Henyey-Greenstein asymmetry of the glow (forward scattering), see `fog_phase`.
 const GLOW_G: f32 = 0.55;
 const RAY_STEPS: u32 = 32u;
+const NOISE_STEPS: u32 = 20u;
+const NOISE_REACH: f32 = 6.0;
 
 @vertex
 fn vs_main(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
@@ -51,6 +62,63 @@ fn fog_optical_depth(dy: f32, t: f32) -> f32 {
         return start * t * (1.0 - 0.5 * x);
     }
     return start * (1.0 - exp(-x)) / k;
+}
+
+// The noise factor at the camera-relative position `x` (`FogNoise::factor`), `0..=fog3.w`.
+fn fog_factor(x: vec3<f32>) -> f32 {
+    let q = x * g.fog2.z + g.fog3.xyz;
+    var sum = 0.0;
+    var amp = 0.5;
+    var freq = 1.0;
+    var norm = 0.0;
+    for (var i = 0u; i < u32(g.fog2.w); i++) {
+        sum += amp * value_noise(q * freq);
+        norm += amp;
+        amp *= 0.5;
+        freq *= 2.03;
+    }
+    return clamp(1.0 + 4.0 * g.fog2.y * (sum / norm - 0.5), 0.0, g.fog3.w);
+}
+
+// Length of the ray, up to `t`, over which the noise is sampled: a surface that hides at most
+// `NOISE_REACH` optical depths is sampled all the way; otherwise (and for the sky, whose ray
+// never ends) it stops where the plain fog has hidden `NOISE_REACH` of them, or 98 % of what
+// the ray will ever hide. `total` is the plain optical depth of the whole ray, `> 0`.
+fn noise_reach(dy: f32, t: f32, total: f32) -> f32 {
+    if total <= NOISE_REACH && t < SKY_DISTANCE * 0.5 {
+        return t;
+    }
+    let goal = min(NOISE_REACH, 0.98 * total);
+    let start = g.fog1.x;
+    let k = dy * g.fog1.y;
+    if abs(k) < 1e-9 {
+        return min(t, goal / start);
+    }
+    let room = 1.0 - goal * k / start;
+    if room <= 0.0 {
+        return t;
+    }
+    return min(t, -log(room) / k);
+}
+
+// Optical depth of the ray with the density noise: the plain depth of each segment times the
+// noise at a jittered point of it. `total` is the plain depth of the whole ray.
+fn fog_noisy_depth(dir: vec3<f32>, t: f32, total: f32, frag: vec2<f32>) -> f32 {
+    let reach = noise_reach(dir.y, t, total);
+    let jitter = pixel_noise(frag);
+    var tau = 0.0;
+    var before = 0.0;
+    var seg_start = 0.0;
+    for (var i = 0u; i < NOISE_STEPS; i = i + 1u) {
+        let end = f32(i + 1u) / f32(NOISE_STEPS);
+        let seg_end = reach * end * end;
+        let depth = fog_optical_depth(dir.y, seg_end);
+        let at = mix(seg_start, seg_end, jitter);
+        tau = tau + (depth - before) * fog_factor(dir * at);
+        before = depth;
+        seg_start = seg_end;
+    }
+    return tau + max(total - before, 0.0);
 }
 
 // Henyey-Greenstein phase function, scaled so its average over the sphere is 1: the glow keeps
@@ -127,15 +195,25 @@ fn fs_main(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
         t = g.forward.w / (depth * dot(dir, g.forward.xyz));
         scale = 1.0;
     }
-    let tau = fog_optical_depth(dir.y, t) * scale;
-    let hidden = 1.0 - exp(-min(tau, 80.0));
+    let plain = fog_optical_depth(dir.y, t);
+    var tau = plain * scale;
+    var hidden = 1.0 - exp(-min(tau, 80.0));
     if hidden <= 0.0 {
         discard;
+    }
+    // The share of the plain haze that the noise lets through, for the light shafts below.
+    let plain_hidden = hidden;
+    if g.fog2.y > 0.0 {
+        tau = fog_noisy_depth(dir, t, plain, frag.xy) * scale;
+        hidden = 1.0 - exp(-min(tau, 80.0));
     }
     let l = normalize(g.light.xyz);
     var glowing = hidden;
     if g.fog2.x > 0.0 && g.shadow0.x > 0.5 {
-        glowing = mix(hidden, lit_haze(dir, t, scale, hidden, frag.xy), g.fog2.x);
+        // The shafts follow the plain haze (their steps do not sample the noise): they are
+        // scaled to the hidden share the clouds leave.
+        let shafts = lit_haze(dir, t, scale, plain_hidden, frag.xy) * (hidden / plain_hidden);
+        glowing = mix(hidden, shafts, g.fog2.x);
     }
     let glow = g.key_color.rgb * (g.fog0.w * fog_phase(dot(dir, l)));
     return vec4<f32>(g.fog0.rgb * hidden + glow * glowing, hidden);
