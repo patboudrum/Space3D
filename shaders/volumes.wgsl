@@ -31,14 +31,16 @@
 // (inverse square of the distance, an area lamp only on its front side) times the albedo. Lamps
 // make the light vary along the ray, so a scene with a lamp always takes the stepped path. The
 // first `VL_LAMP_SHADOWED` lamps are cut, when the shadows are on, by the haze itself and by the
-// objects. The viewport's lamps have no shadow map, so the objects' shadow is a screen-space one
-// (`vl_object_shadow`): `VL_OCCLUDER_STEPS` points are taken from the step towards the lamp, and
-// the lamp is hidden if one of them lies just behind the surface the scene depth shows at its
-// pixel. Only what is on screen can cast it.
+// objects. A point or area lamp has a cube of shadow maps (`lamp_shadow.rs`, `vl_lamp_map`), drawn
+// from every object that can reach it, on screen or not. A sun has none, so the objects' shadow is
+// a screen-space one (`vl_object_shadow`): `VL_OCCLUDER_STEPS` points are taken from the step
+// towards the lamp, and the lamp is hidden if one of them lies just behind the surface the scene
+// depth shows at its pixel. Only what is on screen can cast it.
 
 @group(1) @binding(0) var<uniform> vol: array<vec4<f32>, 7>;
 @group(2) @binding(1) var shadow_map: texture_depth_2d_array;
 @group(2) @binding(2) var shadow_sampler: sampler_comparison;
+@group(2) @binding(3) var lamp_map: texture_depth_2d_array;
 @group(3) @binding(0) var scene_depth: texture_depth_2d;
 
 const VL_SKY_DISTANCE: f32 = 1e18;
@@ -52,6 +54,8 @@ const VL_OCCLUDER_STEPS: u32 = 8u;
 const VL_OCCLUDER_REACH: f32 = 4.0;
 const VL_OCCLUDER_THICKNESS: f32 = 0.5;
 const VL_MAX_EXPONENT: f32 = 80.0;
+// Same as FACE_SCALE of lamp_shadow.rs.
+const VL_FACE_SCALE: f32 = 0.97;
 
 @vertex
 fn vs_main(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
@@ -232,6 +236,38 @@ fn vl_object_shadow(x: vec3<f32>, l: vec3<f32>, reach: f32, jitter: f32) -> f32 
     return 1.0;
 }
 
+// Share of lamp `i` that its shadow map lets through to the camera-relative point `x`, or -1 when
+// the lamp has no map (a sun, or no shadow). The cube's face is the one whose axis is the largest
+// component of the vector from the lamp; the lookup repeats `LampShadow::face_matrix` (`near` over
+// the distance along the axis is the depth stored, nearer = larger), with a bias of a few texels.
+fn vl_lamp_map(i: u32, x: vec3<f32>) -> f32 {
+    let info = g.lamp_shadow[i];
+    if info.w < 0.5 {
+        return -1.0;
+    }
+    let v = x - g.lights[i].place.xyz;
+    let a = abs(v);
+    var face = 0u;
+    var q = vec3<f32>(v.y, v.z, a.x);
+    if a.x >= a.y && a.x >= a.z {
+        face = select(0u, 1u, v.x < 0.0);
+    } else if a.y >= a.z {
+        face = 2u + select(0u, 1u, v.y < 0.0);
+        q = vec3<f32>(v.z, v.x, a.y);
+    } else {
+        face = 4u + select(0u, 1u, v.z < 0.0);
+        q = vec3<f32>(v.x, v.y, a.z);
+    }
+    if q.z <= info.x {
+        return 1.0;
+    }
+    let ndc = q.xy * (VL_FACE_SCALE / q.z);
+    let uv = vec2<f32>(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5);
+    let reference = info.x / (q.z * (1.0 - 8.0 / info.y));
+    let lit = textureSampleCompareLevel(lamp_map, shadow_sampler, uv, u32(info.z) + face, reference);
+    return mix(1.0, lit, g.shadow0.y);
+}
+
 // Where lamp `i` is seen from the camera-relative point `x`: the unit direction towards it and
 // its distance (a sun is infinitely far, `VL_SKY_DISTANCE`).
 fn vl_lamp_dir(i: u32, x: vec3<f32>) -> vec4<f32> {
@@ -300,8 +336,12 @@ fn vl_shaded(dir: vec3<f32>, span: vec2<f32>, frag: vec2<f32>) -> vec4<f32> {
             let ld = vl_lamp_dir(j, x);
             var lamp = vl_lamp(j, ld, dir, vol[3].w);
             if shadows && j < VL_LAMP_SHADOWED {
-                let hidden = vl_self_shadow(x, ld.xyz, ld.w, tap) * vl_object_shadow(x, ld.xyz, ld.w, tap);
-                lamp = lamp * mix(1.0, hidden, g.shadow0.y);
+                let mapped = vl_lamp_map(j, x);
+                var seen = mapped;
+                if mapped < 0.0 {
+                    seen = mix(1.0, vl_object_shadow(x, ld.xyz, ld.w, tap), g.shadow0.y);
+                }
+                lamp = lamp * (mix(1.0, vl_self_shadow(x, ld.xyz, ld.w, tap), g.shadow0.y) * seen);
             }
             light += lamp;
         }

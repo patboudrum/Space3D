@@ -16,6 +16,7 @@ mod gpu_mesh;
 mod halo_light;
 mod instance_shadow;
 mod instances;
+mod lamp_shadow;
 mod lights;
 mod material;
 mod mesh;

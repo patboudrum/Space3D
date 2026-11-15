@@ -17,16 +17,17 @@ use wgpu::{
 use crate::camera::Camera;
 use crate::cull::View;
 use crate::gpu_mesh::GpuMesh;
-use crate::instance_shadow::{self, ShadowInstances};
+use crate::instance_shadow::{self, ShadowDraw, ShadowInstances};
 use crate::instances::{INSTANCE_LAYOUT, InstanceBatch, InstanceBuffer};
+use crate::lamp_shadow::{LampMaps, LampShadow};
 use crate::mesh::{DrawObject, MeshKey, VERTEX_LAYOUT};
 use crate::pipelines::Pipelines;
 use crate::shadow::{self, CascadeSet, Sphere};
 use crate::slots::ObjectSlots;
 use crate::viewport::DEPTH_FORMAT;
 
-/// Layout of the group the lit pipelines read the maps from (group 3): the array and the
-/// comparison sampler.
+/// Layout of the group the lit pipelines read the maps from (group 3): the cascades' array, the
+/// comparison sampler and the array of the lamps' maps.
 pub(crate) fn map_layout(device: &Device) -> BindGroupLayout {
     device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some("shadow_map_layout"),
@@ -45,6 +46,17 @@ pub(crate) fn map_layout(device: &Device) -> BindGroupLayout {
                 binding: 2,
                 visibility: ShaderStages::FRAGMENT,
                 ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Comparison),
+                count: None,
+            },
+            // The maps of the scene lamps (`lamp_shadow.rs`).
+            wgpu::BindGroupLayoutEntry {
+                binding: 3,
+                visibility: ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Texture {
+                    sample_type: wgpu::TextureSampleType::Depth,
+                    view_dimension: TextureViewDimension::D2Array,
+                    multisampled: false,
+                },
                 count: None,
             },
         ],
@@ -121,30 +133,39 @@ pub(crate) struct ShadowMaps {
     layers: Vec<TextureView>,
     matrices: Vec<Buffer>,
     matrix_binds: Vec<BindGroup>,
+    /// The maps of the scene lamps.
+    pub lamp: LampMaps,
     /// Group 3 of the lit pipelines.
     pub bind: BindGroup,
 }
 
 impl ShadowMaps {
-    /// Resizes to `size` x `size` texels (a no-op if they already are).
-    pub fn resize(&mut self, device: &Device, pipelines: &Pipelines, size: u32) {
-        if self.size != size {
+    /// Resizes to `size` x `size` texels for the cascades and `lamp_size` for the lamps (a no-op
+    /// if they already are).
+    pub fn resize(
+        &mut self,
+        device: &Device,
+        pipelines: &Pipelines,
+        (size, lamp_size): (u32, u32),
+    ) {
+        if self.size != size || self.lamp.size != lamp_size {
             *self = Self::new(
                 device,
                 &pipelines.shadow_map_layout,
                 &pipelines.shadow_matrix_layout,
-                size,
+                (size, lamp_size),
             );
         }
     }
 
-    /// Maps of `size` x `size` texels, `MAX_CASCADES` layers.
+    /// Maps of `size` x `size` texels, `MAX_CASCADES` layers, and the lamps' of `lamp_size`.
     pub fn new(
         device: &Device,
         map: &BindGroupLayout,
         matrix: &BindGroupLayout,
-        size: u32,
+        (size, lamp_size): (u32, u32),
     ) -> Self {
+        let lamp = LampMaps::new(device, matrix, lamp_size);
         let texture = device.create_texture(&TextureDescriptor {
             label: Some("shadow_maps"),
             size: Extent3d {
@@ -193,6 +214,10 @@ impl ShadowMaps {
                     binding: 2,
                     resource: wgpu::BindingResource::Sampler(&sampler),
                 },
+                wgpu::BindGroupEntry {
+                    binding: 3,
+                    resource: wgpu::BindingResource::TextureView(&lamp.array),
+                },
             ],
         });
         let matrices: Vec<Buffer> = (0..MAX_CASCADES)
@@ -224,6 +249,7 @@ impl ShadowMaps {
             layers,
             matrices,
             matrix_binds,
+            lamp,
             bind,
         }
     }
@@ -252,16 +278,21 @@ pub(crate) struct Plan<'a> {
     pub instances: ShadowInstances<'a>,
     /// For each cascade, the indices of the plain objects that can reach its map.
     pub objects: Vec<Vec<usize>>,
+    /// The lamps that get maps, and for each the plain objects that can reach them. Their
+    /// instanced draws follow the cascades' in `instances.cascades`.
+    pub lamps: Vec<LampShadow>,
+    pub lamp_objects: Vec<Vec<usize>>,
 }
 
 /// Fits the cascades to the camera and to what casts (the plain objects and every instance, in
-/// view or not), then sorts both into the cascades they reach. `base` is the number of
-/// instances the main pass already put in the buffer.
+/// view or not), then sorts both into the cascades and the lamps' maps they reach. `base` is the
+/// number of instances the main pass already put in the buffer.
 pub(crate) fn plan<'a>(
     (camera, aspect): (&Camera, f64),
     (params, to_light): (&ShadowParams, DVec3),
     objects: &[(&DrawObject, &GpuMesh)],
     (batches, meshes, view): (&[InstanceBatch], &'a HashMap<MeshKey, GpuMesh>, &View),
+    lamps: Vec<LampShadow>,
     base: u32,
 ) -> Plan<'a> {
     let eye = camera.eye();
@@ -270,20 +301,22 @@ pub(crate) fn plan<'a>(
     let mut spheres: Vec<Sphere> = plain.iter().flatten().copied().collect();
     spheres.extend(found.iter().map(|c| c.sphere));
     let set = shadow::fit(camera, aspect, params, to_light, &spheres);
-    let instances = instance_shadow::prepare(batches, meshes, view, (&found, &set.cascades), base);
-    let objects = set
-        .cascades
-        .iter()
-        .map(|cascade| {
-            let reached =
-                |sphere: &Option<Sphere>| sphere.is_some_and(|(c, r)| cascade.bounds.reaches(c, r));
-            (0..plain.len()).filter(|&k| reached(&plain[k])).collect()
-        })
-        .collect();
+    let mut reaches = set.cascades.clone();
+    reaches.extend(lamps.iter().map(LampShadow::cascade));
+    let instances = instance_shadow::prepare(batches, meshes, view, (&found, &reaches), base);
+    let sort = |cascade: &crate::shadow::Cascade| -> Vec<usize> {
+        let reached =
+            |sphere: &Option<Sphere>| sphere.is_some_and(|(c, r)| cascade.bounds.reaches(c, r));
+        (0..plain.len()).filter(|&k| reached(&plain[k])).collect()
+    };
+    let objects = set.cascades.iter().map(sort).collect();
+    let lamp_objects = reaches[set.cascades.len()..].iter().map(sort).collect();
     Plan {
         set,
         instances,
         objects,
+        lamps,
+        lamp_objects,
     }
 }
 
@@ -316,7 +349,7 @@ fn scale_of(world: &DMat4) -> f64 {
 pub(crate) fn encode(
     encoder: &mut CommandEncoder,
     queue: &Queue,
-    (plain, instanced): (&RenderPipeline, &RenderPipeline),
+    pipelines: (&RenderPipeline, &RenderPipeline),
     maps: &ShadowMaps,
     draws: &Draws,
 ) {
@@ -326,40 +359,58 @@ pub(crate) fn encode(
             0,
             &crate::mesh::f32_bytes(&cascade.view_proj.to_cols_array()),
         );
-        let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {
-            label: Some("shadow_pass"),
-            color_attachments: &[],
-            depth_stencil_attachment: Some(RenderPassDepthStencilAttachment {
-                view: &maps.layers[i],
-                depth_ops: Some(Operations {
-                    load: LoadOp::Clear(0.0),
-                    store: StoreOp::Store,
-                }),
-                stencil_ops: None,
+        draw_map(
+            encoder,
+            pipelines,
+            (&maps.matrix_binds[i], &maps.layers[i]),
+            (&draws.plan.objects[i], &draws.plan.instances.cascades[i]),
+            draws,
+        );
+    }
+}
+
+/// One depth-only pass into the map `view`, seen through the matrix of `matrix`: the plain
+/// objects `(indices into draws.objects)` then the instanced draws.
+pub(crate) fn draw_map(
+    encoder: &mut CommandEncoder,
+    (plain, instanced): (&RenderPipeline, &RenderPipeline),
+    (matrix, view): (&BindGroup, &TextureView),
+    (objects, instance_draws): (&[usize], &[ShadowDraw]),
+    draws: &Draws,
+) {
+    let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {
+        label: Some("shadow_pass"),
+        color_attachments: &[],
+        depth_stencil_attachment: Some(RenderPassDepthStencilAttachment {
+            view,
+            depth_ops: Some(Operations {
+                load: LoadOp::Clear(0.0),
+                store: StoreOp::Store,
             }),
-            timestamp_writes: None,
-            occlusion_query_set: None,
-            multiview_mask: None,
-        });
-        pass.set_bind_group(0, &maps.matrix_binds[i], &[]);
-        pass.set_pipeline(plain);
-        for &k in &draws.plan.objects[i] {
-            let mesh = draws.objects[k].1;
-            let offset = u32::try_from(k * draws.stride).expect("object offset fits u32");
-            pass.set_bind_group(1, &draws.slots.bind_group, &[offset]);
-            pass.set_vertex_buffer(0, mesh.vertices.slice(..));
-            pass.set_index_buffer(mesh.indices.slice(..), wgpu::IndexFormat::Uint32);
-            pass.draw_indexed(0..mesh.index_count, 0, 0..1);
-        }
-        pass.set_pipeline(instanced);
-        // The instanced shader reads no object slot, but the layout wants one bound.
-        pass.set_bind_group(1, &draws.slots.bind_group, &[0]);
-        for draw in &draws.plan.instances.cascades[i] {
-            let mesh = draw.mesh;
-            pass.set_vertex_buffer(0, mesh.vertices.slice(..));
-            pass.set_vertex_buffer(1, draws.instances.slice(draw.first, draw.count));
-            pass.set_index_buffer(mesh.indices.slice(..), wgpu::IndexFormat::Uint32);
-            pass.draw_indexed(0..mesh.index_count, 0, 0..draw.count);
-        }
+            stencil_ops: None,
+        }),
+        timestamp_writes: None,
+        occlusion_query_set: None,
+        multiview_mask: None,
+    });
+    pass.set_bind_group(0, matrix, &[]);
+    pass.set_pipeline(plain);
+    for &k in objects {
+        let mesh = draws.objects[k].1;
+        let offset = u32::try_from(k * draws.stride).expect("object offset fits u32");
+        pass.set_bind_group(1, &draws.slots.bind_group, &[offset]);
+        pass.set_vertex_buffer(0, mesh.vertices.slice(..));
+        pass.set_index_buffer(mesh.indices.slice(..), wgpu::IndexFormat::Uint32);
+        pass.draw_indexed(0..mesh.index_count, 0, 0..1);
+    }
+    pass.set_pipeline(instanced);
+    // The instanced shader reads no object slot, but the layout wants one bound.
+    pass.set_bind_group(1, &draws.slots.bind_group, &[0]);
+    for draw in instance_draws {
+        let mesh = draw.mesh;
+        pass.set_vertex_buffer(0, mesh.vertices.slice(..));
+        pass.set_vertex_buffer(1, draws.instances.slice(draw.first, draw.count));
+        pass.set_index_buffer(mesh.indices.slice(..), wgpu::IndexFormat::Uint32);
+        pass.draw_indexed(0..mesh.index_count, 0, 0..draw.count);
     }
 }

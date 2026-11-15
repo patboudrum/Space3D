@@ -38,6 +38,7 @@ struct Globals {
     win1: vec4<f32>,        // xy = pixel of the whole image under the target's top-left corner
     pass0: vec4<f32>,       // x = what a data pass writes: 0 normal, 1 object ID, 2 emission (see aov.wgsl)
     casters: array<Caster, 8>, // the bodies that may shade another planet's halo (see casters.rs)
+    lamp_shadow: array<vec4<f32>, 2>, // per lamp slot: x = nearest distance, y = map side, z = first layer, w = 1 with maps (lamp_shadow.rs)
 }
 
 // A body that can shade the halo of another planet: an ellipsoid (the node's axes and centre,

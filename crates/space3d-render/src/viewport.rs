@@ -17,6 +17,7 @@ use crate::globals::{GLOBALS_SIZE, globals_bytes};
 use crate::gpu_mesh::GpuMesh;
 use crate::halo_light::halos;
 use crate::instances::{INSTANCE_STRIDE, InstanceBatch, InstanceBuffer, InstanceStats, prepare};
+use crate::lamp_shadow;
 use crate::lights::DrawLight;
 use crate::material::{MaterialBuffers, MaterialParams};
 use crate::mesh::{DrawObject, MeshKey, OBJECT_SIZE};
@@ -110,7 +111,7 @@ impl ViewportRenderer {
             device,
             &pipelines.shadow_map_layout,
             &pipelines.shadow_matrix_layout,
-            1,
+            (1, 1),
         );
         let mut meshes = HashMap::new();
         if let Ok(sphere) = primitives::uv_sphere(1.0, 96, 48) {
@@ -208,13 +209,22 @@ impl ViewportRenderer {
         objects: &[DrawObject],
         batches: &[InstanceBatch],
     ) -> InstanceStats {
-        // The maps are one texel while shadows are off: the lit pipelines still bind them.
+        // The maps are one texel while shadows are off: the lit pipelines still bind them. The
+        // lamps have maps only for the volumes of haze, and only in a beauty pass.
         let side = if self.shadows.enabled {
             self.shadows.resolution
         } else {
             1
         };
-        self.shadow_maps.resize(&self.device, &self.pipelines, side);
+        let lamp_shadows =
+            if self.shadows.enabled && self.pass == Pass::Beauty && !self.volumes.is_empty() {
+                lamp_shadow::select(camera, &self.lights, &self.shadows)
+            } else {
+                Vec::new()
+            };
+        let lamp_side = lamp_shadow::side(&self.shadows, &lamp_shadows);
+        self.shadow_maps
+            .resize(&self.device, &self.pipelines, (side, lamp_side));
         let Some(target) = &self.target else {
             return InstanceStats::default();
         };
@@ -265,10 +275,12 @@ impl ViewportRenderer {
                 (&self.shadows, to_light),
                 &drawable,
                 (batches, &self.meshes, &view),
+                lamp_shadows,
                 base,
             )
         });
         let shadow_set = shadow.as_ref().map(|plan| &plan.set);
+        let lamp_list = shadow.as_ref().map_or(&[][..], |plan| &plan.lamps[..]);
         // The other bodies that shade a planet's halo.
         let casters = Casters::new(drawable.iter().map(|(object, _)| *object), camera.eye());
         let world_key = glam::DVec3::from_array(world_light.key_dir.map(f64::from));
@@ -294,7 +306,10 @@ impl ViewportRenderer {
                     post_uniform,
                 ),
                 pass,
-                &casters.floats(camera.eye()),
+                (
+                    &casters.floats(camera.eye()),
+                    &lamp_shadow::floats(lamp_list, lamp_side),
+                ),
             ),
         );
         self.slots.ensure(
@@ -337,6 +352,7 @@ impl ViewportRenderer {
             let (plain, inst) = (&self.pipelines.shadow, &self.pipelines.shadow_instanced);
             let maps = &self.shadow_maps;
             shadow_pass::encode(&mut encoder, &self.queue, (plain, inst), maps, &draws);
+            lamp_shadow::encode(&mut encoder, &self.queue, (plain, inst), &maps.lamp, &draws);
         }
         ScenePass {
             pipelines: &self.pipelines,
@@ -409,6 +425,7 @@ impl ViewportRenderer {
         let mut stats = prepared.stats;
         if let Some(plan) = &shadow {
             stats.shadow_drawn = plan.instances.counts();
+            stats.shadow_drawn.truncate(plan.set.cascades.len());
             stats.shadow_objects = plan.objects.iter().map(Vec::len).collect();
         }
         stats

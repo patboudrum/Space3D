@@ -46,13 +46,30 @@ pub(crate) struct Bounds {
     /// Smallest position along the light direction the map covers (its far end from the light).
     floor: f64,
     light: DVec3,
+    /// A lamp's map instead of a cascade: everything within this sphere (relative to the eye).
+    ball: Option<Sphere>,
 }
 
 impl Bounds {
+    /// The reach of a lamp's maps: whatever overlaps the sphere `(centre, radius)`.
+    pub fn ball(centre: DVec3, radius: f64) -> Self {
+        Self {
+            axes: [DVec3::X, DVec3::Y],
+            centre: [0.0; 2],
+            half: 0.0,
+            floor: 0.0,
+            light: DVec3::Z,
+            ball: Some((centre, radius)),
+        }
+    }
+
     /// Whether the sphere (`centre` relative to the eye, `radius`) may put depth in the map: it
     /// overlaps the map's footprint and is not entirely behind it, seen from the light. What is
     /// nearer the light than the map still casts into it, so there is no upper limit.
     pub fn reaches(&self, centre: DVec3, radius: f64) -> bool {
+        if let Some((c, r)) = self.ball {
+            return (centre - c).length() <= r + radius;
+        }
         let reach = self.half + radius;
         (0..2).all(|k| (centre.dot(self.axes[k]) - self.centre[k]).abs() <= reach)
             && centre.dot(self.light) + radius >= self.floor
@@ -155,6 +172,7 @@ pub(crate) fn fit(
                 half: radius + FILTER_TEXELS * texel,
                 floor: cz - radius,
                 light: lz,
+                ball: None,
             },
         });
     }
