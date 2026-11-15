@@ -1,6 +1,6 @@
 //! Headless GPU tests of the lamps' shadow maps in the volumes of haze (viewport): a point or area
-//! lamp has a cube of maps, so an object that is off screen hides it too, in each of the six
-//! directions; a lamp beyond the second and a sun keep the earlier rules.
+//! lamp has a cube of maps and a sun has cascades, so an object that is off screen hides them too
+//! (a cube in each of the six directions); a lamp beyond the second keeps the screen-space shadow.
 
 mod common;
 
@@ -224,16 +224,93 @@ fn the_second_slot_has_maps_and_the_third_has_none() {
     assert!((open - third).abs() < 0.01, "{open} vs {third}");
 }
 
+/// A sun at `slot`, shining along `towards`, behind `before` lamps that give no light.
+fn sun_after(before: usize, towards: DVec3) -> Vec<DrawLight> {
+    let unlit = lamp(
+        LightKind::Point,
+        CENTRE + DVec3::new(0.0, 0.0, -20.0),
+        DVec3::Z,
+        0.0,
+    );
+    let mut lamps = vec![unlit; before];
+    lamps.push(lamp(LightKind::Sun, CENTRE, towards, 3.0));
+    lamps
+}
+
+/// A wide slab above the haze, across the sun's rays.
+fn slab() -> DrawObject {
+    cube(DVec3::new(40.0, 0.1, 40.0), DVec3::new(0.0, 3.2, 0.0))
+}
+
 #[test]
-fn a_sun_keeps_the_screen_space_shadow() {
+fn a_slab_hides_the_sun() {
     let Some(mut rig) = Rig::new() else { return };
-    let sun = lamp(LightKind::Sun, CENTRE, DVec3::NEG_Y, 3.0);
-    let slab = cube(DVec3::new(40.0, 0.1, 40.0), DVec3::new(0.0, 3.2, 0.0));
-    let dark = rig.shoot(&[], std::slice::from_ref(&slab), 0.0);
-    let open = rig.shoot(&[sun], &[], 0.0);
-    let hidden = rig.shoot(&[sun], &[slab], 0.0);
+    let sun = sun_after(0, DVec3::NEG_Y);
+    let dark = rig.shoot(&[], std::slice::from_ref(&slab()), 0.0);
+    let open = rig.shoot(&sun, &[], 0.0);
+    let hidden = rig.shoot(&sun, &[slab()], 0.0);
+    assert!(open - dark > 0.1, "the sun must matter: {dark} -> {open}");
+    // The centre ray runs under the slab: the cascades cut all of the sun there (the old
+    // screen-space shadow only cut part of it).
+    assert!((hidden - dark).abs() < 0.01, "{dark} / {hidden} / {open}");
+}
+
+#[test]
+fn an_object_off_screen_hides_the_sun() {
+    let Some(mut rig) = Rig::new() else { return };
+    // A small plate high above the haze, over the top of the view (the camera sees up to about
+    // 4.6 above its height there): only a map can know that it is in the way.
+    let plate = cube(DVec3::new(6.0, 0.1, 6.0), DVec3::new(0.0, 9.0, 1.0));
+    let sun = sun_after(0, DVec3::NEG_Y);
+    let dark = rig.shoot(&[], &[], 0.0);
+    let open = rig.shoot(&sun, &[], 0.0);
+    let hidden = rig.shoot(&sun, &[plate], 0.0);
+    assert!(open - dark > 0.1, "the sun must matter: {dark} -> {open}");
+    assert!((hidden - dark).abs() < 0.01, "{dark} / {hidden} / {open}");
+}
+
+#[test]
+fn an_object_that_is_not_in_the_suns_way_hides_nothing() {
+    let Some(mut rig) = Rig::new() else { return };
+    let sun = sun_after(0, DVec3::NEG_Y);
+    // Under the haze (the sun shines down), and the same plate moved aside of its rays.
+    let below = cube(DVec3::new(40.0, 0.1, 40.0), DVec3::new(0.0, -2.0, 0.0));
+    let aside = cube(DVec3::new(6.0, 0.1, 6.0), DVec3::new(20.0, 9.0, 1.0));
+    let open = rig.shoot(&sun, &[], 0.0);
+    for (name, object) in [("below", below), ("aside", aside)] {
+        let with = rig.shoot(&sun, &[object], 0.0);
+        assert!((open - with).abs() < 0.01, "{name}: {open} vs {with}");
+    }
+}
+
+#[test]
+fn the_suns_shadow_follows_its_direction() {
+    let Some(mut rig) = Rig::new() else { return };
+    // A sun shining along -X, and a plate on its side of the haze, off the view's side.
+    let sun = sun_after(0, DVec3::NEG_X);
+    let plate = plate(DVec3::X);
+    let dark = rig.shoot(&[], std::slice::from_ref(&plate), 0.0);
+    let open = rig.shoot(&sun, &[], 0.0);
+    let hidden = rig.shoot(&sun, &[plate], 0.0);
     assert!(open - dark > 0.1, "{dark} -> {open}");
-    // The screen-space shadow is cruder (a sun is infinitely far: it only looks a few radii up),
-    // so it cuts a good share of the light rather than all of it.
-    assert!(hidden < open - 0.1, "{dark} / {hidden} / {open}");
+    assert!((hidden - dark).abs() < 0.01, "{dark} / {hidden} / {open}");
+}
+
+#[test]
+fn a_sun_in_the_second_slot_has_cascades_and_in_the_third_it_has_none() {
+    let Some(mut rig) = Rig::new() else { return };
+    let dark = rig.shoot(&[], &[], 0.0);
+    // Second slot: cut by the off-screen plate.
+    let plate = cube(DVec3::new(6.0, 0.1, 6.0), DVec3::new(0.0, 9.0, 1.0));
+    let second = rig.shoot(
+        &sun_after(1, DVec3::NEG_Y),
+        std::slice::from_ref(&plate),
+        0.0,
+    );
+    assert!((second - dark).abs() < 0.01, "{dark} vs {second}");
+    // Third slot: only the screen-space shadow could cut it, and the plate is off screen.
+    let open = rig.shoot(&sun_after(2, DVec3::NEG_Y), &[], 0.0);
+    let third = rig.shoot(&sun_after(2, DVec3::NEG_Y), &[plate], 0.0);
+    assert!(open - dark > 0.1, "{dark} -> {open}");
+    assert!((open - third).abs() < 0.01, "{open} vs {third}");
 }

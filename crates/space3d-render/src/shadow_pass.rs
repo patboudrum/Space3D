@@ -278,8 +278,9 @@ pub(crate) struct Plan<'a> {
     pub instances: ShadowInstances<'a>,
     /// For each cascade, the indices of the plain objects that can reach its map.
     pub objects: Vec<Vec<usize>>,
-    /// The lamps that get maps, and for each the plain objects that can reach them. Their
-    /// instanced draws follow the cascades' in `instances.cascades`.
+    /// The lamps that get maps, and for each map (`LampShadow::reaches`: a cube counts once, a sun
+    /// once per cascade) the plain objects that can reach it. Their instanced draws follow the
+    /// cascades' in `instances.cascades`.
     pub lamps: Vec<LampShadow>,
     pub lamp_objects: Vec<Vec<usize>>,
 }
@@ -292,7 +293,7 @@ pub(crate) fn plan<'a>(
     (params, to_light): (&ShadowParams, DVec3),
     objects: &[(&DrawObject, &GpuMesh)],
     (batches, meshes, view): (&[InstanceBatch], &'a HashMap<MeshKey, GpuMesh>, &View),
-    lamps: Vec<LampShadow>,
+    mut lamps: Vec<LampShadow>,
     base: u32,
 ) -> Plan<'a> {
     let eye = camera.eye();
@@ -301,8 +302,16 @@ pub(crate) fn plan<'a>(
     let mut spheres: Vec<Sphere> = plain.iter().flatten().copied().collect();
     spheres.extend(found.iter().map(|c| c.sphere));
     let set = shadow::fit(camera, aspect, params, to_light, &spheres);
+    // The suns' cascades are fitted like the key light's, at the resolution of the lamps' maps.
+    let lamp_params = ShadowParams {
+        resolution: crate::lamp_shadow::side(params, &lamps),
+        ..*params
+    };
+    for lamp in &mut lamps {
+        lamp.fit((camera, aspect), &lamp_params, &spheres);
+    }
     let mut reaches = set.cascades.clone();
-    reaches.extend(lamps.iter().map(LampShadow::cascade));
+    reaches.extend(lamps.iter().flat_map(LampShadow::reaches));
     let instances = instance_shadow::prepare(batches, meshes, view, (&found, &reaches), base);
     let sort = |cascade: &crate::shadow::Cascade| -> Vec<usize> {
         let reached =

@@ -1,6 +1,6 @@
-//! Shadow maps of the scene lamps, for the volumes of haze: the first `MAX_LAMP_SHADOWS` lamps that
-//! sit somewhere (point and area lamps; a sun keeps the screen-space shadow) each get a cube of six
-//! perspective maps, drawn with the objects that can reach them (on screen or not).
+//! Shadow maps of the scene lamps, for the volumes of haze: of the first `MAX_LAMP_SHADOWS` lamps,
+//! each point or area lamp gets a cube of six perspective maps, drawn with the objects that can
+//! reach them (on screen or not); a sun gets orthographic cascades instead (`sun_shadow.rs`).
 //!
 //! A face looks along one axis of the world. Its matrix keeps the depth constant in clip space and
 //! puts the distance along the axis in `w`, so the stored value is `near / distance` (reversed Z,
@@ -18,8 +18,9 @@ use wgpu::{
 
 use crate::camera::Camera;
 use crate::lights::DrawLight;
-use crate::shadow::{Bounds, Cascade};
+use crate::shadow::{Bounds, Cascade, CascadeSet};
 use crate::shadow_pass::{self, Draws};
+use crate::sun_shadow::{self, SUN_FLOATS};
 use crate::viewport::DEPTH_FORMAT;
 
 /// Lamps that get maps: the first ones of the scene's list.
@@ -29,23 +30,27 @@ pub(crate) const FACES: usize = 6;
 /// A face covers slightly more than 90 degrees (`1 / FACE_SCALE` of its half side), so that the
 /// soft filter never reads past the edge of a map. Also in `volumes.wgsl`.
 pub(crate) const FACE_SCALE: f64 = 0.97;
-/// Floats of the lamps' part of the globals block: one `vec4` per shadowed lamp.
-pub(crate) const LAMP_FLOATS: usize = 4 * MAX_LAMP_SHADOWS;
+/// Floats of the lamps' part of the globals block: one `vec4` per shadowed lamp, then the block of
+/// each sun slot.
+pub(crate) const LAMP_FLOATS: usize = (4 + SUN_FLOATS) * MAX_LAMP_SHADOWS;
 /// Bytes of the lamps' part of the globals block.
 pub(crate) const LAMP_BYTES: u64 = LAMP_FLOATS as u64 * 4;
 
 /// A lamp that casts: its slot in the scene's list, where it is (relative to the eye), how far
-/// its maps matter and the nearest distance they see.
-#[derive(Debug, Clone, Copy, PartialEq)]
+/// its maps matter and the nearest distance they see. A sun has no place: it holds the direction
+/// towards it and, once the frame is planned (`LampShadow::fit`), its cascades.
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) struct LampShadow {
     pub slot: usize,
     pub centre: DVec3,
     pub reach: f64,
     pub near: f64,
+    pub sun: Option<DVec3>,
+    pub set: Option<CascadeSet>,
 }
 
-/// The lamps that get maps: of the first `MAX_LAMP_SHADOWS`, the ones that are not a sun. The
-/// maps reach as far as the lamp is from the eye plus the reach of the viewport's shadows.
+/// The lamps that get maps: the first `MAX_LAMP_SHADOWS` of the scene. The cube of a point or area
+/// lamp reaches as far as the lamp is from the eye plus the reach of the viewport's shadows.
 pub(crate) fn select(
     camera: &Camera,
     lights: &[DrawLight],
@@ -57,14 +62,21 @@ pub(crate) fn select(
         .iter()
         .take(MAX_LAMP_SHADOWS)
         .enumerate()
-        .filter(|(_, l)| l.light.kind != LightKind::Sun)
         .map(|(slot, l)| {
-            let centre = l.world.w_axis.truncate() - eye;
+            let sun = (l.light.kind == LightKind::Sun)
+                .then(|| sun_shadow::to_sun(l.world.z_axis.truncate()));
+            let centre = if sun.is_some() {
+                DVec3::ZERO
+            } else {
+                l.world.w_axis.truncate() - eye
+            };
             LampShadow {
                 slot,
                 centre,
                 reach: centre.length() + far,
                 near: camera.near(),
+                sun,
+                set: None,
             }
         })
         .collect()
@@ -80,14 +92,18 @@ pub(crate) fn side(params: &ShadowParams, lamps: &[LampShadow]) -> u32 {
 }
 
 impl LampShadow {
-    /// The reach of its six maps, in the shape the cascades' culling takes.
-    pub fn cascade(&self) -> Cascade {
-        Cascade {
+    /// What its maps reach, in the shape the cascades' culling takes: one sphere for the six
+    /// faces of a cube, a box per cascade for a sun (none until it is fitted).
+    pub fn reaches(&self) -> Vec<Cascade> {
+        if self.sun.is_some() {
+            return self.set.iter().flat_map(|s| s.cascades.clone()).collect();
+        }
+        vec![Cascade {
             view_proj: Mat4::IDENTITY,
             texel: 0.0,
             range: 0.0,
             bounds: Bounds::ball(self.centre, self.reach),
-        }
+        }]
     }
 
     /// Camera-relative position -> clip space of face `face`.
@@ -126,17 +142,19 @@ impl LampShadow {
 }
 
 /// The lamps' part of the globals block (see `viewport_common.wgsl`): per shadowed lamp slot, the
-/// nearest distance, the side of a map, its first layer and 1 (zeros for a slot with no maps).
+/// nearest distance (a sun: its number of cascades), the side of a map, its first layer and 1 (a
+/// sun: 2), zeros for a slot with no maps; then the block of each sun slot (`sun_shadow::floats`).
 pub(crate) fn floats(lamps: &[LampShadow], size: u32) -> Vec<f32> {
     let mut f = vec![0.0f32; LAMP_FLOATS];
     for lamp in lamps {
         let at = lamp.slot * 4;
-        f[at..at + 4].copy_from_slice(&[
-            lamp.near as f32,
-            size as f32,
-            (lamp.slot * FACES) as f32,
-            1.0,
-        ]);
+        let (near, kind) = match &lamp.set {
+            Some(set) if lamp.sun.is_some() => (set.cascades.len() as f32, 2.0),
+            _ => (lamp.near as f32, 1.0),
+        };
+        f[at..at + 4].copy_from_slice(&[near, size as f32, (lamp.slot * FACES) as f32, kind]);
+        let suns = 4 * MAX_LAMP_SHADOWS + lamp.slot * SUN_FLOATS;
+        f[suns..suns + SUN_FLOATS].copy_from_slice(&sun_shadow::floats(lamp.set.as_ref()));
     }
     f
 }
@@ -220,30 +238,45 @@ impl LampMaps {
     }
 }
 
-/// Renders the six faces of every lamp of the plan into `maps`.
+/// Renders into `maps_of` the six faces of every point or area lamp of the plan and the cascades
+/// of every sun. `draws.plan.lamp_objects` follows `LampShadow::reaches`: one entry per cube, one
+/// per cascade.
 pub(crate) fn encode(
     encoder: &mut CommandEncoder,
     queue: &Queue,
     pipelines: (&RenderPipeline, &RenderPipeline),
-    maps: &LampMaps,
+    maps_of: &LampMaps,
     draws: &Draws,
 ) {
     let first = draws.plan.set.cascades.len();
-    for (k, lamp) in draws.plan.lamps.iter().enumerate() {
-        for face in 0..FACES {
-            let layer = lamp.slot * FACES + face;
+    let mut reach = 0;
+    for lamp in &draws.plan.lamps {
+        // Every map: its layer, its matrix and what reaches it (an index into the lamps' reaches).
+        let maps: Vec<(usize, Mat4, usize)> = match &lamp.set {
+            Some(set) if lamp.sun.is_some() => set
+                .cascades
+                .iter()
+                .enumerate()
+                .map(|(i, c)| (lamp.slot * FACES + i, c.view_proj, reach + i))
+                .collect(),
+            _ => (0..FACES)
+                .map(|f| (lamp.slot * FACES + f, lamp.face_matrix(f), reach))
+                .collect(),
+        };
+        reach += lamp.reaches().len();
+        for (layer, matrix, at) in maps {
             queue.write_buffer(
-                &maps.matrices[layer],
+                &maps_of.matrices[layer],
                 0,
-                &crate::mesh::f32_bytes(&lamp.face_matrix(face).to_cols_array()),
+                &crate::mesh::f32_bytes(&matrix.to_cols_array()),
             );
             shadow_pass::draw_map(
                 encoder,
                 pipelines,
-                (&maps.matrix_binds[layer], &maps.layers[layer]),
+                (&maps_of.matrix_binds[layer], &maps_of.layers[layer]),
                 (
-                    &draws.plan.lamp_objects[k],
-                    &draws.plan.instances.cascades[first + k],
+                    &draws.plan.lamp_objects[at],
+                    &draws.plan.instances.cascades[first + at],
                 ),
                 draws,
             );
@@ -261,6 +294,8 @@ mod tests {
             centre,
             reach: 100.0,
             near: 0.1,
+            sun: None,
+            set: None,
         }
     }
 
@@ -322,11 +357,12 @@ mod tests {
         let f = floats(&[lamp(DVec3::ZERO)], 512);
         assert_eq!(f.len(), LAMP_FLOATS);
         assert_eq!(&f[..4], &[0.0; 4]);
-        assert_eq!(&f[4..], &[0.1, 512.0, 6.0, 1.0]);
+        assert_eq!(&f[4..8], &[0.1, 512.0, 6.0, 1.0]);
+        assert!(f[8..].iter().all(|&v| v == 0.0), "no sun, no sun block");
     }
 
     #[test]
-    fn a_sun_and_the_lamps_past_the_second_get_nothing() {
+    fn a_sun_is_selected_like_a_lamp_and_the_lamps_past_the_second_get_nothing() {
         use space3d_spacekit::LightParams;
         let at = |kind| DrawLight {
             light: LightParams::new(kind),
@@ -338,7 +374,11 @@ mod tests {
             at(LightKind::Point),
         ];
         let picked = select(&Camera::default(), &lights, &ShadowParams::default());
-        assert_eq!(picked.iter().map(|l| l.slot).collect::<Vec<_>>(), [1]);
+        assert_eq!(picked.iter().map(|l| l.slot).collect::<Vec<_>>(), [0, 1]);
+        assert_eq!(
+            picked.iter().map(|l| l.sun.is_some()).collect::<Vec<_>>(),
+            [true, false]
+        );
         assert_eq!(side(&ShadowParams::default(), &[]), 1);
         assert_eq!(side(&ShadowParams::default(), &picked), 1024);
     }

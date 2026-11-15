@@ -27,6 +27,7 @@ mod scene_pass;
 mod shadow;
 mod shadow_pass;
 mod slots;
+mod sun_shadow;
 mod taa;
 mod target;
 mod viewport;

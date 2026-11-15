@@ -32,10 +32,11 @@
 // make the light vary along the ray, so a scene with a lamp always takes the stepped path. The
 // first `VL_LAMP_SHADOWED` lamps are cut, when the shadows are on, by the haze itself and by the
 // objects. A point or area lamp has a cube of shadow maps (`lamp_shadow.rs`, `vl_lamp_map`), drawn
-// from every object that can reach it, on screen or not. A sun has none, so the objects' shadow is
-// a screen-space one (`vl_object_shadow`): `VL_OCCLUDER_STEPS` points are taken from the step
-// towards the lamp, and the lamp is hidden if one of them lies just behind the surface the scene
-// depth shows at its pixel. Only what is on screen can cast it.
+// from every object that can reach it, on screen or not; a sun has cascades fitted to the view
+// like the key light's (`sun_shadow.rs`, `vl_sun_map`). A lamp past the shadowed ones has no map,
+// so the objects' shadow is a screen-space one (`vl_object_shadow`): `VL_OCCLUDER_STEPS` points
+// are taken from the step towards the lamp, and the lamp is hidden if one of them lies just behind
+// the surface the scene depth shows at its pixel. Only what is on screen can cast it.
 
 @group(1) @binding(0) var<uniform> vol: array<vec4<f32>, 7>;
 @group(2) @binding(1) var shadow_map: texture_depth_2d_array;
@@ -236,14 +237,42 @@ fn vl_object_shadow(x: vec3<f32>, l: vec3<f32>, reach: f32, jitter: f32) -> f32 
     return 1.0;
 }
 
+// Share of sun `i` that its cascades let through to the camera-relative point `x`, `z` along the
+// view axis: the lookup of `vl_key_lit` on the sun's own matrices and layers (`info` is its
+// `g.lamp_shadow`). 1 = lit, also outside the maps.
+fn vl_sun_map(i: u32, info: vec4<f32>, x: vec3<f32>, z: f32) -> f32 {
+    let sun = g.sun_shadow[i];
+    let count = u32(info.x);
+    let last = sun.splits[count - 1u];
+    if z > last {
+        return 1.0;
+    }
+    var ci = 0u;
+    while ci + 1u < count && z > sun.splits[ci] {
+        ci = ci + 1u;
+    }
+    let clip = g.sun_shadow[i].cascades[ci] * vec4<f32>(x, 1.0);
+    let uv = vec2<f32>(clip.x * 0.5 + 0.5, 0.5 - clip.y * 0.5);
+    if any(uv < vec2<f32>(0.0)) || any(uv > vec2<f32>(1.0)) {
+        return 1.0;
+    }
+    let reference = clip.z + sun.texel[ci] * (g.shadow0.w + 1.0) / sun.range[ci];
+    let lit = textureSampleCompareLevel(lamp_map, shadow_sampler, uv, u32(info.z) + ci, reference);
+    let fade = smoothstep(g.shadow1.z * last, last, z);
+    return mix(1.0, mix(lit, 1.0, fade), g.shadow0.y);
+}
+
 // Share of lamp `i` that its shadow map lets through to the camera-relative point `x`, or -1 when
-// the lamp has no map (a sun, or no shadow). The cube's face is the one whose axis is the largest
+// the lamp has no map (or no shadow). A sun's is `vl_sun_map`. The cube's face is the one whose axis is the largest
 // component of the vector from the lamp; the lookup repeats `LampShadow::face_matrix` (`near` over
 // the distance along the axis is the depth stored, nearer = larger), with a bias of a few texels.
 fn vl_lamp_map(i: u32, x: vec3<f32>) -> f32 {
     let info = g.lamp_shadow[i];
     if info.w < 0.5 {
         return -1.0;
+    }
+    if info.w > 1.5 {
+        return vl_sun_map(i, info, x, dot(x, g.forward.xyz));
     }
     let v = x - g.lights[i].place.xyz;
     let a = abs(v);

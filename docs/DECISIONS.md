@@ -1854,3 +1854,22 @@ L'ombre des objets sur les lampes dans l'aperçu des volumes (ADR-0089) était c
 - **Vérifié (Linux, `llvmpipe`)** : `render/tests/volumes_lamp_maps.rs` (6 tests) : une plaque cache la lampe dans chacune des six directions ; un cube hors champ cache la lampe (le test échoue sans les cartes) ; un objet derrière le volume ou à côté du trajet ne cache rien ; lampe surfacique ; 2ᵉ emplacement coupé, 3ᵉ non ; soleil = repli écran. 5 tests unitaires (`lamp_shadow.rs` : matrices des faces, face d'une direction, bloc, sélection). `volumes`, `volumes_shadows`, `volumes_lamps`, `volumes_lamp_objects`, `volumes_rect` inchangés et verts. **Mutations** attrapées : cartes jamais activées, aucun objet envoyé aux cartes, face −Y permutée, première couche ignorée ; **non attrapée** : le biais (effet nul sur ces scènes).
 - **Non vérifié** : Windows/CI ; GPU réel (RADV) ; coût (≤ 12 passes de profondeur par image avec un volume, non chronométré) ; application non pilotée.
 - **Limites** : un soleil n'a pas de carte (ombre écran) ; pas de pénombre (un seul test de comparaison filtré 2 × 2) ; boule de portée en distance, pas en tronc de pyramide ; une lampe dans un objet projette son ombre sur tout ; ombre des lampes sur les **surfaces** du viewport toujours absente (les cartes sont désormais disponibles dans le groupe 3 des pipelines éclairés, restent `mesh_lit.wgsl` et leur coût hors volumes).
+
+## ADR-0091 — Carte d'ombre du soleil dans l'aperçu des volumes (suite de P7.3, complète ADR-0090)
+- **Date** : 2026-11-15
+- **Statut** : Accepté (aucune dépendance ajoutée ; format de projet inchangé)
+
+### Contexte
+ADR-0090 donnait un cube de cartes aux lampes ponctuelles et surfaciques ; un soleil gardait l'ombre en espace écran d'ADR-0089, qui ne voit que ce qui est à l'écran et se trompe près des objets de premier plan.
+
+### Décision
+- **Cascades orthographiques par soleil** (`sun_shadow.rs`) : un soleil parmi les `MAX_LAMP_SHADOWS` (2) premières lampes reçoit les cascades de `shadow::fit` (même découpage de la vue, sphère englobante, grille de texels fixe dans le monde) avec **sa propre direction** (axe `+Z` de la lampe, vers le soleil) et la résolution des cartes de lampe. Elles sont dessinées dans les couches de son emplacement du tableau de cartes de lampe (jusqu'à 4 des 6 couches) ; l'ajustement se fait dans `shadow_pass::plan`, avec les mêmes occulteurs que la lumière clé (dans le champ ou non).
+- **Découpe par carte** : `LampShadow::reaches` renvoie une boule pour un cube, une boîte par cascade pour un soleil ; `Plan::lamp_objects` est donc indexé par carte, pas par lampe, et `lamp_shadow::encode` tient le compte.
+- **Globales** : le bloc de lampe passe `w = 2` pour un soleil (`x` = nombre de cascades) ; `sun_shadow` ajoute par emplacement coupures, tailles de texel, plages de profondeur et 4 matrices (76 flottants, 608 octets pour deux emplacements).
+- **Shader** : `vl_sun_map` reprend `vl_key_lit` (cascade choisie selon la profondeur le long de la vue, un test de comparaison, fondu en fin de portée, hors carte = éclairé) sur les matrices et couches du soleil. L'ombre en espace écran ne sert plus qu'aux lampes au-delà de la deuxième.
+- **Quand** : inchangé (ombres actives, passe beauté, au moins un volume).
+
+### Conséquences
+- **Vérifié (Linux, `llvmpipe`)** : `render/tests/volumes_lamp_maps.rs` (10 tests, dont 5 pour le soleil) : une dalle coupe tout le soleil au centre ; une plaque **hors champ** le coupe (impossible en espace écran) ; dessous / à côté = aucun effet ; un soleil latéral (+X) ; 2ᵉ emplacement coupé, 3ᵉ non ; 3 tests unitaires `sun_shadow` (direction, cascades d'un soleil seulement, bloc). **Mutations** attrapées : cascades jamais ajustées, couche de la cascade ignorée, direction du soleil inversée.
+- **Non vérifié** : Windows/CI ; GPU réel (RADV) ; coût (≤ 4 passes de plus par soleil, 8 cartes de profondeur maximum pour les deux soleils) ; application non pilotée.
+- **Limites** : pas de pénombre ; biais de la lumière clé repris tel quel (non testé seul) ; l'ombre des lampes sur les **surfaces** du viewport reste à faire (`mesh_lit.wgsl`, cartes à dessiner même sans volume).
