@@ -1408,3 +1408,25 @@ ADR-0052 laissait un défaut : sur un maillage grossier lissé, le côté nuit d
 - **Vérifié** (`tests/smooth.rs`, `llvmpipe`) : boule de 8 anneaux (facettes de 22°) éclairée par un soleil rasant, position du bord éclairé de chaque ligne contre une boule de 48 anneaux : 0,73 px d'écart avant (coupure par le plan de la facette), 0,56 avec `cut_n` seul, **0,38** relevée (seuil 0,47) ; aucune lumière sur la face nuit ; boule en miroir : même largeur éclairée (0,04 px par ligne). **Mutations** : coupure géométrique rétablie → échec ; relèvement retiré → échec ; relèvement inversé → échec (7,9 px).
 - Un point peut partir de plus haut que la facette : un objet mince très proche sous le point pourrait le manquer (fuite de lumière), de l'ordre de la taille de la facette × sin(angle de pli).
 - Coût : trois décodages de normales de coin et un relèvement par impact lissé ; non mesuré sur GPU réel.
+
+## ADR-0068 — Passes de données du traceur : profondeur, normale, émission (début de P7.5 ; solde la normale de coque de P7.1c)
+- **Date** : 2026-11-14
+- **Statut** : Accepté (aucune dépendance ajoutée ; format de projet inchangé)
+
+### Contexte
+ADR-0044 a fixé les conventions des passes du viewport ; ADR-0049 laissait ouverte la question de la normale que les passes du traceur devaient lire (coque ? lissée ?). Le débruiteur (ADR-0053) a déjà une normale de guide, mais c'est la normale d'ombrage, rainures comprises, moyennée sur les échantillons : bonne pour guider un filtre, fausse comme donnée.
+
+### Décision
+- **Un rayon par pixel, au centre, sans moyenne** (`shaders/pathtrace_pass.wgsl`, point d'entrée `pass_main` du même module : mêmes liaisons, un second pipeline sur la même disposition ; `PathTracer::passes` → `Passes`). Comme les passes de données du viewport, aucun pixel ne mélange deux objets. Les tuiles bornent chaque tâche GPU ; le découpage ne change pas un pixel (testé).
+- **Normale** (choix de l'utilisateur) : normale de surface **lissée** (ADR-0052) du côté du rayon, **sans le relief de coque** : un seul échantillon par pixel crénellerait les rainures (sous-pixel), et la passe du viewport (ADR-0044) est elle aussi sans relief de coque ni de planète. Planète / étoile : sphère ou ellipsoïde lisse, tournée vers le rayon ; anneau : normale du plan (comme le viewport, non tournée vers le rayon).
+- **Profondeur** : distance le long de l'axe de la caméra (pas la longueur du rayon) ; `f32::INFINITY` hors objet. Les passes PNG logarithmiques du viewport (`encode_depth`) s'appliquent telles quelles à ces valeurs.
+- **Émission** : lumière émise seule, **linéaire non écrêtée** (le viewport écrête : le futur EXR, P8.8, ne perd plus rien) : matériau × carte d'émission, étoiles (`star_emit`), lumières de villes d'une planète (`planet_layers`). Ni ciel, ni halo, ni brouillard.
+- **Anneau** : opaque là où sa densité dépasse 0,5, vide ailleurs (comme `fs_aov_ring`) ; `trace` lit un tirage `ring_roll` (−1 = aléatoire, 0,5 = décision exacte) au lieu d'appeler `rnd()` seul : le tracé de l'image est inchangé.
+
+### Hors périmètre (reste de P7.5)
+- **Passe d'ID** : demande un identifiant par triangle de l'instance du monde (aucun mot libre dans `Tri`) → tampon d'identifiants à part + identifiant d'objet par instance et par corps.
+- Pas de comparaison pixel à pixel avec le viewport (les crates sont séparés) ; pas d'AO ; pas d'interface ni d'export (P7.7).
+
+### Conséquences
+- **Vérifié** (`tests/passes.rs`, 6 tests `llvmpipe`) : mur de face : profondeur 10,0 au centre et au coin (axe, pas rayon), normale +Z, émission 0 ; hors objet : ∞ / 0 / 0 ; deux murs : toute profondeur vaut l'une des deux valeurs (arête nette), tuile de 13 px = tuile de 256 px bit à bit ; boule de 12 × 6 : écart moyen de la normale lissée à la sphère < 0,004 contre > 3× pour la normale à facettes, et **normale identique avec ou sans coque** ; fenêtres : chaque pixel vaut 0 ou l'émission pleine ; planète à 7 du centre, anneau de normale du plan, étoile (profondeur 17–19,5, émission > 0) ; anneau : opaque ⇔ densité > 0,5 contre `ring_density` CPU. **Mutations** : longueur du rayon comme profondeur (2 tests échouent), normale de coque (1), normale à facettes (1), anneau tiré au hasard (1).
+- **Non couvert** : GPU réel (RADV), Windows ; ID ; miroir / instances dans la passe de normale (même code que l'image, `tests/smooth.rs`) ; cohérence numérique avec le viewport.

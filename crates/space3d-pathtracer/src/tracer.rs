@@ -11,7 +11,7 @@ use wgpu::{BindGroup, BindGroupEntry, Buffer, BufferUsages, ComputePipeline, Dev
 use crate::bodies::{BODIES_SIZE, body_bytes};
 use crate::instances::Geometry;
 use crate::material::material_bytes;
-use crate::pipeline::{self, PARAMS_SIZE};
+use crate::pipeline::{self, PARAMS_SIZE, Pipelines};
 use crate::scene::{MAX_LIGHTS, PtCamera, PtScene};
 use crate::upload::{bytes, light_bytes};
 use crate::{emitters, env, fog, multiscatter};
@@ -70,7 +70,7 @@ pub enum Progress {
 pub struct PathTracer {
     device: Device,
     queue: Queue,
-    pipeline: ComputePipeline,
+    pipelines: Pipelines,
     /// Albedo of the GGX lobe, shared by every render (see `multiscatter.rs`).
     multiscatter: Buffer,
 }
@@ -81,7 +81,7 @@ impl PathTracer {
         Self {
             device: device.clone(),
             queue: queue.clone(),
-            pipeline: pipeline::create(device),
+            pipelines: pipeline::create(device),
             multiscatter: device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
                 label: Some("pt_multiscatter"),
                 contents: &bytes(multiscatter::table()),
@@ -170,7 +170,7 @@ impl PathTracer {
         });
         let bind = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("pt_bind"),
-            layout: &self.pipeline.get_bind_group_layout(0),
+            layout: &self.pipelines.tracer.get_bind_group_layout(0),
             entries: &[
                 BindGroupEntry {
                     binding: 0,
@@ -236,7 +236,7 @@ impl PathTracer {
         Ok(Render {
             device: self.device.clone(),
             queue: self.queue.clone(),
-            pipeline: self.pipeline.clone(),
+            pipelines: self.pipelines.clone(),
             bind,
             params,
             accum,
@@ -264,7 +264,7 @@ impl PathTracer {
 pub struct Render {
     pub(crate) device: Device,
     pub(crate) queue: Queue,
-    pipeline: ComputePipeline,
+    pub(crate) pipelines: Pipelines,
     bind: BindGroup,
     params: Buffer,
     pub(crate) accum: Buffer,
@@ -277,7 +277,7 @@ pub struct Render {
     env_size: [u32; 2],
     node_count: u32,
     body_count: u32,
-    tiles: [u32; 2],
+    pub(crate) tiles: [u32; 2],
     step: u32,
     triangles: usize,
     stored_triangles: usize,
@@ -323,12 +323,25 @@ impl Render {
         let side = self.options.tile.clamp(1, 4096);
         let (x0, y0) = ((tile % self.tiles[0]) * side, (tile / self.tiles[0]) * side);
         let (tw, th) = (side.min(w - x0), side.min(h - y0));
+        self.dispatch(&self.pipelines.tracer, [x0, y0, tw, th], sample);
+        self.step += 1;
+        if self.step >= total {
+            Progress::Done
+        } else {
+            Progress::Running(self.step as f32 / total as f32)
+        }
+    }
+
+    /// Runs `pipeline` over the rectangle `[x, y, width, height]` of pixels and waits for it:
+    /// one short GPU job, so the driver's watchdog never sees a long dispatch.
+    pub(crate) fn dispatch(&self, pipeline: &ComputePipeline, rect: [u32; 4], sample: u32) {
+        let [w, h] = self.options.size;
         let mut params = self.base.clone();
         for v in [
-            x0,
-            y0,
-            tw,
-            th,
+            rect[0],
+            rect[1],
+            rect[2],
+            rect[3],
             w,
             h,
             sample,
@@ -355,19 +368,13 @@ impl Render {
                 label: Some("pt_step"),
                 timestamp_writes: None,
             });
-            pass.set_pipeline(&self.pipeline);
+            pass.set_pipeline(pipeline);
             pass.set_bind_group(0, &self.bind, &[]);
-            pass.dispatch_workgroups(tw.div_ceil(8), th.div_ceil(8), 1);
+            pass.dispatch_workgroups(rect[2].div_ceil(8), rect[3].div_ceil(8), 1);
         }
         self.queue.submit([encoder.finish()]);
         // Wait for this job alone: GPU jobs stay short and the caller regains control.
         let _ = self.device.poll(wgpu::PollType::wait_indefinitely());
-        self.step += 1;
-        if self.step >= total {
-            Progress::Done
-        } else {
-            Progress::Running(self.step as f32 / total as f32)
-        }
     }
 
     /// Runs every remaining step.

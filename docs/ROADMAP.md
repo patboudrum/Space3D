@@ -86,7 +86,7 @@ Phases marquées *(ajoutée)* : détail non précisé dans le prompt initial, à
   - [x] *(suite P7.1d)* Éclipse du viewport sur la surface des planètes et leurs anneaux (lune devant le soleil, anneau d'un voisin, planète sur un anneau). *(ADR-0066 ; `shaders/eclipse.wgsl` partagé, `planet.wgsl`, `ring.wgsl`, `Casters::mask` pour toute planète, `crates/space3d-render/tests/eclipse_surface.rs`)*
   - [x] *(suite P7.1c)* Normales lissées. *(ADR-0052 ; `normals.rs` (angle de pli `PtScene::smooth_angle`, normales octaédriques dans les mots libres du triangle), `smooth_normal` dans `pathtrace_instances.wgsl`, normale géométrique pour les rayons d'ombre)*
   - [x] *(suite P7.1c)* Adoucir le terminateur d'ombre des maillages grossiers lissés. *(ADR-0067 ; `shadow_lift` dans `shaders/pathtrace_instances.wgsl`, `cut_n` / `lift` dans `pathtrace_fog.wgsl`, `tests/smooth.rs`)*
-  - [ ] *(suite P7.1c → fait dans P7.5)* Coque : normale de la coque (et normale lissée) dans les passes P7.5.
+  - [x] *(suite P7.1c → P7.5)* Coque : quelle normale exporter dans les passes ? Réponse : normale **lissée sans relief de coque**, comme le viewport. *(ADR-0068 ; `pathtrace_pass.wgsl`, `passes.rs`)*
 - [x] **P7.2** Émissifs + éclairage environnement. DoD : nébuleuse éclaire la scène. *(ADR-0046 ; `env.rs` (table d'échantillonnage du ciel), `emitters.rs` (triangles émissifs tirés par puissance), `shaders/pathtrace_env.wgsl` (nébuleuse portée en WGSL, NEE + MIS), `pipeline.rs`)*
   - [ ] *(suite P7.2, à placer)* Arbre de lumières (beaucoup de petites sources) ; étoiles du ciel dans les reflets ; planètes / étoiles émissives du `spacekit` comme sources.
 - [x] **P7.3** Volumétrie / atmosphère. DoD : haze/brouillard physiquement plausibles. *(ADR-0048 ; `FogParams` tracé comme milieu participatif : distance de diffusion par inversion analytique, phase de Henyey-Greenstein, éclairage direct (lampes, ciel, émissifs) partagé avec les surfaces + transmittance sur les rayons d'ombre ; `fog.rs`, `shaders/pathtrace_fog.wgsl`)*
@@ -94,6 +94,8 @@ Phases marquées *(ajoutée)* : détail non précisé dans le prompt initial, à
 - [x] **P7.4** Débruitage (OIDN + filtre à-trous de secours). DoD : bruit réduit, albedo/normal utilisés. *(ADR-0053 ; guides albedo / normale accumulés par le tracé (`readback.rs`, `Render::read_features`), `denoise/` : à-trous guidé démodulé par l'albedo (`atrous.rs`) + OIDN chargé à l'exécution via `libloading` (`oidn.rs`), repli automatique ; **le chemin OIDN n'a pas pu être exécuté ici**)*
   - [ ] *(suite P7.4, à placer)* Dispositif GPU d'OIDN, guides préfiltrés (`cleanAux`) et reflets suivis pour les miroirs, variance plus fine (temporelle / par échantillon), débruitage progressif pendant le rendu (P7.7), bascule dans l'interface (P7.7).
 - [ ] **P7.5** Passes (depth/normal/ID/emission). DoD : cohérentes avec le temps réel.
+  - [x] Profondeur, normale, émission. *(ADR-0068 ; `PathTracer::passes` → `Passes`, `shaders/pathtrace_pass.wgsl`, `tests/passes.rs`)*
+  - [ ] Passe d'ID (identifiant par triangle de l'instance du monde, par instance et par corps) ; AO ; comparaison viewport / traceur.
 - [ ] **P7.6** Repli CPU (rayon) / GPU faible. DoD : image CPU ≈ image GPU (test de cohérence).
 - [ ] **P7.7** Rendu en arrière-plan, annulation, progression. DoD : UI jamais gelée.
 

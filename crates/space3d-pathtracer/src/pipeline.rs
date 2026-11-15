@@ -20,10 +20,18 @@ fn buffer(binding: u32, ty: BufferBindingType) -> BindGroupLayoutEntry {
     }
 }
 
+/// The two compute pipelines, which share one bind group layout: the progressive tracer
+/// (`main`) and the data passes (`pass_main`).
+#[derive(Clone)]
+pub(crate) struct Pipelines {
+    pub tracer: ComputePipeline,
+    pub passes: ComputePipeline,
+}
+
 /// Compiles the tracer. Bindings: 0 parameters, 1 nodes, 2 triangles, 3 materials, 4 lights,
 /// 5 accumulation (written), 6 sky sampling table, 7 emissive triangles, 8 multiple-scattering
 /// table (uniform), 9 planets and stars (uniform), 10 instances.
-pub(crate) fn create(device: &Device) -> ComputePipeline {
+pub(crate) fn create(device: &Device) -> Pipelines {
     // Declaration order does not matter in WGSL: the files are simply joined.
     let source = [
         include_str!("../../../shaders/noise.wgsl"),
@@ -39,6 +47,7 @@ pub(crate) fn create(device: &Device) -> ComputePipeline {
         include_str!("../../../shaders/pathtrace_env.wgsl"),
         include_str!("../../../shaders/pathtrace_fog.wgsl"),
         include_str!("../../../shaders/pathtrace.wgsl"),
+        include_str!("../../../shaders/pathtrace_pass.wgsl"),
     ]
     .join("\n");
     let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
@@ -72,12 +81,18 @@ pub(crate) fn create(device: &Device) -> ComputePipeline {
         bind_group_layouts: &[Some(&layout)],
         immediate_size: 0,
     });
-    device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
-        label: Some("pathtrace"),
-        layout: Some(&pipeline_layout),
-        module: &module,
-        entry_point: Some("main"),
-        compilation_options: Default::default(),
-        cache: None,
-    })
+    let make = |entry: &'static str| {
+        device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+            label: Some(entry),
+            layout: Some(&pipeline_layout),
+            module: &module,
+            entry_point: Some(entry),
+            compilation_options: Default::default(),
+            cache: None,
+        })
+    };
+    Pipelines {
+        tracer: make("main"),
+        passes: make("pass_main"),
+    }
 }

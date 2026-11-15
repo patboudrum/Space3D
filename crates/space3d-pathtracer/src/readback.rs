@@ -24,7 +24,7 @@ pub struct Features {
 
 impl Render {
     /// The raw accumulation buffer: `size.0 * size.1 * 12` floats.
-    fn read_raw(&self) -> Result<Vec<f32>, PtError> {
+    pub(crate) fn read_raw(&self) -> Result<Vec<f32>, PtError> {
         let size = self.accum.size();
         let staging = self.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("pt_readback"),

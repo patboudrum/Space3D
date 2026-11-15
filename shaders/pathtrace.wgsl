@@ -74,6 +74,10 @@ struct Params {
 @group(0) @binding(10) var<storage, read> instances: array<Instance>;
 
 var<private> rng: u32;
+// A ring is crossed or stopped by a roll against its density: a fixed roll in `0..1` makes that
+// decision exact (the data passes use 0.5: a ring counts where it is denser than a half); a
+// negative one draws a random number.
+var<private> ring_roll: f32 = -1.0;
 // What the camera ray sees first, for the denoiser: reflectance and shading normal (zero when
 // there is no surface, as for the sky). `feat_set` is false until the first hit is recorded.
 var<private> feat_albedo: vec3<f32>;
@@ -169,7 +173,8 @@ fn trace(o: vec3<f32>, d: vec3<f32>, t_max: f32, any_hit: bool) -> Hit {
             if nearer.part == 1u && k < 7u {
                 let b = bodies[nearer.body];
                 use_body(b);
-                if rnd() >= ring_density(ring_radius(b, start + d * nearer.t - b.centre.xyz)) {
+                let roll = rnd();
+                if select(roll, ring_roll, ring_roll >= 0.0) >= ring_density(ring_radius(b, start + d * nearer.t - b.centre.xyz)) {
                     base = base + nearer.t + 1e-5 * (1.0 + length(start + d * nearer.t));
                     continue;
                 }
