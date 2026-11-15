@@ -5,13 +5,13 @@ use std::collections::HashMap;
 
 use egui_wgpu::RenderState;
 use space3d_render::{
-    Camera, DrawLight, DrawObject, EmissionMapParams, HullParams, MaterialParams, MeshKey,
-    ViewportRenderer,
+    Camera, DrawLight, DrawObject, DrawVolume, EmissionMapParams, HullParams, MaterialParams,
+    MeshKey, ViewportRenderer,
 };
 use space3d_ui::{
     AoParams, EmissionPattern, FogParams, LensParams, Material, MaterialId, PostParams, SceneCity,
-    SceneField, SceneLight, SceneObject, ShadowParams, TextureId, ViewportFrame, ViewportView,
-    WorldParams,
+    SceneField, SceneLight, SceneObject, SceneVolume, ShadowParams, TextureId, ViewportFrame,
+    ViewportView, WorldParams,
 };
 
 use crate::asteroids::FieldLayer;
@@ -84,9 +84,10 @@ impl ViewportBridge {
         cities: &[SceneCity],
         fields: &[SceneField],
         materials: &[(MaterialId, Material)],
-        (world, lights, lens, fog, shadows, ao, post): (
+        (world, lights, volumes, lens, fog, shadows, ao, post): (
             &WorldParams,
             &[SceneLight],
+            &[SceneVolume],
             &LensParams,
             &FogParams,
             &ShadowParams,
@@ -130,6 +131,14 @@ impl ViewportBridge {
             })
             .collect();
         self.renderer.set_lights(&lights);
+        let volumes: Vec<DrawVolume> = volumes
+            .iter()
+            .map(|v| DrawVolume {
+                params: v.volume,
+                world: v.world,
+            })
+            .collect();
+        self.renderer.set_volumes(&volumes);
         self.renderer.set_lens(lens);
         self.renderer.set_fog(fog);
         self.renderer.set_shadows(shadows);

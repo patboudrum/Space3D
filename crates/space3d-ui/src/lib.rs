@@ -14,7 +14,7 @@ mod viewport;
 mod workspace;
 
 pub use layout::{LAYOUT_FORMAT_VERSION, LayoutError, Layouts};
-pub use scene_objects::{SceneCity, SceneField, SceneLight, SceneObject};
+pub use scene_objects::{SceneCity, SceneField, SceneLight, SceneObject, SceneVolume};
 pub use settings::{AUTOSAVE_MINUTES, SETTINGS_FORMAT_VERSION, Settings, SettingsError};
 pub use shell::{FileOp, FileRequest, IMAGE_SIZES, ImagePass, ImageRequest, Shell};
 pub use space3d_core::{

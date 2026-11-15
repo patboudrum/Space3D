@@ -1,6 +1,6 @@
 //! Volumes of haze through the shell: adding, editing as one undo step, nesting.
 
-use space3d_core::{LightKind, NodeKind, VolumeParams, VolumeShape};
+use space3d_core::{LightKind, NodeKind, Transform, VolumeParams, VolumeShape};
 
 use super::*;
 
@@ -100,4 +100,55 @@ fn a_volume_can_be_nested_and_a_light_is_not_a_volume() {
     shell.apply(EditRequest::SetVolume(lamp, VolumeParams::default()));
     assert!(shell.edit_error.is_some(), "a light has no medium to set");
     assert_eq!(shell.scene().volumes().len(), 1);
+}
+
+#[test]
+fn the_viewport_gets_every_volume_with_its_world_and_the_live_edits() {
+    let mut shell = shell();
+    assert!(shell.scene_volumes().is_empty());
+    shell.apply(EditRequest::AddVolume {
+        shape: VolumeShape::Box,
+        parent: None,
+    });
+    let id = shell.selection().unwrap();
+    let node = shell.scene().node(id).unwrap();
+    let placed = node.transform.matrix();
+    let stored = volume(&shell);
+    let [seen] = shell.scene_volumes()[..] else {
+        panic!("one volume")
+    };
+    assert_eq!((seen.node, seen.volume, seen.world), (id, stored, placed));
+    // A settings edit in progress is shown, not recorded; recording it drops the preview.
+    let thick = VolumeParams {
+        density: 2.5,
+        ..stored
+    };
+    shell.apply(EditRequest::PreviewVolume(id, thick));
+    assert_eq!(shell.scene_volumes()[0].volume, thick);
+    assert_eq!(volume(&shell), stored, "nothing recorded yet");
+    let thicker = VolumeParams {
+        density: 4.0,
+        ..stored
+    };
+    shell.apply(EditRequest::SetVolume(id, thicker));
+    assert_eq!(
+        shell.scene_volumes()[0].volume,
+        thicker,
+        "the preview is dropped"
+    );
+    shell.undo();
+    assert_eq!(
+        shell.scene_volumes()[0].volume,
+        stored,
+        "the preview is gone"
+    );
+    // A volume nested under a moved group follows the group; a gizmo drag moves it live.
+    shell.apply(EditRequest::Preview(
+        id,
+        Transform {
+            translation: glam::DVec3::new(5.0, 0.0, 0.0),
+            ..Transform::IDENTITY
+        },
+    ));
+    assert_eq!(shell.scene_volumes()[0].world.w_axis.x, 5.0);
 }

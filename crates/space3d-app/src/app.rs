@@ -180,6 +180,7 @@ impl App {
             let materials = shell.materials();
             let world = shell.world();
             let lights = shell.scene_lights();
+            let volumes = shell.scene_volumes();
             let lens = shell.lens();
             let fog = shell.fog();
             let shadows = shell.shadows();
@@ -191,7 +192,7 @@ impl App {
                 &cities,
                 &fields,
                 &materials,
-                (&world, &lights, &lens, &fog, &shadows, &ao, &post),
+                (&world, &lights, &volumes, &lens, &fog, &shadows, &ao, &post),
             ));
             if run.viewport.exporting() {
                 self.ctx.request_repaint(); // the next samples of the image export

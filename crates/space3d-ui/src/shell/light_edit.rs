@@ -45,7 +45,12 @@ impl Shell {
                 }
                 result
             }
+            EditRequest::PreviewVolume(node, volume) => {
+                self.volume_preview = Some((node, volume));
+                return None;
+            }
             EditRequest::SetVolume(node, volume) => {
+                self.volume_preview = None;
                 self.history.execute(scene, SetVolume::new(node, volume))
             }
             EditRequest::PreviewLight(node, light) => {

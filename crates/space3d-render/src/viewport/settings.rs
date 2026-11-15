@@ -7,6 +7,7 @@ use space3d_spacekit::{AoParams, FogParams, LensParams, PostParams, ShadowParams
 use super::ViewportRenderer;
 use crate::lights::DrawLight;
 use crate::material::MaterialParams;
+use crate::volumes::DrawVolume;
 
 impl ViewportRenderer {
     /// Sets the materials objects can refer to: [`DrawObject::material`] `i` (from 1) is
@@ -46,6 +47,12 @@ impl ViewportRenderer {
             Ok(()) => self.fog = *fog,
             Err(err) => tracing::warn!("fog ignored: {err}"),
         }
+    }
+
+    /// Sets the volumes of haze drawn over the scene after the fog (none by default). Invalid
+    /// ones are dropped, and only the first [`crate::MAX_DRAWN_VOLUMES`] are drawn.
+    pub fn set_volumes(&mut self, volumes: &[DrawVolume]) {
+        self.volumes = volumes.to_vec();
     }
 
     /// Sets the shadows of the key light (off by default). Invalid ones are ignored.

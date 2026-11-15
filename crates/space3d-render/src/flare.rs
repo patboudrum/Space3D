@@ -144,6 +144,8 @@ pub(crate) struct FlareBinds<'a> {
     pub depth: &'a BindGroup,
     /// The shadow maps, which the light shafts of the fog read.
     pub shadow_maps: &'a BindGroup,
+    /// The records of the volumes of haze, and the distance between two of them.
+    pub volumes: (&'a BindGroup, u32),
 }
 
 /// The full-screen effects of the second pass.
@@ -153,10 +155,12 @@ pub(crate) struct Overlays {
     pub ao: bool,
     /// Fog, blended after the halos.
     pub fog: bool,
+    /// Volumes of haze (their records are uploaded), blended after the fog, far to near.
+    pub volumes: u32,
 }
 
 /// Multiplies the ambient occlusion (when on), blends the halos of the planets at the
-/// object-block offsets `atmospheres`, then the fog (when on), then adds the flares of `stars`,
+/// object-block offsets `atmospheres`, then the fog (when on), then the volumes of haze, then adds the flares of `stars`,
 /// onto `color`. Does nothing when there is nothing to draw.
 pub(crate) fn encode(
     encoder: &mut CommandEncoder,
@@ -167,7 +171,12 @@ pub(crate) fn encode(
     stars: &[FlareDraw],
     overlays: Overlays,
 ) {
-    if stars.is_empty() && atmospheres.is_empty() && !overlays.fog && !overlays.ao {
+    if stars.is_empty()
+        && atmospheres.is_empty()
+        && !overlays.fog
+        && !overlays.ao
+        && overlays.volumes == 0
+    {
         return;
     }
     let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {
@@ -202,6 +211,14 @@ pub(crate) fn encode(
         pass.set_pipeline(&pipelines.fog);
         pass.set_bind_group(1, binds.shadow_maps, &[]);
         pass.draw(0..3, 0..1);
+    }
+    if overlays.volumes > 0 {
+        let (bind, stride) = binds.volumes;
+        pass.set_pipeline(&pipelines.volumes);
+        for i in 0..overlays.volumes {
+            pass.set_bind_group(1, bind, &[i * stride]);
+            pass.draw(0..3, 0..1);
+        }
     }
     pass.set_pipeline(&pipelines.flare);
     for star in stars {

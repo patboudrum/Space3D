@@ -44,6 +44,8 @@ pub struct Shell {
     star_preview: Option<(NodeId, space3d_core::StarParams)>,
     /// Light shown while it is being edited (not recorded yet).
     light_preview: Option<(NodeId, space3d_core::LightParams)>,
+    /// Volume shown while it is being edited (not recorded yet).
+    volume_preview: Option<(NodeId, space3d_core::VolumeParams)>,
     /// Lens shown while it is being edited (not recorded yet).
     lens_preview: Option<space3d_core::LensParams>,
     /// Fog shown while it is being edited (not recorded yet).
@@ -89,6 +91,7 @@ impl Shell {
             planet_preview: None,
             star_preview: None,
             light_preview: None,
+            volume_preview: None,
             lens_preview: None,
             fog_preview: None,
             shadow_preview: None,

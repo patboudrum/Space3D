@@ -53,5 +53,5 @@ pub use star::{
     Ghost, MAX_GHOSTS, MAX_STREAKS, StarError, StarKind, StarParams, TEMPERATURE_RANGE,
     flare_ghosts, star_color,
 };
-pub use volume::{VOLUME_DENSITY_RANGE, VolumeError, VolumeParams, VolumeShape};
+pub use volume::{VOLUME_DENSITY_RANGE, VolumeError, VolumeParams, VolumeShape, glow_anisotropy};
 pub use world::{WorldError, WorldParams};

@@ -6,7 +6,7 @@ use std::sync::Arc;
 use glam::DMat4;
 use space3d_core::{
     Evaluated, LightKind, LightParams, MAX_LIGHT_SIZE, MAX_LOCAL_INTENSITY, MaterialId, Node,
-    NodeId, PlanetParams, Recipe, Scene, SharedMesh, StarParams, Surface, Transform,
+    NodeId, PlanetParams, Recipe, Scene, SharedMesh, StarParams, Surface, Transform, VolumeParams,
     evaluate_modifiers,
 };
 
@@ -49,6 +49,41 @@ pub struct SceneLight {
     pub light: LightParams,
     /// Local-to-world matrix (with the live gizmo preview).
     pub world: DMat4,
+}
+
+/// One volume of haze, as the viewport draws it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SceneVolume {
+    /// The scene node.
+    pub node: NodeId,
+    /// Its medium (with the live settings edit applied).
+    pub volume: VolumeParams,
+    /// Local-to-world matrix (with the live gizmo preview).
+    pub world: DMat4,
+}
+
+/// Every volume node of the scene, in hierarchy order, with the live gizmo and settings
+/// previews applied.
+pub(crate) fn collect_volumes(
+    scene: &Scene,
+    preview: Preview,
+    volume_preview: Option<(NodeId, VolumeParams)>,
+) -> Vec<SceneVolume> {
+    scene
+        .volumes()
+        .into_iter()
+        .filter_map(|(node, stored)| {
+            let volume = match volume_preview {
+                Some((id, live)) if id == node => live,
+                _ => stored,
+            };
+            Some(SceneVolume {
+                node,
+                volume,
+                world: world_with_preview(scene, node, preview)?,
+            })
+        })
+        .collect()
 }
 
 /// Strength of a star's light: a point light of `STAR_LIGHT_GAIN * intensity * radius^2`, i.e.

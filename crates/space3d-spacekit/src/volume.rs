@@ -10,6 +10,18 @@ use thiserror::Error;
 use crate::fog::MAX_FOG_GLOW;
 use crate::fog_noise::FogNoise;
 
+/// Henyey-Greenstein asymmetry for a `glow` of 1; the viewport's fog glow uses a fixed 0.55.
+const ANISOTROPY_PER_GLOW: f32 = 0.45;
+/// Most asymmetric phase function (a strictly forward one cannot be sampled).
+const MAX_ANISOTROPY: f32 = 0.9;
+
+/// Asymmetry `g` of the Henyey-Greenstein phase function for a medium's `glow`: 0 scatters evenly
+/// in every direction, towards 1 the medium throws its light on along the ray. The path tracer
+/// and the viewport's volumes both read the glow through it.
+pub fn glow_anisotropy(glow: f32) -> f32 {
+    (glow * ANISOTROPY_PER_GLOW).clamp(0.0, MAX_ANISOTROPY)
+}
+
 /// Smallest and largest extinction per world unit.
 pub const VOLUME_DENSITY_RANGE: (f32, f32) = (1e-4, 1e4);
 
@@ -183,6 +195,14 @@ mod tests {
         for (params, name) in cases {
             assert_eq!(params.validate(), Err(VolumeError::OutOfRange(name)));
         }
+    }
+
+    #[test]
+    fn the_glow_bends_the_phase_function_up_to_a_cap() {
+        assert_eq!(glow_anisotropy(0.0), 0.0);
+        assert_eq!(glow_anisotropy(1.0), 0.45);
+        assert_eq!(glow_anisotropy(2.0), 0.9);
+        assert_eq!(glow_anisotropy(50.0), 0.9);
     }
 
     #[test]

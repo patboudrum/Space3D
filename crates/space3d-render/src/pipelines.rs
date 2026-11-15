@@ -43,6 +43,10 @@ pub(crate) struct Pipelines {
     pub dof_layout: BindGroupLayout,
     /// Fog blended over the finished scene (second pass, reads the scene depth).
     pub fog: RenderPipeline,
+    /// Local volumes of haze blended over the finished scene after the fog, and the layout of
+    /// their record (group 1).
+    pub volumes: RenderPipeline,
+    pub volumes_layout: BindGroupLayout,
     /// Ambient occlusion multiplied over the finished scene (second pass, reads the scene depth).
     pub ao: RenderPipeline,
     /// Temporal anti-aliasing of the finished scene, and the layout of what it reads (group 1).
@@ -348,6 +352,21 @@ impl Pipelines {
             ],
         );
         let fog = crate::fog::pipeline(device, &fog_module, &fog_layout);
+        let volumes_module = module(
+            "volumes",
+            &[noise, include_str!("../../../shaders/volumes.wgsl")],
+        );
+        let volumes_layout = crate::volumes::layout(device);
+        let volumes_pipeline_layout = layout(
+            "volumes_pipeline_layout",
+            &[
+                Some(&globals_layout),
+                Some(&volumes_layout),
+                None,
+                Some(&depth_layout),
+            ],
+        );
+        let volumes = crate::volumes::pipeline(device, &volumes_module, &volumes_pipeline_layout);
         let ao_module = module("ao", &[include_str!("../../../shaders/ao.wgsl")]);
         let ao_layout = layout(
             "ao_layout",
@@ -388,6 +407,8 @@ impl Pipelines {
             dof,
             dof_layout,
             fog,
+            volumes,
+            volumes_layout,
             ao,
             taa,
             taa_layout,

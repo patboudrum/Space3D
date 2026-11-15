@@ -6,7 +6,7 @@ use space3d_core::{
 };
 
 use super::Shell;
-use crate::scene_objects::{self, SceneCity, SceneField, SceneLight, SceneObject};
+use crate::scene_objects::{self, SceneCity, SceneField, SceneLight, SceneObject, SceneVolume};
 
 impl Shell {
     /// Mesh nodes to draw in the 3D viewport (with the live gizmo preview applied).
@@ -42,6 +42,11 @@ impl Shell {
             self.light_preview,
             self.star_preview,
         )
+    }
+
+    /// Every volume of haze, with the live gizmo and settings edits applied.
+    pub fn scene_volumes(&self) -> Vec<SceneVolume> {
+        scene_objects::collect_volumes(&self.scene, self.preview, self.volume_preview)
     }
 
     /// The camera's lens as the viewport must use it, with the live edit applied.

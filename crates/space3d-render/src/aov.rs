@@ -107,7 +107,7 @@ pub(crate) fn occlusion(
     }));
     let overlays = Overlays {
         ao: true,
-        fog: false,
+        ..Overlays::default()
     };
     flare::encode(encoder, color, pipelines, binds, &[], &[], overlays);
 }

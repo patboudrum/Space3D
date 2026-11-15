@@ -56,6 +56,8 @@ pub(crate) enum EditRequest {
         shape: space3d_core::VolumeShape,
         parent: Option<NodeId>,
     },
+    /// Show these volume settings while they are being edited; nothing is recorded.
+    PreviewVolume(NodeId, space3d_core::VolumeParams),
     /// Replace the medium of a volume node (one undo step).
     SetVolume(NodeId, space3d_core::VolumeParams),
     /// Show these light settings while they are being edited; nothing is recorded.

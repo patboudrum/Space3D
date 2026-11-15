@@ -130,6 +130,7 @@ impl Shell {
             }
             request @ (EditRequest::AddLight { .. }
             | EditRequest::AddVolume { .. }
+            | EditRequest::PreviewVolume(..)
             | EditRequest::SetVolume(..)
             | EditRequest::PreviewLight(..)
             | EditRequest::SetLight(..)
@@ -284,6 +285,7 @@ impl Shell {
         self.planet_preview = None;
         self.star_preview = None;
         self.light_preview = None;
+        self.volume_preview = None;
         self.lens_preview = None;
         self.fog_preview = None;
         self.shadow_preview = None;

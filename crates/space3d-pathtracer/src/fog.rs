@@ -5,16 +5,11 @@ use space3d_spacekit::FogParams;
 
 use crate::scene::PtCamera;
 
-/// Henyey-Greenstein asymmetry for a `glow` of 1; the viewport's glow term uses a fixed 0.55.
-const ANISOTROPY_PER_GLOW: f32 = 0.45;
-/// Most asymmetric phase function (a strictly forward one cannot be sampled).
-const MAX_ANISOTROPY: f32 = 0.9;
-
 /// Asymmetry `g` of the Henyey-Greenstein phase function for a fog's `glow`: 0 scatters evenly
 /// in every direction, towards 1 the haze throws its light on along the ray (a halo around the
 /// sun). The path tracer has no separate glow term: this *is* the glow.
 pub(crate) fn anisotropy(glow: f32) -> f32 {
-    (glow * ANISOTROPY_PER_GLOW).clamp(0.0, MAX_ANISOTROPY)
+    space3d_spacekit::glow_anisotropy(glow)
 }
 
 /// Two `vec4` for the density noise (`fog2`, `fog3` in `Params`): `fog2` = amount (0 = none),

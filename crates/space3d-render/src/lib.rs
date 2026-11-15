@@ -29,6 +29,7 @@ mod slots;
 mod taa;
 mod target;
 mod viewport;
+mod volumes;
 mod window;
 
 pub use camera::Camera;
@@ -43,3 +44,4 @@ pub use viewport::{
     COLOR_FORMAT, DEPTH_FORMAT, DISPLAY_FORMAT, Export, ExportError, ExportOptions, ExportStatus,
     PLANET_MESH, ViewportRenderer,
 };
+pub use volumes::{DrawVolume, MAX_DRAWN as MAX_DRAWN_VOLUMES};

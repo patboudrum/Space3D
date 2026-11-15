@@ -22,6 +22,7 @@ use crate::mesh::DrawObject;
 use crate::pass::{Pass, depth_codes};
 use crate::postfx::PostFx;
 use crate::target::Target;
+use crate::volumes::DrawVolume;
 use crate::window::Window;
 use space3d_spacekit::{
     AoParams, FogParams, LensParams, PostParams, ShadowParams, WorldParams, taa_jitter,
@@ -98,6 +99,7 @@ struct Settings {
     lights: Vec<DrawLight>,
     lens: LensParams,
     fog: FogParams,
+    volumes: Vec<DrawVolume>,
     shadows: ShadowParams,
     ao: AoParams,
     post: PostParams,
@@ -111,6 +113,7 @@ impl Settings {
         std::mem::swap(&mut self.lights, &mut r.lights);
         std::mem::swap(&mut self.lens, &mut r.lens);
         std::mem::swap(&mut self.fog, &mut r.fog);
+        std::mem::swap(&mut self.volumes, &mut r.volumes);
         std::mem::swap(&mut self.shadows, &mut r.shadows);
         std::mem::swap(&mut self.ao, &mut r.ao);
         std::mem::swap(&mut self.post, &mut r.post);
@@ -201,6 +204,7 @@ impl ViewportRenderer {
             lights: self.lights.clone(),
             lens: self.lens,
             fog: self.fog,
+            volumes: self.volumes.clone(),
             shadows: self.shadows,
             ao: self.ao,
             post,

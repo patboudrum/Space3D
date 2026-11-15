@@ -167,6 +167,7 @@ impl PropertiesPanel {
             let busy = ui.input(|i| i.pointer.any_down()) || ui.ctx().egui_wants_keyboard_input();
             if busy {
                 self.volume_draft = Some((node.id, v));
+                requests.push(EditRequest::PreviewVolume(node.id, v));
             } else {
                 self.volume_draft = None;
                 if v != stored {

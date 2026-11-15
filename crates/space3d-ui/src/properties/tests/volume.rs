@@ -37,6 +37,16 @@ fn sets(requests: &[EditRequest]) -> Vec<VolumeParams> {
         .collect()
 }
 
+fn previews(requests: &[EditRequest]) -> Vec<VolumeParams> {
+    requests
+        .iter()
+        .filter_map(|r| match r {
+            EditRequest::PreviewVolume(_, v) => Some(*v),
+            _ => None,
+        })
+        .collect()
+}
+
 fn volume_of(h: &Harness) -> VolumeParams {
     h.scene.node(h.node).unwrap().volume.unwrap()
 }
@@ -93,6 +103,27 @@ fn dragging_the_density_is_one_step_sent_on_release() {
     );
     h.history.undo(&mut h.scene).unwrap();
     assert_eq!(volume_of(&h), before);
+}
+
+#[test]
+fn dragging_a_setting_shows_it_live_then_records_it_on_release() {
+    let mut h = volume_harness();
+    let at = h.centre("volume-density");
+    let before = volume_of(&h);
+    let mut frames = vec![h.frame(vec![Event::PointerMoved(at)])];
+    assert!(previews(&frames[0]).is_empty(), "nothing to show at rest");
+    frames.push(h.frame(vec![press(at, true)]));
+    for step in [20.0, 45.0, 70.0] {
+        frames.push(h.frame(vec![Event::PointerMoved(at + Vec2::new(step, 0.0))]));
+    }
+    let live: Vec<VolumeParams> = frames.iter().flat_map(|f| previews(f)).collect();
+    assert!(!live.is_empty(), "the drag is previewed");
+    assert!(live.iter().all(|v| v.density > before.density));
+    let last = *live.last().unwrap();
+    frames.push(h.frame(vec![press(at + Vec2::new(70.0, 0.0), false)]));
+    frames.push(h.frame(vec![]));
+    let recorded: Vec<VolumeParams> = frames.iter().flat_map(|f| sets(f)).collect();
+    assert_eq!(recorded, [last], "the step recorded is what was shown");
 }
 
 /// A volume with a noise of the given depth, the rest default.

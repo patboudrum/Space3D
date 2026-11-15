@@ -28,6 +28,7 @@ use crate::shadow::CascadeSet;
 use crate::shadow_pass::{self, Draws, ShadowMaps};
 use crate::slots::{self, ObjectSlots};
 use crate::target::Target;
+use crate::volumes::{DrawVolume, VolumeBuffer};
 use crate::window::Window;
 use space3d_mesh::{FlatMesh, primitives};
 use space3d_spacekit::{
@@ -64,6 +65,8 @@ pub struct ViewportRenderer {
     lights: Vec<DrawLight>,
     lens: LensParams,
     fog: FogParams,
+    volumes: Vec<DrawVolume>,
+    volume_buffer: VolumeBuffer,
     shadows: ShadowParams,
     ao: AoParams,
     post: PostParams,
@@ -98,6 +101,7 @@ impl ViewportRenderer {
                 resource: globals.as_entire_binding(),
             }],
         });
+        let volume_buffer = VolumeBuffer::new(device, &pipelines.volumes_layout);
         let alignment = u64::from(device.limits().min_uniform_buffer_offset_alignment);
         let slot_stride = OBJECT_SIZE.div_ceil(alignment) * alignment;
         let slots = ObjectSlots::new(device, &pipelines, slot_stride, 16);
@@ -124,6 +128,8 @@ impl ViewportRenderer {
             lights: Vec::new(),
             lens: LensParams::default(),
             fog: FogParams::default(),
+            volumes: Vec::new(),
+            volume_buffer,
             shadows: ShadowParams::default(),
             ao: AoParams::default(),
             post: PostParams::default(),
@@ -224,7 +230,9 @@ impl ViewportRenderer {
         let taa = self.post.taa;
         let fog = self.fog.enabled;
         let ao = ao_params.enabled;
-        let post = fog || ao || taa;
+        let volume_records = crate::volumes::records(&self.volumes, camera.eye());
+        let volumes = volume_records.len();
+        let post = fog || ao || taa || volumes > 0;
         let mut post_uniform = self.post_fx.begin(&self.post, target.size);
         // What the screen-space effects and the projection see: the whole image, of which an
         // export tile is a part.
@@ -346,7 +354,7 @@ impl ViewportRenderer {
                 scene_view
             },
             depth: &target.depth_view,
-            // With depth of field, fog, occlusion or TAA the grid comes after them instead, sharp
+            // With depth of field, fog, volumes, occlusion or TAA the grid comes after them instead, sharp
             // and clear.
             grid: !blur && !post && !aov,
             // Emitted light is opaque (black where nothing glows); the rest is transparent there.
@@ -363,6 +371,7 @@ impl ViewportRenderer {
             materials: self.material_buffers.bind_group(),
             depth: &target.depth_bind,
             shadow_maps: &self.shadow_maps.bind,
+            volumes: (&self.volume_buffer.bind, self.volume_buffer.stride),
         };
         if aov {
             if pass == Pass::Ao {
@@ -371,7 +380,12 @@ impl ViewportRenderer {
         } else {
             // Atmospheres are blended, then lens flares added, over the finished image.
             let (atmospheres, stars) = flare::draws(&drawable, stride);
-            let overlays = Overlays { ao, fog };
+            self.volume_buffer.upload(&self.queue, &volume_records);
+            let overlays = Overlays {
+                ao,
+                fog,
+                volumes: volumes as u32,
+            };
             flare::encode(
                 &mut encoder,
                 scene_view,
