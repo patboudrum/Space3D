@@ -400,4 +400,6 @@ mod star_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod volume_tests;
+#[cfg(test)]
 mod world_tests;

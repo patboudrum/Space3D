@@ -650,3 +650,17 @@ image-pass-id = Object IDs
 image-pass-id-hint = Node number + 1 over 24 bits (red = lowest byte); transparent where nothing is drawn. Not anti-aliased: to make masks.
 image-pass-ao = Ambient occlusion
 image-pass-ao-hint = The occlusion alone, sRGB grey (white = unoccluded), even when it is off in the view. Passes are written next to the image: name.depth.png, name.normal.png…
+
+# Volumes of haze (P7.3)
+menu-volumes = Volumes
+volume-shape-sphere = Sphere of haze
+volume-shape-box = Box of haze
+volume-title = Volume of haze
+volume-hint = A pocket of haze, smoke or cloud. Place, scale and rotate it with the gizmo: a stretched sphere is an ellipsoid, a stretched box any block. Drawn by the path tracer only; the viewport shows its outline.
+volume-shape = Shape
+volume-color = Colour
+volume-color-hint = Share of the light the medium scatters, per channel: white scatters everything (cloud), dark mostly absorbs (smoke).
+volume-density = Density
+volume-density-hint = Opacity per scene unit: 0.05 is a faint haze, 1 a dense cloud over one unit.
+volume-glow = Glow
+volume-glow-hint = The medium throws its light forward, towards the viewer when looking against the light (0 = evenly in every direction).

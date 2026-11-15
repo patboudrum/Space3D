@@ -19,6 +19,7 @@ mod planet;
 mod post;
 mod shadows;
 mod star;
+mod volume;
 mod world;
 pub use ao::{AoText, ao};
 pub use fog::{FogText, fog};
@@ -44,6 +45,7 @@ pub use planet::{
 pub use post::{PostText, post};
 pub use shadows::{ShadowText, shadows};
 pub use star::{StarText, star, star_kind_name};
+pub use volume::{VolumeText, volume, volume_shape_name};
 pub use world::{WorldText, world};
 
 /// Label of a workspace tab in the top bar.
@@ -150,6 +152,8 @@ texts! {
     menu_stars => "menu-stars";
     /// Sub-menu of the "Add" menu listing the lights.
     menu_lights => "menu-lights";
+    /// Sub-menu of the "Add" menu listing the volumes of haze.
+    menu_volumes => "menu-volumes";
     /// Context menu entry: sub-menu to add a child node.
     add_child_menu => "add-child-menu";
     /// Viewport toolbar: object selection mode.

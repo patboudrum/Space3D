@@ -51,6 +51,13 @@ pub(crate) enum EditRequest {
         kind: space3d_core::LightKind,
         parent: Option<NodeId>,
     },
+    /// Create a volume of haze of this shape under `parent`, with default settings.
+    AddVolume {
+        shape: space3d_core::VolumeShape,
+        parent: Option<NodeId>,
+    },
+    /// Replace the medium of a volume node (one undo step).
+    SetVolume(NodeId, space3d_core::VolumeParams),
     /// Show these light settings while they are being edited; nothing is recorded.
     PreviewLight(NodeId, space3d_core::LightParams),
     /// Replace the settings of a light (one undo step).
@@ -361,6 +368,14 @@ pub(crate) fn add_menu(ui: &mut Ui, parent: Option<NodeId>, out: &mut Vec<EditRe
         for kind in space3d_core::LightKind::ALL {
             if ui.button(strings::light_kind_name(kind)).clicked() {
                 out.push(EditRequest::AddLight { kind, parent });
+                ui.close();
+            }
+        }
+    });
+    ui.menu_button(strings::menu_volumes(), |ui| {
+        for shape in space3d_core::VolumeShape::ALL {
+            if ui.button(strings::volume_shape_name(shape)).clicked() {
+                out.push(EditRequest::AddVolume { shape, parent });
                 ui.close();
             }
         }

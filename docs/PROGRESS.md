@@ -2,6 +2,14 @@
 
 Une session neuve doit pouvoir reprendre avec `CLAUDE.md` + ce fichier. Ajouter une entrée après chaque phase.
 
+## P7.3 (suite) — Volumes dans l'interface (2026-11-15) — branche `step-7-pathtracer`
+- **Fait** : menu Ajouter → **Volumes** (sphère / boîte de brume, `EditRequest::AddVolume`, groupe à 3 unités au-dessus du sol, échelle 3, sélectionné) ; panneau **Volume** (`properties/volume.rs` : forme, couleur, densité, lueur ; un nœud volume n'affiche que lui) ; `EditRequest::SetVolume` (une étape d'annulation, brouillon envoyé au relâchement) ; **contour** dans le viewport (`viewport/volume_outlines.rs` : cercles / arêtes de la forme unité × matrice monde, cliquable) ; textes FR + EN. ADR-0082.
+- **Vérifié (Linux)** : 13 tests (`properties/tests/volume.rs`, `shell/volume_tests.rs`, `viewport/volume_outlines.rs`). **Mutations** : choix de forme non validé, forme ignorée à la création, matrice monde ignorée, validation à chaque image : chacune fait échouer un test. `./scripts/check.sh` OK (fmt, clippy, tests, build, deny ; aucune dépendance ajoutée). L'application démarre et tourne 25 s sans plantage.
+- **Non vérifié** : Windows/CI ; **aucune capture** du panneau ni du contour (l'interface n'a pas pu être pilotée ici) : à regarder à la main (Ajouter → Volumes) ; le traceur n'est pas alimenté depuis la scène (P7.7), donc le milieu lui-même n'est visible nulle part ; positions des entrées de la liste de formes testées par simulation seulement.
+- **Choix** : pas d'aperçu en direct (rien à montrer avant P7.7), le contour ne dépend pas des réglages du milieu.
+- **Suite** : reste de P7.3 au ROADMAP (bruit de densité / dégradé de bord dans les volumes, bruit de la brume dans le viewport) ou **P7.6** — repli CPU (rayon) / GPU faible. Attendre le « go ».
+- **Reprendre** : `cd /data/Devel/PROJETS_VIBE/Space3D && git switch step-7-pathtracer && ./scripts/check.sh && cargo test -p space3d-ui volume`.
+
 ## P7.3 (suite) — Volumes dans le modèle et le projet (2026-11-15) — branche `step-7-pathtracer`
 - **Fait** : `VolumeParams` / `VolumeShape` / `VolumeError` (`spacekit/src/volume.rs` ; la forme déménage du traceur, ré-exportée) ; `Node::volume` (nœud **groupe**, jamais lumière aussi), `AddNode::with_volume`, `Scene::volumes()`, `SetVolume` (une étape d'annulation, clé `scene.set_volume` FR / EN) ; projet **v20** (`VolumeDoc`, migration v19 → v20 sans changement) ; `PtVolume::from_params`. ADR-0081.
 - **Vérifié (Linux)** : `core/tests/volume.rs` (7 tests : annulation, refus sans trace, groupe seulement, aller-retour + texte stable, fichier partiel / invalide, fichier v19) ; tests unitaires spacekit (3) et traceur (+1). **Mutations** : validation de `SetVolume` retirée, exclusion lumière + volume retirée : chacune fait échouer un test. `./scripts/check.sh` OK (fmt, clippy, tests, build, deny ; aucune dépendance ajoutée).

@@ -33,6 +33,7 @@ mod planet;
 mod post;
 mod shadows;
 mod star;
+mod volume;
 mod world;
 
 /// State of the panel between frames.
@@ -56,6 +57,8 @@ pub(crate) struct PropertiesPanel {
     star_draft: Option<(NodeId, space3d_core::StarParams)>,
     /// Light being edited by a drag or typing, not yet recorded.
     light_draft: Option<(NodeId, space3d_core::LightParams)>,
+    /// Volume of haze being edited by a drag or typing, not yet recorded.
+    volume_draft: Option<(NodeId, space3d_core::VolumeParams)>,
     /// Lens being edited by a drag or typing, not yet recorded.
     lens_draft: Option<space3d_core::LensParams>,
     /// Fog being edited by a drag or typing, not yet recorded.
@@ -125,6 +128,19 @@ impl PropertiesPanel {
             return;
         }
         self.light_draft = None;
+        if node.volume.is_some() {
+            // A volume has no mesh either: its medium is all there is to set.
+            self.draft = None;
+            self.gen_draft = None;
+            self.flush_material(scene, requests);
+            ScrollArea::vertical().show(ui, |ui| {
+                ui.label(RichText::new(&node.name).strong().size(15.0));
+                ui.add_space(6.0);
+                self.volume(ui, node, requests);
+            });
+            return;
+        }
+        self.volume_draft = None;
         if node.base_shared_mesh().is_none() {
             self.draft = None;
             self.gen_draft = None;

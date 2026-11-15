@@ -650,3 +650,17 @@ image-pass-id = Identifiants d'objets
 image-pass-id-hint = Numéro du nœud + 1 sur 24 bits (rouge = octet de poids faible) ; transparent là où rien n'est dessiné. Sans anticrénelage : pour fabriquer des masques.
 image-pass-ao = Occlusion ambiante
 image-pass-ao-hint = L'occlusion seule, gris sRVB (blanc = non occulté), même si elle est désactivée dans la vue. Les passes sont écrites à côté de l'image : nom.depth.png, nom.normal.png…
+
+# Volumes of haze (P7.3)
+menu-volumes = Volumes
+volume-shape-sphere = Sphère de brume
+volume-shape-box = Boîte de brume
+volume-title = Volume de brume
+volume-hint = Une poche de brume, de fumée ou de nuage. Placez-la, mettez-la à l'échelle et tournez-la avec le manipulateur : une sphère étirée est un ellipsoïde, une boîte étirée un bloc quelconque. Dessinée par le traceur de chemins seulement ; la vue 3D en montre le contour.
+volume-shape = Forme
+volume-color = Couleur
+volume-color-hint = Part de la lumière que le milieu diffuse, par canal : blanc diffuse tout (nuage), sombre absorbe surtout (fumée).
+volume-density = Densité
+volume-density-hint = Opacité par unité de scène : 0,05 est une brume légère, 1 un nuage dense sur une unité.
+volume-glow = Lueur
+volume-glow-hint = Le milieu renvoie sa lumière vers l'avant, vers l'observateur quand il regarde face à la lumière (0 = uniformément dans toutes les directions).

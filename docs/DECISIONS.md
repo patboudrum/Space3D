@@ -1685,3 +1685,21 @@ Les volumes locaux de brume (ADR-0078) n'existaient que dans `PtScene::volumes` 
 - **Vérifié (Linux)** : `core/tests/volume.rs` (7 tests : nœud, annulation / rétablissement, refus sans trace, groupe seulement, aller-retour des deux formes + stabilité du texte, fichier partiel / invalide, fichier v19) ; tests unitaires de `VolumeParams` et de `PtVolume::from_params`. **Mutations** : validation de `SetVolume` retirée, exclusion lumière + volume retirée : chacune fait échouer un test.
 - **Non vérifié** : Windows/CI ; aucun panneau, aucune création depuis l'interface, aucun contour dans le viewport (phase suivante) ; le traceur n'est pas encore alimenté depuis la scène.
 - **Reste** : panneau « Volume » + entrée de création + contour dans le viewport ; bruit de densité et dégradé de bord dans les volumes ; bruit de la brume dans le viewport.
+
+## ADR-0082 — Volumes dans l'interface : panneau, création, contour cliquable, sans aperçu en direct (suite de P7.3, complète ADR-0081)
+- **Date** : 2026-11-15
+- **Statut** : Accepté (aucune dépendance ajoutée ; format de projet inchangé)
+
+### Contexte
+Le modèle et le projet connaissaient les volumes de brume (ADR-0081) mais l'interface ne permettait ni d'en créer, ni de les régler, ni de les voir.
+
+### Décision
+- **Création** : sous-menu « Volumes » du menu Ajouter (une entrée par forme), `EditRequest::AddVolume { shape, parent }` ; le nœud est un groupe nommé d'après la forme, au niveau racine à 3 unités au-dessus du sol et d'échelle 3 (une poche visible tout de suite), à l'origine de son parent sinon. Sélectionné après création, une étape d'annulation.
+- **Panneau « Volume »** (`properties/volume.rs`) : forme (liste), couleur, densité, lueur ; un nœud volume n'affiche que ce panneau (comme une lumière, sans outils de maillage). Une valeur glissée ou tapée reste dans un brouillon et part en **un seul** `EditRequest::SetVolume` au relâchement ; le choix de forme est discret (une sélection, une étape).
+- **Pas d'aperçu en direct** (contrairement à la lumière / la brume) : seul le traceur dessine le milieu et il n'est pas branché sur l'application (P7.7) ; l'aperçu n'aurait rien à montrer. À ajouter avec P7.7 si le rendu progressif le permet.
+- **Contour dans le viewport** (`viewport/volume_outlines.rs`) : forme unité (3 cercles de 48 segments / 12 arêtes) passée par la matrice monde du nœud (donc suit le manipulateur, l'échelle et le parent), teinte de la couleur du milieu, accent si sélectionné. **Cliquer le contour sélectionne le volume** (distance point-segment ≤ 6 points), après les lumières et avant les maillages (un volume n'a pas de maillage à toucher).
+
+### Conséquences
+- **Vérifié (Linux)** : 13 tests (`properties/tests/volume.rs`, `shell/volume_tests.rs`, `viewport/volume_outlines.rs`). **Mutations** : choix de forme non validé, forme ignorée à la création, matrice monde ignorée, validation à chaque image : chacune fait échouer un test.
+- **Non vérifié** : Windows/CI ; GPU réel (le contour est du dessin egui, indépendant du GPU) ; le traceur n'est pas alimenté depuis la scène.
+- **Reste** : bruit de densité et dégradé de bord dans les volumes ; bruit de la brume dans le viewport ; aperçu en direct avec P7.7.

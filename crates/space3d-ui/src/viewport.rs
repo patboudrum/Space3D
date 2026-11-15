@@ -17,6 +17,7 @@ mod gizmo;
 mod gizmo_drive;
 mod light_markers;
 mod view;
+mod volume_outlines;
 
 pub use gizmo::GizmoMode;
 pub use view::ViewportView;
@@ -131,6 +132,16 @@ impl ViewportPanel {
                 ctx.selection,
             );
         }
+        if let Some(v) = ctx.view {
+            volume_outlines::draw(
+                ui.painter(),
+                &v,
+                rect,
+                ctx.scene,
+                ctx.preview,
+                ctx.selection,
+            );
+        }
         if hovered_axis.is_some() || self.drag.is_some() {
             ui.set_cursor_icon(egui::CursorIcon::Grab);
         }
@@ -212,6 +223,11 @@ impl ViewportPanel {
         // A light's marker wins over what is behind it: lights have no mesh to click.
         if let Some(light) = light_markers::pick(ctx.scene, ctx.preview, &view, rect, pos) {
             out.push(EditRequest::Select(Some(light)));
+            return;
+        }
+        // So does a volume's outline: it has no mesh either.
+        if let Some(volume) = volume_outlines::pick(ctx.scene, ctx.preview, &view, rect, pos) {
+            out.push(EditRequest::Select(Some(volume)));
             return;
         }
         match pick(ctx.scene, view.ray(pos, rect)) {

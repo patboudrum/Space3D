@@ -129,6 +129,8 @@ impl Shell {
                 result
             }
             request @ (EditRequest::AddLight { .. }
+            | EditRequest::AddVolume { .. }
+            | EditRequest::SetVolume(..)
             | EditRequest::PreviewLight(..)
             | EditRequest::SetLight(..)
             | EditRequest::PreviewLens(..)

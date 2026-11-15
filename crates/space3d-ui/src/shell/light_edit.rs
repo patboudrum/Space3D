@@ -1,9 +1,9 @@
-//! Applying the light, lens, fog, shadow and ambient occlusion requests of the editor.
+//! Applying the light, volume, lens, fog, shadow and ambient occlusion requests of the editor.
 
 use glam::DVec3;
 use space3d_core::{
     AddNode, LightKind, LightParams, NodeKind, SceneError, SetAo, SetFog, SetLens, SetLight,
-    SetPost, SetShadows, Transform,
+    SetPost, SetShadows, SetVolume, Transform, VolumeParams,
 };
 
 use super::Shell;
@@ -28,6 +28,25 @@ impl Shell {
                     self.face = None;
                 }
                 result
+            }
+            EditRequest::AddVolume { shape, parent } => {
+                let id = scene.allocate_id();
+                let command = AddNode::new(id, strings::volume_shape_name(shape), NodeKind::Group)
+                    .under(parent)
+                    .with_volume(VolumeParams {
+                        shape,
+                        ..VolumeParams::default()
+                    })
+                    .with_transform(volume_transform(parent.is_none()));
+                let result = self.history.execute(scene, command);
+                if result.is_ok() {
+                    self.selection = Some(id);
+                    self.face = None;
+                }
+                result
+            }
+            EditRequest::SetVolume(node, volume) => {
+                self.history.execute(scene, SetVolume::new(node, volume))
             }
             EditRequest::PreviewLight(node, light) => {
                 self.light_preview = Some((node, light));
@@ -96,6 +115,19 @@ fn light_transform(kind: LightKind, at_top_level: bool) -> Transform {
     Transform {
         translation: DVec3::new(2.0, height, 3.0),
         rotation: glam::DQuat::from_euler(glam::EulerRot::YXZ, 0.5, pitch, 0.0),
+        ..Transform::IDENTITY
+    }
+}
+
+/// Where a new volume starts: a few units above the ground at the top level, 3 units in radius
+/// (a unit shape scaled), so that it holds a visible amount of haze.
+fn volume_transform(at_top_level: bool) -> Transform {
+    if !at_top_level {
+        return Transform::IDENTITY;
+    }
+    Transform {
+        translation: DVec3::new(0.0, 3.0, 0.0),
+        scale: DVec3::splat(3.0),
         ..Transform::IDENTITY
     }
 }

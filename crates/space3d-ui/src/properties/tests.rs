@@ -22,6 +22,7 @@ mod planet;
 mod post;
 mod shadows;
 mod star;
+mod volume;
 mod world;
 
 struct Harness {
@@ -160,6 +161,13 @@ impl Harness {
                 EditRequest::SetLight(node, light) => self
                     .history
                     .execute(&mut self.scene, space3d_core::SetLight::new(*node, *light))
+                    .unwrap(),
+                EditRequest::SetVolume(node, volume) => self
+                    .history
+                    .execute(
+                        &mut self.scene,
+                        space3d_core::SetVolume::new(*node, *volume),
+                    )
                     .unwrap(),
                 EditRequest::SetLens(lens) => self
                     .history

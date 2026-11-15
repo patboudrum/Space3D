@@ -1,0 +1,185 @@
+//! The Volume section of the Properties panel, driven by simulated clicks and drags.
+
+use space3d_core::{SetVolume, VolumeParams, VolumeShape};
+
+use super::*;
+
+/// A harness whose only node is a volume of haze.
+fn volume_harness() -> Harness {
+    space3d_i18n::set_language(Language::En);
+    let mut scene = Scene::new();
+    let mut history = History::default();
+    let node = scene.allocate_id();
+    let add = AddNode::new(node, "Haze", NodeKind::Group).with_volume(VolumeParams::default());
+    history.execute(&mut scene, add).unwrap();
+    Harness {
+        egui: egui::Context::default(),
+        panel: PropertiesPanel::default(),
+        scene,
+        history,
+        node,
+        face: None,
+        selected: true,
+    }
+}
+
+fn has(h: &Harness, name: &str) -> bool {
+    h.panel.marks.iter().any(|(n, _)| n == name)
+}
+
+fn sets(requests: &[EditRequest]) -> Vec<VolumeParams> {
+    requests
+        .iter()
+        .filter_map(|r| match r {
+            EditRequest::SetVolume(_, v) => Some(*v),
+            _ => None,
+        })
+        .collect()
+}
+
+fn volume_of(h: &Harness) -> VolumeParams {
+    h.scene.node(h.node).unwrap().volume.unwrap()
+}
+
+#[test]
+fn a_volume_shows_its_medium_in_both_languages_and_no_mesh_tools() {
+    for language in Language::ALL {
+        let mut h = volume_harness();
+        space3d_i18n::set_language(language);
+        for _ in 0..3 {
+            assert!(h.frame(vec![]).is_empty(), "{language:?}");
+        }
+        for name in [
+            "volume-shape",
+            "volume-color",
+            "volume-density",
+            "volume-glow",
+        ] {
+            assert!(has(&h, name), "{language:?}: {name}");
+        }
+        assert!(!has(&h, "world-header") && !has(&h, "add"), "no mesh tools");
+        assert!(!has(&h, "light-kind"), "not a light");
+    }
+}
+
+#[test]
+fn dragging_the_density_is_one_step_sent_on_release() {
+    let mut h = volume_harness();
+    let at = h.centre("volume-density");
+    let before = volume_of(&h);
+    let mut frames = vec![h.frame(vec![Event::PointerMoved(at)])];
+    frames.push(h.frame(vec![press(at, true)]));
+    for step in [20.0, 45.0, 70.0] {
+        frames.push(h.frame(vec![Event::PointerMoved(at + Vec2::new(step, 0.0))]));
+    }
+    assert!(
+        frames.iter().all(|f| sets(f).is_empty()),
+        "nothing recorded while the button is down"
+    );
+    frames.push(h.frame(vec![press(at + Vec2::new(70.0, 0.0), false)]));
+    frames.push(h.frame(vec![]));
+    let recorded: Vec<VolumeParams> = frames.iter().flat_map(|f| sets(f)).collect();
+    assert_eq!(recorded.len(), 1, "one drag, one undo step: {recorded:?}");
+    assert!(recorded[0].density > before.density);
+    assert_eq!(
+        VolumeParams {
+            density: before.density,
+            ..recorded[0]
+        },
+        before,
+        "only the dragged setting changed"
+    );
+    h.history.undo(&mut h.scene).unwrap();
+    assert_eq!(volume_of(&h), before);
+}
+
+#[test]
+fn releasing_a_field_without_changing_it_sends_nothing() {
+    let mut h = volume_harness();
+    let at = h.centre("volume-glow");
+    let mut all = h.frame(vec![Event::PointerMoved(at)]);
+    all.extend(h.frame(vec![press(at, true)]));
+    all.extend(h.frame(vec![press(at, false)]));
+    all.extend(h.frame(vec![]));
+    assert!(
+        all.iter().all(|r| !matches!(r, EditRequest::SetVolume(..))),
+        "{all:?}"
+    );
+}
+
+#[test]
+fn picking_another_shape_is_one_step_that_keeps_the_rest() {
+    let mut h = volume_harness();
+    let at = h.centre("volume-shape");
+    let mut all = h.click(at);
+    all.extend(h.frame(vec![]));
+    // The list is open: the box entry is below the combo box.
+    let entry = at + Vec2::new(0.0, 40.0);
+    all.extend(h.click(entry));
+    all.extend(h.frame(vec![]));
+    let recorded = sets(&all);
+    assert_eq!(recorded.len(), 1, "{all:?}");
+    assert_eq!(
+        recorded[0],
+        VolumeParams {
+            shape: VolumeShape::Box,
+            ..VolumeParams::default()
+        }
+    );
+    assert_eq!(volume_of(&h).shape, VolumeShape::Box);
+}
+
+#[test]
+fn a_change_made_elsewhere_shows_in_the_fields() {
+    let mut h = volume_harness();
+    let thick = VolumeParams {
+        density: 2.5,
+        ..VolumeParams::default()
+    };
+    h.history
+        .execute(&mut h.scene, SetVolume::new(h.node, thick))
+        .unwrap();
+    for _ in 0..3 {
+        h.frame(vec![]);
+    }
+    // Nothing is sent back: the panel only displays the scene.
+    assert!(h.frame(vec![]).is_empty());
+    assert_eq!(volume_of(&h), thick);
+}
+
+#[test]
+fn every_volume_text_exists_in_both_languages() {
+    use crate::strings::{VolumeText as T, volume, volume_shape_name};
+    let all = [
+        T::Title,
+        T::Hint,
+        T::Shape,
+        T::Color,
+        T::ColorHint,
+        T::Density,
+        T::DensityHint,
+        T::Glow,
+        T::GlowHint,
+    ];
+    for language in Language::ALL {
+        space3d_i18n::set_language(language);
+        for text in all {
+            let shown = volume(text);
+            assert!(
+                !shown.is_empty() && !shown.starts_with("volume-"),
+                "{language:?} {text:?}: {shown}"
+            );
+        }
+        for shape in VolumeShape::ALL {
+            assert!(
+                !volume_shape_name(shape).starts_with("volume-"),
+                "{language:?} {shape:?}"
+            );
+        }
+        assert!(!crate::strings::menu_volumes().starts_with("menu-"));
+        assert_ne!(
+            crate::strings::command_label("scene.set_volume"),
+            crate::strings::command_label("nothing")
+        );
+    }
+}
