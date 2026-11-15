@@ -1505,3 +1505,22 @@ Implémenté puis retiré : profondeur de nœud dans le dernier mot des 64 octet
 ### Décision
 Pas de scission : l'arbre d'ADR-0070 (un rayon par sommet) reste. Le bruit des scènes d'émissifs se réduit en ajoutant des échantillons ; une scission ne vaudrait que si des rayons d'ombre pouvaient être partagés (visibilité groupée), ce que le traceur n'a pas. À reprendre seulement si une scène réelle (ville) montre un bruit dominé par le choix du sommet de l'arbre, mesure à l'appui.
 - Gardé de l'exploration : `tests/lighttree.rs::a_swarm_around_the_point_is_unbiased_and_not_too_noisy` (essaim autour du point : somme fermée ±5 %, bruit à 16 échantillons 0,158 < 0,18 ; la suppression des bornes de cosinus de `node_importance` le fait monter à 0,196).
+
+## ADR-0073 — Étoiles du ciel dans les reflets nets (suite de P7.2, complète ADR-0056)
+- **Date** : 2026-11-15
+- **Statut** : Accepté (aucune dépendance ajoutée ; format de projet inchangé)
+
+### Contexte
+ADR-0056 ne montrait les étoiles qu'aux rayons primaires (`lighting` = « le rayon a rebondi ») : un miroir réfléchissant un ciel étoilé le montrait vide.
+
+### Décision
+- **Étoiles séparées du ciel** : `star_field(dir)` (les deux couches) sort d'`env_radiance`, qui ne rend plus que le fond et la nébuleuse (`pathtrace_env.wgsl`). L'échantillonnage de l'environnement (`direct_env`) ne les a jamais vues : inchangé.
+- **Chemin « miroir »** : `radiance` tient `mirror` (vrai à la caméra). Un rebond le garde seulement s'il vient d'un lobe spéculaire (base ou vernis) d'alpha ≤ `STAR_ALPHA` (0,08), nouveau champ `Bounce::sharp` ; un rebond diffus, un lobe plus large ou une diffusion dans le brouillard l'éteignent pour le reste du chemin. Un rayon qui s'échappe avec `mirror` ajoute `star_field(d)` **en plein, sans poids MIS** (les étoiles ne sont pas échantillonnées comme lumière, il n'y a pas de stratégie concurrente) ; le fond garde son poids.
+- **Pourquoi pas pour les lobes larges** : une source ponctuelle de brillance 4 vue par un lobe large n'est touchée qu'à de rares échantillons : le résultat est juste en moyenne mais ne donne que des points aberrants. Seuil à 0,08 (rugosité ≈ 0,28), sans mesure de coût ; au-delà l'énergie des étoiles est perdue (déjà le cas avant, négligeable).
+- **Taille** : l'empreinte reste celle d'un pixel de la caméra (≈ 2 pixels de large), comme pour une vue directe : un miroir plan montre exactement le champ d'étoiles ; un miroir courbe ne grossit / rapetisse pas l'étoile (pas de différentielles de rayon). Ce qui passe devant (corps, maillage, halo, brouillard) la cache comme avant : `through` s'applique.
+- **Hors périmètre** : réfraction (le traceur n'en a pas), éclat de lentille, étoiles comme lumière.
+
+### Conséquences
+- **Vérifié** (`tests/stars.rs`, `llvmpipe`) : un miroir de métal blanc (rugosité 0,05) incliné à 45° renvoie la même étoile : flux sur l'image entière entre 0,65 et 1,02 de la vue directe (le lobe GGX à alpha 0,0025 en laisse ≈ 0,75 dans ± 0,5°, queues longues) et même teinte (±3 %) ; miroir de rugosité 1 = image noire exacte ; une boule noire sur le trajet du reflet l'éteint (< 2 %, restent les autres étoiles lointaines des queues). Les 6 tests précédents inchangés (dont « un sol sous un ciel d'étoiles reste noir »).
+- **Mutations** : `sharp` ignoré (3 échecs), les rebonds n'ont jamais d'étoiles (2). Le poids MIS appliqué aux étoiles n'est **pas** attrapé : sur un rebond net `prev_pb` ≫ `env_pdf`, le poids vaut ≈ 1.
+- Coût : deux couches de hachage par rayon qui s'échappe sur un chemin « miroir » (jamais sur un chemin diffus).

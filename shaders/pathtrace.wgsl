@@ -305,12 +305,17 @@ fn coat_fresnel(s: Surface, vdh: f32) -> f32 {
 struct Bounce {
     dir: vec3<f32>,
     weight: vec3<f32>, // BRDF * cosine / pdf, including the lobe choice; zero = absorbed
+    sharp: bool,       // a specular lobe narrow enough to show the sky's stars (a reflection)
 }
+
+// Widest GGX alpha whose reflection still shows the stars: a point source seen through a
+// broader lobe is hit so rarely that it would only add fireflies.
+const STAR_ALPHA: f32 = 0.08;
 
 // Picks the Lambert, the GGX or the clear-coat lobe and samples it.
 fn bounce(s: Surface, n: vec3<f32>, v: vec3<f32>) -> Bounce {
     if luma(s.spec_albedo) + luma(s.diffuse) + luma(s.ms_albedo) + s.c_albedo <= 1e-6 {
-        return Bounce(n, vec3<f32>(0.0));
+        return Bounce(n, vec3<f32>(0.0), false);
     }
     let picks = lobe_prob(s);
     let p_spec = picks.x;
@@ -324,7 +329,7 @@ fn bounce(s: Surface, n: vec3<f32>, v: vec3<f32>) -> Bounce {
         let phi = 2.0 * PI * rnd();
         let local = vec3<f32>(r * cos(phi), r * sin(phi), sqrt(max(1.0 - r * r, 0.0)));
         let multiple = s.ms * (1.0 - lobe_albedo(local.z, s.roughness));
-        return Bounce(tbn * local, (s.diffuse + multiple) / (1.0 - p_spec - p_coat));
+        return Bounce(tbn * local, (s.diffuse + multiple) / (1.0 - p_spec - p_coat), false);
     }
     // Visible-normal sampling of GGX (Heitz 2018), for the coat's lobe or the base's.
     let coated = r_lobe < p_coat;
@@ -349,16 +354,16 @@ fn bounce(s: Surface, n: vec3<f32>, v: vec3<f32>) -> Bounce {
     let ndl = dot(n, l);
     let ndv = max(dot(n, v), 1e-3);
     if ndl <= 0.0 {
-        return Bounce(n, vec3<f32>(0.0));
+        return Bounce(n, vec3<f32>(0.0), false);
     }
     let vdh = max(dot(v, h), 0.0);
     let lv = lambda_smith(ndv, alpha);
     let ll = lambda_smith(ndl, alpha);
     let g = (1.0 + lv) / (1.0 + lv + ll); // G2 / G1
     if coated {
-        return Bounce(l, vec3<f32>(coat_fresnel(s, vdh) * g / p_coat));
+        return Bounce(l, vec3<f32>(coat_fresnel(s, vdh) * g / p_coat), alpha <= STAR_ALPHA);
     }
-    return Bounce(l, fresnel(s.f0, vdh) * (s.under * g / p_spec));
+    return Bounce(l, fresnel(s.f0, vdh) * (s.under * g / p_spec), alpha <= STAR_ALPHA);
 }
 
 // Ends dim paths and, from the fourth bounce on, thins the others out by Russian roulette
@@ -392,6 +397,8 @@ fn radiance(o_in: vec3<f32>, d_in: vec3<f32>) -> vec3<f32> {
     var prev_sky = Sky(false, vec3<f32>(0.0, 1.0, 0.0));
     // Length of the path so far: how wide a pixel's cone has grown (for the patterns' filtering).
     var travel = 0.0;
+    // Every bounce so far was a sharp reflection (or there was none): the stars show.
+    var mirror = true;
     let pixel = 2.0 * p.up.w / f32(p.image.y);
     for (var depth = 0u; depth <= p.limits.x; depth = depth + 1u) {
         let hit = trace(o, d, 1e30, false);
@@ -422,6 +429,7 @@ fn radiance(o_in: vec3<f32>, d_in: vec3<f32>) -> vec3<f32> {
                 prev_pb = hg(dot(bent, d));
                 prev_n = vec3<f32>(0.0);
                 prev_sky.on = false;
+                mirror = false;
                 d = bent;
                 o = x;
                 continue;
@@ -442,9 +450,12 @@ fn radiance(o_in: vec3<f32>, d_in: vec3<f32>) -> vec3<f32> {
                 let pl = env_pdf(d);
                 w = prev_pb * prev_pb / (prev_pb * prev_pb + pl * pl);
             }
+            // The stars are not sampled as light: they count in full, and only when the camera
+            // sees them directly or through mirrors.
+            let stars = select(vec3<f32>(0.0), star_field(d), mirror);
             let sky = env_radiance(d, depth > 0u);
-            record_features(sky, vec3<f32>(0.0));
-            sum = sum + through * sky * w;
+            record_features(sky + stars, vec3<f32>(0.0));
+            sum = sum + through * (sky * w + stars);
             break;
         }
         let x = o + d * hit.t;
@@ -541,6 +552,7 @@ fn radiance(o_in: vec3<f32>, d_in: vec3<f32>) -> vec3<f32> {
             break;
         }
         through = through * b.weight;
+        mirror = mirror && b.sharp;
         if !survives(depth, &through) {
             break;
         }

@@ -2,6 +2,13 @@
 
 Une session neuve doit pouvoir reprendre avec `CLAUDE.md` + ce fichier. Ajouter une entrée après chaque phase.
 
+## P7.2 (suite) — Étoiles du ciel dans les reflets (2026-11-15) — branche `step-7-pathtracer`
+- **Fait** : `star_field` sorti d'`env_radiance` (`shaders/pathtrace_env.wgsl`) ; `Bounce::sharp` (lobe spéculaire / vernis d'alpha ≤ `STAR_ALPHA` = 0,08) et drapeau `mirror` dans `radiance` (`shaders/pathtrace.wgsl`) : un rayon qui s'échappe sur un chemin n'ayant connu que des reflets nets ajoute les étoiles en plein (sans MIS). Diffus, lobes larges et diffusion dans le brouillard l'éteignent. ADR-0073.
+- **Vérifié (Linux)** : `tests/stars.rs` (+2 tests `llvmpipe`, 8 au total) : miroir de métal blanc à 45° = même étoile (flux image entière 0,65–1,02 de la vue directe, teinte ±3 %), miroir rugueux = noir exact, boule noire sur le reflet l'éteint. **Mutations** : `sharp` ignoré (3 échecs), rebonds sans étoiles (2) ; le poids MIS sur les étoiles n'est pas attrapé (≈ 1 sur un rebond net, sans conséquence). `./scripts/check.sh` OK (fmt, clippy, **1090 tests**, build, deny ; aucune dépendance ajoutée).
+- **Non vérifié** : Windows/CI ; **GPU réel** (RADV), seul `llvmpipe` a tourné ; miroir courbe (la taille de l'étoile reste celle d'un pixel caméra) ; reflet dans les lobes de rugosité 0,2–0,28 (bruit non mesuré) ; l'application n'utilise pas le traceur (non relancée).
+- **Suite** : **P7.6** — repli CPU (rayon) / GPU faible. Restes de P7.2 au ROADMAP : planètes émissives du `spacekit` comme sources, > 64 lampes. Attendre le « go ».
+- **Reprendre** : `cd /data/Devel/PROJETS_VIBE/Space3D && git switch step-7-pathtracer && ./scripts/check.sh && cargo test -p space3d-pathtracer --test stars`.
+
 ## P7.2 (suite) — « Tree splitting » : essayé, non retenu (2026-11-15) — branche `step-7-pathtracer`
 - **Fait** : descente dans les deux enfants implémentée (profondeur dans les nœuds, `splits`, pile, `tree_pick` cohérent) puis **retirée** : à coût égal en rayons d'ombre, le bruit est le même que sans scission (profondeur 2 à 16 éch. ≈ sans scission à 64 éch. : 0,0995 vs 0,101 ; essaim 3D : 0,074 vs 0,079). ADR-0072 (mesures complètes). Gardé : `tests/lighttree.rs::a_swarm_around_the_point_is_unbiased_and_not_too_noisy` (essaim autour du point, somme fermée ±5 %, bruit < 0,18 ; la borne de cosinus retirée donne 0,196).
 - **Vérifié (Linux)** : `tests/lighttree.rs` (4 tests `llvmpipe`) ; le comparatif ci-dessus. `./scripts/check.sh` : voir le commit.

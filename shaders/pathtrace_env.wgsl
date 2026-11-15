@@ -80,16 +80,22 @@ fn star_layer(dir: vec3<f32>, scale: f32, salt: i32, size: f32) -> vec3<f32> {
     return tint * brightness * exp(-d * d);
 }
 
-// Radiance of the sky along `dir`. The camera sees the nebula as it looks and the stars; what
-// the nebula lights the scene with is scaled by the world's light intensity, the stars light
-// nothing (they are too faint and too small to matter, and sampling them would be all noise).
+// The stars along `dir` (both layers). They are never sampled as light: they are too faint
+// and too small to matter, and sampling them would be all noise. `radiance` adds them where
+// the camera sees the sky directly or in a sharp reflection.
+fn star_field(dir: vec3<f32>) -> vec3<f32> {
+    if p.pal0.w > 0.0 && p.pal1.w > 0.0 {
+        return star_layer(dir, 70.0, 0, 0.9) + star_layer(dir, 24.0, 1, 1.3);
+    }
+    return vec3<f32>(0.0);
+}
+
+// Radiance of the sky along `dir`, without the stars: the nebula as it looks, scaled by the
+// world's light intensity when it is what lights the scene.
 fn env_radiance(dir: vec3<f32>, lighting: bool) -> vec3<f32> {
     var c = p.sky.rgb;
     if p.env1.x > 0.0 {
         c += nebula(dir) * select(1.0, p.env0.w, lighting);
-    }
-    if !lighting && p.pal0.w > 0.0 && p.pal1.w > 0.0 {
-        c += star_layer(dir, 70.0, 0, 0.9) + star_layer(dir, 24.0, 1, 1.3);
     }
     return c;
 }

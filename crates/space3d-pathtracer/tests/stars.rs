@@ -5,7 +5,7 @@ mod common;
 
 use common::*;
 use glam::{DMat4, DVec3};
-use space3d_pathtracer::{PtCamera, PtObject, PtPlanet, PtScene};
+use space3d_pathtracer::{PtCamera, PtMaterial, PtObject, PtPlanet, PtScene};
 use space3d_spacekit::{LightKind, PlanetKind, PlanetParams, WorldParams};
 
 const SIZE_LAYER_0: f32 = 0.9;
@@ -265,6 +265,87 @@ fn a_planet_hides_the_stars_behind_it() {
     let covered = render(&gpu, &scene, &camera, &options(48, 36, 4));
     // A black ball a few degrees wide covers the whole field: nothing is left.
     assert!(covered.iter().all(|p| p[..3] == [0.0; 3]));
+}
+
+/// A mirror (a plane turned to face the camera, 3 away) that shows the sky in the direction
+/// `star` to a camera looking along -Z.
+fn mirror_scene(world: WorldParams, star: DVec3, roughness: f32) -> PtScene {
+    let look = DVec3::NEG_Z;
+    let normal = (star - look).normalize();
+    let turn = DMat4::from_rotation_translation(
+        glam::DQuat::from_rotation_arc(DVec3::Y, normal),
+        look * 3.0,
+    );
+    PtScene {
+        objects: vec![PtObject::new(plane(20.0), turn, 1)],
+        materials: vec![PtMaterial {
+            base_color: [1.0; 3],
+            metallic: 1.0,
+            roughness,
+            ..PtMaterial::DEFAULT
+        }],
+        ..sky_scene(world)
+    }
+}
+
+#[test]
+fn a_mirror_shows_the_stars_it_reflects() {
+    let Some(gpu) = device() else { return };
+    let world = starry(1, 0.35, 1.0);
+    let star = lone_star(&world);
+    let camera = PtCamera::look_at(DVec3::ZERO, DVec3::NEG_Z, DVec3::Y, FOV.to_radians());
+    let scene = mirror_scene(world, star.dir, 0.0);
+    let image = render(&gpu, &scene, &camera, &options(48, 36, 64));
+    // The whole picture: even a mirror-smooth metal (roughness 0.05, alpha 0.0025) blurs the
+    // star by a fraction of a degree, and the GGX tails are long.
+    let mut sum = [0.0f64; 3];
+    for p in &image {
+        (0..3).for_each(|k| sum[k] += f64::from(p[k]));
+    }
+    // The star's flux seen directly (as in `a_star_has_the_flux_of_the_viewports_glow`) and
+    // the share of it that a lobe of alpha 0.0025 leaves inside a +-0.5 degree picture
+    // (GGX: t^2 / (a^2 + t^2) with t the half-vector angle, about 0.75).
+    let power = f64::from(star.power);
+    let peak = (0.15 + 4.0 * power * power * power) * f64::from(world.star_brightness);
+    let r = 2.0 * f64::from(SIZE_LAYER_0);
+    for k in 0..3 {
+        let direct = peak * f64::from(star.tint[k]) * std::f64::consts::PI * r * r;
+        let share = sum[k] / direct;
+        assert!((0.65..1.02).contains(&share), "channel {k}: {share}");
+        // Same colour as the star itself.
+        let ratio = (sum[k] / sum[1]) / (f64::from(star.tint[k]) / f64::from(star.tint[1]));
+        assert!((ratio - 1.0).abs() < 0.03, "channel {k}: {ratio}");
+    }
+    // A rough mirror blurs the sky so much that it shows no star (they are not sampled).
+    let rough = mirror_scene(world, star.dir, 1.0);
+    let image = render(&gpu, &rough, &camera, &options(48, 36, 16));
+    assert!(image.iter().all(|p| p[..3] == [0.0; 3]));
+}
+
+#[test]
+fn stars_in_a_reflection_are_dimmed_by_what_is_in_the_way() {
+    let Some(gpu) = device() else { return };
+    let world = starry(1, 0.35, 1.0);
+    let star = lone_star(&world);
+    let camera = PtCamera::look_at(DVec3::ZERO, DVec3::NEG_Z, DVec3::Y, FOV.to_radians());
+    let open = mirror_scene(world, star.dir, 0.0);
+    let mut scene = open.clone();
+    // A black ball on the way of the reflected ray.
+    scene.objects.push(PtObject::new(
+        sphere(1.0),
+        DMat4::from_translation(DVec3::NEG_Z * 3.0 + star.dir * 6.0),
+        2,
+    ));
+    scene.materials.push(matte([0.0; 3]));
+    let total = |scene: &PtScene| -> f64 {
+        render(&gpu, scene, &camera, &options(48, 36, 16))
+            .iter()
+            .map(|p| f64::from(p[1]))
+            .sum()
+    };
+    // Only the far tail of the lobe gets past the ball (a few degrees wide): other stars.
+    let (seen, hidden) = (total(&open), total(&scene));
+    assert!(seen > 0.0 && hidden < 0.02 * seen, "{seen} {hidden}");
 }
 
 #[test]
