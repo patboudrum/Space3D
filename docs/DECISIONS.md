@@ -1798,3 +1798,21 @@ L'aperçu des volumes (ADR-0085, 0086) n'était éclairé que par la lumière cl
 - **Vérifié (Linux, `llvmpipe`)** : `render/tests/volumes_lamps.rs` (4 tests, monde sans lumière propre) contre une quadrature CPU de la même intégrale (±0,04) : ponctuelle (et loi en 1/d² : deux fois plus loin, moins de lumière), soleil, surfacique (face avant = quadrature, face arrière = ambiant seul), ombre propre sur une ponctuelle (ombres actives / éteintes). `volumes.rs` et `volumes_shadows.rs` inchangés et verts. **Mutations** attrapées : lampes ignorées, surfacique à deux faces, ombre propre des lampes retirée, atténuation en distance retirée.
 - **Non vérifié** : Windows/CI ; GPU réel (RADV) ; coût (≤ 8 lampes × 32 pas par pixel couvert, + 2 × 4 bruits par pas avec les ombres) ; application non pilotée ; ombre propre d'une lampe avec bruit / bord adouci non comparée à une quadrature ; une lampe *dans* le volume n'est testée que par construction (portée = distance).
 - **Limites** : les lampes ne sont pas coupées par les objets ; au-delà de deux lampes, pas d'ombre propre ; la lampe est un point (pas d'échantillonnage de la surface d'une surfacique : pas de pénombre) ; plein écran même pour un petit volume (rectangle englobant, toujours à faire) ; la brume reste fondue avant les volumes.
+
+## ADR-0088 — Rectangle englobant des volumes dans l'aperçu (suite de P7.3, complète ADR-0085)
+- **Date** : 2026-11-15
+- **Statut** : Accepté (aucune dépendance ajoutée ; shader et format de projet inchangés)
+
+### Contexte
+Chaque volume de l'aperçu (ADR-0085) est une passe plein écran : le fragment shader tourne sur tous les pixels, puis se désiste (`discard`) hors du volume. Avec les ombres et les lampes (ADR-0086, 0087), ce coût (jusqu'à 32 pas × lampes par pixel) ne se justifiait plus pour un petit volume.
+
+### Décision
+- **Rectangle écran par volume**, calculé sur le CPU (`DrawVolume::screen_rect`, `render/src/volumes.rs`) : les 8 coins du cube unité (qui contient aussi la sphère) passés au repère caméra en `f64`, projetés avec la même formule que le shader (`tan(fov/2)`, rapport de l'image entière, fenêtre de l'export tuilé via `Window::scale_offset`), enveloppe + **marge de 2 px** (arrondis `f32` du shader, décalage sous-pixel du TAA), bornée à la cible.
+- **Appliqué en *scissor*** (`set_scissor_rect` dans `flare::encode`, levé après la boucle) : le shader n'a pas changé, aucun fragment hors du rectangle ne tourne.
+- **Cas limites** : un coin à `profondeur ≤ 0` rend la projection non bornée → toute la cible (couvre la caméra *dans* le volume : un cube qui contient l'œil a toujours un coin derrière le plan) ; tous les coins derrière la caméra, ou rectangle vide (hors écran) → le volume n'est **pas dessiné** (`prepare` ne le garde pas : ni enregistrement, ni passe).
+- `prepare` renvoie enregistrements et rectangles appariés (même ordre, loin → près) ; `viewport.rs` ne compte plus que les volumes qui se voient.
+
+### Conséquences
+- **Vérifié (Linux, `llvmpipe`)** : tests unitaires (`volumes.rs`, 4 de plus) : le rectangle contient les 8 coins projetés **par la matrice de la caméra** (pas par la formule testée), avec et sans fenêtre d'export, et ne dépasse pas la marge + arrondi ; petit volume = petit rectangle ; derrière / hors écran / autour de l'œil / à cheval sur le plan de la caméra ; appariement après tri. `render/tests/volumes_rect.rs` (2 tests GPU) : une boîte dense occupe exactement l'enveloppe projetée (3 positions et orientations, dont une qui déborde de l'image), un volume derrière la caméra ne change aucun pixel, un volume autour de l'œil couvre toute l'image. `volumes.rs`, `volumes_shadows.rs`, `volumes_lamps.rs` inchangés et verts. **Mutations** attrapées : marge négative (unitaire et GPU), rectangle décalé.
+- **Non vérifié** : Windows/CI ; GPU réel (RADV) et **gain mesuré** (non chronométré : le rectangle ne peut que retirer des fragments) ; application non pilotée ; TAA et profondeur de champ non couplés à un test de rectangle (la marge de 2 px est une borne, pas une preuve).
+- **Limites** : le rectangle est celui de la boîte, pas de la silhouette (une sphère laisse ~21 % de la surface du rectangle ; une boîte tournée davantage) ; un grand volume proche reste plein écran ; ombre des objets sur les lampes toujours à faire.

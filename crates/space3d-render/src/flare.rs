@@ -146,6 +146,9 @@ pub(crate) struct FlareBinds<'a> {
     pub shadow_maps: &'a BindGroup,
     /// The records of the volumes of haze, and the distance between two of them.
     pub volumes: (&'a BindGroup, u32),
+    /// The scissor rectangle of each volume's draw, and the target's size in pixels (to lift the
+    /// scissor afterwards).
+    pub volume_rects: (&'a [[u32; 4]], [u32; 2]),
 }
 
 /// The full-screen effects of the second pass.
@@ -214,13 +217,16 @@ pub(crate) fn encode(
     }
     if overlays.volumes > 0 {
         let (bind, stride) = binds.volumes;
+        let (rects, size) = binds.volume_rects;
         pass.set_pipeline(&pipelines.volumes);
         // The volumes read the shadow maps where the other pipelines have their materials.
         pass.set_bind_group(2, binds.shadow_maps, &[]);
-        for i in 0..overlays.volumes {
-            pass.set_bind_group(1, bind, &[i * stride]);
+        for (i, &[x, y, w, h]) in rects.iter().enumerate().take(overlays.volumes as usize) {
+            pass.set_scissor_rect(x, y, w, h);
+            pass.set_bind_group(1, bind, &[i as u32 * stride]);
             pass.draw(0..3, 0..1);
         }
+        pass.set_scissor_rect(0, 0, size[0], size[1]);
         pass.set_bind_group(2, binds.materials, &[]);
     }
     pass.set_pipeline(&pipelines.flare);

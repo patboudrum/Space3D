@@ -4,9 +4,12 @@
 //! the shadow maps (objects) and by the haze itself; the scene lamps (sun, point, area) light it
 //! too, and the haze cuts the first two of them when the shadows are on. The path tracer does the
 //! real thing.
+//! Each draw is clipped (scissor) to the screen rectangle that bounds its volume, so a small
+//! volume costs its own pixels, not the whole screen's; one that is wholly behind the camera, or
+//! off the screen, is not drawn.
 //! With no volume nothing is drawn, so the image is unchanged.
 
-use glam::{DMat4, DVec3};
+use glam::{DMat4, DVec2, DVec3};
 use space3d_spacekit::{VolumeParams, VolumeShape, glow_anisotropy};
 use wgpu::{
     BindGroup, BindGroupLayout, BlendState, Buffer, BufferBindingType, BufferUsages,
@@ -14,7 +17,9 @@ use wgpu::{
     PrimitiveState, Queue, RenderPipeline, RenderPipelineDescriptor, ShaderStages, VertexState,
 };
 
+use crate::camera::Camera;
 use crate::viewport::COLOR_FORMAT;
+use crate::window::Window;
 
 /// Most volumes drawn (the first ones given; more are ignored), like the path tracer's.
 pub const MAX_DRAWN: usize = 8;
@@ -25,6 +30,13 @@ pub const MAX_DRAWN: usize = 8;
 const RECORD_VEC4: usize = 7;
 const RECORD_FLOATS: usize = RECORD_VEC4 * 4;
 const RECORD_BYTES: u64 = (RECORD_FLOATS * 4) as u64;
+
+/// Pixels added on every side of a volume's screen rectangle: covers the rounding of the `f32`
+/// shader and the sub-pixel shift of the TAA.
+const RECT_MARGIN: f64 = 2.0;
+
+/// A scissor rectangle `[x, y, width, height]`, in pixels of the render target.
+pub(crate) type Rect = [u32; 4];
 
 /// A volume as the viewport draws it: the medium and the matrix that places its unit shape.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -79,26 +91,112 @@ impl DrawVolume {
         }
         out
     }
+
+    /// The pixels the volume can touch: the rectangle that bounds its box (the unit sphere sits
+    /// inside the unit cube) as seen by `camera`, with a margin. The whole target when the box
+    /// reaches the camera's plane (its projection is then unbounded), `None` when the box is
+    /// wholly behind the camera or off the target.
+    fn screen_rect(
+        &self,
+        camera: &Camera,
+        size: [u32; 2],
+        window: Option<&Window>,
+    ) -> Option<Rect> {
+        let whole = [0, 0, size[0], size[1]];
+        let (right, up, forward) = camera.basis_f64();
+        let eye = camera.eye();
+        let aspect = window.map_or(f64::from(size[0]) / f64::from(size[1].max(1)), |w| {
+            f64::from(w.aspect())
+        });
+        let tan_half = (camera.fov_y * 0.5).tan();
+        // `ndc_full = ndc_target * scale + shift`.
+        let [sx, sy, bx, by] = window
+            .map_or([1.0, 1.0, 0.0, 0.0], |w| w.scale_offset(size))
+            .map(f64::from);
+        let mut lo = DVec2::splat(f64::INFINITY);
+        let mut hi = DVec2::splat(f64::NEG_INFINITY);
+        let mut behind = 0;
+        for corner in 0..8u32 {
+            let sign = |bit: u32| if corner >> bit & 1 == 1 { 1.0 } else { -1.0 };
+            let local = DVec3::new(sign(0), sign(1), sign(2));
+            let p = self.world.transform_point3(local) - eye;
+            let depth = p.dot(forward);
+            if depth <= 0.0 {
+                behind += 1;
+                continue;
+            }
+            let ndc_x = (p.dot(right) / (depth * tan_half * aspect) - bx) / sx;
+            let ndc_y = (p.dot(up) / (depth * tan_half) - by) / sy;
+            let at = DVec2::new(
+                (ndc_x + 1.0) * 0.5 * f64::from(size[0]),
+                (1.0 - ndc_y) * 0.5 * f64::from(size[1]),
+            );
+            lo = lo.min(at);
+            hi = hi.max(at);
+        }
+        if behind == 8 {
+            return None;
+        }
+        if behind > 0 || !lo.is_finite() || !hi.is_finite() {
+            return Some(whole);
+        }
+        let clamp = |v: f64, max: u32| v.clamp(0.0, f64::from(max));
+        let x0 = clamp((lo.x - RECT_MARGIN).floor(), size[0]) as u32;
+        let y0 = clamp((lo.y - RECT_MARGIN).floor(), size[1]) as u32;
+        let x1 = clamp((hi.x + RECT_MARGIN).ceil(), size[0]) as u32;
+        let y1 = clamp((hi.y + RECT_MARGIN).ceil(), size[1]) as u32;
+        (x1 > x0 && y1 > y0).then_some([x0, y0, x1 - x0, y1 - y0])
+    }
 }
 
-/// The records of the volumes to draw, far to near (so that blending them one over the other
-/// is right), for a camera at `eye`. Invalid volumes are dropped and only the first
-/// [`MAX_DRAWN`] count.
-pub(crate) fn records(volumes: &[DrawVolume], eye: DVec3) -> Vec<[f32; RECORD_FLOATS]> {
+/// The volumes to draw, far to near (so that blending them one over the other is right), for a
+/// camera at `eye`. Invalid volumes are dropped and only the first [`MAX_DRAWN`] count.
+fn kept(volumes: &[DrawVolume], eye: DVec3) -> Vec<&DrawVolume> {
     if !eye.is_finite() {
         return Vec::new();
     }
-    let mut kept: Vec<(f64, [f32; RECORD_FLOATS])> = volumes
+    let mut kept: Vec<(f64, &DrawVolume)> = volumes
         .iter()
         .filter(|v| v.is_valid())
         .take(MAX_DRAWN)
         .map(|v| {
-            let centre = v.world.transform_point3(DVec3::ZERO);
-            (centre.distance_squared(eye), v.record(eye))
+            (
+                v.world.transform_point3(DVec3::ZERO).distance_squared(eye),
+                v,
+            )
         })
         .collect();
     kept.sort_by(|a, b| b.0.total_cmp(&a.0));
-    kept.into_iter().map(|(_, record)| record).collect()
+    kept.into_iter().map(|(_, v)| v).collect()
+}
+
+/// What the pass draws: one record and one scissor rectangle per volume, far to near.
+#[derive(Debug, Default)]
+pub(crate) struct Prepared {
+    /// The records to upload.
+    pub records: Vec<[f32; RECORD_FLOATS]>,
+    /// The rectangle each draw is clipped to.
+    pub rects: Vec<Rect>,
+}
+
+/// The records and rectangles of the volumes to draw for `camera`, in a target of `size` pixels
+/// that shows `window` of the whole image (`None` = all of it). A volume that cannot show is left
+/// out.
+pub(crate) fn prepare(
+    volumes: &[DrawVolume],
+    camera: &Camera,
+    size: [u32; 2],
+    window: Option<&Window>,
+) -> Prepared {
+    let eye = camera.eye();
+    let mut out = Prepared::default();
+    for volume in kept(volumes, eye) {
+        if let Some(rect) = volume.screen_rect(camera, size, window) {
+            out.records.push(volume.record(eye));
+            out.rects.push(rect);
+        }
+    }
+    out
 }
 
 /// Layout of the records (group 1): one uniform buffer, bound at a dynamic offset per volume.
@@ -203,6 +301,11 @@ pub(crate) fn pipeline(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use glam::{DQuat, Vec4};
+
+    fn records(volumes: &[DrawVolume], eye: DVec3) -> Vec<[f32; RECORD_FLOATS]> {
+        kept(volumes, eye).iter().map(|v| v.record(eye)).collect()
+    }
 
     fn at(x: f64, scale: f64) -> DrawVolume {
         DrawVolume {
@@ -286,5 +389,126 @@ mod tests {
                 0.0
             ]
         );
+    }
+
+    const SIZE: [u32; 2] = [400, 200];
+
+    fn cam() -> Camera {
+        Camera {
+            target: DVec3::new(1.0, 2.0, -3.0),
+            distance: 12.0,
+            yaw: 0.4,
+            pitch: 0.3,
+            ..Camera::default()
+        }
+    }
+
+    /// Where `world` lands in the target, through the camera's own projection matrix (not the
+    /// formula of `screen_rect`).
+    fn project(camera: &Camera, window: Option<&Window>, world: DVec3) -> Option<DVec2> {
+        let aspect = window.map_or(SIZE[0] as f32 / SIZE[1] as f32, Window::aspect);
+        let tile = window.map_or(glam::Mat4::IDENTITY, |w| w.matrix(SIZE));
+        let rel = camera.to_camera_relative(world);
+        let clip: Vec4 = tile * camera.view_proj(aspect) * rel.extend(1.0);
+        (clip.w > 0.0).then(|| {
+            DVec2::new(
+                f64::from(clip.x / clip.w + 1.0) * 0.5 * f64::from(SIZE[0]),
+                f64::from(1.0 - clip.y / clip.w) * 0.5 * f64::from(SIZE[1]),
+            )
+        })
+    }
+
+    fn placed(centre: DVec3, scale: DVec3, turn: f64) -> DrawVolume {
+        DrawVolume {
+            params: VolumeParams::default(),
+            world: DMat4::from_scale_rotation_translation(
+                scale,
+                DQuat::from_euler(glam::EulerRot::XYZ, turn, turn * 0.7, 0.2),
+                centre,
+            ),
+        }
+    }
+
+    fn rect_of(v: &DrawVolume, window: Option<&Window>) -> Option<Rect> {
+        v.screen_rect(&cam(), SIZE, window)
+    }
+
+    #[test]
+    fn the_rect_bounds_every_point_of_the_box_and_hugs_it() {
+        let camera = cam();
+        let window = Window {
+            full: [1200, 600],
+            origin: [400, 200],
+            jitter: [0.0; 2],
+            sample: 0,
+        };
+        for window in [None, Some(&window)] {
+            // Looks at the target: a volume around it is on screen in both cases.
+            for (scale, turn) in [(DVec3::splat(1.0), 0.0), (DVec3::new(0.5, 2.0, 1.0), 0.9)] {
+                let v = placed(camera.target, scale, turn);
+                let Some([x, y, w, h]) = rect_of(&v, window) else {
+                    panic!("on screen");
+                };
+                let mut lo = DVec2::splat(f64::INFINITY);
+                let mut hi = DVec2::splat(f64::NEG_INFINITY);
+                for corner in 0..8u32 {
+                    let bit = |b: u32| if corner >> b & 1 == 1 { 1.0 } else { -1.0 };
+                    let world = v.world.transform_point3(DVec3::new(bit(0), bit(1), bit(2)));
+                    let at = project(&camera, window, world).expect("in front");
+                    lo = lo.min(at);
+                    hi = hi.max(at);
+                }
+                let (x0, y0) = (f64::from(x), f64::from(y));
+                let (x1, y1) = (x0 + f64::from(w), y0 + f64::from(h));
+                let clipped = |v: f64, max: u32| v.clamp(0.0, f64::from(max));
+                // Contains the hull (within a hair), and is no more than margin + rounding wider.
+                assert!(x0 <= clipped(lo.x, SIZE[0]) + 1e-3 && x1 >= clipped(hi.x, SIZE[0]) - 1e-3);
+                assert!(y0 <= clipped(lo.y, SIZE[1]) + 1e-3 && y1 >= clipped(hi.y, SIZE[1]) - 1e-3);
+                let slack = RECT_MARGIN + 1.5;
+                assert!(
+                    clipped(lo.x, SIZE[0]) - x0 <= slack && x1 - clipped(hi.x, SIZE[0]) <= slack
+                );
+                assert!(
+                    clipped(lo.y, SIZE[1]) - y0 <= slack && y1 - clipped(hi.y, SIZE[1]) <= slack
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_small_volume_gets_a_small_rect() {
+        let v = placed(cam().target, DVec3::splat(0.5), 0.3);
+        let [_, _, w, h] = rect_of(&v, None).expect("on screen");
+        assert!(w < SIZE[0] / 4 && h < SIZE[1] / 2, "{w}x{h}");
+    }
+
+    #[test]
+    fn a_volume_behind_or_off_screen_is_not_drawn_and_one_around_the_eye_fills_the_target() {
+        let camera = cam();
+        let (_, _, forward) = camera.basis_f64();
+        let behind = placed(camera.eye() - forward * 6.0, DVec3::splat(1.0), 0.0);
+        assert_eq!(rect_of(&behind, None), None);
+        let (right, _, _) = camera.basis_f64();
+        let aside = placed(camera.target + right * 400.0, DVec3::splat(1.0), 0.0);
+        assert_eq!(rect_of(&aside, None), None);
+        let around = placed(camera.eye(), DVec3::splat(3.0), 0.0);
+        assert_eq!(rect_of(&around, None), Some([0, 0, SIZE[0], SIZE[1]]));
+        // Straddling the camera's plane: the projection is unbounded, so the target is the bound.
+        let across = placed(camera.eye() + forward * 2.0, DVec3::splat(3.0), 0.0);
+        assert_eq!(rect_of(&across, None), Some([0, 0, SIZE[0], SIZE[1]]));
+    }
+
+    #[test]
+    fn prepare_drops_what_cannot_show_and_keeps_records_and_rects_paired() {
+        let camera = cam();
+        let (_, _, forward) = camera.basis_f64();
+        let near = placed(camera.target, DVec3::splat(1.0), 0.0);
+        let far = placed(camera.target + forward * 5.0, DVec3::splat(1.0), 0.0);
+        let behind = placed(camera.eye() - forward * 6.0, DVec3::splat(1.0), 0.0);
+        let drawn = prepare(&[near, behind, far], &camera, SIZE, None);
+        assert_eq!(drawn.records.len(), 2);
+        assert_eq!(drawn.rects.len(), 2);
+        // Far first; the nearer one is bigger on screen.
+        assert!(drawn.rects[1][2] > drawn.rects[0][2]);
     }
 }

@@ -230,8 +230,9 @@ impl ViewportRenderer {
         let taa = self.post.taa;
         let fog = self.fog.enabled;
         let ao = ao_params.enabled;
-        let volume_records = crate::volumes::records(&self.volumes, camera.eye());
-        let volumes = volume_records.len();
+        let volume_draws =
+            crate::volumes::prepare(&self.volumes, camera, target.size, self.window.as_ref());
+        let volumes = volume_draws.records.len();
         let post = fog || ao || taa || volumes > 0;
         let mut post_uniform = self.post_fx.begin(&self.post, target.size);
         // What the screen-space effects and the projection see: the whole image, of which an
@@ -372,6 +373,7 @@ impl ViewportRenderer {
             depth: &target.depth_bind,
             shadow_maps: &self.shadow_maps.bind,
             volumes: (&self.volume_buffer.bind, self.volume_buffer.stride),
+            volume_rects: (&volume_draws.rects, target.size),
         };
         if aov {
             if pass == Pass::Ao {
@@ -380,7 +382,8 @@ impl ViewportRenderer {
         } else {
             // Atmospheres are blended, then lens flares added, over the finished image.
             let (atmospheres, stars) = flare::draws(&drawable, stride);
-            self.volume_buffer.upload(&self.queue, &volume_records);
+            self.volume_buffer
+                .upload(&self.queue, &volume_draws.records);
             let overlays = Overlays {
                 ao,
                 fog,
