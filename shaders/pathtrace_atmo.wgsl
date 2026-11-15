@@ -17,6 +17,8 @@
 // itself as a light for a point inside the air (see below), weighed against the bounces.
 
 const ATMO_STEPS: u32 = 24u;
+// Steps of the march from a point of the air towards the light (`sun_reach`).
+const SUN_STEPS: u32 = 8u;
 // Mie optical depth relative to the Rayleigh one, and the sharpness of its forward lobe.
 const MIE_SHARE: f32 = 0.3;
 const MIE_G: f32 = 0.76;
@@ -146,6 +148,39 @@ fn ring_shadow(b: Body, rel: vec3<f32>, key: Key) -> f32 {
 // ring is lit as the viewport lights it (its own shading already knows its atmosphere).
 var<private> air_lit: bool;
 
+// The share of the light that reaches `pos` (relative to the planet's centre, in its unit space)
+// along the unit direction `ul` towards the light, per colour: nothing in the planet's shadow
+// (the line towards the light passes through the planet; the edge is blurred over the light's
+// angular radius), otherwise what the air between the point and the shell's exit lets through,
+// with the same density, optical depth and extinction hue as the march itself. The light's
+// path is cut at the shell, so a point high in the air sees the light almost unattenuated and a
+// point near the ground at the terminator sees it deep red: that is the blue sky and the
+// sunset. Eight steps with a quadratic spacing (fine near the point, where the air is densest).
+fn sun_reach(b: Body, pos: vec3<f32>, ul: vec3<f32>, shell: f32, hue: vec3<f32>, radius: f32) -> vec3<f32> {
+    let along = dot(pos, ul);
+    let rho2 = max(dot(pos, pos) - along * along, 0.0);
+    var seen = 1.0;
+    if along < 0.0 {
+        let width = max(radius * -along, 0.02);
+        seen = smoothstep(1.0 - width, 1.0 + width, sqrt(rho2));
+        if seen <= 0.0 {
+            return vec3<f32>(0.0);
+        }
+    }
+    let reach = -along + sqrt(max(shell * shell - rho2, 0.0));
+    var optical = vec3<f32>(0.0);
+    for (var k = 0u; k < SUN_STEPS; k = k + 1u) {
+        let u0 = f32(k) / f32(SUN_STEPS);
+        let u1 = f32(k + 1u) / f32(SUN_STEPS);
+        let ds = reach * (u1 * u1 - u0 * u0);
+        let at = pos + ul * (reach * 0.5 * (u0 * u0 + u1 * u1));
+        let alt = clamp((length(at) - 1.0) / (shell - 1.0), 0.0, 1.0);
+        let air = (1.0 - alt) * ds * 2.5 / (shell - 1.0);
+        optical = optical + hue * (exp(-alt * 5.0) * air) + vec3<f32>(exp(-alt * 15.0) * air * MIE_SHARE);
+    }
+    return seen * exp(-optical);
+}
+
 struct AtmoPass {
     light: vec3<f32>, // radiance scattered towards the eye along the segment
     trans: vec3<f32>, // share of what lies beyond the segment that gets through, per colour
@@ -191,6 +226,7 @@ fn atmosphere_march(o: vec3<f32>, d: vec3<f32>, t_end: f32, scattering: bool) ->
         let c = dot(d, key.dir);
         let phase_r = 0.6 + 0.4 * c * c;
         let phase_m = mie_phase(c);
+        let ul = normalize(to_unit(b, key.dir));
         let ds = (t1 - t0) / f32(ATMO_STEPS);
         for (var k = 0u; k < ATMO_STEPS; k = k + 1u) {
             let t = t0 + (f32(k) + 0.5) * ds;
@@ -203,19 +239,17 @@ fn atmosphere_march(o: vec3<f32>, d: vec3<f32>, t_end: f32, scattering: bool) ->
             let optical_r = exp(-alt * 5.0) * air;
             let optical_m = exp(-alt * 15.0) * air * MIE_SHARE;
             if scattering {
-                // Sunlit side, reaching a little past the terminator, reddened right at it.
-                let mu = dot(surface_normal(b, pos / r), key.dir);
-                var lit = smoothstep(-0.25, 0.35, mu);
+                // The light that reaches this point: past the planet's own shadow and through
+                // the air between the point and the light (reddened, as the sun is at sunset).
+                var lit = sun_reach(b, pos, ul, shell, hue, key.radius);
                 if casters != 0u {
                     lit = lit * eclipse(b.centre.xyz + to_world(b, pos * b.semi.xyz), key, casters);
                 }
                 if b.ring0.x > 0.0 {
                     lit = lit * ring_shadow(b, to_world(b, pos * b.semi.xyz), key);
                 }
-                let twilight = exp(-mu * mu * 18.0);
-                let tint = mix(b.atmo.rgb, vec3<f32>(1.0, 0.45, 0.2), twilight * 0.55);
                 out.light = out.light
-                    + sun * (lit * out.trans) * (tint * (phase_r * optical_r) + vec3<f32>(phase_m * optical_m));
+                    + sun * (lit * out.trans) * (b.atmo.rgb * (phase_r * optical_r) + vec3<f32>(phase_m * optical_m));
             }
             out.trans = out.trans * exp(-(hue * optical_r + vec3<f32>(optical_m)));
         }

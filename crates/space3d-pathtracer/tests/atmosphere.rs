@@ -30,11 +30,6 @@ fn pixel_dir(c: &PtCamera, x: u32, y: u32) -> DVec3 {
     dir_at(c, x, y, 0.5, 0.5)
 }
 
-fn smoothstep(a: f64, b: f64, x: f64) -> f64 {
-    let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
-    t * t * (3.0 - 2.0 * t)
-}
-
 /// A bare moon with an atmosphere of strength `atmosphere` and the colour [`COLOUR`], radius 1.
 fn planet(atmosphere: f32) -> PlanetParams {
     PlanetParams {
@@ -116,14 +111,13 @@ fn halo_with(
         let air = (1.0 - alt) * ds * 2.5 / thickness;
         let optical_r = (-alt * 5.0).exp() * air;
         let optical_m = (-alt * 15.0).exp() * air * mie_share;
-        let mu = pos.normalize().dot(to_light);
-        let lit = smoothstep(-0.25, 0.35, mu);
-        let twilight = (-mu * mu * 18.0).exp();
-        let red = [1.0, 0.45, 0.2];
+        let lit = air::sun_reach(pos, to_light, shell, COLOUR, mie_share);
         for k in 0..3 {
-            let tint = f64::from(COLOUR[k]) * (1.0 - twilight * 0.55) + red[k] * twilight * 0.55;
-            light[k] +=
-                key * 1.3 * lit * trans[k] * (tint * phase_r * optical_r + phase_m * optical_m);
+            light[k] += key
+                * 1.3
+                * lit[k]
+                * trans[k]
+                * (f64::from(COLOUR[k]) * phase_r * optical_r + phase_m * optical_m);
             trans[k] *= (-(f64::from(COLOUR[k]) / mean * optical_r + optical_m)).exp();
         }
     }
@@ -234,11 +228,12 @@ fn a_thin_white_mie_layer_hugs_the_ground_against_the_light() {
     let image = render(&gpu, &scene(0.5, -to_light), &camera, &options(W, H, 8));
     let [a, b] = limb_sums(&image, &camera, to_light, 1.0, 0.5);
     let total = (a.0 + b.0, a.1 + b.1);
-    assert_close("Mie glare", total, 0.08);
-    // The model without the layer is well below: the test can tell the layer is there.
+    assert_close("Mie glare", total, 0.05);
+    // The model without the layer is below (the sun's light is dimmed by the low air before it
+    // reaches the layer, so by less than it once was): the test can tell the layer is there.
     let [a0, b0] = limb_sums_with(&image, &camera, to_light, 1.0, 0.5, 0.0);
     let without = (a0.1 + b0.1) / total.1;
-    assert!(without < 0.9, "the glare is not Mie's: {without}");
+    assert!(without < 0.95, "the glare is not Mie's: {without}");
 }
 
 #[test]

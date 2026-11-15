@@ -57,11 +57,6 @@ fn scene(atmosphere: f32, height: f64, to_light: DVec3) -> PtScene {
     }
 }
 
-fn smoothstep(a: f64, b: f64, x: f64) -> f64 {
-    let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
-    t * t * (3.0 - 2.0 * t)
-}
-
 /// The shader's march (see `atmosphere_march`) with 400 steps: light scattered towards the eye
 /// along the ray from `eye` (height above the planet's top) along `d`, up to `t_end`, and what
 /// it lets through, per colour. The planet's centre is `RADIUS` below the origin.
@@ -94,13 +89,12 @@ fn march(eye: DVec3, d: DVec3, t_end: f64, to_light: DVec3) -> ([f64; 3], [f64; 
         let air = (1.0 - alt) * ds * 2.5 / (shell - 1.0);
         let optical_r = (-alt * 5.0).exp() * air;
         let optical_m = (-alt * 15.0).exp() * air * MIE_SHARE;
-        let mu = pos.normalize().dot(to_light);
-        let lit = smoothstep(-0.25, 0.35, mu);
-        let twilight = (-mu * mu * 18.0).exp();
-        let red = [1.0, 0.45, 0.2];
+        let lit = air::sun_reach(pos, to_light, shell, COLOUR, MIE_SHARE);
         for k in 0..3 {
-            let tint = f64::from(COLOUR[k]) * (1.0 - twilight * 0.55) + red[k] * twilight * 0.55;
-            light[k] += 1.3 * lit * trans[k] * (tint * phase_r * optical_r + phase_m * optical_m);
+            light[k] += 1.3
+                * lit[k]
+                * trans[k]
+                * (f64::from(COLOUR[k]) * phase_r * optical_r + phase_m * optical_m);
             trans[k] *= (-(f64::from(COLOUR[k]) / mean * optical_r + optical_m)).exp();
         }
     }
@@ -240,6 +234,28 @@ fn after_sunset_the_ground_is_lit_by_the_sky_alone() {
     let (got, want) = check(-3.0);
     assert!(want[0] > 0.02, "the model's twilight is not dark: {want:?}");
     assert_close("sun at -3 degrees", (got, want), 0.10);
+}
+
+#[test]
+fn deep_night_is_dark_because_the_planet_shadows_the_air() {
+    if device().is_none() {
+        return;
+    }
+    // The sun is 20 degrees under the horizon: the line from every point of the (thin) air to
+    // the sun runs through the planet, so almost no light is scattered (only the top of the
+    // shell, far away, still sees it).
+    let (got, want) = check(-20.0);
+    let (noon, _) = check(60.0);
+    for k in 0..3 {
+        assert!(
+            want[k] < 0.01 * noon[k],
+            "the model's night is dark: {want:?}"
+        );
+        assert!(
+            got[k] < 0.02 * noon[k],
+            "{got:?} at -20 degrees vs {noon:?} at 60"
+        );
+    }
 }
 
 #[test]

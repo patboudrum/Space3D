@@ -2,6 +2,7 @@
 //! scene builders.
 #![allow(dead_code)]
 
+pub mod air;
 pub mod planet_glow;
 
 use std::sync::Arc;

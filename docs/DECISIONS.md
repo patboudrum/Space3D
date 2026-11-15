@@ -1626,3 +1626,24 @@ La brume est un seul milieu pour toute la scène. Un banc de brume, un nuage, un
 - **Mutations** : rayons d'ombre qui ignorent les volumes (1 échec, après avoir resserré le test d'ombre qui ne le voyait pas), événement du volume non borné par celui de la brume (1), albédo / phase du volume non appliqués (1).
 - Coût : une intersection analytique par volume et par rayon de chemin / d'ombre (≤ 8) ; **non mesuré sur GPU réel**.
 - **Limites** : pas de bruit de densité dans les volumes (celui de la brume ne les module pas) ; bord net (pas de dégradé) ; pas d'émission du milieu ; 8 volumes ; un volume dans l'atmosphère d'une planète n'est pas traité à part ; ni interface ni projet ; le viewport ne les montre pas.
+
+## ADR-0079 — Atmosphère vue du sol : la lumière qui atteint chaque point de diffusion traverse l'air (suite de P7.3, complète ADR-0054 et ADR-0058)
+- **Date** : 2026-11-15
+- **Statut** : Accepté (aucune dépendance ajoutée ; format de projet inchangé)
+
+### Contexte
+La marche du halo (ADR-0054) éclairait chaque pas par `lit = smoothstep(-0,25, 0,35, μ)` (μ = cosinus entre la normale de la planète au point et la lumière) et une teinte rougie au terminateur (`twilight`) : deux ajustements imités du viewport, indépendants de l'air réellement traversé par la lumière. Vu de l'espace, l'effet suffit ; vu du sol, le ciel ne dépendait pas de la hauteur du soleil autrement que par μ : pas de ciel qui s'assombrit et rougit à mesure que le soleil descend, et un air « éclairé » au-delà de l'ombre de la planète.
+
+### Décision
+- **`sun_reach(b, pos, ul, shell, hue, radius)`** (`shaders/pathtrace_atmo.wgsl`) remplace `lit` et `twilight` dans la marche : part de la lumière qui atteint `pos` = (ombre de la planète : la droite vers la lumière passe dans la sphère unité, bord adouci sur `max(rayon de la lumière · distance, 0,02)`) × `exp(−(teinte · τ_Rayleigh + τ_Mie))` le long de la droite jusqu'à la sortie de la coque. Même densité (`exp(−5 alt)(1 − alt)`, `exp(−15 alt)` pour Mie), même épaisseur optique et même teinte d'extinction que la marche elle-même : la diffusion (∝ teinte) et l'extinction (∝ teinte / moyenne) restent cohérentes. 8 pas à espacement quadratique (fin près du point, où l'air est le plus dense).
+- La teinte de diffusion est celle de l'atmosphère sans rougissement artificiel : le rouge du couchant et du terminateur vient de l'extinction (chromatique) du chemin de la lumière. Éclipse d'un autre corps et ombre d'anneau inchangées.
+- `air_transmit` (soleil sur le sol) et `direct_sky` (ADR-0058) inchangés : le sol et le ciel voient maintenant le même soleil.
+- Pour un ellipsoïde, la droite est suivie dans l'espace unité avec la même normalisation que pour une sphère (la profondeur optique n'y suit pas exactement `thickness`).
+
+### Conséquences
+- **Vérifié** (`tests/skylight.rs`, `tests/atmosphere.rs`, `llvmpipe`) : les miroirs CPU (`tests/common/air.rs::sun_reach`, 400 pas uniformes, partagé) remplacent l'ancien `lit` ; soleil à 60° (≤ 8 %), 4° (≤ 8 %), −3° (≤ 10 %), nuit profonde −20° (< 2 % du plein jour), sol au-dessus de la coque inchangé ; limbe, contre-jour, Mie, étoile, caméra dans l'air de `atmosphere.rs`. Image : `demo_skylight` (couchant à 3°) : lueur chaude autour du soleil, ciel bleu-gris au-dessus.
+- **Mutation** : `sun_reach` ≡ 1 : 3 tests échouent (rouge à 4° ×2,1 trop clair). **Non attrapée** : ombre de la planète ≡ 1 (l'extinction traverse la planète avec une densité maximale et fait déjà le noir ; l'ombre n'ajoute que le zéro exact et le bord adouci).
+- Le test du halo de Mie (`atmosphere.rs`) passe de 8 % à 5 % de tolérance et de `< 0,9` à `< 0,95` : la lumière qui atteint la couche basse de Mie est désormais atténuée, la couche pèse moins (8 %) dans le total.
+- **Le halo vu de l'espace change** : plus sombre et plus rouge près du terminateur qu'avec l'ancien ajustement, et il ne s'accorde plus au viewport (`atmosphere.wgsl`, inchangé) au terminateur.
+- Coût : 8 pas d'extinction de plus par pas de la marche (24) et par corps traversé, soit 192 évaluations ; **non mesuré sur GPU réel**.
+- **Limites** : diffusion simple (pas de diffusion multiple : le zénith du crépuscule est plus sombre que dans la réalité), pas de réfraction (la lumière ne se courbe pas autour de la planète) ; le viewport n'a pas ce modèle.

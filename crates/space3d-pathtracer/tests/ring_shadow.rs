@@ -62,11 +62,6 @@ fn dir_at(c: &PtCamera, x: u32, y: u32, fx: f64, fy: f64) -> DVec3 {
     (c.forward + c.right * (nx * tan) + c.up * (ny * tan)).normalize()
 }
 
-fn smoothstep(a: f64, b: f64, x: f64) -> f64 {
-    let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
-    t * t * (3.0 - 2.0 * t)
-}
-
 /// The share of the light that a ring lets through to a point of the air (1 for no ring).
 type Shade<'a> = &'a dyn Fn(DVec3) -> f64;
 
@@ -126,11 +121,9 @@ fn halo_green(eye: DVec3, d: DVec3, to_light: DVec3, shade: Shade) -> f64 {
         let air = (1.0 - alt) * ds * 2.5 / thickness;
         let optical_r = (-alt * 5.0).exp() * air;
         let optical_m = (-alt * 15.0).exp() * air * MIE_SHARE;
-        let mu = pos.normalize().dot(to_light);
-        let twilight = (-mu * mu * 18.0).exp();
-        let tint = f64::from(COLOUR[1]) * (1.0 - twilight * 0.55) + 0.45 * twilight * 0.55;
-        let lit = smoothstep(-0.25, 0.35, mu) * shade(pos);
-        light += 1.3 * lit * trans * (tint * phase_r * optical_r + phase_m * optical_m);
+        let lit = air::sun_reach(pos, to_light, shell, COLOUR, MIE_SHARE)[1] * shade(pos);
+        light +=
+            1.3 * lit * trans * (f64::from(COLOUR[1]) * phase_r * optical_r + phase_m * optical_m);
         trans *= (-(f64::from(COLOUR[1]) / mean * optical_r + optical_m)).exp();
     }
     light
