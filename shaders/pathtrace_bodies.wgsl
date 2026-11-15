@@ -162,19 +162,26 @@ fn star_emit(b: Body, n: vec3<f32>, d: vec3<f32>) -> vec3<f32> {
 // Direction towards the scene's main light from `x` (zero if there is none): the first lamp,
 // else the first star. Only the planets' night side depends on it (city lights, cloud shadows).
 fn main_light(x: vec3<f32>) -> vec3<f32> {
+    return main_light_ray(x).xyz;
+}
+
+// `main_light` with the distance to its source in `w` (0 when it is at infinity or absent).
+fn main_light_ray(x: vec3<f32>) -> vec4<f32> {
     if p.limits.y > 0u {
         let l = lights[0];
         if l.place.w < 0.5 {
-            return normalize(l.place.xyz);
+            return vec4<f32>(normalize(l.place.xyz), 0.0);
         }
-        return normalize(l.place.xyz - x);
+        let to = l.place.xyz - x;
+        return vec4<f32>(normalize(to), length(to));
     }
     for (var i = 0u; i < min(p.limits.w, MAX_BODIES); i = i + 1u) {
         if is_star(bodies[i]) {
-            return normalize(bodies[i].centre.xyz - x);
+            let to = bodies[i].centre.xyz - x;
+            return vec4<f32>(normalize(to), length(to));
         }
     }
-    return vec3<f32>(0.0);
+    return vec4<f32>(0.0);
 }
 
 // The light of the settlements where the ground has density `city`, under `cloud`, on a surface

@@ -2,6 +2,8 @@
 //! scene builders.
 #![allow(dead_code)]
 
+pub mod planet_glow;
+
 use std::sync::Arc;
 
 use glam::{DMat4, DQuat, DVec3};
