@@ -1486,3 +1486,22 @@ ADR-0046 tirait un triangle émissif par **puissance globale** (CDF unique) : la
 - **Vérifié** (`tests/lamps.rs`, `llvmpipe`) : 56 lampes (20 boules, 12 rectangles, 24 qui ne peuvent pas éclairer le point : sous le sol, ou le dos tourné) : sol = somme fermée (±5 %) ; bruit relatif à 16 échantillons **0,027** (tirage uniforme : 0,345 ; sans borne de récepteur : 0,44 ; sans borne de source : 0,24) ; six lampes dans le brouillard = somme des six images d'une lampe (±5 %) ; six grosses boules au ras du sol, centre sous l'horizon : idem. Tests de `lighting`, `fog`, `skylight` inchangés (≤ 4 lampes ou soleil).
 - **Mutations** : division par la probabilité retirée (2 échecs), tirage uniforme, borne du récepteur retirée, borne de la source retirée (bruit), borne du récepteur remplacée par le cosinus du centre (lampes rasantes). Un cosinus simple côté source ne change que la variance (le signe du cosinus d'un rectangle plan est le même sur tout son plan) : non attrapé, sans conséquence sur le résultat.
 - **Non traité** : « tree splitting » des émissifs, étoiles du ciel dans les reflets, planètes émissives (ROADMAP) ; plus de 64 lampes ; les lampes ne sont pas dans le même tirage que les triangles émissifs (chaque famille a son rayon d'ombre : un rayon de plus par famille).
+
+## ADR-0072 — « Tree splitting » des triangles émissifs : essayé, non retenu (suite de P7.2)
+- **Date** : 2026-11-15
+- **Statut** : Rejeté (aucun changement de code ; ADR-0070 inchangé)
+
+### Contexte
+ADR-0070 notait que les boîtes proches du sommet de l'arbre englobent souvent le point éclairé : leur importance est plate et la descente stochastique y choisit mal. Le remède de l'article (Conty & Kulla 2018) : descendre dans **les deux** enfants quand l'incertitude est grande.
+
+### Essai
+Implémenté puis retiré : profondeur de nœud dans le dernier mot des 64 octets, `splits(nœud, x)` (nœud des `SPLIT_DEPTH` premiers niveaux dont la boîte est à moins de `SPLIT_NEAR` rayons de `x`), pile de 4 entrées dans `direct_emissive` (un rayon d'ombre par triangle atteint, ≤ 2^profondeur), `tree_pick` à facteur 1 sous un nœud scindé (même décision que la descente, sinon le poids MIS est faux). Sans biais : les tests en forme fermée (±5 % / ±4 %) passaient.
+
+### Mesure (`llvmpipe`, bruit relatif sur 12 × 16 pixels du sol ; rayons par sommet ≤ 2^profondeur)
+- Champ de 16 × 16 sources à 3 au-dessus du sol : sans scission 0,188 (16 éch.), 0,143 (32), 0,101 (64) ; profondeur 1 : 0,148 / 0,100 / 0,071 ; profondeur 2 : 0,0995 / 0,072 / 0,052.
+- Essaim 3D de 256 sources autour du point : sans scission 0,158 (16), 0,079 (64) ; profondeur 2 : 0,074 (16), 0,036 (64).
+- **À coût égal en rayons d'ombre, aucun gain** : profondeur 2 à 16 éch. (≤ 4 rayons) ≈ sans scission à 64 éch. (0,0995 vs 0,101 ; 0,074 vs 0,079) ; profondeur 1 à 16 ≈ sans scission à 32. La scission revient à lancer plus d'échantillons.
+
+### Décision
+Pas de scission : l'arbre d'ADR-0070 (un rayon par sommet) reste. Le bruit des scènes d'émissifs se réduit en ajoutant des échantillons ; une scission ne vaudrait que si des rayons d'ombre pouvaient être partagés (visibilité groupée), ce que le traceur n'a pas. À reprendre seulement si une scène réelle (ville) montre un bruit dominé par le choix du sommet de l'arbre, mesure à l'appui.
+- Gardé de l'exploration : `tests/lighttree.rs::a_swarm_around_the_point_is_unbiased_and_not_too_noisy` (essaim autour du point : somme fermée ±5 %, bruit à 16 échantillons 0,158 < 0,18 ; la suppression des bornes de cosinus de `node_importance` le fait monter à 0,196).

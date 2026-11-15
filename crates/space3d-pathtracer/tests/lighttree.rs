@@ -92,6 +92,19 @@ fn field() -> Vec<Source> {
     above.chain(below).collect()
 }
 
+/// 256 small sources scattered in a volume around the point the floor is looked at in (2 to 6
+/// above it), each turned every which way: near and far sources share every box of the tree.
+fn swarm() -> Vec<Source> {
+    let mut rnd = sequence();
+    (0..256)
+        .map(|_| {
+            let c = DVec3::new(16.0 * rnd(), 2.2 + 3.8 * (rnd() + 0.5), 16.0 * rnd());
+            let axis = DVec3::new(rnd(), rnd(), rnd()).normalize_or_zero();
+            (c, DQuat::from_axis_angle(axis, 6.0 * rnd().abs()))
+        })
+        .collect()
+}
+
 /// Relative standard deviation of the central pixels, and their mean.
 fn spread(image: &[[f32; 4]]) -> (f32, f32) {
     let mut v = Vec::new();
@@ -161,4 +174,22 @@ fn the_tree_spends_its_rays_on_the_sources_that_matter() {
     let (noise, _) = spread(&image);
     eprintln!("relative noise at 16 samples: {noise:.4}");
     assert!(noise < 0.25, "{noise}");
+}
+
+#[test]
+fn a_swarm_around_the_point_is_unbiased_and_not_too_noisy() {
+    let Some(gpu) = device() else { return };
+    let sources = swarm();
+    let scene = lit_floor(&sources, 0.3);
+    let image = render(&gpu, &scene, &top_camera(2.0, 40.0), &options(W, H, 256));
+    let (_, mean) = spread(&image);
+    let expected = closed_form(&sources, 0.3, 3);
+    assert!(
+        (mean - expected).abs() <= 0.05 * expected,
+        "{mean} vs {expected}"
+    );
+    let image = render(&gpu, &scene, &top_camera(2.0, 40.0), &options(W, H, 16));
+    let (noise, _) = spread(&image);
+    eprintln!("swarm, relative noise at 16 samples: {noise:.4}");
+    assert!(noise < 0.18, "{noise}");
 }

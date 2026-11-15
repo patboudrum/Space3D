@@ -2,6 +2,13 @@
 
 Une session neuve doit pouvoir reprendre avec `CLAUDE.md` + ce fichier. Ajouter une entrée après chaque phase.
 
+## P7.2 (suite) — « Tree splitting » : essayé, non retenu (2026-11-15) — branche `step-7-pathtracer`
+- **Fait** : descente dans les deux enfants implémentée (profondeur dans les nœuds, `splits`, pile, `tree_pick` cohérent) puis **retirée** : à coût égal en rayons d'ombre, le bruit est le même que sans scission (profondeur 2 à 16 éch. ≈ sans scission à 64 éch. : 0,0995 vs 0,101 ; essaim 3D : 0,074 vs 0,079). ADR-0072 (mesures complètes). Gardé : `tests/lighttree.rs::a_swarm_around_the_point_is_unbiased_and_not_too_noisy` (essaim autour du point, somme fermée ±5 %, bruit < 0,18 ; la borne de cosinus retirée donne 0,196).
+- **Vérifié (Linux)** : `tests/lighttree.rs` (4 tests `llvmpipe`) ; le comparatif ci-dessus. `./scripts/check.sh` : voir le commit.
+- **Non vérifié** : Windows/CI ; **GPU réel** (RADV) : le coût réel d'un rayon d'ombre n'y est pas mesuré (le comparatif compte les rayons, pas des millisecondes) ; scène « ville » réelle.
+- **Suite** : **P7.6** — repli CPU (rayon) / GPU faible. Restes de P7.2 au ROADMAP : étoiles du ciel dans les reflets, planètes émissives, > 64 lampes. Attendre le « go ».
+- **Reprendre** : `cd /data/Devel/PROJETS_VIBE/Space3D && git switch step-7-pathtracer && ./scripts/check.sh && cargo test -p space3d-pathtracer --test lighttree`.
+
 ## P7.2 (suite) — Lampes analytiques tirées par importance (2026-11-14) — branche `step-7-pathtracer`
 - **Fait** : `shaders/pathtrace_lamps.wgsl` (nouveau, extrait de `pathtrace.wgsl` qui passe de 647 à 585 lignes) : `lamp` (une lampe, un rayon d'ombre), `lamp_importance` (puissance × angle solide × bornes de cosinus récepteur / source, comme `node_importance`), `direct` (soleils toujours échantillonnés ; ≤ 4 lampes ponctuelles / surfaciques : chacune ; au-delà : **une seule**, tirée par réservoir pondéré, lumière divisée par sa probabilité) ; `pipeline.rs` (le fichier est joint). ADR-0071. Pas d'arbre : ≤ 64 lampes en uniforme, un choix plat suffit.
 - **Vérifié (Linux)** : `tests/lamps.rs` (4 tests `llvmpipe`) : 56 lampes dont 24 inutiles = somme fermée (±5 %), bruit à 16 échantillons **0,027** (uniforme : 0,345), brouillard : 6 lampes = somme de 6 images (±5 %), grosses boules au ras du sol (centre sous l'horizon) idem. **Mutations** : 1/p retiré (2 échecs), tirage uniforme, borne récepteur retirée, borne source retirée, cosinus du centre côté récepteur : chacune fait échouer un test (le cosinus simple côté source ne change que la variance, non détectable). `tests/lighting.rs`, `fog.rs`, `skylight.rs` inchangés. `./scripts/check.sh` OK (fmt, clippy, **1087 tests**, build, deny ; aucune dépendance ajoutée).
