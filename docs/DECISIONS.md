@@ -1469,3 +1469,20 @@ ADR-0046 tirait un triangle émissif par **puissance globale** (CDF unique) : la
 - Le gain du cône est modeste sur cette scène (−8 % de bruit) ; il compte pour des façades d'orientations variées et préparera des émissifs à une seule face.
 - Les boîtes proches du sommet de l'arbre englobent souvent le point éclairé : leur importance est plate (flux / r²), le bruit restant vient de là (le « tree splitting » de l'article, qui descend dans les deux enfants quand l'incertitude est grande, n'est pas fait).
 - **Non traité** : lampes analytiques (point / surface, ≤ 64, toujours une ombre chacune : elles n'entrent pas dans l'arbre), planètes émissives, étoiles du ciel dans les reflets (ROADMAP).
+
+## ADR-0071 — Lampes ponctuelles et surfaciques tirées par importance (suite de P7.2)
+- **Date** : 2026-11-14
+- **Statut** : Accepté (aucune dépendance ajoutée ; format de projet inchangé)
+
+### Contexte
+`direct` lançait un rayon d'ombre **par lampe** (≤ 64) à chaque sommet de chemin, rebond et brouillard compris : 64 lampes = 64 rayons d'ombre. Les lampes sont invisibles aux rayons (seule leur lumière est tracée) : pas de MIS à faire, seul le choix de la lampe compte.
+
+### Décision
+- `direct` (déplacé avec `lamp` dans `shaders/pathtrace_lamps.wgsl`, `pathtrace.wgsl` étant déjà trop long) : les **soleils** sont toujours échantillonnés (importance sans distance) ; jusqu'à `LAMPS_ALL` = 4 lampes ponctuelles / surfaciques, chacune garde son rayon (le bruit de ces scènes ne change pas) ; au-delà, **une seule** est tirée avec une probabilité ∝ `lamp_importance` (réservoir pondéré en une passe, pas de tampon) et sa lumière est divisée par cette probabilité : un rayon d'ombre quel que soit le nombre de lampes.
+- `lamp_importance(x, n)` = ce que la lampe peut donner **au plus** en `x` : puissance (somme des canaux) × angle solide (boule : celui de `lamp` ; rectangle : π × cosinus / max(d², r²)) × bornes de cosinus `cos(max(θ − φ, 0))` côté récepteur (normale ; aucune dans le brouillard) et côté source (rectangle à une face), φ étant l'angle sous-tendu par la boule englobante. Les mêmes bornes que `node_importance` (ADR-0070, `cos_less` partagé) : jamais plus petites que le vrai cosinus, donc sans biais ; une lampe derrière l'horizon, dans son propre dos ou englobant `x` (boule) pèse 0, comme `lamp` la saute.
+- **Pas d'arbre** : avec ≤ 64 lampes en uniforme, un choix plat coûte 64 évaluations d'importance (aucun rayon) et est exact ; une descente d'arbre ne se justifierait que si le plafond montait (lampes en tampon *storage* : les huit sont pris, ADR-0069).
+
+### Conséquences
+- **Vérifié** (`tests/lamps.rs`, `llvmpipe`) : 56 lampes (20 boules, 12 rectangles, 24 qui ne peuvent pas éclairer le point : sous le sol, ou le dos tourné) : sol = somme fermée (±5 %) ; bruit relatif à 16 échantillons **0,027** (tirage uniforme : 0,345 ; sans borne de récepteur : 0,44 ; sans borne de source : 0,24) ; six lampes dans le brouillard = somme des six images d'une lampe (±5 %) ; six grosses boules au ras du sol, centre sous l'horizon : idem. Tests de `lighting`, `fog`, `skylight` inchangés (≤ 4 lampes ou soleil).
+- **Mutations** : division par la probabilité retirée (2 échecs), tirage uniforme, borne du récepteur retirée, borne de la source retirée (bruit), borne du récepteur remplacée par le cosinus du centre (lampes rasantes). Un cosinus simple côté source ne change que la variance (le signe du cosinus d'un rectangle plan est le même sur tout son plan) : non attrapé, sans conséquence sur le résultat.
+- **Non traité** : « tree splitting » des émissifs, étoiles du ciel dans les reflets, planètes émissives (ROADMAP) ; plus de 64 lampes ; les lampes ne sont pas dans le même tirage que les triangles émissifs (chaque famille a son rayon d'ombre : un rayon de plus par famille).
