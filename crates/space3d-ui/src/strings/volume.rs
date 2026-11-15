@@ -15,6 +15,16 @@ pub enum VolumeText {
     DensityHint,
     Glow,
     GlowHint,
+    Edge,
+    EdgeHint,
+    Noise,
+    NoiseHint,
+    NoiseScale,
+    NoiseScaleHint,
+    NoiseOctaves,
+    NoiseOctavesHint,
+    NoiseSeed,
+    NoiseSeedHint,
 }
 
 /// The text for `text`.
@@ -29,6 +39,16 @@ pub fn volume(text: VolumeText) -> String {
         VolumeText::DensityHint => "volume-density-hint",
         VolumeText::Glow => "volume-glow",
         VolumeText::GlowHint => "volume-glow-hint",
+        VolumeText::Edge => "volume-edge",
+        VolumeText::EdgeHint => "volume-edge-hint",
+        VolumeText::Noise => "volume-noise",
+        VolumeText::NoiseHint => "volume-noise-hint",
+        VolumeText::NoiseScale => "volume-noise-scale",
+        VolumeText::NoiseScaleHint => "volume-noise-scale-hint",
+        VolumeText::NoiseOctaves => "volume-noise-octaves",
+        VolumeText::NoiseOctavesHint => "volume-noise-octaves-hint",
+        VolumeText::NoiseSeed => "volume-noise-seed",
+        VolumeText::NoiseSeedHint => "volume-noise-seed-hint",
     })
 }
 

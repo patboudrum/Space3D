@@ -1,5 +1,5 @@
-//! The "Volume" section of the Properties panel: shape, colour, density and glow of a local volume
-//! of haze (a group node with a medium).
+//! The "Volume" section of the Properties panel: shape, colour, density, glow, soft edge and
+//! noise of a local volume of haze (a group node with a medium).
 //!
 //! A number being dragged or typed is kept in a draft and shown in the fields; when the mouse
 //! button or the text field is released the whole change is sent as one
@@ -7,14 +7,41 @@
 //! There is no live preview: only the path tracer draws the medium, and the viewport's outline
 //! does not depend on these settings.
 
+use egui::emath::Numeric;
 use egui::{ComboBox, DragValue, RichText, Ui};
-use space3d_core::{MAX_FOG_GLOW, Node, VOLUME_DENSITY_RANGE, VolumeShape};
+use space3d_core::{
+    MAX_FOG_GLOW, MAX_NOISE_OCTAVES, MAX_NOISE_SCALE, Node, VOLUME_DENSITY_RANGE, VolumeShape,
+};
 
 use super::materials::color_picker;
 use super::{Outcome, PropertiesPanel};
 use crate::outliner::EditRequest;
 use crate::strings::{self, VolumeText};
 use crate::theme;
+
+/// A number field with a label, a hover hint and a log-like drag speed (a whole number when
+/// `decimals` is 0).
+fn field<N: Numeric>(
+    ui: &mut Ui,
+    (label, hint): (VolumeText, VolumeText),
+    (value, range, decimals): (&mut N, std::ops::RangeInclusive<N>, usize),
+    name: &str,
+    out: &mut Outcome,
+) {
+    ui.horizontal(|ui| {
+        ui.label(strings::volume(label))
+            .on_hover_text(strings::volume(hint));
+        let floor = if decimals == 0 { 0.05 } else { 0.01 };
+        let speed = (value.to_f64().abs() * 0.02).max(floor);
+        let drag = ui.add(
+            DragValue::new(value)
+                .speed(speed)
+                .fixed_decimals(decimals)
+                .range(range),
+        );
+        out.field(format!("volume-{name}"), &drag);
+    });
+}
 
 impl PropertiesPanel {
     /// Shows the section of a volume node; `false` (nothing shown) for any other node.
@@ -89,6 +116,43 @@ impl PropertiesPanel {
             );
             out.field("volume-glow".into(), &drag);
         });
+        field(
+            ui,
+            (VolumeText::Edge, VolumeText::EdgeHint),
+            (&mut v.edge, 0.0..=1.0, 2),
+            "edge",
+            &mut out,
+        );
+        field(
+            ui,
+            (VolumeText::Noise, VolumeText::NoiseHint),
+            (&mut v.noise.amount, 0.0..=1.0, 2),
+            "noise",
+            &mut out,
+        );
+        if v.noise.amount > 0.0 {
+            field(
+                ui,
+                (VolumeText::NoiseScale, VolumeText::NoiseScaleHint),
+                (&mut v.noise.scale, 0.1..=MAX_NOISE_SCALE, 1),
+                "noise-scale",
+                &mut out,
+            );
+            field(
+                ui,
+                (VolumeText::NoiseOctaves, VolumeText::NoiseOctavesHint),
+                (&mut v.noise.octaves, 1..=MAX_NOISE_OCTAVES, 0),
+                "noise-octaves",
+                &mut out,
+            );
+            field(
+                ui,
+                (VolumeText::NoiseSeed, VolumeText::NoiseSeedHint),
+                (&mut v.noise.seed, 0..=u32::MAX, 0),
+                "noise-seed",
+                &mut out,
+            );
+        }
 
         #[cfg(test)]
         self.marks.append(&mut out.marks);

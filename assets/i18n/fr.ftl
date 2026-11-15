@@ -664,3 +664,13 @@ volume-density = Densité
 volume-density-hint = Opacité par unité de scène : 0,05 est une brume légère, 1 un nuage dense sur une unité.
 volume-glow = Lueur
 volume-glow-hint = Le milieu renvoie sa lumière vers l'avant, vers l'observateur quand il regarde face à la lumière (0 = uniformément dans toutes les directions).
+volume-edge = Bord adouci
+volume-edge-hint = Part du rayon sur laquelle la densité s'éteint en approchant de la surface : 0 = bord net, 1 = dégradé depuis le centre.
+volume-noise = Bruit
+volume-noise-hint = Profondeur du bruit qui module la densité dans le volume : 0 = milieu uniforme, 1 = poches et trouées. Le motif suit le volume quand on le déplace, le tourne ou le met à l'échelle.
+volume-noise-scale = Taille des poches
+volume-noise-scale-hint = Taille d'une cellule de bruit, en unités de la scène : les plus grandes poches font quelques cellules.
+volume-noise-octaves = Détail
+volume-noise-octaves-hint = Nombre de couches de bruit, chacune deux fois plus fine (1 à 5).
+volume-noise-seed = Graine du bruit
+volume-noise-seed-hint = Un autre nombre, un autre motif.

@@ -1,6 +1,6 @@
 //! The Volume section of the Properties panel, driven by simulated clicks and drags.
 
-use space3d_core::{SetVolume, VolumeParams, VolumeShape};
+use space3d_core::{FogNoise, SetVolume, VolumeParams, VolumeShape};
 
 use super::*;
 
@@ -54,6 +54,8 @@ fn a_volume_shows_its_medium_in_both_languages_and_no_mesh_tools() {
             "volume-color",
             "volume-density",
             "volume-glow",
+            "volume-edge",
+            "volume-noise",
         ] {
             assert!(has(&h, name), "{language:?}: {name}");
         }
@@ -91,6 +93,109 @@ fn dragging_the_density_is_one_step_sent_on_release() {
     );
     h.history.undo(&mut h.scene).unwrap();
     assert_eq!(volume_of(&h), before);
+}
+
+/// A volume with a noise of the given depth, the rest default.
+fn patchy(amount: f32) -> VolumeParams {
+    VolumeParams {
+        noise: FogNoise {
+            amount,
+            ..FogNoise::default()
+        },
+        ..VolumeParams::default()
+    }
+}
+
+/// Drags the field `name` to the right by `by` points and returns every volume sent meanwhile.
+fn drag_right(h: &mut Harness, name: &str, by: f32) -> Vec<VolumeParams> {
+    let at = h.centre(name);
+    let mut frames = vec![h.frame(vec![Event::PointerMoved(at)])];
+    frames.push(h.frame(vec![press(at, true)]));
+    for step in [by * 0.25, by * 0.6, by] {
+        frames.push(h.frame(vec![Event::PointerMoved(at + Vec2::new(step, 0.0))]));
+    }
+    frames.push(h.frame(vec![press(at + Vec2::new(by, 0.0), false)]));
+    frames.push(h.frame(vec![]));
+    frames.iter().flat_map(|f| sets(f)).collect()
+}
+
+#[test]
+fn the_noise_settings_only_show_when_the_noise_is_on() {
+    let noise_only = ["noise-scale", "noise-octaves", "noise-seed"];
+    let mut h = volume_harness();
+    for _ in 0..3 {
+        h.frame(vec![]);
+    }
+    assert!(has(&h, "volume-noise") && has(&h, "volume-edge"));
+    for name in noise_only {
+        assert!(!has(&h, &format!("volume-{name}")), "{name} without noise");
+    }
+    h.history
+        .execute(&mut h.scene, SetVolume::new(h.node, patchy(0.5)))
+        .unwrap();
+    for _ in 0..3 {
+        h.frame(vec![]);
+    }
+    for name in noise_only {
+        assert!(has(&h, &format!("volume-{name}")), "{name}");
+    }
+}
+
+#[test]
+fn dragging_the_soft_edge_is_one_step_that_keeps_the_rest() {
+    let mut h = volume_harness();
+    let recorded = drag_right(&mut h, "volume-edge", 40.0);
+    assert_eq!(recorded.len(), 1, "one drag, one undo step: {recorded:?}");
+    assert!(recorded[0].edge > 0.0);
+    assert_eq!(
+        VolumeParams {
+            edge: 0.0,
+            ..recorded[0]
+        },
+        VolumeParams::default(),
+        "only the edge changed"
+    );
+    h.history.undo(&mut h.scene).unwrap();
+    assert_eq!(volume_of(&h), VolumeParams::default());
+}
+
+#[test]
+fn dragging_the_noise_is_one_step_that_keeps_the_rest() {
+    let mut h = volume_harness();
+    let recorded = drag_right(&mut h, "volume-noise", 40.0);
+    assert_eq!(recorded.len(), 1, "one drag, one undo step: {recorded:?}");
+    assert!(recorded[0].noise.amount > 0.0);
+    assert_eq!(
+        VolumeParams {
+            noise: FogNoise::default(),
+            ..recorded[0]
+        },
+        VolumeParams::default(),
+        "only the noise changed"
+    );
+    assert_eq!(volume_of(&h), recorded[0], "the step reached the scene");
+}
+
+#[test]
+fn the_seed_is_edited_in_the_noise_only() {
+    let mut h = volume_harness();
+    h.history
+        .execute(&mut h.scene, SetVolume::new(h.node, patchy(0.5)))
+        .unwrap();
+    for _ in 0..3 {
+        h.frame(vec![]);
+    }
+    let recorded = drag_right(&mut h, "volume-noise-seed", 40.0);
+    assert_eq!(recorded.len(), 1, "{recorded:?}");
+    assert_ne!(recorded[0].noise.seed, patchy(0.5).noise.seed);
+    assert_eq!(
+        VolumeParams {
+            noise: patchy(0.5).noise,
+            ..recorded[0]
+        },
+        patchy(0.5),
+        "only the seed changed"
+    );
 }
 
 #[test]
@@ -160,6 +265,16 @@ fn every_volume_text_exists_in_both_languages() {
         T::DensityHint,
         T::Glow,
         T::GlowHint,
+        T::Edge,
+        T::EdgeHint,
+        T::Noise,
+        T::NoiseHint,
+        T::NoiseScale,
+        T::NoiseScaleHint,
+        T::NoiseOctaves,
+        T::NoiseOctavesHint,
+        T::NoiseSeed,
+        T::NoiseSeedHint,
     ];
     for language in Language::ALL {
         space3d_i18n::set_language(language);

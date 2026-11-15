@@ -664,3 +664,13 @@ volume-density = Density
 volume-density-hint = Opacity per scene unit: 0.05 is a faint haze, 1 a dense cloud over one unit.
 volume-glow = Glow
 volume-glow-hint = The medium throws its light forward, towards the viewer when looking against the light (0 = evenly in every direction).
+volume-edge = Soft edge
+volume-edge-hint = Share of the radius over which the density fades out towards the surface: 0 = sharp edge, 1 = fades from the centre.
+volume-noise = Noise
+volume-noise-hint = Depth of the noise that modulates the density inside the volume: 0 = uniform medium, 1 = patches and gaps. The pattern follows the volume when it moves, turns or scales.
+volume-noise-scale = Patch size
+volume-noise-scale-hint = Size of a noise cell, in scene units: the largest patches are a few cells across.
+volume-noise-octaves = Detail
+volume-noise-octaves-hint = Layers of noise, each twice as fine (1 to 5).
+volume-noise-seed = Noise seed
+volume-noise-seed-hint = Another number, another pattern.
