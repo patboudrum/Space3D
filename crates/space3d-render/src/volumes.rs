@@ -1,8 +1,9 @@
 //! Local volumes of haze in the viewport: a full-screen pass per volume (`shaders/volumes.wgsl`),
 //! blended over the finished scene after the fog, far to near. The medium is lit by the key light
 //! and the ambient light of the world; with the viewport's shadows on, the key light is cut by
-//! the shadow maps (objects) and by the haze itself. The scene lamps cast nothing here; the path
-//! tracer does the real thing.
+//! the shadow maps (objects) and by the haze itself; the scene lamps (sun, point, area) light it
+//! too, and the haze cuts the first two of them when the shadows are on. The path tracer does the
+//! real thing.
 //! With no volume nothing is drawn, so the image is unchanged.
 
 use glam::{DMat4, DVec3};

@@ -1781,3 +1781,20 @@ L'aperçu des volumes (ADR-0085) les éclairait d'un seul bloc (albédo × (clé
 - **Vérifié (Linux, `llvmpipe`)** : `render/tests/volumes_shadows.rs` (5 tests) : ombre propre d'une sphère diffusante contre une quadrature CPU (±0,04), ombres éteintes contre l'éclairage sans ombre ; colonne d'ombre d'un cube dans une boîte de brume ; ombres éteintes = le cube ne change rien ; les ombres ne font que retirer de la lumière ; brume bruitée déterministe. **Mutations** attrapées : ombre des objets ignorée, ombre propre ignorée, chemin ombré jamais pris.
 - **Non vérifié** : Windows/CI ; GPU réel (RADV) ; coût (≤ 8 volumes × 32 pas × (1 tap + 4 bruits) par pixel couvert) ; l'application n'a pas été pilotée ; ombre propre avec bruit / bord adouci non comparée à une quadrature CPU (seul le cas plat l'est).
 - **Limites** : lampes de la scène toujours absentes de l'aperçu (ni lumière ni ombre) ; plein écran même pour un petit volume ; la brume reste fondue avant les volumes ; les ombres des objets sur la brume ne valent que dans les cascades (hors cascade : éclairé).
+
+## ADR-0087 — Lampes de la scène dans l'aperçu des volumes (suite de P7.3, complète ADR-0085 et ADR-0086)
+- **Date** : 2026-11-15
+- **Statut** : Accepté (aucune dépendance ajoutée ; format de projet inchangé)
+
+### Contexte
+L'aperçu des volumes (ADR-0085, 0086) n'était éclairé que par la lumière clé du monde et l'ambiant. Quand la clé est coupée (intensité du monde à 0, un éclairage « maison » fait de lampes), le volume restait un voile ambiant sans lumière, alors que les maillages, eux, reçoivent les lampes (`shade_lights`, ADR-0057) et que le traceur les tire.
+
+### Décision
+- **Les lampes éclairent chaque pas** (`vl_lamp`, `vl_lamp_dir` dans `shaders/volumes.wgsl`) : éclairement de `shade_lights` (soleil sans atténuation ; ponctuelle et surfacique en `radiance / max(d², r² + 0,01)`, la surfacique seulement côté face, `r = ½ √(largeur × hauteur)`) × phase de Henyey-Greenstein de l'angle (rayon, direction de la lampe), puis × albédo. Mêmes unités que la clé : la lampe s'ajoute à la clé et à l'ambiant.
+- **Chemin marché dès qu'il y a une lampe** : la lumière varie le long du rayon (distance), la forme fermée ne vaut plus. `vl_shaded` sert donc si les ombres sont actives **ou** si `g.light_count.x > 0` ; ombres éteintes, la clé n'est pas coupée. Sans lampe ni ombre : chemin d'avant, bit à bit. Les 8 premières lampes comptent (`MAX_LIGHTS`, comme les maillages).
+- **Ombre propre des lampes** : avec les ombres actives, la transmittance du volume vers la lampe (`vl_self_shadow` prend maintenant la portée : la distance à la lampe, `VL_SKY_DISTANCE` pour un soleil) coupe les **deux premières** lampes seulement (`VL_LAMP_SHADOWED`) : chaque lampe de plus coûte un 4 échantillons de bruit par pas. Les lampes ne sont coupées par aucun objet : elles ne projettent pas d'ombre dans le viewport (comme sur les maillages).
+
+### Conséquences
+- **Vérifié (Linux, `llvmpipe`)** : `render/tests/volumes_lamps.rs` (4 tests, monde sans lumière propre) contre une quadrature CPU de la même intégrale (±0,04) : ponctuelle (et loi en 1/d² : deux fois plus loin, moins de lumière), soleil, surfacique (face avant = quadrature, face arrière = ambiant seul), ombre propre sur une ponctuelle (ombres actives / éteintes). `volumes.rs` et `volumes_shadows.rs` inchangés et verts. **Mutations** attrapées : lampes ignorées, surfacique à deux faces, ombre propre des lampes retirée, atténuation en distance retirée.
+- **Non vérifié** : Windows/CI ; GPU réel (RADV) ; coût (≤ 8 lampes × 32 pas par pixel couvert, + 2 × 4 bruits par pas avec les ombres) ; application non pilotée ; ombre propre d'une lampe avec bruit / bord adouci non comparée à une quadrature ; une lampe *dans* le volume n'est testée que par construction (portée = distance).
+- **Limites** : les lampes ne sont pas coupées par les objets ; au-delà de deux lampes, pas d'ombre propre ; la lampe est un point (pas d'échantillonnage de la surface d'une surfacique : pas de pénombre) ; plein écran même pour un petit volume (rectangle englobant, toujours à faire) ; la brume reste fondue avant les volumes.

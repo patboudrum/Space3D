@@ -24,7 +24,14 @@
 // With the shadows on (`g.shadow0.x`) the light is worked out *per step* instead (`vl_shaded`):
 // the key light reaching the step is cut by the cascaded shadow map (what the objects cast on the
 // haze) and by the haze itself between the step and the light (`vl_self_shadow`, the optical
-// depth of `VL_SELF_STEPS` samples along the light's ray). The scene lamps cast nothing here.
+// depth of `VL_SELF_STEPS` samples along the light's ray).
+//
+// The scene lamps (`g.lights`, sun / point / area, as lit by `shade_lights` of mesh_lit.wgsl)
+// also light every step, through the same phase function: the lamp's irradiance at the step
+// (inverse square of the distance, an area lamp only on its front side) times the albedo. Lamps
+// make the light vary along the ray, so a scene with a lamp always takes the stepped path. The
+// first `VL_LAMP_SHADOWED` lamps are cut by the haze itself when the shadows are on; no lamp is
+// cut by the objects (the viewport's lamps cast no shadow).
 
 @group(1) @binding(0) var<uniform> vol: array<vec4<f32>, 7>;
 @group(2) @binding(1) var shadow_map: texture_depth_2d_array;
@@ -34,6 +41,8 @@
 const VL_SKY_DISTANCE: f32 = 1e18;
 const VL_STEPS: u32 = 32u;
 const VL_SELF_STEPS: u32 = 4u;
+const VL_MAX_LAMPS: u32 = 8u;
+const VL_LAMP_SHADOWED: u32 = 2u;
 const VL_MAX_EXPONENT: f32 = 80.0;
 
 @vertex
@@ -158,10 +167,11 @@ fn vl_key_lit(rel: vec3<f32>, z: f32) -> f32 {
     return mix(1.0, mix(lit, 1.0, fade), g.shadow0.y);
 }
 
-// Share of the key light (direction `l`) that the haze lets through to the point `x` inside it:
-// `exp(-optical depth)` from `x` to where the light's ray leaves the shape.
-fn vl_self_shadow(x: vec3<f32>, l: vec3<f32>, jitter: f32) -> f32 {
-    let span = vl_span(x, l, VL_SKY_DISTANCE);
+// Share of a light (direction `l`, `reach` away: a sun is at `VL_SKY_DISTANCE`) that the haze lets
+// through to the point `x` inside it: `exp(-optical depth)` from `x` to where the light's ray
+// leaves the shape, or to the lamp if that comes first.
+fn vl_self_shadow(x: vec3<f32>, l: vec3<f32>, reach: f32, jitter: f32) -> f32 {
+    let span = vl_span(x, l, reach);
     let length_out = max(span.y - span.x, 0.0);
     var tau = vol[4].x * length_out;
     if vol[4].z > 0.0 || vol[5].x > 0.0 {
@@ -175,15 +185,47 @@ fn vl_self_shadow(x: vec3<f32>, l: vec3<f32>, jitter: f32) -> f32 {
     return exp(-min(tau, VL_MAX_EXPONENT));
 }
 
-// The haze with its shadows: the ray is cut into `VL_STEPS` segments, each scatters the light
-// that reaches it (key light cut by the objects' shadows and the haze's own, plus the ambient
-// light) in proportion to the share of the ray it hides, and dims what is behind it.
+// Where lamp `i` is seen from the camera-relative point `x`: the unit direction towards it and
+// its distance (a sun is infinitely far, `VL_SKY_DISTANCE`).
+fn vl_lamp_dir(i: u32, x: vec3<f32>) -> vec4<f32> {
+    let light = g.lights[i];
+    if light.place.w < 0.5 {
+        return vec4<f32>(normalize(light.place.xyz), VL_SKY_DISTANCE);
+    }
+    let to = light.place.xyz - x;
+    let dist = max(length(to), 1e-4);
+    return vec4<f32>(to / dist, dist);
+}
+
+// What lamp `i` adds at a point seen along `dir`, before the albedo: its irradiance there (as in
+// `shade_lights`: inverse square of the distance, an area lamp only on its front side) times the
+// phase function. `ld` is `vl_lamp_dir` of the point.
+fn vl_lamp(i: u32, ld: vec4<f32>, dir: vec3<f32>, asym: f32) -> vec3<f32> {
+    let light = g.lights[i];
+    var e = light.color.rgb;
+    if light.place.w > 0.5 {
+        var radius = light.color.w;
+        if light.place.w > 1.5 {
+            radius = 0.5 * sqrt(light.color.w * light.shine.w);
+            e = e * max(dot(light.shine.xyz, -ld.xyz), 0.0);
+        }
+        e = e / max(ld.w * ld.w, radius * radius + 0.01);
+    }
+    return e * vl_phase(dot(dir, ld.xyz), asym);
+}
+
+// The haze with its shadows and lamps: the ray is cut into `VL_STEPS` segments, each scatters the
+// light that reaches it (key light cut by the objects' shadows and the haze's own when the shadows
+// are on, the scene lamps, and the ambient light) in proportion to the share of the ray it hides,
+// and dims what is behind it.
 fn vl_shaded(dir: vec3<f32>, span: vec2<f32>, frag: vec2<f32>) -> vec4<f32> {
     let dt = (span.y - span.x) / f32(VL_STEPS);
     let jitter = vl_jitter(frag);
+    let shadows = g.shadow0.x > 0.5;
     let l = normalize(g.light.xyz);
     let key = g.key_color.rgb * vl_phase(dot(dir, l), vol[3].w);
     let ambient = 0.5 * (g.ambient_down.rgb + g.ambient_up.rgb);
+    let lamps = min(u32(g.light_count.x), VL_MAX_LAMPS);
     let varies = vol[4].z > 0.0 || vol[5].x > 0.0;
     let along = dot(dir, g.forward.xyz);
     var trans = 1.0;
@@ -199,8 +241,22 @@ fn vl_shaded(dir: vec3<f32>, span: vec2<f32>, frag: vec2<f32>) -> vec4<f32> {
             continue;
         }
         let kept = exp(-min(vol[4].x * f * dt, VL_MAX_EXPONENT));
-        let inside = mix(1.0, vl_self_shadow(x, l, fract(jitter + 0.5)), g.shadow0.y);
-        let light = key * (vl_key_lit(x, t * along) * inside) + ambient;
+        let tap = fract(jitter + 0.5);
+        var light = ambient;
+        if shadows {
+            let inside = mix(1.0, vl_self_shadow(x, l, VL_SKY_DISTANCE, tap), g.shadow0.y);
+            light += key * (vl_key_lit(x, t * along) * inside);
+        } else {
+            light += key;
+        }
+        for (var j = 0u; j < lamps; j = j + 1u) {
+            let ld = vl_lamp_dir(j, x);
+            var lamp = vl_lamp(j, ld, dir, vol[3].w);
+            if shadows && j < VL_LAMP_SHADOWED {
+                lamp = lamp * mix(1.0, vl_self_shadow(x, ld.xyz, ld.w, tap), g.shadow0.y);
+            }
+            light += lamp;
+        }
         scattered += trans * (1.0 - kept) * light;
         trans *= kept;
     }
@@ -220,7 +276,7 @@ fn fs_main(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
     if length_in <= 0.0 {
         discard;
     }
-    if g.shadow0.x > 0.5 {
+    if g.shadow0.x > 0.5 || g.light_count.x > 0.5 {
         let shaded = vl_shaded(dir, span, frag.xy);
         if shaded.a <= 0.0 {
             discard;
