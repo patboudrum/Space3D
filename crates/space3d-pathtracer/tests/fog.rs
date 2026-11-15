@@ -32,6 +32,7 @@ fn fog(color: [f32; 3], visibility: f32, height: f32) -> FogParams {
         glow: 0.0,
         sky: 1.0,
         rays: 0.0,
+        ..FogParams::default()
     }
 }
 

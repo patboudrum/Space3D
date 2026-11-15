@@ -3,8 +3,8 @@
 
 use serde_json::{Value, json};
 use space3d_core::{
-    FogParams, History, PROJECT_VERSION, ProjectError, Scene, SceneError, SetFog, scene_from_json,
-    scene_to_json,
+    FogNoise, FogParams, History, PROJECT_VERSION, ProjectError, Scene, SceneError, SetFog,
+    scene_from_json, scene_to_json,
 };
 
 fn custom() -> FogParams {
@@ -17,6 +17,12 @@ fn custom() -> FogParams {
         glow: 1.25,
         sky: 0.4,
         rays: 0.75,
+        noise: FogNoise {
+            amount: 0.6,
+            scale: 12.5,
+            octaves: 3,
+            seed: 42,
+        },
     }
 }
 
@@ -70,6 +76,7 @@ fn the_project_round_trips_the_fog_in_format_v16() {
     let doc: Value = serde_json::from_str(&text).unwrap();
     assert_eq!(doc["version"], PROJECT_VERSION);
     assert_eq!(doc["scene"]["fog"]["enabled"], true);
+    assert_eq!(doc["scene"]["fog"]["noise"]["octaves"], 3);
     let back = scene_from_json(&text).unwrap();
     assert_eq!(*back.fog(), custom());
     assert_eq!(scene_to_json(&back).unwrap(), text, "stable");
@@ -109,6 +116,9 @@ fn a_partial_fog_gets_defaults_and_a_bad_one_is_refused() {
         json!({ "color": [2.0, 0.0, 0.0] }),
         json!({ "glow": 50.0 }),
         json!({ "rays": 2.0 }),
+        json!({ "noise": { "amount": 1.5 } }),
+        json!({ "noise": { "octaves": 9 } }),
+        json!({ "noise": { "scale": 0.0 } }),
     ] {
         assert!(
             matches!(
@@ -118,6 +128,20 @@ fn a_partial_fog_gets_defaults_and_a_bad_one_is_refused() {
             "{bad}"
         );
     }
+}
+
+#[test]
+fn a_fog_written_before_the_noise_loads_without_noise() {
+    let old = json!({ "fog": { "enabled": true, "visibility": 80.0 } });
+    let scene = scene_from_json(&document(16, old)).unwrap();
+    assert_eq!(scene.fog().noise, FogNoise::default());
+    let partial = json!({ "fog": { "noise": { "amount": 0.5 } } });
+    let scene = scene_from_json(&document(16, partial)).unwrap();
+    let noise = scene.fog().noise;
+    assert_eq!(
+        (noise.amount, noise.scale),
+        (0.5, FogNoise::default().scale)
+    );
 }
 
 /// Writes a demo project to `$SPACE3D_DEMO_OUT`: an avenue of towers receding from the default

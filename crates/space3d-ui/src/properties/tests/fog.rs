@@ -1,6 +1,6 @@
 //! The Fog section of the Properties panel, driven by simulated clicks and drags.
 
-use space3d_core::{FogParams, SetFog};
+use space3d_core::{FogNoise, FogParams, SetFog};
 
 use super::*;
 
@@ -80,6 +80,64 @@ fn the_settings_only_show_when_the_fog_is_on() {
     ] {
         assert!(has(&h, name), "{name}");
     }
+}
+
+fn cloudy(amount: f32) -> FogParams {
+    FogParams {
+        noise: FogNoise {
+            amount,
+            ..FogNoise::default()
+        },
+        ..on()
+    }
+}
+
+#[test]
+fn the_noise_settings_only_show_when_the_noise_is_on() {
+    let noise_only = ["noise-scale", "noise-octaves", "noise-seed"];
+    let mut h = fog_only();
+    set(&mut h, on());
+    assert!(has(&h, "fog-noise"));
+    for name in noise_only {
+        assert!(!has(&h, &format!("fog-{name}")), "{name} without noise");
+    }
+    set(&mut h, cloudy(0.5));
+    for name in noise_only {
+        assert!(has(&h, &format!("fog-{name}")), "{name}");
+    }
+}
+
+#[test]
+fn dragging_the_noise_records_one_step_and_keeps_the_rest() {
+    let mut h = fog_only();
+    set(&mut h, on());
+    let at = h.centre("fog-noise");
+    let mut frames = vec![h.frame(vec![Event::PointerMoved(at)])];
+    frames.push(h.frame(vec![press(at, true)]));
+    for step in [10.0, 25.0, 40.0] {
+        frames.push(h.frame(vec![Event::PointerMoved(at + Vec2::new(step, 0.0))]));
+    }
+    frames.push(h.frame(vec![press(at + Vec2::new(40.0, 0.0), false)]));
+    frames.push(h.frame(vec![]));
+    let recorded: Vec<FogParams> = frames.iter().flat_map(|f| sets(f)).collect();
+    assert_eq!(recorded.len(), 1, "one drag, one undo step: {recorded:?}");
+    assert!(recorded[0].noise.amount > 0.0);
+    assert_eq!(
+        FogParams {
+            noise: FogNoise::default(),
+            ..recorded[0]
+        },
+        on(),
+        "only the noise changed"
+    );
+}
+
+#[test]
+fn reset_also_clears_the_noise() {
+    let mut h = fog_only();
+    set(&mut h, cloudy(0.8));
+    let at = h.centre("fog-reset");
+    assert_eq!(sets(&h.click(at)), vec![FogParams::default()]);
 }
 
 #[test]
@@ -171,6 +229,16 @@ fn every_fog_text_exists_in_both_languages() {
         T::GlowHint,
         T::Sky,
         T::SkyHint,
+        T::Rays,
+        T::RaysHint,
+        T::Noise,
+        T::NoiseHint,
+        T::NoiseScale,
+        T::NoiseScaleHint,
+        T::NoiseOctaves,
+        T::NoiseOctavesHint,
+        T::NoiseSeed,
+        T::NoiseSeedHint,
         T::Reset,
     ];
     for language in Language::ALL {

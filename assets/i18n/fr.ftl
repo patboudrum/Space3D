@@ -561,6 +561,14 @@ fog-sky = Voile sur le ciel
 fog-sky-hint = Part de la brume qui recouvre aussi le ciel et ses étoiles (0 = ciel net derrière la brume).
 fog-rays = Rayons de lumière
 fog-rays-hint = Part de la lueur que les ombres de la lumière principale coupent : les trouées dans les ombres dessinent des rayons dans la brume (0 = aucun). Demande les ombres (Propriétés → Ombres) et de la lueur.
+fog-noise = Nuages de brume
+fog-noise-hint = Profondeur du bruit qui module la densité : 0 = brume uniforme, 1 = nuages avec des trouées. Dessiné par le traceur de chemins seulement (le viewport montre la brume lisse).
+fog-noise-scale = Taille des nuages
+fog-noise-scale-hint = Taille d'une cellule de bruit, en unités de la scène : les plus grands nuages font quelques cellules.
+fog-noise-octaves = Détail
+fog-noise-octaves-hint = Nombre de couches de bruit, chacune deux fois plus fine (1 à 5).
+fog-noise-seed = Graine des nuages
+fog-noise-seed-hint = Un autre nombre, un autre motif de nuages.
 fog-reset = Réinitialiser le brouillard
 
 # Shadows (P6.1)

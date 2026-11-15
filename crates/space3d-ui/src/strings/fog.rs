@@ -22,6 +22,14 @@ pub enum FogText {
     SkyHint,
     Rays,
     RaysHint,
+    Noise,
+    NoiseHint,
+    NoiseScale,
+    NoiseScaleHint,
+    NoiseOctaves,
+    NoiseOctavesHint,
+    NoiseSeed,
+    NoiseSeedHint,
     Reset,
 }
 
@@ -45,6 +53,14 @@ pub fn fog(text: FogText) -> String {
         FogText::SkyHint => "fog-sky-hint",
         FogText::Rays => "fog-rays",
         FogText::RaysHint => "fog-rays-hint",
+        FogText::Noise => "fog-noise",
+        FogText::NoiseHint => "fog-noise-hint",
+        FogText::NoiseScale => "fog-noise-scale",
+        FogText::NoiseScaleHint => "fog-noise-scale-hint",
+        FogText::NoiseOctaves => "fog-noise-octaves",
+        FogText::NoiseOctavesHint => "fog-noise-octaves-hint",
+        FogText::NoiseSeed => "fog-noise-seed",
+        FogText::NoiseSeedHint => "fog-noise-seed-hint",
         FogText::Reset => "fog-reset",
     })
 }

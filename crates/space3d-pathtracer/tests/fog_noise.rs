@@ -21,6 +21,7 @@ fn fog(color: [f32; 3], visibility: f32, height: f32) -> FogParams {
         glow: 0.0,
         sky: 1.0,
         rays: 0.0,
+        noise: FogNoise::default(),
     }
 }
 
@@ -52,7 +53,7 @@ fn depth(fog: &FogParams, noise: &FogNoise, o: DVec3, d: DVec3, length: f64, ste
     (0..steps)
         .map(|i| {
             let at = o + d * ((f64::from(i) + 0.5) * dt);
-            fog.density_at(at.y) * f64::from(noise.factor(at)) * dt
+            fog.density_at(at.y) * f64::from(noise.factor(at.to_array())) * dt
         })
         .sum()
 }
@@ -78,8 +79,7 @@ fn a_glowing_floor_is_dimmed_by_the_noisy_transmittance() {
     let scene = PtScene {
         objects: vec![PtObject::new(plane(400.0), DMat4::IDENTITY, 1)],
         materials: vec![glow(1.0)],
-        fog,
-        fog_noise: noise,
+        fog: FogParams { noise, ..fog },
         ..PtScene::default()
     };
     let eye = DVec3::new(0.0, 20.0, 0.0);
@@ -129,8 +129,7 @@ fn the_noisy_fog_scatters_the_sun_like_a_single_scattering_integral() {
         objects: vec![PtObject::new(plane(400.0), wall, 1)],
         materials: vec![matte([0.0; 3])],
         lights: vec![lamp],
-        fog,
-        fog_noise: noise,
+        fog: FogParams { noise, ..fog },
         ..PtScene::default()
     };
     let camera = PtCamera::look_at(eye, target, DVec3::Y, 2f64.to_radians());
@@ -157,7 +156,7 @@ fn the_noisy_fog_scatters_the_sun_like_a_single_scattering_integral() {
                 let toward_eye = (-depth(&fog, &noise, eye, dir, t, 120)).exp();
                 let toward_sun = (-depth(&fog, &noise, at, sun_dir, 200.0, sun_steps)).exp();
                 integral += fog.density_at(at.y)
-                    * f64::from(noise.factor(at))
+                    * f64::from(noise.factor(at.to_array()))
                     * phase
                     * irradiance
                     * toward_eye
@@ -196,8 +195,10 @@ fn a_patchy_fog_that_loses_no_light_is_a_white_furnace() {
         ],
         materials: vec![matte([1.0; 3])],
         sky: [1.0; 3],
-        fog,
-        fog_noise: clouds(1.0, 6.0),
+        fog: FogParams {
+            noise: clouds(1.0, 6.0),
+            ..fog
+        },
         ..PtScene::default()
     };
     let camera = PtCamera::look_at(
@@ -234,8 +235,7 @@ fn no_noise_is_the_plain_fog_bit_for_bit() {
             |_| {},
         )],
         sky: [0.3; 3],
-        fog,
-        fog_noise: noise,
+        fog: FogParams { noise, ..fog },
         ..PtScene::default()
     };
     let camera = PtCamera::look_at(

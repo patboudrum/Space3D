@@ -214,6 +214,7 @@ fn the_fog_is_lit_by_a_crowd_like_by_each_lamp_alone() {
             glow: 0.3,
             sky: 1.0,
             rays: 0.0,
+            ..FogParams::default()
         },
         ..PtScene::default()
     };
@@ -383,6 +384,7 @@ fn the_fog_is_lit_by_a_tree_of_lamps_like_by_its_halves() {
             glow: 0.3,
             sky: 1.0,
             rays: 0.0,
+            ..FogParams::default()
         },
         ..PtScene::default()
     };

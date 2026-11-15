@@ -79,6 +79,7 @@ pub use space3d_spacekit::{
     MAX_LIGHTS, MAX_LOCAL_INTENSITY, MAX_SUN_DIAMETER, SENSOR_HEIGHT_MM, SHADOW_RESOLUTIONS,
     ShadowError, ShadowParams, VISIBILITY_RANGE,
 };
+pub use space3d_spacekit::{FogNoise, MAX_NOISE_OCTAVES, MAX_NOISE_SCALE};
 pub use space3d_spacekit::{MAX_BLOOM_INTENSITY, MAX_TAA_FEEDBACK, PostError, PostParams};
 pub use space3d_spacekit::{MAX_CASCADES, MAX_SHADOW_BIAS, MAX_SHADOW_DISTANCE};
 pub use space3d_spacekit::{PlanetError, PlanetKind, PlanetParams, PlanetSurface, planet_surface};

@@ -1647,3 +1647,22 @@ La marche du halo (ADR-0054) éclairait chaque pas par `lit = smoothstep(-0,25, 
 - **Le halo vu de l'espace change** : plus sombre et plus rouge près du terminateur qu'avec l'ancien ajustement, et il ne s'accorde plus au viewport (`atmosphere.wgsl`, inchangé) au terminateur.
 - Coût : 8 pas d'extinction de plus par pas de la marche (24) et par corps traversé, soit 192 évaluations ; **non mesuré sur GPU réel**.
 - **Limites** : diffusion simple (pas de diffusion multiple : le zénith du crépuscule est plus sombre que dans la réalité), pas de réfraction (la lumière ne se courbe pas autour de la planète) ; le viewport n'a pas ce modèle.
+
+## ADR-0080 — Le bruit de la brume fait partie de `FogParams` : projet, annulation et panneau Brouillard (suite de P7.3, complète ADR-0077)
+- **Date** : 2026-11-15
+- **Statut** : Accepté (aucune dépendance ajoutée ; format de projet inchangé, version 16)
+
+### Contexte
+`FogNoise` (ADR-0077) vivait dans le traceur de chemins, à côté de `PtScene::fog` : impossible à régler dans l'interface, à enregistrer dans le projet ou à annuler, alors que la brume lisse l'était depuis P5.5.
+
+### Décision
+- **`FogNoise` déménage dans `space3d-spacekit`** (`fog_noise.rs`, avec `factor`, `offset`, `max_factor`, `is_valid`) et devient le champ `noise` de `FogParams`. Une seule source de vérité : `PtScene::fog_noise` est **supprimé** (le traceur lit `scene.fog.noise`). `FogNoise::factor` prend `[f64; 3]` (le crate n'a pas `glam`). `space3d-pathtracer` ré-exporte `FogNoise` et `MAX_NOISE_OCTAVES` : l'API publique ne change pas pour les usagers.
+- **Validation** : `FogParams::validate` refuse un bruit hors bornes (`amount` 0..1, `scale` 0 < s ≤ 10⁶, `octaves` 1..5). Conséquence : un bruit invalide invalide toute la brume (avant : seul le bruit était ignoré). Un fichier de projet bricolé est refusé (`ProjectError::Invalid`).
+- **Projet** : `NoiseDoc` imbriqué dans `FogDoc`, tous les champs avec valeur par défaut : un fichier de la version 16 écrit avant le bruit se charge sans bruit, d'où **pas de montée de version** (même règle que `rays`).
+- **Annulation** : le bruit passe par `SetFog` (une seule étape, quel que soit ce qui change) ; **panneau Brouillard** : « Nuages de brume » (profondeur), puis, si elle est > 0, taille, détail (octaves) et graine. Mêmes brouillon / aperçu (`PreviewFog`) / étape unique que les autres réglages ; « Réinitialiser » remet aussi le bruit à zéro.
+- **Viewport** : la passe de brume analytique (`shaders/fog.wgsl`) ne dessine pas le bruit ; le texte d'aide le dit. Un bruit demanderait une marche de rayon dans le viewport : à placer au ROADMAP.
+
+### Conséquences
+- **Vérifié (Linux)** : tests unitaires de `FogNoise` (bornes, déterminisme, plages), aller-retour du projet (+ fichier d'avant le bruit, + bruit partiel, + 3 valeurs refusées), panneau (`properties/tests/fog.rs` : champs seulement si profondeur > 0, glissement = un aperçu puis une étape, réinitialisation), textes FR / EN ; les tests du traceur (`fog_noise`, `fog`, `volumes`, `lamps`) lisent désormais `fog.noise`, rendus identiques.
+- **Non vérifié** : Windows/CI ; l'application n'envoie pas encore la brume au traceur (pas de rendu par chemins dans l'interface avant P7.7), donc le bruit réglé dans l'interface n'est visible nulle part pour l'instant.
+- **Reste** : volumes locaux (propriété de nœud : forme, densité, couleur, lueur) dans le projet et l'interface, bruit / dégradé de bord dans les volumes, bruit dans le viewport.

@@ -10,6 +10,8 @@
 
 use thiserror::Error;
 
+use crate::fog_noise::FogNoise;
+
 /// Shortest and longest visibility distance, in scene units.
 pub const VISIBILITY_RANGE: (f32, f32) = (0.1, 1e9);
 /// Smallest and largest scale height, in scene units.
@@ -53,6 +55,9 @@ pub struct FogParams {
     /// (no light shafts), 1 = only the haze the key light actually reaches glows, so a gap in
     /// the shadows draws a shaft. Needs the shadows of the key light and some glow.
     pub rays: f32,
+    /// Patchy density (clouds and gaps in the haze). Only the path tracer draws it; off by
+    /// default.
+    pub noise: FogNoise,
 }
 
 impl Default for FogParams {
@@ -67,6 +72,7 @@ impl Default for FogParams {
             glow: 0.5,
             sky: 1.0,
             rays: 0.0,
+            noise: FogNoise::default(),
         }
     }
 }
@@ -83,6 +89,7 @@ impl FogParams {
             ("glow", in_range(self.glow, (0.0, MAX_FOG_GLOW))),
             ("sky", in_range(self.sky, (0.0, 1.0))),
             ("rays", in_range(self.rays, (0.0, 1.0))),
+            ("noise", self.noise.is_valid()),
         ];
         match checks.iter().find(|(_, ok)| !ok) {
             Some((name, _)) => Err(FogError::OutOfRange(name)),

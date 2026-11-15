@@ -1,14 +1,16 @@
 //! The "Fog" section of the Properties panel: a height fog (colour, visibility, height, base,
-//! glow towards the light, veil over the sky, light shafts).
+//! glow towards the light, veil over the sky, light shafts, patchy density).
 //!
 //! Same editing model as the lens: a value being edited is kept in a draft and shown live
 //! ([`EditRequest::PreviewFog`]) while the mouse button or a text field is held; when it is
 //! released the whole change is sent as one [`EditRequest::SetFog`], one undo step. The checkbox
 //! and reset are discrete: one click, one step.
 
+use egui::emath::Numeric;
 use egui::{Button, Checkbox, DragValue, RichText, Ui};
 use space3d_core::{
-    FOG_BASE_RANGE, FOG_HEIGHT_RANGE, FogParams, MAX_FOG_GLOW, Scene, VISIBILITY_RANGE,
+    FOG_BASE_RANGE, FOG_HEIGHT_RANGE, FogParams, MAX_FOG_GLOW, MAX_NOISE_OCTAVES, MAX_NOISE_SCALE,
+    Scene, VISIBILITY_RANGE,
 };
 
 use super::materials::color_picker;
@@ -17,18 +19,20 @@ use crate::outliner::EditRequest;
 use crate::strings::{self, FogText};
 use crate::theme;
 
-/// A number field with a label, a hover hint and a log-like drag speed.
-fn field(
+/// A number field with a label, a hover hint and a log-like drag speed (a whole number when
+/// `decimals` is 0).
+fn field<N: Numeric>(
     ui: &mut Ui,
     (label, hint): (FogText, FogText),
-    (value, range, decimals): (&mut f32, std::ops::RangeInclusive<f32>, usize),
+    (value, range, decimals): (&mut N, std::ops::RangeInclusive<N>, usize),
     name: &str,
     out: &mut Outcome,
 ) {
     ui.horizontal(|ui| {
         ui.label(strings::fog(label))
             .on_hover_text(strings::fog(hint));
-        let speed = (value.abs() * 0.02).max(0.01);
+        let floor = if decimals == 0 { 0.05 } else { 0.01 };
+        let speed = (value.to_f64().abs() * 0.02).max(floor);
         let drag = ui.add(
             DragValue::new(value)
                 .speed(speed)
@@ -115,6 +119,36 @@ impl PropertiesPanel {
                 "rays",
                 &mut out,
             );
+            field(
+                ui,
+                (FogText::Noise, FogText::NoiseHint),
+                (&mut f.noise.amount, 0.0..=1.0, 2),
+                "noise",
+                &mut out,
+            );
+            if f.noise.amount > 0.0 {
+                field(
+                    ui,
+                    (FogText::NoiseScale, FogText::NoiseScaleHint),
+                    (&mut f.noise.scale, 0.1..=MAX_NOISE_SCALE, 1),
+                    "noise-scale",
+                    &mut out,
+                );
+                field(
+                    ui,
+                    (FogText::NoiseOctaves, FogText::NoiseOctavesHint),
+                    (&mut f.noise.octaves, 1..=MAX_NOISE_OCTAVES, 0),
+                    "noise-octaves",
+                    &mut out,
+                );
+                field(
+                    ui,
+                    (FogText::NoiseSeed, FogText::NoiseSeedHint),
+                    (&mut f.noise.seed, 0..=u32::MAX, 0),
+                    "noise-seed",
+                    &mut out,
+                );
+            }
         }
         let reset = ui.add(Button::new(strings::fog(FogText::Reset)));
         self.mark("fog-reset", &reset);
