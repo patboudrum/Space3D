@@ -12,6 +12,7 @@ mod emitters;
 mod env;
 mod fog;
 mod instances;
+mod lighttree;
 mod material;
 mod multiscatter;
 mod normals;

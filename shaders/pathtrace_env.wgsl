@@ -5,15 +5,30 @@
 //
 // `nebula` mirrors `crates/space3d-spacekit/src/sky.rs` (and `sky.wgsl`): keep them in step.
 
-struct Emitter {
-    inst: u32, // the instance that places the triangle
-    tri: u32,  // the triangle (global index)
-    cdf: f32,  // cumulative probability up to and including this triangle
-    pick: f32, // probability of choosing it
-    area: f32, // world area
-    pad0: u32,
-    pad1: u32,
-    pad2: u32,
+// A node of the light tree (`lighttree.rs`): the `count - 1` inner nodes first (root = 0), then
+// one leaf per glowing triangle. An inner node's `a` / `b` are its children; a leaf's are its
+// instance and its triangle (global index), `area` its world area. The emission is two-sided:
+// `axis` is a line, and `cos_o` the cosine of the half-angle of the cone (both ways) that holds
+// the normals below.
+struct LNode {
+    lo: vec3<f32>,
+    flux: f32,
+    hi: vec3<f32>,
+    parent: u32,
+    a: u32,
+    b: u32,
+    area: f32,
+    cos_o: f32,
+    axis: vec3<f32>,
+    pad: u32,
+}
+
+// cos(max(theta - phi, 0)) from cos(theta) and the cosine and sine of phi (in 0..pi).
+fn cos_less(cos_t: f32, cos_p: f32, sin_p: f32) -> f32 {
+    if cos_t >= cos_p {
+        return 1.0;
+    }
+    return cos_t * cos_p + sqrt(max(1.0 - cos_t * cos_t, 0.0)) * sin_p;
 }
 
 fn nebula(dir: vec3<f32>) -> vec3<f32> {
@@ -186,25 +201,85 @@ fn direct_env(s: Surface, x: vec3<f32>, n: vec3<f32>, v: vec3<f32>) -> vec3<f32>
 
 // ---- Glowing triangles as lights --------------------------------------------------------
 
-// One shadow ray towards a point of a glowing triangle (chosen by power, then by area).
+// How much a node of the light tree is worth at `x`: its flux over the squared distance to its
+// box (at least the box's own radius), times bounds on the cosines at the source (its
+// orientation cone) and at the receiver, whose normal is `n` (zero in the fog: no bound). It
+// only has to be the same for the sampling and for the probability a bounce that finds a
+// triangle is given.
+fn node_importance(nd: LNode, x: vec3<f32>, n: vec3<f32>) -> f32 {
+    let to = 0.5 * (nd.lo + nd.hi) - x;
+    let half = 0.5 * (nd.hi - nd.lo);
+    let r2 = dot(half, half);
+    let d2 = dot(to, to);
+    var bound = 1.0;
+    if d2 > r2 {
+        // The angle to a direction, less the angle the box spans (and the cone's), bounds
+        // every line from `x` to the box.
+        let w = to * inverseSqrt(d2);
+        let cos_u = sqrt(max(1.0 - r2 / d2, 0.0));
+        let sin_u = sqrt(r2 / d2);
+        if dot(n, n) > 0.0 {
+            bound = max(cos_less(clamp(dot(n, w), -1.0, 1.0), cos_u, sin_u), 0.0);
+        }
+        let sin_o = sqrt(max(1.0 - nd.cos_o * nd.cos_o, 0.0));
+        let cos_p = nd.cos_o * cos_u - sin_o * sin_u;
+        let sin_p = sin_o * cos_u + nd.cos_o * sin_u;
+        bound = bound * max(cos_less(min(abs(dot(nd.axis, w)), 1.0), cos_p, sin_p), 0.0);
+    }
+    return nd.flux * bound / max(d2, r2);
+}
+
+// Probability that the descent from the root at `x` ends at the glowing triangle `entry`
+// (0-based): the product, up the leaf's ancestors, of its share of its parent's importance.
+fn tree_pick(entry: u32, x: vec3<f32>, n: vec3<f32>) -> f32 {
+    var node = p.extra.x - 1u + entry;
+    var pick = 1.0;
+    loop {
+        let here = emitters[node];
+        if here.parent == NO_PARENT {
+            return pick;
+        }
+        let up = emitters[here.parent];
+        let sibling = select(up.a, up.b, up.a == node);
+        let mine = node_importance(here, x, n);
+        let total = mine + node_importance(emitters[sibling], x, n);
+        if !(total > 0.0) {
+            return 0.0;
+        }
+        pick = pick * mine / total;
+        node = here.parent;
+    }
+    return pick;
+}
+
+// One shadow ray towards a point of a glowing triangle: the tree is walked from the root, a
+// child chosen at each step by its importance at `x`, then a point by area.
 fn direct_emissive(s: Surface, x: vec3<f32>, n: vec3<f32>, v: vec3<f32>) -> vec3<f32> {
     let count = p.extra.x;
     if count == 0u {
         return vec3<f32>(0.0);
     }
-    let r = rnd();
-    var lo = 0u;
-    var hi = count - 1u;
-    while lo < hi {
-        let mid = (lo + hi) / 2u;
-        if emitters[mid].cdf > r {
-            hi = mid;
+    let inner = count - 1u;
+    var node = 0u;
+    var pick = 1.0;
+    while node < inner {
+        let here = emitters[node];
+        let ia = node_importance(emitters[here.a], x, n);
+        let ib = node_importance(emitters[here.b], x, n);
+        let sum = ia + ib;
+        if !(sum > 0.0) {
+            return vec3<f32>(0.0);
+        }
+        if rnd() * sum < ia {
+            node = here.a;
+            pick = pick * ia / sum;
         } else {
-            lo = mid + 1u;
+            node = here.b;
+            pick = pick * ib / sum;
         }
     }
-    let e = emitters[lo];
-    let t = world_tri(e.inst, e.tri);
+    let e = emitters[node];
+    let t = world_tri(e.a, e.b);
     let su = sqrt(rnd());
     let b2 = su * rnd();
     let b1 = su - b2;
@@ -221,7 +296,7 @@ fn direct_emissive(s: Surface, x: vec3<f32>, n: vec3<f32>, v: vec3<f32>) -> vec3
     if seen <= 0.0 {
         return vec3<f32>(0.0);
     }
-    let pl = e.pick * dist * dist / (e.area * cos_l);
+    let pl = pick * dist * dist / (e.area * cos_l);
     let pb = sample_pdf(s, n, v, l);
     let le = emitted_at(materials[u32(t.v0.w)], t, b1, b2);
     return scatter(s, n, v, l) * le * seen * (pl / (pl * pl + pb * pb));

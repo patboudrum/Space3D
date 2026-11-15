@@ -1,8 +1,9 @@
-//! Emissive triangles as light sources: a list the shader picks from by power.
+//! Emissive triangles as light sources: the leaves of the light tree the shader walks.
 //!
-//! A triangle whose material emits is sampled explicitly (a point chosen uniformly on it) and
-//! also found by rays that hit it; the shader weighs both strategies against each other (MIS).
-//! To do so it must know, from a hit triangle, its probability of being picked.
+//! A triangle whose material emits is sampled explicitly (picked through the tree of
+//! [`crate::lighttree`], then a point chosen uniformly on it) and also found by rays that hit
+//! it; the shader weighs both strategies against each other (MIS). To do so it must know, from
+//! a hit triangle, its leaf in the tree.
 //!
 //! Instances share their triangles, so the list has one entry per *instance* of each glowing
 //! triangle: an entry names the instance (to move the triangle into the world) and the
@@ -12,19 +13,20 @@
 
 use std::ops::Range;
 
-use glam::Mat3;
+use glam::{Mat3, Mat4, Vec3};
 
 use crate::bvh::Tri;
+use crate::lighttree::{self, Leaf};
 use crate::material::PtMaterial;
 
 /// Most emissive triangles listed (the strongest ones; the rest still glow, unsampled).
 pub(crate) const MAX_EMITTERS: usize = 1 << 20;
 
-/// The list and the numbers the shader needs to find an entry from a hit.
+/// The tree and the numbers the shader needs to find an entry from a hit.
 #[derive(Debug, Default)]
 pub(crate) struct Emitters {
-    /// 32 bytes each: instance, triangle (global), cumulative probability, probability, world
-    /// area, three words of padding.
+    /// The light tree's nodes ([`lighttree::NODE_BYTES`] each): `2 * count - 1` of them, the
+    /// leaf of entry `k` being node `count - 1 + k`.
     pub bytes: Vec<u8>,
     /// For every triangle: 1-based rank among the glowing triangles of its tree, or 0.
     pub ranks: Vec<u32>,
@@ -51,14 +53,14 @@ fn area(t: &Tri, linear: &Mat3) -> f32 {
     0.5 * a.cross(b).length()
 }
 
-/// Lists the glowing triangles of every instance. `trees` are the triangle ranges of the
-/// bottom-level trees in `tris`, `instances` the `(tree, linear part of the matrix)` of each
-/// instance. A tree's glowing triangles are ranked in order; an instance whose triangles would
+/// Lists the glowing triangles of every instance and builds the light tree over them. `trees`
+/// are the triangle ranges of the bottom-level trees in `tris`, `instances` the `(tree, matrix)`
+/// of each instance. A tree's glowing triangles are ranked in order; an instance whose triangles would
 /// overflow [`MAX_EMITTERS`] still glows but is not sampled explicitly.
 pub(crate) fn build(
     tris: &[Tri],
     trees: &[Range<usize>],
-    instances: &[(usize, Mat3)],
+    instances: &[(usize, Mat4)],
     palette: &[PtMaterial],
 ) -> Emitters {
     let mut ranks = vec![0u32; tris.len()];
@@ -80,25 +82,49 @@ pub(crate) fn build(
         })
         .collect();
     let mut bases = vec![0u32; instances.len()];
-    let mut found: Vec<(u32, u32, f32, f32)> = Vec::new(); // instance, triangle, area, power
-    for (k, (tree, linear)) in instances.iter().enumerate() {
+    let mut found: Vec<Leaf> = Vec::new();
+    for (k, (tree, matrix)) in instances.iter().enumerate() {
+        let linear = Mat3::from_mat4(*matrix);
         let list = &glowing[*tree];
         if list.is_empty() || found.len() + list.len() > MAX_EMITTERS {
             continue;
         }
         bases[k] = found.len() as u32 + 1;
         for &(i, strength) in list {
-            let a = area(&tris[i], linear);
+            let t = &tris[i];
+            let corners = [Vec3::ZERO, t.e1.into(), t.e2.into()]
+                .map(|e| matrix.transform_point3(Vec3::from(t.v0) + e));
+            let (lo, hi) = corners.iter().fold((Vec3::MAX, Vec3::MIN), |(lo, hi), c| {
+                (lo.min(*c), hi.max(*c))
+            });
+            let a = area(t, &linear);
             // A degenerate placement keeps its slot (ranks stay contiguous) but is never picked.
-            let (a, power) = if a.is_finite() && a > 0.0 {
+            let (a, flux) = if a.is_finite() && a > 0.0 && lo.is_finite() && hi.is_finite() {
                 (a, strength * a)
             } else {
                 (1.0, 0.0)
             };
-            found.push((k as u32, i as u32, a, power));
+            let (lo, hi) = if flux > 0.0 {
+                (lo, hi)
+            } else {
+                (Vec3::ZERO, Vec3::ZERO)
+            };
+            let axis = (linear * Vec3::from(t.e1))
+                .cross(linear * Vec3::from(t.e2))
+                .try_normalize()
+                .unwrap_or(Vec3::Y);
+            found.push(Leaf {
+                lo: lo.to_array(),
+                hi: hi.to_array(),
+                flux,
+                inst: k as u32,
+                tri: i as u32,
+                area: a,
+                axis: axis.to_array(),
+            });
         }
     }
-    let total: f32 = found.iter().map(|f| f.3).sum();
+    let total: f32 = found.iter().map(|f| f.flux).sum();
     if !(total.is_finite() && total > 0.0) {
         return Emitters {
             ranks: vec![0; tris.len()],
@@ -106,21 +132,8 @@ pub(crate) fn build(
             ..Emitters::default()
         };
     }
-    let mut bytes = Vec::with_capacity(found.len() * 32);
-    let mut run = 0.0;
-    for (n, &(inst, tri, area, power)) in found.iter().enumerate() {
-        let pick = power / total;
-        run += pick;
-        let cdf = if n + 1 == found.len() { 1.0 } else { run };
-        bytes.extend(inst.to_le_bytes());
-        bytes.extend(tri.to_le_bytes());
-        bytes.extend(cdf.to_le_bytes());
-        bytes.extend(pick.to_le_bytes());
-        bytes.extend(area.to_le_bytes());
-        bytes.extend([0u8; 12]);
-    }
     Emitters {
-        bytes,
+        bytes: lighttree::bytes(&lighttree::build(&found)),
         ranks,
         bases,
         count: found.len() as u32,
@@ -151,13 +164,21 @@ mod tests {
         }
     }
 
-    fn field(e: &Emitters, k: usize, f: usize) -> f32 {
-        let at = k * 32 + f * 4;
-        f32::from_le_bytes(e.bytes[at..at + 4].try_into().unwrap())
+    /// Word `f` of node `k`.
+    fn word(e: &Emitters, k: usize, f: usize) -> u32 {
+        let at = k * lighttree::NODE_BYTES + f * 4;
+        u32::from_le_bytes(e.bytes[at..at + 4].try_into().unwrap())
     }
 
+    fn field(e: &Emitters, k: usize, f: usize) -> f32 {
+        f32::from_bits(word(e, k, f))
+    }
+
+    /// Words of a leaf: flux 3, instance 8, triangle 9, area 10.
+    const FLUX: usize = 3;
+
     #[test]
-    fn glowing_triangles_are_ranked_and_listed_by_power() {
+    fn glowing_triangles_are_ranked_and_become_the_leaves_of_the_tree() {
         let palette = [glow(1.0), PtMaterial::DEFAULT, glow(3.0)];
         let tris = [
             tri(1.0, 1),
@@ -166,40 +187,46 @@ mod tests {
             tri(1.0, 0),
             tri(2.0, 1),
         ];
-        let e = build(&tris, &[0..5], &[(0, Mat3::IDENTITY)], &palette);
+        let e = build(&tris, &[0..5], &[(0, Mat4::IDENTITY)], &palette);
         assert_eq!(e.count, 3);
         assert_eq!(e.ranks, [1, 0, 2, 0, 3]);
         assert_eq!(e.bases, [1]);
-        assert_eq!(e.bytes.len(), 96);
-        // Powers (summed emission x area): 1.5, 4.5, 6 of 12.
-        assert!((field(&e, 0, 3) - 0.125).abs() < 1e-6);
-        assert!((field(&e, 1, 3) - 0.375).abs() < 1e-6);
-        assert!((field(&e, 2, 3) - 0.5).abs() < 1e-6);
-        assert_eq!(field(&e, 2, 2), 1.0);
+        assert_eq!(e.bytes.len(), 5 * lighttree::NODE_BYTES);
+        // Fluxes (summed emission x area): 1.5, 4.5, 6; the leaves follow the inner nodes.
+        let leaf = |k: usize| 2 + k;
+        assert!((field(&e, leaf(0), FLUX) - 1.5).abs() < 1e-6);
+        assert!((field(&e, leaf(1), FLUX) - 4.5).abs() < 1e-6);
+        assert!((field(&e, leaf(2), FLUX) - 6.0).abs() < 1e-6);
+        assert!((field(&e, 0, FLUX) - 12.0).abs() < 1e-5);
     }
 
     #[test]
-    fn instances_list_their_own_scaled_areas() {
+    fn instances_list_their_own_scaled_and_moved_leaves() {
         let palette = [glow(1.0)];
         let tris = [tri(1.0, 0), tri(1.0, 1)]; // tree 0: dark; tree 1: one glowing triangle
         let instances = [
-            (0, Mat3::IDENTITY),
-            (1, Mat3::IDENTITY),
-            (1, Mat3::from_diagonal(glam::Vec3::new(2.0, 3.0, 1.0))),
+            (0, Mat4::IDENTITY),
+            (1, Mat4::IDENTITY),
+            (
+                1,
+                Mat4::from_translation(Vec3::new(10.0, 0.0, 0.0))
+                    * Mat4::from_scale(Vec3::new(2.0, 3.0, 1.0)),
+            ),
         ];
         let e = build(&tris, &[0..1, 1..2], &instances, &palette);
         assert_eq!(
             (e.count, e.ranks.as_slice(), e.bases.as_slice()),
             (2, &[0, 1][..], &[0, 1, 2][..])
         );
-        // Areas 0.5 and 3; powers 1.5 and 9 (summed rgb); the entries name their instance.
-        assert_eq!(
-            (field(&e, 0, 0).to_bits(), field(&e, 1, 0).to_bits()),
-            (1, 2)
-        );
-        assert!((field(&e, 0, 4) - 0.5).abs() < 1e-6);
-        assert!((field(&e, 1, 4) - 3.0).abs() < 1e-6);
-        assert!((field(&e, 0, 3) - 1.5 / 10.5).abs() < 1e-6);
+        // Areas 0.5 and 3; the leaves name their instance and the world box of their triangle.
+        let leaf = |k: usize| 1 + k;
+        assert_eq!((word(&e, leaf(0), 8), word(&e, leaf(1), 8)), (1, 2));
+        assert!((field(&e, leaf(0), 10) - 0.5).abs() < 1e-6);
+        assert!((field(&e, leaf(1), 10) - 3.0).abs() < 1e-6);
+        assert_eq!(field(&e, leaf(1), 0), 10.0);
+        assert_eq!(field(&e, leaf(1), 4), 12.0);
+        assert_eq!(field(&e, leaf(1), 5), 3.0);
+        assert!((field(&e, 0, FLUX) - 10.5).abs() < 1e-5);
     }
 
     #[test]
@@ -207,7 +234,7 @@ mod tests {
         let e = build(
             &[tri(1.0, 0), tri(1.0, 1)],
             &[0..2],
-            &[(0, Mat3::IDENTITY)],
+            &[(0, Mat4::IDENTITY)],
             &[PtMaterial::DEFAULT],
         );
         assert_eq!((e.count, e.bytes.len()), (0, 0));

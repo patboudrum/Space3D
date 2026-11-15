@@ -13,7 +13,7 @@
 use std::collections::HashMap;
 use std::ops::Range;
 
-use glam::{DMat4, DVec3, Mat3};
+use glam::{DMat4, DVec3, Mat4};
 
 use crate::bodies::ID_MASK;
 use crate::bvh::{Bvh, push_object};
@@ -180,17 +180,12 @@ impl Geometry {
         }
     }
 
-    /// The linear part of each instance's matrix (identity for the world instance), with its
-    /// bottom-level tree: what the emitter list needs to measure world areas.
-    pub(crate) fn placements(&self) -> Vec<(usize, Mat3)> {
+    /// Each instance's matrix (identity for the world instance), with its bottom-level tree:
+    /// what the emitter list needs to measure world areas and boxes.
+    pub(crate) fn placements(&self) -> Vec<(usize, Mat4)> {
         self.instances
             .iter()
-            .map(|i| {
-                let linear = i
-                    .to_world
-                    .map_or(Mat3::IDENTITY, |m| Mat3::from_mat4(m.as_mat4()));
-                (i.blas, linear)
-            })
+            .map(|i| (i.blas, i.to_world.map_or(Mat4::IDENTITY, |m| m.as_mat4())))
             .collect()
     }
 

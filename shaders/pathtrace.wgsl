@@ -8,6 +8,7 @@
 
 const PI: f32 = 3.14159265;
 const MAX_STACK: u32 = 64u;
+const NO_PARENT: u32 = 0xffffffffu; // the root of the light tree
 const MAX_BOUNCES: u32 = 8u;
 
 struct Node {
@@ -72,7 +73,7 @@ struct Params {
 @group(0) @binding(4) var<uniform> lights: array<Light, 64>;
 @group(0) @binding(5) var<storage, read_write> accum: array<vec4<f32>>;
 @group(0) @binding(6) var<storage, read> env_cdf: array<f32>;
-@group(0) @binding(7) var<storage, read> emitters: array<Emitter>;
+@group(0) @binding(7) var<storage, read> emitters: array<LNode>; // the light tree
 @group(0) @binding(10) var<storage, read> instances: array<Instance>;
 
 var<private> rng: u32;
@@ -449,6 +450,8 @@ fn radiance(o_in: vec3<f32>, d_in: vec3<f32>) -> vec3<f32> {
     // Density with which the last bounce chose its direction (for weighing it against the
     // explicit light sampling); unused for the camera ray.
     var prev_pb = 0.0;
+    // The normal at the last vertex (zero in the fog): what the light tree's importance saw.
+    var prev_n = vec3<f32>(0.0);
     // The sky sampled from the last surface (for weighing the halo its bounce finds).
     var prev_sky = Sky(false, vec3<f32>(0.0, 1.0, 0.0));
     // Length of the path so far: how wide a pixel's cone has grown (for the patterns' filtering).
@@ -481,6 +484,7 @@ fn radiance(o_in: vec3<f32>, d_in: vec3<f32>) -> vec3<f32> {
                 }
                 let bent = hg_sample(d);
                 prev_pb = hg(dot(bent, d));
+                prev_n = vec3<f32>(0.0);
                 prev_sky.on = false;
                 d = bent;
                 o = x;
@@ -576,8 +580,9 @@ fn radiance(o_in: vec3<f32>, d_in: vec3<f32>) -> vec3<f32> {
         var we = 1.0;
         if depth > 0u && tag > 0u {
             // A glowing triangle that is also sampled as a light: weigh the two strategies.
-            let e = emitters[tag - 1u];
-            let pl = e.pick * hit.t * hit.t / (e.area * max(abs(dot(ng, d)), 1e-6));
+            let e = emitters[p.extra.x - 2u + tag];
+            let pick = tree_pick(tag - 1u, o, prev_n);
+            let pl = pick * hit.t * hit.t / (e.area * max(abs(dot(ng, d)), 1e-6));
             we = prev_pb * prev_pb / (prev_pb * prev_pb + pl * pl);
         }
         sum = sum + through * lay.emission * we;
@@ -604,6 +609,7 @@ fn radiance(o_in: vec3<f32>, d_in: vec3<f32>) -> vec3<f32> {
             break;
         }
         prev_pb = bsdf_pdf(s, n, v, b.dir);
+        prev_n = n;
         o = x + ng * 2e-5 * (1.0 + length(x));
         d = b.dir;
     }
