@@ -15,6 +15,7 @@ use std::ops::Range;
 
 use glam::{DMat4, DVec3, Mat3};
 
+use crate::bodies::ID_MASK;
 use crate::bvh::{Bvh, push_object};
 use crate::scene::PtScene;
 
@@ -34,6 +35,9 @@ pub(crate) struct Instance {
     pub blas: usize,
     /// Its space to the world (camera-relative); `None` for the world instance (identity).
     pub to_world: Option<DMat4>,
+    /// Identifier of the object this copy places (the ID pass); 0 for the world instance, whose
+    /// triangles carry their own.
+    pub id: u32,
 }
 
 /// Everything the shader walks: triangles, nodes and the instances that place them.
@@ -99,7 +103,7 @@ impl Geometry {
         }
         let mut world = Vec::new();
         let mut trees: Vec<Bvh> = Vec::new();
-        let mut placed: Vec<(usize, Option<DMat4>)> = Vec::new(); // (tree, matrix)
+        let mut placed: Vec<(usize, Option<DMat4>, u32)> = Vec::new(); // (tree, matrix, id)
         let mut shared = Vec::new();
         for g in groups {
             if let [only] = g[..] {
@@ -111,7 +115,7 @@ impl Geometry {
         }
         if !world.is_empty() {
             trees.push(Bvh::build(world));
-            placed.push((0, None));
+            placed.push((0, None, 0));
         }
         for g in shared {
             let mut local = Vec::new();
@@ -130,13 +134,13 @@ impl Geometry {
             for &i in &g {
                 let m = DMat4::from_translation(-eye) * scene.objects[i].world;
                 if placeable(&m) {
-                    placed.push((tree, Some(m)));
+                    placed.push((tree, Some(m), scene.objects[i].id & ID_MASK));
                 }
             }
         }
         let boxes: Vec<_> = placed
             .iter()
-            .map(|&(tree, m)| {
+            .map(|&(tree, m, _)| {
                 let root = &trees[tree].nodes[0];
                 let local = (root.min, root.max);
                 m.map_or(local, |m| world_box(local, &m))
@@ -159,10 +163,11 @@ impl Geometry {
         let instances: Vec<Instance> = order
             .iter()
             .map(|&i| {
-                let (tree, to_world) = placed[i as usize];
+                let (tree, to_world, id) = placed[i as usize];
                 Instance {
                     blas: tree,
                     to_world,
+                    id,
                 }
             })
             .collect();
@@ -196,7 +201,7 @@ impl Geometry {
 
     /// The instances as the shader reads them: seven `vec4` (112 bytes) each — the rows of the
     /// world-to-instance matrix, the rows of the instance-to-world matrix, then
-    /// `(root node, first emitter + 1 or 0, is the world instance, 0)` as integers.
+    /// `(root node, first emitter + 1 or 0, is the world instance, identifier)` as integers.
     /// `emit_base[i]` is the instance's slot in the emitter list (0 = none).
     pub(crate) fn instance_bytes(&self, emit_base: &[u32]) -> Vec<u8> {
         let mut out = Vec::with_capacity(self.instances.len() * 112 + 128);
@@ -213,7 +218,7 @@ impl Geometry {
                 self.blas[inst.blas].root,
                 emit_base.get(k).copied().unwrap_or(0),
                 u32::from(inst.to_world.is_none()),
-                0,
+                inst.id,
             ];
             info.iter().for_each(|v| out.extend(v.to_le_bytes()));
         }

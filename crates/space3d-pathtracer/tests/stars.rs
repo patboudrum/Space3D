@@ -286,6 +286,7 @@ fn demo_stars() {
             planet,
             world: DMat4::from_translation(DVec3::new(2.2, -0.6, 0.0))
                 * DMat4::from_scale(DVec3::splat(2.0)),
+            id: 0,
         }],
         lights: vec![light(
             LightKind::Sun,

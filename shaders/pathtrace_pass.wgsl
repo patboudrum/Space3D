@@ -3,7 +3,7 @@
 // ever mixes two objects (the viewport's data passes do the same, `aov.wgsl`). Joined with
 // `pathtrace.wgsl` and its companions; entry point `pass_main` shares the tracer's bindings and
 // writes `accum` as three `vec4` per pixel:
-//   (world normal, depth), (emitted radiance, 0), (0).
+//   (world normal, depth), (emitted radiance, 0), (object identifier as a float, 0, 0, 0).
 //
 // Conventions follow the viewport's passes: the normal is the surface's, in the world, without
 // the hull's grooves (a single sample per pixel would alias them) but smooth where the mesh is
@@ -29,11 +29,13 @@ fn pass_main(@builtin(global_invocation_id) gid: vec3<u32>) {
     var normal = vec3<f32>(0.0);
     var emission = vec3<f32>(0.0);
     var depth = 1e30;
+    var id = 0u;
     if !is_miss(hit) {
         depth = hit.t * dot(d, p.forward.xyz);
         let x = d * hit.t;
         if hit.body != NO_BODY {
             let b = bodies[hit.body];
+            id = u32(b.az.w);
             let rel = x - b.centre.xyz;
             if hit.part == 1u {
                 normal = b.ay.xyz;
@@ -51,6 +53,7 @@ fn pass_main(@builtin(global_invocation_id) gid: vec3<u32>) {
             }
         } else {
             let tri = world_tri(hit.inst, hit.tri);
+            id = hit_id(hit.inst, hit.tri);
             let bary = hit_bary(tri, vec3<f32>(0.0), d);
             var ng = normalize(cross(tri.e1.xyz, tri.e2));
             let ns = smooth_normal(hit.inst, tri, bary);
@@ -66,5 +69,6 @@ fn pass_main(@builtin(global_invocation_id) gid: vec3<u32>) {
     let i = (py * width + px) * 3u;
     accum[i] = vec4<f32>(normal, depth);
     accum[i + 1u] = vec4<f32>(emission, 0.0);
-    accum[i + 2u] = vec4<f32>(0.0);
+    // Exact: identifiers have 24 bits, which a float holds.
+    accum[i + 2u] = vec4<f32>(f32(id), 0.0, 0.0, 0.0);
 }

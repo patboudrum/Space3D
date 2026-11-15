@@ -1430,3 +1430,23 @@ ADR-0044 a fixé les conventions des passes du viewport ; ADR-0049 laissait ouve
 ### Conséquences
 - **Vérifié** (`tests/passes.rs`, 6 tests `llvmpipe`) : mur de face : profondeur 10,0 au centre et au coin (axe, pas rayon), normale +Z, émission 0 ; hors objet : ∞ / 0 / 0 ; deux murs : toute profondeur vaut l'une des deux valeurs (arête nette), tuile de 13 px = tuile de 256 px bit à bit ; boule de 12 × 6 : écart moyen de la normale lissée à la sphère < 0,004 contre > 3× pour la normale à facettes, et **normale identique avec ou sans coque** ; fenêtres : chaque pixel vaut 0 ou l'émission pleine ; planète à 7 du centre, anneau de normale du plan, étoile (profondeur 17–19,5, émission > 0) ; anneau : opaque ⇔ densité > 0,5 contre `ring_density` CPU. **Mutations** : longueur du rayon comme profondeur (2 tests échouent), normale de coque (1), normale à facettes (1), anneau tiré au hasard (1).
 - **Non couvert** : GPU réel (RADV), Windows ; ID ; miroir / instances dans la passe de normale (même code que l'image, `tests/smooth.rs`) ; cohérence numérique avec le viewport.
+
+## ADR-0069 — Passe d'ID du traceur (P7.5)
+- **Date** : 2026-11-14
+- **Statut** : Accepté (aucune dépendance ajoutée ; format de projet inchangé)
+
+### Contexte
+Le reste de P7.5 : une passe d'identifiants comme celle du viewport (ADR-0044 : un identifiant 24 bits par nœud, 0 = rien, une ville ou un champ d'astéroïdes = un seul identifiant). Côté traceur, les objets utilisés une fois sont fusionnés dans l'arbre « monde » (un seul arbre, triangles réordonnés par le BVH) ; les copies d'un maillage partagé sont des instances (ADR-0051) ; planètes et étoiles sont des corps analytiques (ADR-0050). Aucun mot libre dans `Tri` (48 octets pleins), et **les huit tampons *storage* que tout appareil doit offrir sont déjà liés**.
+
+### Décision
+- **L'appelant donne l'identifiant** : `PtObject::id` (`with_id`), `PtPlanet::id`, `PtStar::id`, 24 bits (`& 0xffffff`, ce qu'un `f32` garde exactement et ce qu'a la passe du viewport), 0 = « rien ». Le traceur n'invente pas de numérotation : l'application mettra « numéro de nœud + 1 » comme `object_id` du viewport (P7.7 / branchement). Plusieurs objets peuvent partager un identifiant.
+- **Objets du monde** : un identifiant **par triangle**, dans un tampon à part (`tri_ids`, liaison 11, `Bvh::id_bytes`) rangé dans l'ordre de l'arbre (`Tri::id`, côté Rust seulement : il suit le tri du BVH). **Copies d'un maillage partagé** : l'identifiant est celui de l'instance (`info.w`, mot libre de l'instance), donc deux copies d'un même maillage ont chacune le leur sans casser le partage de l'arbre. `hit_id` choisit selon `info.z` (instance du monde ou non). **Corps** : `az.w` du bloc du corps (déjà un `vec4` à moitié vide).
+- **Liaison 11 sans dépasser huit tampons *storage*** : les lumières passent en **uniforme** (`array<Light, 64>` = `MAX_LIGHTS` × 64 octets = 4 Ko, `LIGHTS_SIZE`, tampon toujours plein). Les lumières étaient le seul tampon dont la taille est bornée d'avance. Le repli sur appareil modeste (P7.6) n'a donc pas besoin d'une limite relevée.
+- **Sortie** : `Passes::id: Vec<u32>`, écrit en `f32` dans le 9ᵉ flottant du pixel (la 3ᵉ `vec4`, jusque-là vide) ; zéro hors objet. Même règle que les autres passes : un rayon au centre du pixel, aucun mélange.
+
+### Hors périmètre
+- AO ; comparaison pixel à pixel avec le viewport ; identifiant par matériau / par face ; interface et export (P7.7, P8.8).
+
+### Conséquences
+- **Vérifié** (`tests/ids.rs`, 3 tests `llvmpipe` ; `tests/passes.rs` inchangé et vert) : trois cubes distincts d'identifiants 70 000 / 5 / `0x0100_0009` → exactement {0, 5, 9, 70 000} dans l'ordre gauche-droite, 0 ⇔ profondeur infinie, tuile de 13 px = tuile de 256 px ; quatre copies d'un maillage + un cube seul → chaque copie a son identifiant (deux copies de même identifiant des deux côtés de l'image) ; planète annelée / étoile / cube → l'identifiant de la planète couvre le disque **et** l'anneau (> 1,5 × l'aire du disque), les pixels de l'étoile sont ceux qui émettent. **Mutations** : instance du monde lue dans `info.w` (3 tests échouent), instances lues dans `tri_ids` (1), identifiant de corps retiré (1), masque 24 bits retiré (1).
+- **Non couvert** : GPU réel (RADV), Windows ; objets d'une même instance du monde partageant un triangle de matériau par face (l'identifiant suit l'objet, pas la face) ; cohérence numérique avec le viewport ; plus de 32 corps (les suivants sont ignorés, comme l'image).

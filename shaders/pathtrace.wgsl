@@ -67,7 +67,9 @@ struct Params {
 @group(0) @binding(1) var<storage, read> nodes: array<Node>;
 @group(0) @binding(2) var<storage, read> tris: array<Tri>;
 @group(0) @binding(3) var<storage, read> materials: array<Material>;
-@group(0) @binding(4) var<storage, read> lights: array<Light>;
+// A uniform, not a storage buffer: the eight storage bindings a device must offer are all taken
+// (the triangles' identifiers, binding 11, needed the ninth).
+@group(0) @binding(4) var<uniform> lights: array<Light, 64>;
 @group(0) @binding(5) var<storage, read_write> accum: array<vec4<f32>>;
 @group(0) @binding(6) var<storage, read> env_cdf: array<f32>;
 @group(0) @binding(7) var<storage, read> emitters: array<Emitter>;

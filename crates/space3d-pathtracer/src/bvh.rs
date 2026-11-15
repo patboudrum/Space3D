@@ -7,6 +7,7 @@
 
 use glam::{DMat4, DVec3};
 
+use crate::bodies::ID_MASK;
 use crate::normals::packed_normals;
 use crate::scene::{PtObject, PtScene};
 
@@ -31,6 +32,8 @@ pub struct Tri {
     /// Smooth normals of the three corners, packed (see `normals::encode`) in the triangle's own
     /// space (the mesh's, for an instanced tree); all zero = flat shading.
     pub normals: [u32; 3],
+    /// Identifier of the object it belongs to (the ID pass; not part of [`Bvh::tri_bytes`]).
+    pub id: u32,
 }
 
 /// A node as the shader reads it (32 bytes): a leaf has `count > 0` triangles from `first`;
@@ -109,6 +112,7 @@ pub(crate) fn push_object(
             material,
             uv: t.map(|i| mesh.uvs.get(i as usize).copied().unwrap_or([0.0; 2])),
             normals: smooth.get(k).copied().unwrap_or([0; 3]),
+            id: object.id & ID_MASK,
         });
     }
 }
@@ -248,6 +252,16 @@ impl Bvh {
                 .for_each(|v| out.extend(v.to_le_bytes()));
             out.extend(t.normals[0].to_le_bytes());
             out.extend(t.normals[1].to_le_bytes());
+        }
+        out
+    }
+
+    /// The identifier of each triangle, in tree order, as the shader reads it (at least one
+    /// word: a storage binding may not be empty).
+    pub fn id_bytes(&self) -> Vec<u8> {
+        let mut out: Vec<u8> = self.tris.iter().flat_map(|t| t.id.to_le_bytes()).collect();
+        if out.is_empty() {
+            out.extend(0u32.to_le_bytes());
         }
         out
     }

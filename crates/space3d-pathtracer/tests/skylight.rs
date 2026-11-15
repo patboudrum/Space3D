@@ -47,6 +47,7 @@ fn scene(atmosphere: f32, height: f64, to_light: DVec3) -> PtScene {
             planet: planet(atmosphere),
             world: DMat4::from_translation(DVec3::new(0.0, -RADIUS, 0.0))
                 * DMat4::from_scale(DVec3::splat(RADIUS)),
+            id: 0,
         }],
         lights: vec![light(LightKind::Sun, DVec3::ZERO, -to_light, |l| {
             l.intensity = 1.0;

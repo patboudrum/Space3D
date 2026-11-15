@@ -140,6 +140,7 @@ mod tests {
             material,
             uv: [[0.0; 2]; 3],
             normals: [0; 3],
+            id: 0,
         }
     }
 

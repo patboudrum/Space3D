@@ -30,7 +30,9 @@ pub(crate) struct Pipelines {
 
 /// Compiles the tracer. Bindings: 0 parameters, 1 nodes, 2 triangles, 3 materials, 4 lights,
 /// 5 accumulation (written), 6 sky sampling table, 7 emissive triangles, 8 multiple-scattering
-/// table (uniform), 9 planets and stars (uniform), 10 instances.
+/// table (uniform), 9 planets and stars (uniform), 10 instances, 11 identifier of each triangle.
+/// The lights are a uniform (binding 4): a device offers eight storage buffers per stage, and
+/// these are eight.
 pub(crate) fn create(device: &Device) -> Pipelines {
     // Declaration order does not matter in WGSL: the files are simply joined.
     let source = [
@@ -60,12 +62,13 @@ pub(crate) fn create(device: &Device) -> Pipelines {
         read,
         read,
         read,
-        read,
+        BufferBindingType::Uniform,
         BufferBindingType::Storage { read_only: false },
         read,
         read,
         BufferBindingType::Uniform,
         BufferBindingType::Uniform,
+        read,
         read,
     ]
     .into_iter()

@@ -35,6 +35,7 @@ fn world() -> PtPlanet {
             ..PlanetParams::new(PlanetKind::Moon, 5)
         },
         world: DMat4::IDENTITY,
+        id: 0,
     }
 }
 
@@ -46,6 +47,7 @@ fn ball(at: DVec3, r: f64) -> PtPlanet {
             ..PlanetParams::new(PlanetKind::Moon, 9)
         },
         world: DMat4::from_translation(at) * DMat4::from_scale(DVec3::splat(r)),
+        id: 0,
     }
 }
 
@@ -79,6 +81,7 @@ fn star_scene(occluders: Vec<PtPlanet>) -> PtScene {
         star,
         world: DMat4::from_translation(DVec3::new(-40.0, 0.0, 0.0))
             * DMat4::from_scale(DVec3::splat(2.0)),
+        id: 0,
     }];
     s
 }

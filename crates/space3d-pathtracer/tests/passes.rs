@@ -260,6 +260,7 @@ fn a_planet_is_a_sphere_a_ring_its_plane_and_a_star_glows() {
         planets: vec![PtPlanet {
             planet: ringed,
             world: tilt,
+            id: 0,
         }],
         stars: vec![PtStar {
             star: StarParams {
@@ -268,6 +269,7 @@ fn a_planet_is_a_sphere_a_ring_its_plane_and_a_star_glows() {
             },
             world: DMat4::from_translation(DVec3::new(0.0, 6.0, -10.0))
                 * DMat4::from_scale(DVec3::splat(0.8)),
+            id: 0,
         }],
         ..PtScene::default()
     };
@@ -312,6 +314,7 @@ fn a_ring_counts_exactly_where_it_is_denser_than_a_half() {
         planets: vec![PtPlanet {
             planet,
             world: DMat4::IDENTITY,
+            id: 0,
         }],
         ..PtScene::default()
     };

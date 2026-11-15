@@ -25,6 +25,10 @@ pub struct PtObject {
     pub material: u32,
     /// Palette index of every face of the source mesh (faces past the end use `material`).
     pub face_materials: Option<Arc<[u32]>>,
+    /// Identifier the ID pass writes where this object is the first thing seen (24 bits; 0 =
+    /// "no object", like the background). Objects may share one (a city is a single identifier
+    /// in the viewport).
+    pub id: u32,
 }
 
 impl PtObject {
@@ -35,7 +39,14 @@ impl PtObject {
             world,
             material,
             face_materials: None,
+            id: 0,
         }
+    }
+
+    /// The same object with the identifier its pixels carry in the ID pass.
+    pub fn with_id(mut self, id: u32) -> Self {
+        self.id = id;
+        self
     }
 }
 

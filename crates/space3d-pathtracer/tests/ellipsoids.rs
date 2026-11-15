@@ -83,6 +83,7 @@ fn the_silhouette_of_an_ellipsoid_has_the_closed_form_size() {
                     ..plain(PlanetKind::Moon, 2)
                 },
                 world: DMat4::from_quat(turn) * DMat4::from_scale(semi),
+                id: 0,
             }],
             sky: [1.0; 3],
             ..PtScene::default()
@@ -131,6 +132,7 @@ fn an_ellipsoid_is_shaded_with_its_own_normal_and_map() {
             planets: vec![PtPlanet {
                 planet,
                 world: DMat4::from_quat(turn) * DMat4::from_scale(semi),
+                id: 0,
             }],
             lights: vec![sun(-to_sun)],
             ..PtScene::default()
@@ -181,7 +183,11 @@ fn a_ring_follows_the_equator_of_the_stretched_planet() {
     let cam = top_camera(14.0, 50.0);
     let picture = |world: DMat4| {
         let scene = PtScene {
-            planets: vec![PtPlanet { planet, world }],
+            planets: vec![PtPlanet {
+                planet,
+                world,
+                id: 0,
+            }],
             lights: vec![sun(DVec3::NEG_Y)],
             ..PtScene::default()
         };
@@ -236,6 +242,7 @@ fn the_halo_of_a_flattened_planet_is_flattened_too() {
             planets: vec![PtPlanet {
                 planet,
                 world: DMat4::from_scale(semi),
+                id: 0,
             }],
             // The sun behind it: the limb glows all around.
             lights: vec![sun(DVec3::Z)],
@@ -304,6 +311,7 @@ fn the_halo_of_an_ellipsoid_dims_the_sky_by_its_own_thickness() {
         planets: vec![PtPlanet {
             planet,
             world: DMat4::from_scale(semi),
+            id: 0,
         }],
         sky: [1.0; 3],
         ..PtScene::default()
@@ -371,11 +379,13 @@ fn demo_ellipsoids() {
                 world: DMat4::from_translation(DVec3::new(2.8, 0.2, -2.0))
                     * tilt
                     * DMat4::from_scale(DVec3::new(2.2, 1.9, 2.2)),
+                id: 0,
             },
             PtPlanet {
                 planet: PlanetParams::new(PlanetKind::Terrestrial, 21),
                 world: DMat4::from_translation(DVec3::new(-3.0, -0.4, 2.5))
                     * DMat4::from_scale(DVec3::new(1.5, 0.75, 1.1)),
+                id: 0,
             },
         ],
         lights: vec![sun(DVec3::new(0.7, -0.15, -0.45))],

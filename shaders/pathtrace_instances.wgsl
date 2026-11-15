@@ -9,7 +9,17 @@ struct Instance {
     b0: vec4<f32>,    // rows of the instance-to-world matrix (3 x 4)
     b1: vec4<f32>,
     b2: vec4<f32>,
-    info: vec4<u32>,  // x = root node of its tree, y = 1 + its first emitter (0 = none), z = 1 if it is the world
+    info: vec4<u32>,  // x = root node of its tree, y = 1 + its first emitter (0 = none), z = 1 if it is the world, w = identifier
+}
+
+// Identifier of each triangle of the world instance, by global triangle index (binding 11).
+@group(0) @binding(11) var<storage, read> tri_ids: array<u32>;
+
+// The identifier of the object a hit triangle belongs to: the instance's, or for the world
+// instance (the objects used once, merged into one tree) the triangle's own.
+fn hit_id(instance: u32, k: u32) -> u32 {
+    let inst = instances[instance];
+    return select(inst.info.w, tri_ids[k], inst.info.z != 0u);
 }
 
 fn xf_pt(r0: vec4<f32>, r1: vec4<f32>, r2: vec4<f32>, v: vec3<f32>) -> vec3<f32> {

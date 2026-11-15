@@ -35,6 +35,7 @@ fn scene(ring: f32, to_light: DVec3) -> PtScene {
         planets: vec![PtPlanet {
             planet: planet(ring),
             world: DMat4::IDENTITY,
+            id: 0,
         }],
         lights: vec![light(LightKind::Sun, DVec3::ZERO, -to_light, |l| {
             l.intensity = 1.0;
@@ -247,6 +248,7 @@ fn two_worlds(ring: f32, height: f64, to_light: DVec3) -> PtScene {
             DQuat::IDENTITY,
             DVec3::new(0.0, height, 0.0),
         ),
+        id: 0,
     });
     s
 }

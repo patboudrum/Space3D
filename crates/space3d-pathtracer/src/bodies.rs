@@ -27,6 +27,8 @@ pub struct PtPlanet {
     pub planet: PlanetParams,
     /// Local-to-world matrix of its node.
     pub world: DMat4,
+    /// Identifier of its pixels in the ID pass (24 bits, 0 = none; see [`crate::PtObject::id`]).
+    pub id: u32,
 }
 
 /// A star: a sphere (its radius is the length of the matrix's first column) that glows and
@@ -38,7 +40,12 @@ pub struct PtStar {
     pub star: StarParams,
     /// Local-to-world matrix of its node.
     pub world: DMat4,
+    /// Identifier of its pixels in the ID pass (24 bits, 0 = none; see [`crate::PtObject::id`]).
+    pub id: u32,
 }
+
+/// Identifiers are 24 bits: what a `f32` holds exactly, and what the viewport's ID pass has.
+pub(crate) const ID_MASK: u32 = 0x00ff_ffff;
 
 /// `vec4` per body in the shader (see `Body` in `pathtrace_bodies.wgsl`).
 const VEC4S: usize = 14;
@@ -77,8 +84,8 @@ fn semi_axes(world: &DMat4, star: bool) -> Option<DVec3> {
 }
 
 /// The head of a body's block: `(centre relative to the eye, bounding radius)`, the three axes
-/// (`w` of the first = 1 for a star) and the semi-axes.
-fn head(world: &DMat4, eye: DVec3, star: bool) -> Option<Vec<f32>> {
+/// (`w` of the first = 1 for a star, `w` of the third = the identifier) and the semi-axes.
+fn head(world: &DMat4, eye: DVec3, star: bool, id: u32) -> Option<Vec<f32>> {
     let semi = semi_axes(world, star)?;
     let radius = semi.max_element();
     let c = (world.w_axis.truncate() - eye).as_vec3();
@@ -86,7 +93,7 @@ fn head(world: &DMat4, eye: DVec3, star: bool) -> Option<Vec<f32>> {
     let mut out = vec![c.x, c.y, c.z, radius as f32];
     out.extend([x[0], x[1], x[2], f32::from(u8::from(star))]);
     out.extend([y[0], y[1], y[2], 0.0]);
-    out.extend([z[0], z[1], z[2], 0.0]);
+    out.extend([z[0], z[1], z[2], (id & ID_MASK) as f32]);
     out.extend([semi.x as f32, semi.y as f32, semi.z as f32, 0.0]);
     Some(out)
 }
@@ -139,12 +146,14 @@ pub(crate) fn body_bytes(scene: &PtScene, eye: DVec3) -> (Vec<u8>, u32) {
         .planets
         .iter()
         .filter(|b| b.planet.validate().is_ok())
-        .filter_map(|b| Some([head(&b.world, eye, false)?, planet_block(&b.planet)].concat()));
+        .filter_map(|b| {
+            Some([head(&b.world, eye, false, b.id)?, planet_block(&b.planet)].concat())
+        });
     let stars = scene
         .stars
         .iter()
         .filter(|b| b.star.validate().is_ok())
-        .filter_map(|b| Some([head(&b.world, eye, true)?, star_block(&b.star)].concat()));
+        .filter_map(|b| Some([head(&b.world, eye, true, b.id)?, star_block(&b.star)].concat()));
     let mut floats = Vec::new();
     let mut count = 0;
     for block in planets.chain(stars).take(MAX_BODIES) {
@@ -167,6 +176,7 @@ mod tests {
                 PtPlanet {
                     planet: PlanetParams::new(PlanetKind::Gas, 1),
                     world: DMat4::from_scale(DVec3::splat(2.0)),
+                    id: 0,
                 };
                 planets
             ],
@@ -174,6 +184,7 @@ mod tests {
                 PtStar {
                     star: StarParams::new(StarKind::Sun, 1),
                     world: DMat4::IDENTITY,
+                    id: 0,
                 };
                 stars
             ],
@@ -202,6 +213,7 @@ mod tests {
                 ..PlanetParams::new(PlanetKind::Moon, 2)
             },
             world: DMat4::IDENTITY,
+            id: 0,
         });
         assert_eq!(body_bytes(&s, DVec3::ZERO).1, 0);
     }

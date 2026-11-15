@@ -60,6 +60,7 @@ fn scene(atmosphere: f32, shine: DVec3) -> PtScene {
         planets: vec![PtPlanet {
             planet: planet(atmosphere),
             world: DMat4::IDENTITY,
+            id: 0,
         }],
         lights: vec![sun(shine, 1.0)],
         ..PtScene::default()
@@ -334,6 +335,7 @@ fn a_star_lights_the_halo_by_its_solid_angle() {
         star,
         world: DMat4::from_translation(DVec3::new(-40.0, 0.0, 0.0))
             * DMat4::from_scale(DVec3::splat(2.0)),
+        id: 0,
     }];
     let camera = camera_at(DVec3::new(0.0, 0.0, 4.0), DVec3::ZERO);
     let image = render(&gpu, &s, &camera, &options(W, H, 4));
@@ -362,6 +364,7 @@ fn a_ring_scatters_the_light_that_comes_from_behind_it() {
             planets: vec![PtPlanet {
                 planet: ring,
                 world: DMat4::IDENTITY,
+                id: 0,
             }],
             lights: vec![sun(shine, 1.0)],
             ..PtScene::default()
@@ -422,18 +425,21 @@ fn demo_atmosphere() {
                 },
                 world: DMat4::from_translation(DVec3::new(-2.6, -0.2, 0.0))
                     * DMat4::from_scale(DVec3::splat(2.4)),
+                id: 0,
             },
             PtPlanet {
                 planet: giant,
                 world: DMat4::from_translation(DVec3::new(4.6, 0.6, -5.0))
                     * tilt
                     * DMat4::from_scale(DVec3::splat(1.5)),
+                id: 0,
             },
         ],
         stars: vec![PtStar {
             star,
             world: DMat4::from_translation(DVec3::new(-11.0, 3.0, -28.0))
                 * DMat4::from_scale(DVec3::splat(2.0)),
+            id: 0,
         }],
         ..PtScene::default()
     };

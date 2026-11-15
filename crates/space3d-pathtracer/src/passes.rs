@@ -1,4 +1,4 @@
-//! Data passes: depth, normal and emitted light of what the camera sees first.
+//! Data passes: depth, normal, emitted light and object identifier of what the camera sees first.
 //!
 //! One ray through the centre of every pixel, no jitter, no averaging (a pass is data: a pixel
 //! never mixes two objects). The conventions are the viewport's data passes' (ADR-0044), so a
@@ -23,6 +23,9 @@ pub struct Passes {
     /// Linear radiance the surface emits (glowing materials and their maps, stars, the city
     /// lights of a planet's night side); zero where nothing is.
     pub emission: Vec<[f32; 3]>,
+    /// Identifier ([`crate::PtObject::id`], [`crate::PtPlanet::id`], [`crate::PtStar::id`]) of
+    /// the object seen, as the viewport's ID pass has it; zero where nothing is hit.
+    pub id: Vec<u32>,
 }
 
 impl PathTracer {
@@ -58,6 +61,7 @@ impl Render {
             depth: Vec::with_capacity(count),
             normal: Vec::with_capacity(count),
             emission: Vec::with_capacity(count),
+            id: Vec::with_capacity(count),
         };
         for p in raw.as_chunks::<12>().0 {
             // The shader writes 1e30 for "nothing".
@@ -65,6 +69,7 @@ impl Render {
                 .push(if p[3] < 1e29 { p[3] } else { f32::INFINITY });
             out.normal.push([p[0], p[1], p[2]]);
             out.emission.push([p[4], p[5], p[6]]);
+            out.id.push(p[8] as u32);
         }
         Ok(out)
     }

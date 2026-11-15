@@ -2,7 +2,7 @@
 
 use space3d_spacekit::LightKind;
 
-use crate::scene::{PtCamera, PtLight};
+use crate::scene::{MAX_LIGHTS, PtCamera, PtLight};
 
 pub(crate) fn bytes(values: &[f32]) -> Vec<u8> {
     values.iter().flat_map(|v| v.to_le_bytes()).collect()
@@ -11,6 +11,9 @@ pub(crate) fn bytes(values: &[f32]) -> Vec<u8> {
 fn vec3(v: glam::DVec3) -> [f32; 3] {
     v.as_vec3().to_array()
 }
+
+/// Bytes of the light array the shader declares: [`MAX_LIGHTS`] lights of four `vec4`.
+pub(crate) const LIGHTS_SIZE: usize = MAX_LIGHTS * 64;
 
 /// Four `vec4` per light (see `pathtrace.wgsl`), positions relative to the camera.
 pub(crate) fn light_bytes(lights: &[PtLight], camera: &PtCamera) -> Vec<u8> {
@@ -53,9 +56,8 @@ pub(crate) fn light_bytes(lights: &[PtLight], camera: &PtCamera) -> Vec<u8> {
             0.0,
         ]));
     }
-    if out.is_empty() {
-        out.extend(bytes(&[0.0; 16]));
-    }
+    // A uniform array: always whole (`array<Light, 64>`), the unused lights are never read.
+    out.resize(LIGHTS_SIZE, 0);
     out
 }
 

@@ -135,6 +135,7 @@ impl PathTracer {
             &geometry.instance_bytes(&emissive.bases),
             BufferUsages::STORAGE,
         );
+        let id_buffer = make("pt_tri_ids", &bvh.id_bytes(), BufferUsages::STORAGE);
         let emitter_buffer = make("pt_emitters", &emissive.bytes, BufferUsages::STORAGE);
         let table = env::table(scene);
         let env_buffer = make(
@@ -151,7 +152,7 @@ impl PathTracer {
         let light_buffer = make(
             "pt_lights",
             &light_bytes(lights, camera),
-            BufferUsages::STORAGE,
+            BufferUsages::UNIFORM,
         );
         let (body_data, body_count) = body_bytes(scene, camera.eye);
         debug_assert_eq!(body_data.len() as u64, BODIES_SIZE);
@@ -215,6 +216,10 @@ impl PathTracer {
                 BindGroupEntry {
                     binding: 10,
                     resource: instance_buffer.as_entire_binding(),
+                },
+                BindGroupEntry {
+                    binding: 11,
+                    resource: id_buffer.as_entire_binding(),
                 },
             ],
         });

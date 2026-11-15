@@ -54,7 +54,11 @@ fn front_camera(distance: f64) -> PtCamera {
 
 fn planet_scene(planet: PlanetParams, world: DMat4, sun_dir: DVec3) -> PtScene {
     PtScene {
-        planets: vec![PtPlanet { planet, world }],
+        planets: vec![PtPlanet {
+            planet,
+            world,
+            id: 0,
+        }],
         lights: vec![sun(sun_dir)],
         ..PtScene::default()
     }
@@ -69,6 +73,7 @@ fn star_at(centre: DVec3, radius: f64, intensity: f32, kelvin: f32) -> PtStar {
             ..StarParams::new(StarKind::Sun, 3)
         },
         world: DMat4::from_translation(centre) * DMat4::from_scale(DVec3::splat(radius)),
+        id: 0,
     }
 }
 
@@ -433,6 +438,7 @@ fn a_planet_eclipses_a_star() {
         planet: PlanetParams::new(PlanetKind::Moon, 2),
         world: DMat4::from_translation(DVec3::new(0.0, 6.0, 0.0))
             * DMat4::from_scale(DVec3::splat(2.0)),
+        id: 0,
     }];
     let hidden = mean(
         &render(&gpu, &scene, &camera, &options(W, H, 64)),
@@ -488,16 +494,19 @@ fn demo_bodies() {
                 world: DMat4::from_translation(DVec3::new(3.0, 0.0, -3.0))
                     * tilt
                     * DMat4::from_scale(DVec3::splat(2.2)),
+                id: 0,
             },
             PtPlanet {
                 planet: PlanetParams::new(PlanetKind::Terrestrial, 21),
                 world: DMat4::from_translation(DVec3::new(-3.2, -0.6, 3.0))
                     * DMat4::from_scale(DVec3::splat(1.0)),
+                id: 0,
             },
             PtPlanet {
                 planet: PlanetParams::new(PlanetKind::Moon, 3),
                 world: DMat4::from_translation(DVec3::new(0.2, 1.4, 5.0))
                     * DMat4::from_scale(DVec3::splat(0.35)),
+                id: 0,
             },
         ],
         stars: vec![star_at(DVec3::new(-10.0, 2.5, 1.0), 1.3, 0.5, 5200.0)],
