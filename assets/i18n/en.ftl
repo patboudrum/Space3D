@@ -509,6 +509,7 @@ star-dispersion-hint = Colour separation on the ring and the ghosts
 
 # Lights and camera lens (P5.4)
 cmd-scene-set-light = Edit light
+cmd-scene-set-volume = Edit volume
 cmd-scene-set-lens = Edit lens
 menu-lights = Lights
 light-kind-sun = Sun

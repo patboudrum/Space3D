@@ -29,6 +29,7 @@ mod shadow_command;
 mod shared_mesh;
 mod star_command;
 mod surface_style;
+mod volume_command;
 mod world_command;
 
 pub use ao_command::SetAo;
@@ -84,7 +85,9 @@ pub use space3d_spacekit::{MAX_BLOOM_INTENSITY, MAX_TAA_FEEDBACK, PostError, Pos
 pub use space3d_spacekit::{MAX_CASCADES, MAX_SHADOW_BIAS, MAX_SHADOW_DISTANCE};
 pub use space3d_spacekit::{PlanetError, PlanetKind, PlanetParams, PlanetSurface, planet_surface};
 pub use space3d_spacekit::{StarError, StarKind, StarParams, TEMPERATURE_RANGE, star_color};
+pub use space3d_spacekit::{VOLUME_DENSITY_RANGE, VolumeError, VolumeParams, VolumeShape};
 pub use space3d_spacekit::{WorldError, WorldLight, WorldParams, lighting};
 pub use star_command::SetStar;
 pub use surface_style::GeneratedMesh;
+pub use volume_command::SetVolume;
 pub use world_command::SetWorld;

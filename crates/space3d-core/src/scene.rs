@@ -12,7 +12,7 @@ use space3d_gen::{Recipe, Surface};
 use space3d_mesh::{HalfEdgeMesh, Modifier};
 use space3d_spacekit::{
     AoParams, FogParams, LensParams, LightParams, PlanetParams, PostParams, ShadowParams,
-    StarParams, WorldParams,
+    StarParams, VolumeParams, WorldParams,
 };
 
 use crate::material::{Material, MaterialId};
@@ -131,6 +131,9 @@ pub struct Node {
     /// Set on a group node that is a light: its position and aim (local `-Z`) come from the
     /// node's transform. Only groups can be lights.
     pub light: Option<LightParams>,
+    /// Set on a group node that is a local volume of haze: the node's transform places and
+    /// scales the unit shape. Only groups can be volumes; never set with `light`.
+    pub volume: Option<VolumeParams>,
 }
 
 impl Node {
@@ -153,6 +156,7 @@ impl Node {
             planet: None,
             star: None,
             light: None,
+            volume: None,
         }
     }
 
@@ -261,6 +265,12 @@ pub enum SceneError {
     /// The node is not a light, so it has no light to edit.
     #[error("node {} is not a light", .0.raw())]
     NotALight(NodeId),
+    /// The volume parameters are out of range, or the node cannot be a volume (message).
+    #[error("invalid volume: {0}")]
+    InvalidVolume(String),
+    /// The node is not a volume, so it has no volume to edit.
+    #[error("node {} is not a volume", .0.raw())]
+    NotAVolume(NodeId),
     /// The lens parameters are out of range (message from the check).
     #[error("invalid lens: {0}")]
     InvalidLens(String),

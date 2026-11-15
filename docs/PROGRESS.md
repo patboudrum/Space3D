@@ -2,6 +2,13 @@
 
 Une session neuve doit pouvoir reprendre avec `CLAUDE.md` + ce fichier. Ajouter une entrée après chaque phase.
 
+## P7.3 (suite) — Volumes dans le modèle et le projet (2026-11-15) — branche `step-7-pathtracer`
+- **Fait** : `VolumeParams` / `VolumeShape` / `VolumeError` (`spacekit/src/volume.rs` ; la forme déménage du traceur, ré-exportée) ; `Node::volume` (nœud **groupe**, jamais lumière aussi), `AddNode::with_volume`, `Scene::volumes()`, `SetVolume` (une étape d'annulation, clé `scene.set_volume` FR / EN) ; projet **v20** (`VolumeDoc`, migration v19 → v20 sans changement) ; `PtVolume::from_params`. ADR-0081.
+- **Vérifié (Linux)** : `core/tests/volume.rs` (7 tests : annulation, refus sans trace, groupe seulement, aller-retour + texte stable, fichier partiel / invalide, fichier v19) ; tests unitaires spacekit (3) et traceur (+1). **Mutations** : validation de `SetVolume` retirée, exclusion lumière + volume retirée : chacune fait échouer un test. `./scripts/check.sh` OK (fmt, clippy, tests, build, deny ; aucune dépendance ajoutée).
+- **Non vérifié** : Windows/CI ; aucun panneau, création ni contour viewport ; le traceur n'est pas alimenté depuis la scène (P7.7) ; l'application n'a pas été relancée (aucun changement d'interface).
+- **Suite** : volumes dans l'**interface** (panneau « Volume », entrée de création, contour dans le viewport), puis bruit / dégradé de bord dans les volumes, ou **P7.6** — repli CPU (rayon) / GPU faible. Attendre le « go ».
+- **Reprendre** : `cd /data/Devel/PROJETS_VIBE/Space3D && git switch step-7-pathtracer && ./scripts/check.sh && cargo test -p space3d-core --test volume`.
+
 ## P7.3 (suite) — Réglage du bruit de la brume dans le projet et l'interface (2026-11-15) — branche `step-7-pathtracer`
 - **Fait** : `FogNoise` déménage dans `space3d-spacekit` (`fog_noise.rs`) et devient le champ `noise` de `FogParams` ; `PtScene::fog_noise` supprimé (le traceur lit `fog.noise`) ; `FogParams::validate` refuse un bruit hors bornes ; projet : `NoiseDoc` imbriqué dans `FogDoc`, tous champs par défaut, **pas de montée de version** (v16) ; panneau Brouillard : « Nuages de brume » (profondeur), puis taille / détail / graine si profondeur > 0 ; une seule étape d'annulation (`SetFog`), aperçu en direct, réinitialisation qui remet le bruit à zéro ; textes FR + EN. ADR-0080.
 - **Vérifié (Linux)** : tests unitaires `FogNoise` ; `core/tests/fog.rs` (aller-retour, fichier d'avant le bruit, bruit partiel, 3 valeurs refusées) ; `ui/properties/tests/fog.rs` (champs conditionnels, glissement = un aperçu puis une étape, réinitialisation, textes) ; tests du traceur (`fog_noise`, `fog`, `volumes`, `lamps`) migrés vers `fog.noise`. `./scripts/check.sh` OK (fmt, clippy, **1129 tests**, build, deny ; aucune dépendance ajoutée).

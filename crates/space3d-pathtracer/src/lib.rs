@@ -32,6 +32,7 @@ pub use material::{PtEmissionMap, PtHull, PtMaterial};
 pub use passes::Passes;
 pub use readback::Features;
 pub use scene::{DEFAULT_SMOOTH_ANGLE, MAX_LIGHTS, PtCamera, PtLight, PtObject, PtScene};
+pub use space3d_spacekit::VolumeShape;
 pub use space3d_spacekit::{FogNoise, MAX_NOISE_OCTAVES};
 pub use tracer::{PathTracer, Progress, PtError, Render, RenderOptions};
-pub use volumes::{MAX_VOLUMES, PtVolume, VolumeShape};
+pub use volumes::{MAX_VOLUMES, PtVolume};

@@ -5,6 +5,8 @@
 
 use glam::{DMat4, DVec3};
 
+use space3d_spacekit::{VolumeParams, VolumeShape};
+
 use crate::fog::anisotropy;
 use crate::scene::PtCamera;
 
@@ -18,21 +20,11 @@ pub(crate) const VOLUME_VEC4: usize = 5;
 /// Floats of the volumes in the uniform block: a header `vec4` (count in `x`) then the records.
 pub(crate) const VOLUMES_FLOATS: usize = 4 + MAX_VOLUMES * VOLUME_VEC4 * 4;
 
-/// What a volume's unit shape is, in its local space.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum VolumeShape {
-    /// The unit ball (radius 1): scale the matrix for a bigger sphere, or an ellipsoid.
-    Sphere,
-    /// The cube `[-1, 1]` on every axis: scale and rotate the matrix for any box.
-    Box,
-}
-
-impl VolumeShape {
-    fn code(self) -> f32 {
-        match self {
-            Self::Sphere => 1.0,
-            Self::Box => 2.0,
-        }
+/// The shader's code for a shape.
+fn shape_code(shape: VolumeShape) -> f32 {
+    match shape {
+        VolumeShape::Sphere => 1.0,
+        VolumeShape::Box => 2.0,
     }
 }
 
@@ -66,6 +58,17 @@ impl PtVolume {
             density,
             color: [1.0; 3],
             glow: 0.0,
+        }
+    }
+
+    /// The volume of a scene node: `params` placed by the node's world matrix.
+    pub fn from_params(params: &VolumeParams, world: DMat4) -> Self {
+        Self {
+            shape: params.shape,
+            world,
+            density: params.density,
+            color: params.color,
+            glow: params.glow,
         }
     }
 
@@ -111,7 +114,7 @@ pub(crate) fn params(volumes: &[PtVolume], camera: &PtCamera) -> Vec<f32> {
         }
         let [r, g, b] = v.color;
         out[base + 12..base + 16].copy_from_slice(&[r, g, b, anisotropy(v.glow)]);
-        out[base + 16..base + 20].copy_from_slice(&[v.density, v.shape.code(), 0.0, 0.0]);
+        out[base + 16..base + 20].copy_from_slice(&[v.density, shape_code(v.shape), 0.0, 0.0]);
         count += 1;
     }
     out[0] = count as f32;
@@ -170,6 +173,23 @@ mod tests {
         assert!((local - 0.5).abs() < 1e-5);
         assert_eq!(&p[16..20], &[0.1, 0.2, 0.3, 0.45]);
         assert_eq!(&p[20..24], &[0.25, 2.0, 0.0, 0.0]);
+    }
+
+    #[test]
+    fn a_node_volume_keeps_its_medium_and_takes_the_node_matrix() {
+        let params = VolumeParams {
+            shape: VolumeShape::Box,
+            density: 0.3,
+            color: [0.2, 0.4, 0.6],
+            glow: 1.5,
+        };
+        let world = DMat4::from_scale(DVec3::new(2.0, 3.0, 4.0));
+        let v = PtVolume::from_params(&params, world);
+        assert!(v.is_valid());
+        assert_eq!(
+            (v.shape, v.world, v.density, v.color, v.glow),
+            (VolumeShape::Box, world, 0.3, [0.2, 0.4, 0.6], 1.5)
+        );
     }
 
     #[test]

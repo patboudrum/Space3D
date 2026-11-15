@@ -19,6 +19,7 @@ mod rock;
 mod shadow;
 mod sky;
 mod star;
+mod volume;
 mod world;
 
 pub use ao::{
@@ -52,4 +53,5 @@ pub use star::{
     Ghost, MAX_GHOSTS, MAX_STREAKS, StarError, StarKind, StarParams, TEMPERATURE_RANGE,
     flare_ghosts, star_color,
 };
+pub use volume::{VOLUME_DENSITY_RANGE, VolumeError, VolumeParams, VolumeShape};
 pub use world::{WorldError, WorldParams};

@@ -509,6 +509,7 @@ star-dispersion-hint = Séparation des couleurs sur l'anneau et les fantômes
 
 # Lights and camera lens (P5.4)
 cmd-scene-set-light = Modifier la lumière
+cmd-scene-set-volume = Modifier le volume
 cmd-scene-set-lens = Modifier l'objectif
 menu-lights = Lumières
 light-kind-sun = Soleil

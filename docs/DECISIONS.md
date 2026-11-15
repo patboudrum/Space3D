@@ -1666,3 +1666,22 @@ La marche du halo (ADR-0054) éclairait chaque pas par `lit = smoothstep(-0,25, 
 - **Vérifié (Linux)** : tests unitaires de `FogNoise` (bornes, déterminisme, plages), aller-retour du projet (+ fichier d'avant le bruit, + bruit partiel, + 3 valeurs refusées), panneau (`properties/tests/fog.rs` : champs seulement si profondeur > 0, glissement = un aperçu puis une étape, réinitialisation), textes FR / EN ; les tests du traceur (`fog_noise`, `fog`, `volumes`, `lamps`) lisent désormais `fog.noise`, rendus identiques.
 - **Non vérifié** : Windows/CI ; l'application n'envoie pas encore la brume au traceur (pas de rendu par chemins dans l'interface avant P7.7), donc le bruit réglé dans l'interface n'est visible nulle part pour l'instant.
 - **Reste** : volumes locaux (propriété de nœud : forme, densité, couleur, lueur) dans le projet et l'interface, bruit / dégradé de bord dans les volumes, bruit dans le viewport.
+
+## ADR-0081 — Les volumes locaux sont une propriété de nœud groupe : modèle, commande et projet v20 (suite de P7.3, complète ADR-0078)
+- **Date** : 2026-11-15
+- **Statut** : Accepté (aucune dépendance ajoutée ; format de projet **version 20**)
+
+### Contexte
+Les volumes locaux de brume (ADR-0078) n'existaient que dans `PtScene::volumes` : ni projet, ni annulation, ni lien avec un nœud de la scène.
+
+### Décision
+- **`VolumeParams`** (`space3d-spacekit/src/volume.rs`) : forme, densité (`1e-4..=1e4`), couleur (albédo 0..1), lueur (`0..=2`, comme celle de la brume) ; `validate` nomme le champ fautif. **`VolumeShape`** (Sphère / Boîte, `id` / `from_id`) déménage du traceur vers le même crate ; `space3d-pathtracer` la ré-exporte (API inchangée).
+- **Un volume est un nœud *groupe*** (comme une lumière, sans maillage) : sa transformation place, met à l'échelle et tourne la forme unité (une sphère étirée = un ellipsoïde). Jamais à la fois lumière et volume. `Node::volume`, `AddNode::with_volume`, `Scene::volumes()`.
+- **`SetVolume`** : une étape d'annulation, refusée sans trace si le nœud n'est pas un volume ou si une valeur est hors bornes (`SceneError::InvalidVolume` / `NotAVolume`) ; clé `scene.set_volume` (FR / EN).
+- **Projet v20** : `VolumeDoc` (forme obligatoire, le reste avec défauts), refus d'une forme inconnue, d'une valeur hors bornes, d'un nœud qui n'est pas un groupe ou qui est aussi une lumière. Version montée (un lecteur v19 ne saurait pas lire un volume) ; un fichier v19 se charge tel quel.
+- **Pont vers le traceur** : `PtVolume::from_params(&VolumeParams, world)` ; le branchement dans l'application attend P7.7.
+
+### Conséquences
+- **Vérifié (Linux)** : `core/tests/volume.rs` (7 tests : nœud, annulation / rétablissement, refus sans trace, groupe seulement, aller-retour des deux formes + stabilité du texte, fichier partiel / invalide, fichier v19) ; tests unitaires de `VolumeParams` et de `PtVolume::from_params`. **Mutations** : validation de `SetVolume` retirée, exclusion lumière + volume retirée : chacune fait échouer un test.
+- **Non vérifié** : Windows/CI ; aucun panneau, aucune création depuis l'interface, aucun contour dans le viewport (phase suivante) ; le traceur n'est pas encore alimenté depuis la scène.
+- **Reste** : panneau « Volume » + entrée de création + contour dans le viewport ; bruit de densité et dégradé de bord dans les volumes ; bruit de la brume dans le viewport.

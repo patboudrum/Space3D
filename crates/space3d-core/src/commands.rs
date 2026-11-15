@@ -2,7 +2,7 @@
 
 use space3d_gen::Recipe;
 use space3d_mesh::{Modifier, evaluate};
-use space3d_spacekit::{LightParams, PlanetParams, StarParams};
+use space3d_spacekit::{LightParams, PlanetParams, StarParams, VolumeParams};
 
 use crate::command::Command;
 use crate::modifiers::Evaluated;
@@ -22,6 +22,7 @@ pub struct AddNode {
     planet: Option<PlanetParams>,
     star: Option<StarParams>,
     light: Option<LightParams>,
+    volume: Option<VolumeParams>,
     styled: Styled,
 }
 
@@ -38,6 +39,7 @@ impl AddNode {
             planet: None,
             star: None,
             light: None,
+            volume: None,
             styled: Styled::default(),
         }
     }
@@ -69,6 +71,13 @@ impl AddNode {
     /// or a value is out of range.
     pub fn with_light(mut self, light: LightParams) -> Self {
         self.light = Some(light);
+        self
+    }
+
+    /// Makes the node a local volume of haze. It must be a group and not also a light; refused
+    /// when the command runs otherwise, or if a value is out of range.
+    pub fn with_volume(mut self, volume: VolumeParams) -> Self {
+        self.volume = Some(volume);
         self
     }
 
@@ -120,6 +129,17 @@ impl Command for AddNode {
                 .validate()
                 .map_err(|e| SceneError::InvalidLight(e.to_string()))?;
             node.light = Some(light);
+        }
+        if let Some(volume) = self.volume {
+            if self.kind != NodeKind::Group || self.light.is_some() {
+                return Err(SceneError::InvalidVolume(
+                    "only a group that is not a light can be a volume".into(),
+                ));
+            }
+            volume
+                .validate()
+                .map_err(|e| SceneError::InvalidVolume(e.to_string()))?;
+            node.volume = Some(volume);
         }
         if let Some((recipe, generated)) = &self.generated {
             if !matches!(self.kind, NodeKind::Mesh(_)) {

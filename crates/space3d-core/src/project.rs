@@ -5,7 +5,7 @@
 //! Layout of a file (pretty-printed JSON, UTF-8):
 //!
 //! ```json
-//! { "format": "space3d-project", "version": 19, "app_version": "0.1.0",
+//! { "format": "space3d-project", "version": 20, "app_version": "0.1.0",
 //!   "scene": { "next_id": 3, "nodes": [ { "id": 0, "parent": null, ... } ] } }
 //! ```
 //!
@@ -33,7 +33,7 @@ use crate::shared_mesh::SharedMesh;
 /// Value of the `format` field of every project file.
 pub const PROJECT_FORMAT: &str = "space3d-project";
 /// Version written by this build.
-pub const PROJECT_VERSION: u32 = 19;
+pub const PROJECT_VERSION: u32 = 20;
 /// Oldest version this build can still read (older ones are rejected, see [`ProjectError::TooOld`]).
 pub const MIN_SUPPORTED_VERSION: u32 = 1;
 
@@ -160,6 +160,9 @@ struct NodeDoc {
     /// A light on a group node (format version 15).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     light: Option<LightDoc>,
+    /// A local volume of haze on a group node (format version 20).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    volume: Option<VolumeDoc>,
 }
 
 /// An edited mesh as polygons: positions and faces (vertex indices, counter-clockwise).
@@ -254,6 +257,7 @@ pub fn scene_to_json(scene: &Scene) -> Result<String, ProjectError> {
             planet: node.planet.as_ref().map(PlanetDoc::from_planet),
             star: node.star.as_ref().map(StarDoc::from_star),
             light: node.light.as_ref().map(LightDoc::from_light),
+            volume: node.volume.as_ref().map(VolumeDoc::from_volume),
         });
     }
     let file = File {
@@ -441,6 +445,15 @@ fn build_scene(data: SceneDoc) -> Result<Scene, ProjectError> {
             }
             node.light = Some(doc.to_light(n.id)?);
         }
+        if let Some(doc) = &n.volume {
+            if kind != NodeKind::Group || n.light.is_some() {
+                return Err(ProjectError::Invalid(format!(
+                    "node {} is a volume but not a lone group",
+                    n.id
+                )));
+            }
+            node.volume = Some(doc.to_volume(n.id)?);
+        }
         node.transform = Transform {
             translation: DVec3::from_array(n.translation),
             rotation,
@@ -495,6 +508,7 @@ mod post_doc;
 mod shadow_doc;
 mod star_doc;
 mod surface_doc;
+mod volume_doc;
 mod world_doc;
 use ao_doc::AoDoc;
 use fog_doc::FogDoc;
@@ -504,6 +518,7 @@ use post_doc::PostDoc;
 use shadow_doc::ShadowDoc;
 use star_doc::StarDoc;
 use surface_doc::SurfaceDoc;
+use volume_doc::VolumeDoc;
 use world_doc::WorldDoc;
 
 #[cfg(test)]
