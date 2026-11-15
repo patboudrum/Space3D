@@ -416,7 +416,8 @@ fn radiance(o_in: vec3<f32>, d_in: vec3<f32>) -> vec3<f32> {
                 air_lit = true;
                 sum = sum + through * (direct(s, x, vec3<f32>(0.0), -d)
                     + direct_env(s, x, vec3<f32>(0.0), -d)
-                    + direct_emissive(s, x, vec3<f32>(0.0), -d) + direct_star(s, x, vec3<f32>(0.0), -d));
+                    + direct_emissive(s, x, vec3<f32>(0.0), -d) + direct_star(s, x, vec3<f32>(0.0), -d)
+                    + direct_glow(s, x, vec3<f32>(0.0), -d));
                 in_medium = false;
                 if depth == p.limits.x {
                     break;
@@ -463,6 +464,7 @@ fn radiance(o_in: vec3<f32>, d_in: vec3<f32>) -> vec3<f32> {
         lift = vec3<f32>(0.0);
         var lay: Layered;
         var tag = 0u;
+        var we = 1.0;
         var ring_far = false;
         if hit.body != NO_BODY {
             let b = bodies[hit.body];
@@ -497,6 +499,11 @@ fn radiance(o_in: vec3<f32>, d_in: vec3<f32>) -> vec3<f32> {
                 through = through * (1.0 + RING_TRANSMISSION);
             } else {
                 lay = planet_layers(b, ng, x);
+                if depth > 0u {
+                    // Its settlements are also sampled as a light: weigh the two strategies.
+                    let pl = glow_pdf(hit.body, o, prev_n, x, ng, d, hit.t);
+                    we = prev_pb * prev_pb / (prev_pb * prev_pb + pl * pl);
+                }
             }
             cut_n = ng;
         } else {
@@ -524,7 +531,6 @@ fn radiance(o_in: vec3<f32>, d_in: vec3<f32>) -> vec3<f32> {
         record_features(lay.pbr.albedo, n);
         geo_n = ng;
         travel = travel + hit.t;
-        var we = 1.0;
         if depth > 0u && tag > 0u {
             // A glowing triangle that is also sampled as a light: weigh the two strategies.
             let e = emitters[p.extra.x - 2u + tag];
@@ -542,7 +548,7 @@ fn radiance(o_in: vec3<f32>, d_in: vec3<f32>) -> vec3<f32> {
         air_lit = hit.body == NO_BODY;
         prev_sky = sky_of(x);
         sum = sum + through * (direct(s, x, n, v) + direct_env(s, x, n, v) + direct_emissive(s, x, n, v)
-            + direct_star(s, x, n, v) + direct_sky(s, x, n, v, prev_sky));
+            + direct_star(s, x, n, v) + direct_glow(s, x, n, v) + direct_sky(s, x, n, v, prev_sky));
         if depth == p.limits.x {
             break;
         }

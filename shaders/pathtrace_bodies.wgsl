@@ -177,6 +177,18 @@ fn main_light(x: vec3<f32>) -> vec3<f32> {
     return vec3<f32>(0.0);
 }
 
+// The light of the settlements where the ground has density `city`, under `cloud`, on a surface
+// of outward normal `n` when the main light comes from `l` (zero: none, so it is night
+// everywhere). It shines on the night side only. Shared by the surface the camera and the
+// bounces see (`planet_layers`) and by the glow sampled as a light (`pathtrace_glow.wgsl`).
+fn city_glow(city: f32, cloud: f32, n: vec3<f32>, l: vec3<f32>) -> vec3<f32> {
+    var night = 1.0;
+    if dot(l, l) > 0.5 {
+        night = 1.0 - smoothstep(-0.02, 0.12, dot(n, l));
+    }
+    return vec3<f32>(1.0, 0.72, 0.38) * (2.0 * city * night * (1.0 - cloud));
+}
+
 // A planet's surface at the world point `x`, whose geometric normal facing the ray is `n`: the
 // viewport's colour, relief-bent normal, clouds and city lights. The surface is looked up by the
 // point's direction in unit space (an ellipsoid wears the sphere's map, stretched with it).
@@ -206,11 +218,7 @@ fn planet_layers(b: Body, n: vec3<f32>, x: vec3<f32>) -> Layered {
     }
     let albedo = mix(s.albedo * (1.0 - 0.55 * shadow), vec3<f32>(0.95), cloud);
     let rough = mix(s.roughness, 0.9, cloud);
-    var night = 1.0;
-    if has_light {
-        night = 1.0 - smoothstep(-0.02, 0.12, dot(n, l));
-    }
-    let city = vec3<f32>(1.0, 0.72, 0.38) * (2.0 * s.city * night * (1.0 - cloud));
+    let city = city_glow(s.city, cloud, n, l);
     return Layered(Pbr(albedo, 0.0, rough, 0.5, 0.0, 0.0), normalize(mix(bumped, n, cloud)), city);
 }
 

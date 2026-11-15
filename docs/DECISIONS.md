@@ -1524,3 +1524,23 @@ ADR-0056 ne montrait les étoiles qu'aux rayons primaires (`lighting` = « le ra
 - **Vérifié** (`tests/stars.rs`, `llvmpipe`) : un miroir de métal blanc (rugosité 0,05) incliné à 45° renvoie la même étoile : flux sur l'image entière entre 0,65 et 1,02 de la vue directe (le lobe GGX à alpha 0,0025 en laisse ≈ 0,75 dans ± 0,5°, queues longues) et même teinte (±3 %) ; miroir de rugosité 1 = image noire exacte ; une boule noire sur le trajet du reflet l'éteint (< 2 %, restent les autres étoiles lointaines des queues). Les 6 tests précédents inchangés (dont « un sol sous un ciel d'étoiles reste noir »).
 - **Mutations** : `sharp` ignoré (3 échecs), les rebonds n'ont jamais d'étoiles (2). Le poids MIS appliqué aux étoiles n'est **pas** attrapé : sur un rebond net `prev_pb` ≫ `env_pdf`, le poids vaut ≈ 1.
 - Coût : deux couches de hachage par rayon qui s'échappe sur un chemin « miroir » (jamais sur un chemin diffus).
+
+## ADR-0074 — Planètes émissives (lumières de villes) échantillonnées comme sources (suite de P7.2)
+- **Date** : 2026-11-15
+- **Statut** : Accepté (aucune dépendance ajoutée ; format de projet inchangé)
+
+### Contexte
+Dans le `spacekit`, seules les planètes terrestres émettent (`city_lights`, côté nuit) ; les étoiles sont déjà des sources (ADR-0050). Les lumières de villes étaient vues par la caméra et trouvées par hasard par les rebonds, mais n'éclairaient rien de façon explicite : un vaisseau en orbite au-dessus de la nuit d'une planète ne recevait qu'un bruit très creux.
+
+### Décision
+- **Source** : `glows(b)` = planète terrestre dont `city_lights > 0`. L'émission est celle de la surface (`city_glow`, extraite de `planet_layers` dans `pathtrace_bodies.wgsl` : jour / nuit selon la première lumière, nuages) : caméra, rebonds et échantillonnage lisent la même fonction.
+- **Tirage** (`shaders/pathtrace_glow.wgsl`, joint après `pathtrace_lamps.wgsl`) : un seul rayon d'ombre par sommet. Une planète est choisie par importance (`glow_importance` : puissance max × aire apparente de la boule englobante × borne de cosinus du récepteur, `cos_less` comme `lamp_importance`) ; puis un point de la **calotte visible**, uniforme en aire dans l'« espace unité » du corps (ADR-0055) : de `x` à distance `|x_u| > 1`, les points `u` tels que `u . x_u > 1`, aire `2 pi (1 - 1/|x_u|)`. Une aire monde vaut l'aire unité × `a b c |u / semi|` : l'ellipsoïde est exact, sans rejet.
+- **MIS** : même forme que les étoiles et les triangles émissifs, `pl / (pl² + pb²)` côté tirage ; côté rebond, `glow_pdf` (probabilité de choix × densité d'aire × t² / cos) pèse l'émission d'une planète touchée. `glow_pdf` vaut 0 (poids 1) quand le point d'où part le rebond est dans la planète. Aussi appelé dans le brouillard (normale nulle).
+- **Rayon d'ombre** : `visibility` (géométrie, autres corps, brouillard) puis `air_transmit` ; la planète émettrice ne se bloque pas elle-même (la portée s'arrête à 0,999 de la distance).
+- **Hors périmètre** : l'échantillonnage ne tient pas compte du jour (la moitié de la calotte vue peut être au soleil, donc noire) ni de la densité des villes (tirage uniforme en aire : la lumière est creuse, voir ci-dessous) ; atmosphère de la planète émettrice vue depuis un point sans air (`air_lit` faux : transmission 1).
+
+### Conséquences
+- **Vérifié** (`tests/glow.rs`, `llvmpipe`, quadrature CPU de `planet_surface` sur 360 × 720 points) : sol éclairé par une sphère = intégrale à **0,9 %**, ellipsoïde tourné (2 × 1 × 1,4) à **2,3 %**, deux planètes lumineuses + une sans villes + un géant gazeux = somme des deux (±6 %), mur noir entre les deux = < 3 % ; bruit à 16 échantillons : **0,77** contre **1,90** sans tirage explicite.
+- **Mutations** : poids MIS rebond ≡ 1 (3 échecs), sans facteur d'étirement de l'ellipsoïde (3), probabilité de choix ≡ 1 côté tirage (1), sans `visibility` (1), sans tirage (bruit + précision). **Non attrapé** : probabilité de choix ≡ 1 côté `glow_pdf` seulement (poids MIS incohérents, biais faible avec peu de planètes de puissances voisines).
+- Coût : une boucle sur les corps (≤ 32) par sommet de chemin pour l'importance, une évaluation de surface procédurale (6 fbm) + un rayon d'ombre ; pas mesuré sur GPU réel.
+- **Reste** : plus de 64 lampes (ROADMAP).

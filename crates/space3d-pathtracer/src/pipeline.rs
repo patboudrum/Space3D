@@ -48,6 +48,7 @@ pub(crate) fn create(device: &Device) -> Pipelines {
         include_str!("../../../shaders/pathtrace_ms.wgsl"),
         include_str!("../../../shaders/pathtrace_env.wgsl"),
         include_str!("../../../shaders/pathtrace_lamps.wgsl"),
+        include_str!("../../../shaders/pathtrace_glow.wgsl"),
         include_str!("../../../shaders/pathtrace_fog.wgsl"),
         include_str!("../../../shaders/pathtrace.wgsl"),
         include_str!("../../../shaders/pathtrace_pass.wgsl"),
