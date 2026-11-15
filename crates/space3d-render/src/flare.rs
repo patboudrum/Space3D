@@ -142,7 +142,7 @@ pub(crate) struct FlareBinds<'a> {
     pub objects: &'a BindGroup,
     pub materials: &'a BindGroup,
     pub depth: &'a BindGroup,
-    /// The shadow maps, which the light shafts of the fog read.
+    /// The shadow maps, which the light shafts of the fog and the volumes of haze read.
     pub shadow_maps: &'a BindGroup,
     /// The records of the volumes of haze, and the distance between two of them.
     pub volumes: (&'a BindGroup, u32),
@@ -215,10 +215,13 @@ pub(crate) fn encode(
     if overlays.volumes > 0 {
         let (bind, stride) = binds.volumes;
         pass.set_pipeline(&pipelines.volumes);
+        // The volumes read the shadow maps where the other pipelines have their materials.
+        pass.set_bind_group(2, binds.shadow_maps, &[]);
         for i in 0..overlays.volumes {
             pass.set_bind_group(1, bind, &[i * stride]);
             pass.draw(0..3, 0..1);
         }
+        pass.set_bind_group(2, binds.materials, &[]);
     }
     pass.set_pipeline(&pipelines.flare);
     for star in stars {

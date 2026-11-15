@@ -18,14 +18,22 @@
 // `density * factor(x)` (`vl_factor`, mirror of `VolumeParams::factor`) and the optical depth is
 // summed over `VL_STEPS` segments, each sampled at a jittered point (the jitter turns the banding
 // into grain, which the TAA averages). The haze is lit by the key light, through its phase
-// function, and by the mean ambient light, with no shadow: what it scatters is its albedo times
-// that light times the share it hides; what it absorbs darkens what is behind.
+// function, and by the mean ambient light: what it scatters is its albedo times that light times
+// the share it hides; what it absorbs darkens what is behind.
+//
+// With the shadows on (`g.shadow0.x`) the light is worked out *per step* instead (`vl_shaded`):
+// the key light reaching the step is cut by the cascaded shadow map (what the objects cast on the
+// haze) and by the haze itself between the step and the light (`vl_self_shadow`, the optical
+// depth of `VL_SELF_STEPS` samples along the light's ray). The scene lamps cast nothing here.
 
 @group(1) @binding(0) var<uniform> vol: array<vec4<f32>, 7>;
+@group(2) @binding(1) var shadow_map: texture_depth_2d_array;
+@group(2) @binding(2) var shadow_sampler: sampler_comparison;
 @group(3) @binding(0) var scene_depth: texture_depth_2d;
 
 const VL_SKY_DISTANCE: f32 = 1e18;
 const VL_STEPS: u32 = 32u;
+const VL_SELF_STEPS: u32 = 4u;
 const VL_MAX_EXPONENT: f32 = 80.0;
 
 @vertex
@@ -79,10 +87,10 @@ fn vl_factor(x: vec3<f32>) -> f32 {
     return f;
 }
 
-// The interval `(t_in, t_out)` of the ray `d` (from the camera) inside the shape, clipped to
-// `0..reach`; empty (`t_out <= t_in`) when it misses.
-fn vl_span(d: vec3<f32>, reach: f32) -> vec2<f32> {
-    let ol = vec3<f32>(vol[0].w, vol[1].w, vol[2].w);
+// The interval `(t_in, t_out)` of the ray from the camera-relative point `o` along `d` inside the
+// shape, clipped to `0..reach`; empty (`t_out <= t_in`) when it misses.
+fn vl_span(o: vec3<f32>, d: vec3<f32>, reach: f32) -> vec2<f32> {
+    let ol = vl_local(o);
     let dl = vec3<f32>(dot(vol[0].xyz, d), dot(vol[1].xyz, d), dot(vol[2].xyz, d));
     var t_in = 0.0;
     var t_out = reach;
@@ -126,6 +134,79 @@ fn vl_jitter(frag: vec2<f32>) -> f32 {
     return fract(base + g.post0.z * 0.61803399);
 }
 
+// Share of the key light that reaches the point `rel` (camera-relative), `z` along the view
+// axis: one tap of the cascade, faded out and weakened like `shaft_light` of fog.wgsl (which this
+// repeats, the two shaders binding the maps in different groups). 1 = lit, also outside the maps.
+fn vl_key_lit(rel: vec3<f32>, z: f32) -> f32 {
+    let count = u32(g.shadow1.x);
+    let last = g.shadow_splits[count - 1u];
+    if z > last {
+        return 1.0;
+    }
+    var ci = 0u;
+    while ci + 1u < count && z > g.shadow_splits[ci] {
+        ci = ci + 1u;
+    }
+    let clip = g.cascades[ci] * vec4<f32>(rel, 1.0);
+    let uv = vec2<f32>(clip.x * 0.5 + 0.5, 0.5 - clip.y * 0.5);
+    if any(uv < vec2<f32>(0.0)) || any(uv > vec2<f32>(1.0)) {
+        return 1.0;
+    }
+    let reference = clip.z + g.shadow_texel[ci] * (g.shadow0.w + 1.0) / g.shadow_range[ci];
+    let lit = textureSampleCompareLevel(shadow_map, shadow_sampler, uv, ci, reference);
+    let fade = smoothstep(g.shadow1.z * last, last, z);
+    return mix(1.0, mix(lit, 1.0, fade), g.shadow0.y);
+}
+
+// Share of the key light (direction `l`) that the haze lets through to the point `x` inside it:
+// `exp(-optical depth)` from `x` to where the light's ray leaves the shape.
+fn vl_self_shadow(x: vec3<f32>, l: vec3<f32>, jitter: f32) -> f32 {
+    let span = vl_span(x, l, VL_SKY_DISTANCE);
+    let length_out = max(span.y - span.x, 0.0);
+    var tau = vol[4].x * length_out;
+    if vol[4].z > 0.0 || vol[5].x > 0.0 {
+        let dt = length_out / f32(VL_SELF_STEPS);
+        var sum = 0.0;
+        for (var k = 0u; k < VL_SELF_STEPS; k = k + 1u) {
+            sum += vl_factor(x + l * (span.x + (f32(k) + jitter) * dt));
+        }
+        tau = vol[4].x * sum * dt;
+    }
+    return exp(-min(tau, VL_MAX_EXPONENT));
+}
+
+// The haze with its shadows: the ray is cut into `VL_STEPS` segments, each scatters the light
+// that reaches it (key light cut by the objects' shadows and the haze's own, plus the ambient
+// light) in proportion to the share of the ray it hides, and dims what is behind it.
+fn vl_shaded(dir: vec3<f32>, span: vec2<f32>, frag: vec2<f32>) -> vec4<f32> {
+    let dt = (span.y - span.x) / f32(VL_STEPS);
+    let jitter = vl_jitter(frag);
+    let l = normalize(g.light.xyz);
+    let key = g.key_color.rgb * vl_phase(dot(dir, l), vol[3].w);
+    let ambient = 0.5 * (g.ambient_down.rgb + g.ambient_up.rgb);
+    let varies = vol[4].z > 0.0 || vol[5].x > 0.0;
+    let along = dot(dir, g.forward.xyz);
+    var trans = 1.0;
+    var scattered = vec3<f32>(0.0);
+    for (var i = 0u; i < VL_STEPS; i = i + 1u) {
+        let t = span.x + (f32(i) + jitter) * dt;
+        let x = dir * t;
+        var f = 1.0;
+        if varies {
+            f = vl_factor(x);
+        }
+        if f <= 0.0 {
+            continue;
+        }
+        let kept = exp(-min(vol[4].x * f * dt, VL_MAX_EXPONENT));
+        let inside = mix(1.0, vl_self_shadow(x, l, fract(jitter + 0.5)), g.shadow0.y);
+        let light = key * (vl_key_lit(x, t * along) * inside) + ambient;
+        scattered += trans * (1.0 - kept) * light;
+        trans *= kept;
+    }
+    return vec4<f32>(vol[3].rgb * scattered, 1.0 - trans);
+}
+
 @fragment
 fn fs_main(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
     let dir = vl_ray(frag.xy);
@@ -134,10 +215,17 @@ fn fs_main(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
     if depth > 0.0 {
         reach = g.forward.w / (depth * dot(dir, g.forward.xyz));
     }
-    let span = vl_span(dir, reach);
+    let span = vl_span(vec3<f32>(0.0), dir, reach);
     let length_in = span.y - span.x;
     if length_in <= 0.0 {
         discard;
+    }
+    if g.shadow0.x > 0.5 {
+        let shaded = vl_shaded(dir, span, frag.xy);
+        if shaded.a <= 0.0 {
+            discard;
+        }
+        return shaded;
     }
     var tau = vol[4].x * length_in;
     if vol[4].z > 0.0 || vol[5].x > 0.0 {

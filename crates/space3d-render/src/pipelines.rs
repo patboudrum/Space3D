@@ -362,7 +362,7 @@ impl Pipelines {
             &[
                 Some(&globals_layout),
                 Some(&volumes_layout),
-                None,
+                Some(&shadow_map_layout),
                 Some(&depth_layout),
             ],
         );

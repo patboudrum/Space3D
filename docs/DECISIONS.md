@@ -1762,3 +1762,22 @@ Les volumes de brume (modèle, projet, panneau, bruit, bord adouci) n'étaient d
 - **Vérifié (Linux, `llvmpipe`)** : `render/tests/volumes.rs` (8 tests) : aucun volume / volumes invalides = image identique ; sphère, ellipsoïde et boîte noires contre `exp(−densité × corde)` (±0,03) ; surface dans le volume, volume derrière une surface, caméra dans le volume ; deux volumes (produit des transmittances, ordre de la liste sans effet) ; bord adouci (sphère, boîte) et bruit contre une quadrature CPU du même `VolumeParams::factor` ; volume dense diffusant = albédo × lumière attendue. **Mutations** attrapées : bruit ignoré, profondeur ignorée, phase sans `g`, bord ignoré ; côté interface, effacement de l'aperçu à l'enregistrement. Image regardée hors dépôt (sphère blanche, sphère chaude à bord adouci et bruitée, boîte de fumée).
 - **Non vérifié** : Windows/CI ; GPU réel (RADV) ; coût (≤ 8 volumes × 32 fbm par pixel couvert, plein écran même pour un petit volume) ; rendu dans l'application elle-même (l'interface n'a pas été pilotée).
 - **Limites** : pas d'ombres (ni des objets sur le volume, ni du volume sur lui-même, ni lampes de la scène : seulement la lumière clé et l'ambiant) ; la brume est fondue avant les volumes (un volume devant de la brume ne la masque pas exactement) ; l'export tuilé dessine les volumes, mais pas les passes de données (profondeur, normales, ID) ; un petit volume coûte un plein écran (rectangle englobant à faire si cela pèse).
+
+## ADR-0086 — Ombres dans l'aperçu des volumes : marche éclairée par la carte d'ombre et ombre propre (suite de P7.3, complète ADR-0085)
+- **Date** : 2026-11-15
+- **Statut** : Accepté (aucune dépendance ajoutée ; format de projet inchangé)
+
+### Contexte
+L'aperçu des volumes (ADR-0085) les éclairait d'un seul bloc (albédo × (clé × phase + ambiant) × part masquée), sans ombre : un cube ne laissait pas de trace dans la brume, et un gros volume dense était aussi clair au fond qu'à la surface.
+
+### Décision
+- **Quand les ombres du viewport sont actives** (`g.shadow0.x`), `vl_shaded` remplace le calcul d'un bloc : le rayon est coupé en 32 segments (même point décalé par pixel que la profondeur optique) ; chaque segment diffuse `trans × (1 − exp(−σ dt)) × (clé × phase × ombre + ambiant)` et assombrit le reste. Une brume non ombrée donne le même résultat que la forme fermée.
+- **Ombre des objets** : `vl_key_lit` lit la carte en cascade (un tap comparé, fondu et force comme `shaft_light` de `fog.wgsl`, dont elle reprend le code : les deux modules lient la carte dans des groupes différents). Les cartes sont liées au **groupe 2** de la passe des volumes (celui des matériaux ailleurs, rétabli après les volumes dans `flare.rs`).
+- **Ombre propre** : `vl_self_shadow` = `exp(−profondeur optique)` du point jusqu'à la sortie du rayon de la lumière hors de la forme (fermée pour un volume plat, 4 échantillons décalés avec bord adouci / bruit), pondérée par la force des ombres.
+- **Ombres éteintes** : chemin d'avant, image identique bit à bit.
+- Le volume ne projette rien dans la carte d'ombre (son ombre sur le reste de la scène viendra avec le traceur ; hors périmètre).
+
+### Conséquences
+- **Vérifié (Linux, `llvmpipe`)** : `render/tests/volumes_shadows.rs` (5 tests) : ombre propre d'une sphère diffusante contre une quadrature CPU (±0,04), ombres éteintes contre l'éclairage sans ombre ; colonne d'ombre d'un cube dans une boîte de brume ; ombres éteintes = le cube ne change rien ; les ombres ne font que retirer de la lumière ; brume bruitée déterministe. **Mutations** attrapées : ombre des objets ignorée, ombre propre ignorée, chemin ombré jamais pris.
+- **Non vérifié** : Windows/CI ; GPU réel (RADV) ; coût (≤ 8 volumes × 32 pas × (1 tap + 4 bruits) par pixel couvert) ; l'application n'a pas été pilotée ; ombre propre avec bruit / bord adouci non comparée à une quadrature CPU (seul le cas plat l'est).
+- **Limites** : lampes de la scène toujours absentes de l'aperçu (ni lumière ni ombre) ; plein écran même pour un petit volume ; la brume reste fondue avant les volumes ; les ombres des objets sur la brume ne valent que dans les cascades (hors cascade : éclairé).
