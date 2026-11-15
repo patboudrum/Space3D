@@ -61,7 +61,7 @@ struct Params {
     tile: vec4<u32>,    // x, y, width, height of the tile in pixels
     image: vec4<u32>,   // width, height, sample index, seed
     limits: vec4<u32>,  // x = bounces, y = light count, z = node count
-    extra: vec4<u32>,   // x = glowing triangles, y / z = sky sampling cells (0 = none)
+    extra: vec4<u32>,   // x = glowing triangles, y / z = sky sampling cells (0 = none), w = lamps in the lamp tree
 }
 
 @group(0) @binding(0) var<uniform> p: Params;

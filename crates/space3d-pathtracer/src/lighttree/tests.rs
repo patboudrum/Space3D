@@ -22,6 +22,7 @@ fn scatter(n: usize, spread: f32) -> Vec<Leaf> {
                 axis: Vec3::new(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5)
                     .normalize_or(Vec3::Y)
                     .to_array(),
+                cos_o: 1.0,
             }
         })
         .collect()

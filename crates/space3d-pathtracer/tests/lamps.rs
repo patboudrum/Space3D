@@ -242,3 +242,178 @@ fn lamps_skimming_the_horizon_still_count() {
         "{whole} vs {parts}"
     );
 }
+
+// ---- More than 64 lamps: the point and area lamps go in a light tree ---------------------
+
+/// `crowd()` plus 56 lit lamps more: 112 lights, so the tree is in use.
+fn big_crowd() -> Vec<PtLight> {
+    let mut rnd = sequence();
+    let mut lights = crowd();
+    for k in 0..56 {
+        let at = DVec3::new(14.0 * rnd() - 7.0, 1.5 + 5.0 * rnd(), 14.0 * rnd() - 7.0);
+        lights.push(if k % 3 == 0 {
+            area(at, DVec3::new(0.2, -1.0, -0.1), 20.0 + k as f32, 1.0, 1.0)
+        } else {
+            point(at, 5.0 + k as f32, 0.15)
+        });
+    }
+    lights
+}
+
+#[test]
+fn over_sixty_four_lamps_light_the_floor_like_their_sum() {
+    let Some(gpu) = device() else { return };
+    let lights = big_crowd();
+    assert!(lights.len() > space3d_pathtracer::MAX_LIGHTS);
+    let expected: f64 = lights.iter().map(closed_form).sum();
+    let image = render(
+        &gpu,
+        &floor_with(lights),
+        &top_camera(2.0, 20.0),
+        &options(W, H, 1024),
+    );
+    let (_, mean) = spread(&image);
+    assert!(
+        (f64::from(mean) - expected).abs() <= 0.05 * expected,
+        "{mean} vs {expected}"
+    );
+}
+
+#[test]
+fn a_tree_of_lamps_is_not_much_noisier_than_a_flat_crowd() {
+    let Some(gpu) = device() else { return };
+    let image = render(
+        &gpu,
+        &floor_with(big_crowd()),
+        &top_camera(2.0, 20.0),
+        &options(W, H, 16),
+    );
+    let (noise, _) = spread(&image);
+    eprintln!("relative noise at 16 samples, tree of 112 lamps: {noise:.4}");
+    // A flat array of the same 112 lamps gives 0.0375 (measured with the limit raised).
+    assert!(noise < 0.1, "{noise}");
+}
+
+/// 400 lamps in a wide field, more than the cut can hold: it has to keep inner nodes.
+fn field() -> Vec<PtLight> {
+    let mut rnd = sequence();
+    (0..400)
+        .map(|k| {
+            let at = DVec3::new(40.0 * rnd() - 20.0, 1.0 + 4.0 * rnd(), 40.0 * rnd() - 20.0);
+            if k % 4 == 0 {
+                area(
+                    at,
+                    DVec3::new(0.1, -1.0, 0.2),
+                    60.0 + (k % 7) as f32 * 20.0,
+                    1.5,
+                    1.0,
+                )
+            } else {
+                point(at, 10.0 + (k % 11) as f32 * 8.0, 0.2)
+            }
+        })
+        .collect()
+}
+
+#[test]
+fn a_field_of_four_hundred_lamps_still_adds_up() {
+    let Some(gpu) = device() else { return };
+    let lights = field();
+    let expected: f64 = lights.iter().map(closed_form).sum();
+    let image = render(
+        &gpu,
+        &floor_with(lights),
+        &top_camera(2.0, 20.0),
+        &options(W, H, 1024),
+    );
+    let (noise, mean) = spread(&image);
+    eprintln!("400 lamps: mean {mean}, expected {expected}, noise at 1024 samples {noise:.4}");
+    assert!(
+        (f64::from(mean) - expected).abs() <= 0.05 * expected,
+        "{mean} vs {expected}"
+    );
+}
+
+/// `lamps` (more than 64: the tree) against the sum of the images of its two halves (each
+/// flat): the light is linear in its sources. Returns both central means.
+fn tree_and_halves(
+    gpu: &(wgpu::Device, wgpu::Queue),
+    scene: impl Fn(Vec<PtLight>) -> PtScene,
+    camera: &PtCamera,
+    lamps: &[PtLight],
+) -> (f32, f32) {
+    let shoot = |l: &[PtLight]| {
+        spread(&render(
+            gpu,
+            &scene(l.to_vec()),
+            camera,
+            &options(W, H, 512),
+        ))
+        .1
+    };
+    let (a, b) = lamps.split_at(lamps.len() / 2);
+    (shoot(lamps), shoot(a) + shoot(b))
+}
+
+#[test]
+fn the_fog_is_lit_by_a_tree_of_lamps_like_by_its_halves() {
+    let Some(gpu) = device() else { return };
+    let lamps: Vec<PtLight> = (0..70)
+        .map(|k| {
+            let a = f64::from(k) * 0.9;
+            point(
+                DVec3::new(
+                    (1.0 + 0.04 * f64::from(k)) * a.cos(),
+                    0.5 + 0.05 * f64::from(k),
+                    (1.0 + 0.04 * f64::from(k)) * a.sin(),
+                ),
+                2.0 + 0.1 * k as f32,
+                0.15,
+            )
+        })
+        .collect();
+    let scene = |lights: Vec<PtLight>| PtScene {
+        lights,
+        fog: FogParams {
+            enabled: true,
+            color: [1.0; 3],
+            visibility: 6.0,
+            height: 100.0,
+            base: 0.0,
+            glow: 0.3,
+            sky: 1.0,
+            rays: 0.0,
+        },
+        ..PtScene::default()
+    };
+    let (whole, parts) = tree_and_halves(&gpu, scene, &top_camera(3.0, 60.0), &lamps);
+    assert!(
+        parts > 0.0 && (whole - parts).abs() <= 0.06 * parts,
+        "{whole} vs {parts}"
+    );
+}
+
+#[test]
+fn suns_stay_sampled_beside_a_tree_of_lamps() {
+    let Some(gpu) = device() else { return };
+    let sun = light(
+        LightKind::Sun,
+        DVec3::ZERO,
+        DVec3::new(0.3, -1.0, 0.2),
+        |l| {
+            l.intensity = 1.0;
+        },
+    );
+    let lamps: Vec<PtLight> = big_crowd().into_iter().take(66).collect();
+    let mut all = lamps.clone();
+    all.push(sun);
+    let cam = top_camera(2.0, 20.0);
+    let shoot =
+        |l: Vec<PtLight>| spread(&render(&gpu, &floor_with(l), &cam, &options(W, H, 512))).1;
+    let whole = shoot(all);
+    let parts = shoot(vec![sun]) + shoot(lamps[..33].to_vec()) + shoot(lamps[33..].to_vec());
+    assert!(
+        parts > 0.0 && (whole - parts).abs() <= 0.05 * parts,
+        "{whole} vs {parts}"
+    );
+}

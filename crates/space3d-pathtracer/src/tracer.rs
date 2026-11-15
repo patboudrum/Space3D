@@ -12,9 +12,9 @@ use crate::bodies::{BODIES_SIZE, body_bytes};
 use crate::instances::Geometry;
 use crate::material::material_bytes;
 use crate::pipeline::{self, PARAMS_SIZE, Pipelines};
-use crate::scene::{MAX_LIGHTS, PtCamera, PtScene};
-use crate::upload::{bytes, light_bytes};
-use crate::{emitters, env, fog, multiscatter};
+use crate::scene::{PtCamera, PtScene};
+use crate::upload::bytes;
+use crate::{emitters, env, fog, lamps, multiscatter};
 
 /// Why a render could not start or go on.
 #[derive(Debug, thiserror::Error)]
@@ -136,7 +136,13 @@ impl PathTracer {
             BufferUsages::STORAGE,
         );
         let id_buffer = make("pt_tri_ids", &bvh.id_bytes(), BufferUsages::STORAGE);
-        let emitter_buffer = make("pt_emitters", &emissive.bytes, BufferUsages::STORAGE);
+        // The lamp tree (if any) follows the emissive one, whose size the shader knows.
+        let lamps = lamps::pack(&scene.lights, camera);
+        let emitter_buffer = make(
+            "pt_emitters",
+            &[emissive.bytes.as_slice(), lamps.tree.as_slice()].concat(),
+            BufferUsages::STORAGE,
+        );
         let table = env::table(scene);
         let env_buffer = make(
             "pt_env",
@@ -148,12 +154,7 @@ impl PathTracer {
             &material_bytes(&scene.materials),
             BufferUsages::STORAGE,
         );
-        let lights = &scene.lights[..scene.lights.len().min(MAX_LIGHTS)];
-        let light_buffer = make(
-            "pt_lights",
-            &light_bytes(lights, camera),
-            BufferUsages::UNIFORM,
-        );
+        let light_buffer = make("pt_lights", &lamps.flat, BufferUsages::UNIFORM);
         let (body_data, body_count) = body_bytes(scene, camera.eye);
         debug_assert_eq!(body_data.len() as u64, BODIES_SIZE);
         let body_buffer = make("pt_bodies", &body_data, BufferUsages::UNIFORM);
@@ -247,7 +248,8 @@ impl PathTracer {
             accum,
             base,
             options: *options,
-            light_count: lights.len() as u32,
+            light_count: lamps.flat_count,
+            lamp_count: lamps.tree_count,
             emitter_count: emissive.count,
             env_size: if table.is_some() {
                 [env::ENV_W, env::ENV_H]
@@ -277,6 +279,8 @@ pub struct Render {
     base: Vec<u8>,
     pub(crate) options: RenderOptions,
     light_count: u32,
+    /// Lamps in the tree (beyond the flat array).
+    lamp_count: u32,
     emitter_count: u32,
     /// Cells of the sky sampling table (0 x 0 = none).
     env_size: [u32; 2],
@@ -358,7 +362,7 @@ impl Render {
             self.emitter_count,
             self.env_size[0],
             self.env_size[1],
-            0,
+            self.lamp_count,
         ] {
             params.extend(v.to_le_bytes());
         }

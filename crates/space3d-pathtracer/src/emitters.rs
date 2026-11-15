@@ -121,6 +121,7 @@ pub(crate) fn build(
                 tri: i as u32,
                 area: a,
                 axis: axis.to_array(),
+                cos_o: 1.0,
             });
         }
     }

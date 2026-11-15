@@ -15,50 +15,46 @@ fn vec3(v: glam::DVec3) -> [f32; 3] {
 /// Bytes of the light array the shader declares: [`MAX_LIGHTS`] lights of four `vec4`.
 pub(crate) const LIGHTS_SIZE: usize = MAX_LIGHTS * 64;
 
-/// Four `vec4` per light (see `pathtrace.wgsl`), positions relative to the camera.
-pub(crate) fn light_bytes(lights: &[PtLight], camera: &PtCamera) -> Vec<u8> {
+/// Floats of one light: four `vec4` (see `pathtrace.wgsl`).
+pub(crate) type LightRecord = [f32; 16];
+
+/// The light as the shader reads it, its position relative to the camera; `None` for a light
+/// that is invalid or not finite (it lights nothing).
+pub(crate) fn light_record(l: &PtLight, camera: &PtCamera) -> Option<LightRecord> {
+    if l.light.validate().is_err() || !l.world.is_finite() {
+        return None;
+    }
     let unit = |v: glam::DVec3, fallback: glam::DVec3| {
         let n = v.normalize_or_zero();
         if n == glam::DVec3::ZERO { fallback } else { n }
     };
-    let mut out = Vec::new();
-    for l in lights
-        .iter()
-        .filter(|l| l.light.validate().is_ok() && l.world.is_finite())
-    {
-        let shine = unit(-l.world.z_axis.truncate(), glam::DVec3::NEG_Z);
-        let width = unit(l.world.x_axis.truncate(), glam::DVec3::X);
-        let (place, kind) = match l.light.kind {
-            LightKind::Sun => (-shine, 0.0),
-            LightKind::Point => (l.world.w_axis.truncate() - camera.eye, 1.0),
-            LightKind::Area => (l.world.w_axis.truncate() - camera.eye, 2.0),
-        };
-        let [r, g, b] = l.light.radiance();
-        let p = vec3(place);
-        let s = vec3(shine);
-        let x = vec3(width);
-        out.extend(bytes(&[
-            p[0],
-            p[1],
-            p[2],
-            kind,
-            r,
-            g,
-            b,
-            l.light.size,
-            s[0],
-            s[1],
-            s[2],
-            l.light.height,
-            x[0],
-            x[1],
-            x[2],
-            0.0,
-        ]));
-    }
-    // A uniform array: always whole (`array<Light, 64>`), the unused lights are never read.
-    out.resize(LIGHTS_SIZE, 0);
-    out
+    let shine = unit(-l.world.z_axis.truncate(), glam::DVec3::NEG_Z);
+    let width = unit(l.world.x_axis.truncate(), glam::DVec3::X);
+    let (place, kind) = match l.light.kind {
+        LightKind::Sun => (-shine, 0.0),
+        LightKind::Point => (l.world.w_axis.truncate() - camera.eye, 1.0),
+        LightKind::Area => (l.world.w_axis.truncate() - camera.eye, 2.0),
+    };
+    let [r, g, b] = l.light.radiance();
+    let (p, s, x) = (vec3(place), vec3(shine), vec3(width));
+    Some([
+        p[0],
+        p[1],
+        p[2],
+        kind,
+        r,
+        g,
+        b,
+        l.light.size,
+        s[0],
+        s[1],
+        s[2],
+        l.light.height,
+        x[0],
+        x[1],
+        x[2],
+        0.0,
+    ])
 }
 
 /// Linear RGBA to 8-bit sRGB RGBA (values outside `0..=1` are clipped, alpha is 255).

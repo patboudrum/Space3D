@@ -43,6 +43,9 @@ pub(crate) struct Leaf {
     pub area: f32,
     /// Unit normal of the triangle in the world.
     pub axis: [f32; 3],
+    /// Cosine of the half-angle of the cone (both ways) around `axis` that holds the leaf's
+    /// emission normals: 1 for a flat emitter, 0 for one that shines everywhere.
+    pub cos_o: f32,
 }
 
 /// A node of the tree (see the module documentation for what `a` and `b` mean).
@@ -227,7 +230,7 @@ pub(crate) fn build(leaves: &[Leaf]) -> Vec<Node> {
             b: l.tri,
             area: l.area,
             axis: l.axis,
-            cos_o: 1.0,
+            cos_o: l.cos_o,
         };
     }
     nodes[0].parent = NO_PARENT; // the root (an inner node, or the only leaf)

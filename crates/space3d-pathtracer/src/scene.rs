@@ -10,7 +10,9 @@ use space3d_spacekit::{FogParams, LightParams, WorldParams};
 use crate::bodies::{PtPlanet, PtStar};
 use crate::material::PtMaterial;
 
-/// Most lights the tracer shades with (the first ones of the scene).
+/// Most lights the tracer keeps in its flat array, all tried at every point (the first ones of
+/// the scene). A scene with more has its suns in that array (the first `MAX_LIGHTS`) and every
+/// point and area lamp in a light tree (no limit), one of them drawn per shading point.
 pub const MAX_LIGHTS: usize = 64;
 
 /// A mesh placed in the world.
