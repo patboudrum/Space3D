@@ -1816,3 +1816,21 @@ Chaque volume de l'aperçu (ADR-0085) est une passe plein écran : le fragment s
 - **Vérifié (Linux, `llvmpipe`)** : tests unitaires (`volumes.rs`, 4 de plus) : le rectangle contient les 8 coins projetés **par la matrice de la caméra** (pas par la formule testée), avec et sans fenêtre d'export, et ne dépasse pas la marge + arrondi ; petit volume = petit rectangle ; derrière / hors écran / autour de l'œil / à cheval sur le plan de la caméra ; appariement après tri. `render/tests/volumes_rect.rs` (2 tests GPU) : une boîte dense occupe exactement l'enveloppe projetée (3 positions et orientations, dont une qui déborde de l'image), un volume derrière la caméra ne change aucun pixel, un volume autour de l'œil couvre toute l'image. `volumes.rs`, `volumes_shadows.rs`, `volumes_lamps.rs` inchangés et verts. **Mutations** attrapées : marge négative (unitaire et GPU), rectangle décalé.
 - **Non vérifié** : Windows/CI ; GPU réel (RADV) et **gain mesuré** (non chronométré : le rectangle ne peut que retirer des fragments) ; application non pilotée ; TAA et profondeur de champ non couplés à un test de rectangle (la marge de 2 px est une borne, pas une preuve).
 - **Limites** : le rectangle est celui de la boîte, pas de la silhouette (une sphère laisse ~21 % de la surface du rectangle ; une boîte tournée davantage) ; un grand volume proche reste plein écran ; ombre des objets sur les lampes toujours à faire.
+
+
+## ADR-0089 — Ombre des objets sur les lampes dans l'aperçu des volumes (suite de P7.3, complète ADR-0086 / 0087)
+- **Date** : 2026-11-15
+- **Statut** : Accepté (aucune dépendance ajoutée ; shader seul, format de projet inchangé)
+
+### Contexte
+Dans l'aperçu des volumes, la lumière clé est coupée par les cartes d'ombre en cascade (ADR-0086), mais les lampes de la scène (ADR-0087) ne l'étaient que par le volume lui-même : les lampes du viewport n'ont pas de carte d'ombre, et en créer (cubes pour les ponctuelles, cartes par lampe) ajouterait des passes de profondeur et de la mémoire pour un seul effet.
+
+### Décision
+- **Ombre en espace écran** (`vl_object_shadow`, `shaders/volumes.wgsl`) : depuis chaque pas du rayon, `VL_OCCLUDER_STEPS` (8) points sont pris vers la lampe, sur `min(distance, 4 rayons du volume)` (point de départ décalé par le grain du pas). Chaque point est projeté à l'écran (même formule que `vl_ray`, fenêtre d'export incluse) et comparé à la profondeur de la scène déjà liée à la passe (`scene_depth`) : la lampe est cachée si le point est **derrière** la surface vue (écart > 2 % de sa profondeur) mais **pas trop** (écart < 0,5 × la portée cherchée : un mur loin devant n'est pas un occulteur).
+- **Mêmes lampes et même interrupteur** que l'ombre propre : les `VL_LAMP_SHADOWED` (2) premières, seulement avec les ombres du viewport actives, atténuées par la force des ombres (`g.shadow0.y`). Les autres lampes et les ombres éteintes : chemin d'avant, bit à bit.
+- Rayon du volume = plus petit rang de la matrice monde → local (`vl_radius`, coin d'un cube compris).
+
+### Conséquences
+- **Vérifié (Linux, `llvmpipe`)** : `render/tests/volumes_lamp_objects.rs` (5 tests) : une dalle entre la lampe et la brume l'éteint (retombe au niveau sans lampe), sans effet ombres éteintes, sans effet au-delà de la lampe, la 3ᵉ lampe n'est pas coupée, une dalle loin devant le chemin cache peu. **Mutations** attrapées : ombre ignorée, toutes les lampes ombrées, limite d'épaisseur retirée ; **non attrapée** : le biais de 2 % (effet nul sur ces scènes).
+- **Non vérifié** : Windows/CI ; GPU réel (RADV) ; coût (2 lampes × 32 pas × 8 lectures de profondeur par pixel couvert, non chronométré) ; application non pilotée.
+- **Limites (propres à l'espace écran)** : seuls les occulteurs **visibles à l'écran** (et leur face tournée vers la caméra) projettent une ombre ; un occulteur hors champ ou caché ne cache rien ; faux positifs sur les pas proches d'un objet devant eux (≈ 28 % de la lumière perdue dans le test « loin devant ») ; un objet plus fin que l'écart entre deux points (portée / 8) peut passer entre eux (le grain, moyenné par le TAA, l'adoucit) ; pas de pénombre. Ombre de lampe sur les **surfaces** toujours absente (viewport) : seul le traceur la calcule.

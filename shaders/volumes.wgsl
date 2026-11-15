@@ -30,8 +30,11 @@
 // also light every step, through the same phase function: the lamp's irradiance at the step
 // (inverse square of the distance, an area lamp only on its front side) times the albedo. Lamps
 // make the light vary along the ray, so a scene with a lamp always takes the stepped path. The
-// first `VL_LAMP_SHADOWED` lamps are cut by the haze itself when the shadows are on; no lamp is
-// cut by the objects (the viewport's lamps cast no shadow).
+// first `VL_LAMP_SHADOWED` lamps are cut, when the shadows are on, by the haze itself and by the
+// objects. The viewport's lamps have no shadow map, so the objects' shadow is a screen-space one
+// (`vl_object_shadow`): `VL_OCCLUDER_STEPS` points are taken from the step towards the lamp, and
+// the lamp is hidden if one of them lies just behind the surface the scene depth shows at its
+// pixel. Only what is on screen can cast it.
 
 @group(1) @binding(0) var<uniform> vol: array<vec4<f32>, 7>;
 @group(2) @binding(1) var shadow_map: texture_depth_2d_array;
@@ -43,6 +46,11 @@ const VL_STEPS: u32 = 32u;
 const VL_SELF_STEPS: u32 = 4u;
 const VL_MAX_LAMPS: u32 = 8u;
 const VL_LAMP_SHADOWED: u32 = 2u;
+const VL_OCCLUDER_STEPS: u32 = 8u;
+// How far from the step the occluders are looked for, in radii of the volume, and how deep behind
+// a visible surface a point still counts as hidden by it (share of that distance).
+const VL_OCCLUDER_REACH: f32 = 4.0;
+const VL_OCCLUDER_THICKNESS: f32 = 0.5;
 const VL_MAX_EXPONENT: f32 = 80.0;
 
 @vertex
@@ -185,6 +193,45 @@ fn vl_self_shadow(x: vec3<f32>, l: vec3<f32>, reach: f32, jitter: f32) -> f32 {
     return exp(-min(tau, VL_MAX_EXPONENT));
 }
 
+// Radius of the sphere that holds the volume (its largest half-extent in world units, a cube's
+// corner counted): the inverse of the smallest row of the world-to-local matrix.
+fn vl_radius() -> f32 {
+    let row = min(length(vol[0].xyz), min(length(vol[1].xyz), length(vol[2].xyz)));
+    return 1.7320508 / max(row, 1e-9);
+}
+
+// Share of a light (direction `l`, `reach` away) that the objects of the scene let through to the
+// camera-relative point `x`: 0 when one of the points taken from `x` towards the light lies behind
+// the surface the scene depth shows at its pixel, but not further behind than a share of the
+// distance searched (so that a wall far in front is not an occluder). Points off screen or
+// behind the camera say nothing.
+fn vl_object_shadow(x: vec3<f32>, l: vec3<f32>, reach: f32, jitter: f32) -> f32 {
+    let range = min(reach, VL_OCCLUDER_REACH * vl_radius());
+    let size = vec2<f32>(textureDimensions(scene_depth));
+    for (var k = 0u; k < VL_OCCLUDER_STEPS; k = k + 1u) {
+        let p = x + l * ((f32(k) + jitter) / f32(VL_OCCLUDER_STEPS) * range);
+        let z = dot(p, g.forward.xyz);
+        if z <= g.forward.w {
+            continue;
+        }
+        let ndc = vec2<f32>(dot(p, g.right.xyz) / (z * g.right.w), dot(p, g.up.xyz) / (z * g.up.w));
+        let t = (ndc - g.win0.zw) / g.win0.xy;
+        let frag = vec2<f32>((t.x + 1.0) / g.screen.x, (1.0 - t.y) / g.screen.y);
+        if any(frag < vec2<f32>(0.0)) || any(frag >= size) {
+            continue;
+        }
+        let depth = textureLoad(scene_depth, vec2<i32>(frag), 0);
+        if depth <= 0.0 {
+            continue;
+        }
+        let gap = z - g.forward.w / depth;
+        if gap > 0.02 * z && gap < VL_OCCLUDER_THICKNESS * range {
+            return 0.0;
+        }
+    }
+    return 1.0;
+}
+
 // Where lamp `i` is seen from the camera-relative point `x`: the unit direction towards it and
 // its distance (a sun is infinitely far, `VL_SKY_DISTANCE`).
 fn vl_lamp_dir(i: u32, x: vec3<f32>) -> vec4<f32> {
@@ -253,7 +300,8 @@ fn vl_shaded(dir: vec3<f32>, span: vec2<f32>, frag: vec2<f32>) -> vec4<f32> {
             let ld = vl_lamp_dir(j, x);
             var lamp = vl_lamp(j, ld, dir, vol[3].w);
             if shadows && j < VL_LAMP_SHADOWED {
-                lamp = lamp * mix(1.0, vl_self_shadow(x, ld.xyz, ld.w, tap), g.shadow0.y);
+                let hidden = vl_self_shadow(x, ld.xyz, ld.w, tap) * vl_object_shadow(x, ld.xyz, ld.w, tap);
+                lamp = lamp * mix(1.0, hidden, g.shadow0.y);
             }
             light += lamp;
         }
