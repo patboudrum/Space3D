@@ -10,6 +10,7 @@ use space3d_spacekit::{FogParams, LightParams, WorldParams};
 use crate::bodies::{PtPlanet, PtStar};
 use crate::fog::FogNoise;
 use crate::material::PtMaterial;
+use crate::volumes::PtVolume;
 
 /// Most lights the tracer keeps in its flat array, all tried at every point (the first ones of
 /// the scene). A scene with more has its suns in that array (the first `MAX_LIGHTS`) and every
@@ -94,6 +95,9 @@ pub struct PtScene {
     /// Patchy haze: a noise that multiplies the fog's density (clouds of haze). Does nothing
     /// while [`FogNoise::amount`] is 0 or the fog is off.
     pub fog_noise: FogNoise,
+    /// Local volumes of haze (spheres, boxes), traced as participating media next to the fog
+    /// (the first [`crate::MAX_VOLUMES`] valid ones). They work with the fog off.
+    pub volumes: Vec<PtVolume>,
     /// Smooth shading: across an edge flatter than this angle (degrees) the normal of a mesh is
     /// interpolated between its corners, so a coarse sphere shades as a sphere while a cube keeps
     /// its edges (the usual crease angle is [`DEFAULT_SMOOTH_ANGLE`]). `0` (the default) shades

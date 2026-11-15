@@ -60,6 +60,8 @@ struct Params {
     fog1: vec4<f32>,    // x = density at the eye, y = 1 / height, z = sky share, w = on
     fog2: vec4<f32>,    // x = fog noise amount (0 = none), y = 1 / scale, z = octaves, w = largest factor
     fog3: vec4<f32>,    // xyz = noise coordinates of the camera
+    vols: vec4<f32>,    // x = number of local volumes (see pathtrace_volumes.wgsl)
+    vol: array<vec4<f32>, 40>, // the volumes, five vec4 each
     tile: vec4<u32>,    // x, y, width, height of the tile in pixels
     image: vec4<u32>,   // width, height, sample index, seed
     limits: vec4<u32>,  // x = bounces, y = light count, z = node count
@@ -405,15 +407,15 @@ fn radiance(o_in: vec3<f32>, d_in: vec3<f32>) -> vec3<f32> {
     for (var depth = 0u; depth <= p.limits.x; depth = depth + 1u) {
         let hit = trace(o, d, 1e30, false);
         let escaped = is_miss(hit);
-        if fog_on() {
-            // Does the ray scatter in the fog before it gets to the surface (or the sky)?
+        if medium_on() {
+            // Does the ray scatter in the fog or a volume before it gets to the surface (or the sky)?
             let share = select(1.0, p.fog1.z, escaped);
             let reach = select(hit.t, 1e30, escaped);
             let event = fog_event(o, d, reach, share);
             if event.w > 0.5 {
                 let x = event.xyz;
                 let s = no_surface();
-                record_features(p.fog0.rgb, vec3<f32>(0.0));
+                record_features(med_rgb, vec3<f32>(0.0));
                 in_medium = true;
                 air_lit = true;
                 sum = sum + through * (direct(s, x, vec3<f32>(0.0), -d)
@@ -424,7 +426,7 @@ fn radiance(o_in: vec3<f32>, d_in: vec3<f32>) -> vec3<f32> {
                 if depth == p.limits.x {
                     break;
                 }
-                through = through * p.fog0.rgb;
+                through = through * med_rgb;
                 if !survives(depth, &through) {
                     break;
                 }

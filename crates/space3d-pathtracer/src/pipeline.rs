@@ -4,8 +4,9 @@ use wgpu::{
     BindGroupLayoutEntry, BindingType, BufferBindingType, ComputePipeline, Device, ShaderStages,
 };
 
-/// Bytes of the uniform block: 15 `vec4` (see `Params` in `pathtrace.wgsl`).
-pub(crate) const PARAMS_SIZE: u64 = 17 * 16;
+/// Bytes of the uniform block: 58 `vec4` (see `Params` in `pathtrace.wgsl`): the camera, sky,
+/// fog and the volumes' 41, then the tile and the limits.
+pub(crate) const PARAMS_SIZE: u64 = (17 + 41) * 16;
 
 fn buffer(binding: u32, ty: BufferBindingType) -> BindGroupLayoutEntry {
     BindGroupLayoutEntry {
@@ -50,6 +51,7 @@ pub(crate) fn create(device: &Device) -> Pipelines {
         include_str!("../../../shaders/pathtrace_lamps.wgsl"),
         include_str!("../../../shaders/pathtrace_glow.wgsl"),
         include_str!("../../../shaders/pathtrace_fog.wgsl"),
+        include_str!("../../../shaders/pathtrace_volumes.wgsl"),
         include_str!("../../../shaders/pathtrace.wgsl"),
         include_str!("../../../shaders/pathtrace_pass.wgsl"),
     ]

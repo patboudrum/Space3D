@@ -271,10 +271,10 @@ fn inside_shell(x: vec3<f32>) -> bool {
     return false;
 }
 
-// The sky is sampled for the mesh points in the air, when there is a light and no fog (a
-// scattering event of the fog would cut the segment the bounce measures).
+// The sky is sampled for the mesh points in the air, when there is a light and no fog or volume (a
+// scattering event of the medium would cut the segment the bounce measures).
 fn sky_of(x: vec3<f32>) -> Sky {
-    if !air_lit || fog_on() || p.limits.w == 0u || !inside_shell(x) {
+    if !air_lit || medium_on() || p.limits.w == 0u || !inside_shell(x) {
         return Sky(false, vec3<f32>(0.0, 1.0, 0.0));
     }
     let key = key_light(x);

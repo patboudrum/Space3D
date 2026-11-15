@@ -99,28 +99,50 @@ fn fog_distance(o: vec3<f32>, d: vec3<f32>, tau: f32, t_end: f32) -> f32 {
     return min(t, t_end);
 }
 
-// Where a ray from `o` along `d` scatters in the fog before `reach` (xyz, w = 1), or w = 0 if it
-// does not. `share` scales the density (the sky's share on a ray that leaves the scene).
+// Where a ray from `o` along `d` scatters in the fog or a volume before `reach` (xyz, w = 1), or
+// w = 0 if it does not; `med_rgb` / `med_g` then hold the medium that scattered it. `share`
+// scales the fog's density (the sky's share on a ray that leaves the scene). The fog's event
+// comes first and bounds the volumes' (independent media: the nearest event wins).
 fn fog_event(o: vec3<f32>, d: vec3<f32>, reach: f32, share: f32) -> vec4<f32> {
-    var cur = o;
-    var left = reach;
-    for (var k = 0; k < FOG_STEPS; k++) {
-        let tau = -log(1.0 - rnd());
-        if tau >= share * fog_tau(cur, d, left) {
-            break;
-        }
-        let t = fog_distance(cur, d, tau / share, left);
-        cur = cur + d * t;
-        left = left - t;
-        if !noise_on() || rnd() * p.fog2.w < fog_factor(cur) {
-            return vec4<f32>(cur, 1.0);
+    med_rgb = p.fog0.rgb;
+    med_g = p.fog0.w;
+    var best = reach;
+    var found = vec4<f32>(0.0);
+    if fog_on() {
+        var cur = o;
+        var left = reach;
+        for (var k = 0; k < FOG_STEPS; k++) {
+            let tau = -log(1.0 - rnd());
+            if tau >= share * fog_tau(cur, d, left) {
+                break;
+            }
+            let t = fog_distance(cur, d, tau / share, left);
+            cur = cur + d * t;
+            left = left - t;
+            if !noise_on() || rnd() * p.fog2.w < fog_factor(cur) {
+                found = vec4<f32>(cur, 1.0);
+                best = length(cur - o);
+                break;
+            }
         }
     }
-    return vec4<f32>(0.0);
+    if volumes_on() {
+        let v = vol_event(o, d, best);
+        if v.x >= 0.0 {
+            vol_medium(u32(v.y));
+            found = vec4<f32>(o + d * v.x, 1.0);
+        }
+    }
+    return found;
 }
 
 // Share of the light that survives a shadow ray of length `reach`.
 fn fog_transmittance(o: vec3<f32>, d: vec3<f32>, reach: f32) -> f32 {
+    return fog_global_transmittance(o, d, reach) * vol_transmittance(o, d, reach);
+}
+
+// The fog's part of it.
+fn fog_global_transmittance(o: vec3<f32>, d: vec3<f32>, reach: f32) -> f32 {
     if !fog_on() {
         return 1.0;
     }
@@ -150,14 +172,14 @@ fn fog_transmittance(o: vec3<f32>, d: vec3<f32>, reach: f32) -> f32 {
 // Henyey-Greenstein phase function (integrates to 1 over the sphere); `c` is the cosine of the
 // angle between the direction the light travels along and the one it leaves by.
 fn hg(c: f32) -> f32 {
-    let g = p.fog0.w;
+    let g = med_g;
     let g2 = g * g;
     return (1.0 - g2) / (4.0 * PI * pow(max(1.0 + g2 - 2.0 * g * c, 1e-4), 1.5));
 }
 
 // A direction drawn from the phase function around the travel direction `d`.
 fn hg_sample(d: vec3<f32>) -> vec3<f32> {
-    let g = p.fog0.w;
+    let g = med_g;
     var c = 1.0 - 2.0 * rnd();
     if abs(g) > 1e-3 {
         let s = (1.0 - g * g) / (1.0 - g + 2.0 * g * rnd());
@@ -187,7 +209,7 @@ fn cos_term(n: vec3<f32>, l: vec3<f32>) -> f32 {
 // BRDF times cosine on a surface, albedo times phase function in the fog.
 fn scatter(s: Surface, n: vec3<f32>, v: vec3<f32>, l: vec3<f32>) -> vec3<f32> {
     if in_medium {
-        return p.fog0.rgb * hg(dot(l, -v));
+        return med_rgb * hg(dot(l, -v));
     }
     return brdf(s, n, v, l) * max(dot(n, l), 0.0);
 }

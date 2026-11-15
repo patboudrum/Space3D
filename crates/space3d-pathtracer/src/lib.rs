@@ -23,6 +23,7 @@ mod readback;
 mod scene;
 mod tracer;
 mod upload;
+mod volumes;
 
 pub use bodies::{MAX_BODIES, PtPlanet, PtStar, STAR_REFERENCE_DISTANCE};
 pub use bvh::{Bvh, Hit, Node, Tri, triangles};
@@ -33,3 +34,4 @@ pub use passes::Passes;
 pub use readback::Features;
 pub use scene::{DEFAULT_SMOOTH_ANGLE, MAX_LIGHTS, PtCamera, PtLight, PtObject, PtScene};
 pub use tracer::{PathTracer, Progress, PtError, Render, RenderOptions};
+pub use volumes::{MAX_VOLUMES, PtVolume, VolumeShape};

@@ -14,7 +14,7 @@ use crate::material::material_bytes;
 use crate::pipeline::{self, PARAMS_SIZE, Pipelines};
 use crate::scene::{PtCamera, PtScene};
 use crate::upload::bytes;
-use crate::{emitters, env, fog, lamps, multiscatter};
+use crate::{emitters, env, fog, lamps, multiscatter, volumes};
 
 /// Why a render could not start or go on.
 #[derive(Debug, thiserror::Error)]
@@ -244,6 +244,7 @@ impl PathTracer {
             &scene.fog,
             camera,
         )));
+        base.extend(bytes(&volumes::params(&scene.volumes, camera)));
         Ok(Render {
             device: self.device.clone(),
             queue: self.queue.clone(),
@@ -280,7 +281,8 @@ pub struct Render {
     bind: BindGroup,
     params: Buffer,
     pub(crate) accum: Buffer,
-    /// The first thirteen `vec4` of the parameters (camera, sky, world, fog, fog noise): constant.
+    /// The `vec4` of the parameters before the tile (camera, sky, world, fog, fog noise, volumes):
+    /// constant.
     base: Vec<u8>,
     pub(crate) options: RenderOptions,
     light_count: u32,

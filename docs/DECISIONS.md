@@ -1606,3 +1606,23 @@ ADR-0048 laissait le brouillard homogène en x / z (densité exponentielle en y 
 - **Mutations** : candidats nuls pris pour réels (2 échecs), transmittance d'ombre au majorant seul (1), rapport sans la division par le majorant (1). Le four blanc ne voit pas la première (l'énergie est conservée à albédo 1 quelle que soit la densité).
 - Coût : une évaluation de `fbm` par candidat (jusqu'à `octaves` bruits de valeur) sur le chemin et sur chaque rayon d'ombre dans la brume ; **non mesuré sur GPU réel**. Efficacité du majorant : `moyenne(n) / max_factor` (jusqu'à 1/3 à `amount` 1).
 - **Limites** : un seul milieu pour toute la scène, caméra supposée dans la brume ; le bruit est fixe (pas d'animation) ; le plafond de 96 candidats biaise vers le haut les rayons très longs et très vides (négligeable aux réglages testés) ; le viewport ne connaît pas le bruit (voile analytique) ; pas de nuages à frontière nette (lumière d'un nuage : diffusion multiple en brume épaisse non testée contre une référence).
+
+## ADR-0078 — Volumes locaux de brume : sphères / boîtes homogènes en milieux concurrents (suite de P7.3, complète ADR-0048 et ADR-0077)
+- **Date** : 2026-11-15
+- **Statut** : Accepté (aucune dépendance ajoutée ; format de projet inchangé)
+
+### Contexte
+La brume est un seul milieu pour toute la scène. Un banc de brume, un nuage, une fumée ou un panache localisés demandent des milieux bornés, avec leur propre couleur et leur propre phase, qui s'ajoutent à la brume.
+
+### Décision
+- **Réglage dans le traceur** : `PtScene::volumes: Vec<PtVolume>` (`volumes.rs`, jusqu'à `MAX_VOLUMES` = 8, les suivants et les invalides sont ignorés comme une brume invalide). `PtVolume { shape: Sphere | Box, world: DMat4, density, color, glow }` : la forme est la boule unité ou le cube `[-1, 1]³`, la matrice monde la place, l'étire (ellipsoïde, boîte quelconque) et l'oriente. `density` = extinction par unité monde (> 0), `color` = albédo de diffusion, `glow` → asymétrie de Henyey-Greenstein comme pour la brume. Fonctionne brume éteinte.
+- **Homogène** : densité constante dans la forme, donc distance d'événement `−ln(u) / σ` sur l'intervalle de traversée, transmittance `exp(−σ · longueur)` : ni *delta* ni *ratio tracking*. Le rayon est envoyé dans l'espace local par la matrice (position relative à la caméra → local, composée en `f64`) **sans normaliser la direction** : le paramètre `t` reste une longueur monde.
+- **Milieux concurrents** : chaque milieu est un processus de Poisson indépendant ; l'événement pris est le plus proche (`fog_event` : celui de la brume d'abord, qui borne la portée de ceux des volumes). Il fixe `med_rgb` / `med_g` (albédo et phase de l'événement) lus par `scatter`, `sample_pdf`, `hg_sample` et le poids du chemin. Rayons d'ombre : `fog_transmittance` = brume × produit des transmittances des volumes. `medium_on()` (brume ou volume) remplace `fog_on()` là où l'on demande « y a-t-il un milieu » (boucle de `radiance`, ciel de l'atmosphère).
+- **Uniform** : `vols` + `vol[40]` (5 `vec4` par volume : trois lignes de la matrice, albédo + g, densité + forme) ; 17 → 58 `vec4`. Aucune liaison de plus.
+- Sans volume valide : aucun tirage de plus, image **identique bit à bit** (un volume qu'aucun rayon ne traverse aussi).
+
+### Conséquences
+- **Vérifié** (`tests/volumes.rs`, `llvmpipe`, contre des formules fermées CPU) : paroi émissive derrière un volume absorbant, sphère-ellipsoïde et boîte tournée : `exp(−σ · corde)` (±4 %, la corde est intégrée sur `contains`, donc indépendante du shader) ; ombre portée sur un sol sous le soleil (±4 %, caméra hors du volume) ; diffusion simple du soleil avec **volume et brume ensemble**, chacun son albédo et sa phase (±6 %) ; **four blanc** (caméra dans une boîte de brume blanche + brume blanche + sphère dense, 0,95–1,04) ; volume invalide ou que rien ne traverse = image identique bit à bit. 3 tests unitaires (`volumes::tests`).
+- **Mutations** : rayons d'ombre qui ignorent les volumes (1 échec, après avoir resserré le test d'ombre qui ne le voyait pas), événement du volume non borné par celui de la brume (1), albédo / phase du volume non appliqués (1).
+- Coût : une intersection analytique par volume et par rayon de chemin / d'ombre (≤ 8) ; **non mesuré sur GPU réel**.
+- **Limites** : pas de bruit de densité dans les volumes (celui de la brume ne les module pas) ; bord net (pas de dégradé) ; pas d'émission du milieu ; 8 volumes ; un volume dans l'atmosphère d'une planète n'est pas traité à part ; ni interface ni projet ; le viewport ne les montre pas.
