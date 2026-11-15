@@ -1,9 +1,10 @@
-//! Storage of a volume node (format version 20).
+//! Storage of a volume node (format version 20; the soft edge and the noise were added to it without a new version).
 
 use serde::{Deserialize, Serialize};
 use space3d_spacekit::{VolumeParams, VolumeShape};
 
 use super::ProjectError;
+use super::fog_doc::NoiseDoc;
 
 /// A volume as written in the file. Every field but the shape has a default, so a file written
 /// before a setting existed still loads.
@@ -16,6 +17,10 @@ pub(super) struct VolumeDoc {
     color: Option<[f32; 3]>,
     #[serde(default)]
     glow: Option<f32>,
+    #[serde(default)]
+    edge: Option<f32>,
+    #[serde(default)]
+    noise: Option<NoiseDoc>,
 }
 
 impl VolumeDoc {
@@ -25,6 +30,8 @@ impl VolumeDoc {
             density: Some(v.density),
             color: Some(v.color),
             glow: Some(v.glow),
+            edge: Some(v.edge),
+            noise: Some(NoiseDoc::from_noise(&v.noise)),
         }
     }
 
@@ -42,6 +49,8 @@ impl VolumeDoc {
             density: self.density.unwrap_or(base.density),
             color: self.color.unwrap_or(base.color),
             glow: self.glow.unwrap_or(base.glow),
+            edge: self.edge.unwrap_or(base.edge),
+            noise: self.noise.as_ref().map_or(base.noise, NoiseDoc::to_noise),
         };
         volume
             .validate()

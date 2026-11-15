@@ -1703,3 +1703,22 @@ Le modèle et le projet connaissaient les volumes de brume (ADR-0081) mais l'int
 - **Vérifié (Linux)** : 13 tests (`properties/tests/volume.rs`, `shell/volume_tests.rs`, `viewport/volume_outlines.rs`). **Mutations** : choix de forme non validé, forme ignorée à la création, matrice monde ignorée, validation à chaque image : chacune fait échouer un test.
 - **Non vérifié** : Windows/CI ; GPU réel (le contour est du dessin egui, indépendant du GPU) ; le traceur n'est pas alimenté depuis la scène.
 - **Reste** : bruit de densité et dégradé de bord dans les volumes ; bruit de la brume dans le viewport ; aperçu en direct avec P7.7.
+
+## ADR-0083 — Densité variable dans les volumes : dégradé de bord et bruit, par *delta tracking* (suite de P7.3, complète ADR-0078 et ADR-0081)
+- **Date** : 2026-11-15
+- **Statut** : Accepté (aucune dépendance ajoutée ; format de projet **inchangé** (v20), champs optionnels)
+
+### Contexte
+Les volumes locaux (ADR-0078) avaient un bord net et une densité constante : une boule de brume visible comme telle. La brume globale, elle, avait un bruit (ADR-0077).
+
+### Décision
+- **Modèle** : `VolumeParams::edge` (`0..=1`, part du rayon sur laquelle la densité s'éteint depuis la surface, *smoothstep*) et `VolumeParams::noise` (le `FogNoise` de la brume, réutilisé tel quel). `factor(local, size)` en est la référence CPU : dégradé × bruit. Distance au bord : norme euclidienne pour la sphère, norme max pour la boîte (un coin vaut une face).
+- **Le bruit vit dans l'espace local du volume** (il suit le nœud quand il bouge, tourne ou change d'échelle) ; `noise.scale` reste une taille en unités monde à l'échelle moyenne du nœud (racine cubique du déterminant) : l'hôte envoie `taille / cellule` comme fréquence locale.
+- **Traceur** : un volume sans dégradé ni bruit garde les formes fermées et **les mêmes tirages** (image identique bit à bit). Sinon, la majorante est `densité × plus grand facteur` (`vec4` d'en-tête, `w`) : candidats à taux constant, réels avec la probabilité `facteur / plus grand` (*delta tracking*, événements de la caméra) ; transmittance des rayons d'ombre en *ratio tracking* (produit des `1 − facteur / plus grand`). Un rayon qui épuise ses 128 candidats dans un volume diffuse (milieu très épais).
+- **Uniforme** : 5 → 7 `vec4` par volume (58 → 74 au total) ; `PtVolume` gagne `edge` et `noise`, `PtVolume::medium()` / `factor()`.
+- **Projet** : `VolumeDoc` gagne `edge` et `noise` (le `NoiseDoc` de la brume), tous deux optionnels : un volume écrit avant se charge sans dégradé ni bruit ; valeurs hors bornes refusées (`edge`, `noise` nommés).
+
+### Conséquences
+- **Vérifié (Linux, `llvmpipe`)** : `tests/volumes_noise.rs` (6 tests) contre une quadrature CPU du même `factor` : dégradé sur sphère et boîte, bruit, les deux ensemble (paroi émissive, 4 blocs de pixels, ±6 %), ombre au soleil (±5 %), four blanc 0,95–1,04, bruit à 0 = image identique bit à bit ; tests unitaires (`VolumeParams`, `PtVolume`, uniforme) et projet (`core/tests/volume.rs`). **Mutations** : candidats toujours réels, ombre sans facteur, bord de boîte mesuré en euclidien, décalage de la graine oublié, `edge` ignoré à la lecture : chacune fait échouer un test.
+- **Non vérifié** : Windows/CI ; GPU réel (RADV) ; coût GPU (jusqu'à 128 candidats par volume et par rayon, un fbm chacun) ; aucun réglage dans l'interface (panneau Volume : prochaine étape) ; le traceur n'est pas encore alimenté depuis la scène (P7.7).
+- **Limites** : le bruit n'est pas lissé sur la hauteur du volume ; la majorante est globale (un volume très creux coûte autant de candidats que sa pointe).

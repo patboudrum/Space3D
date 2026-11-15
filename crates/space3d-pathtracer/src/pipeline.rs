@@ -4,9 +4,9 @@ use wgpu::{
     BindGroupLayoutEntry, BindingType, BufferBindingType, ComputePipeline, Device, ShaderStages,
 };
 
-/// Bytes of the uniform block: 58 `vec4` (see `Params` in `pathtrace.wgsl`): the camera, sky,
-/// fog and the volumes' 41, then the tile and the limits.
-pub(crate) const PARAMS_SIZE: u64 = (17 + 41) * 16;
+/// Bytes of the uniform block: 74 `vec4` (see `Params` in `pathtrace.wgsl`): the camera, sky,
+/// fog and the volumes' 57, then the tile and the limits.
+pub(crate) const PARAMS_SIZE: u64 = (17 + 57) * 16;
 
 fn buffer(binding: u32, ty: BufferBindingType) -> BindGroupLayoutEntry {
     BindGroupLayoutEntry {

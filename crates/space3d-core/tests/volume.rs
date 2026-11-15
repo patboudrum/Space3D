@@ -4,9 +4,9 @@
 use glam::DVec3;
 use serde_json::{Value, json};
 use space3d_core::{
-    AddNode, History, LightKind, LightParams, NodeId, NodeKind, PROJECT_VERSION, PrimitiveKind,
-    ProjectError, Scene, SceneError, SetVolume, Transform, VolumeParams, VolumeShape,
-    scene_from_json, scene_to_json,
+    AddNode, FogNoise, History, LightKind, LightParams, NodeId, NodeKind, PROJECT_VERSION,
+    PrimitiveKind, ProjectError, Scene, SceneError, SetVolume, Transform, VolumeParams,
+    VolumeShape, scene_from_json, scene_to_json,
 };
 
 fn custom() -> VolumeParams {
@@ -15,6 +15,13 @@ fn custom() -> VolumeParams {
         density: 0.37,
         color: [0.9, 0.5, 0.25],
         glow: 1.25,
+        edge: 0.35,
+        noise: FogNoise {
+            amount: 0.6,
+            scale: 7.5,
+            octaves: 2,
+            seed: 41,
+        },
     }
 }
 
@@ -178,10 +185,41 @@ fn a_partial_volume_gets_the_defaults_and_a_bad_one_is_refused() {
         "group",
         json!({})
     ));
+    assert!(invalid(
+        json!({ "shape": "box", "edge": 1.5 }),
+        "group",
+        json!({})
+    ));
+    assert!(invalid(
+        json!({ "shape": "box", "noise": { "octaves": 0 } }),
+        "group",
+        json!({})
+    ));
     assert!(invalid(sphere.clone(), "cube", json!({})), "not a mesh");
     assert!(
         invalid(sphere, "group", json!({ "light": { "kind": "point" } })),
         "never a light too"
+    );
+}
+
+#[test]
+fn a_volume_written_before_the_edge_and_the_noise_loads_plain() {
+    let old = json!({ "shape": "sphere", "density": 0.2, "color": [1.0, 1.0, 1.0], "glow": 0.5 });
+    let scene = scene_from_json(&document(20, old, "group", json!({}))).unwrap();
+    let id = scene.children(None)[0];
+    let v = volume(&scene, id).unwrap();
+    assert_eq!((v.edge, v.noise), (0.0, FogNoise::default()));
+    assert!(!v.is_heterogeneous());
+    // A noise with only some of its fields keeps the pattern's defaults for the others.
+    let some = json!({ "shape": "sphere", "noise": { "amount": 0.5 } });
+    let scene = scene_from_json(&document(20, some, "group", json!({}))).unwrap();
+    let noise = volume(&scene, scene.children(None)[0]).unwrap().noise;
+    assert_eq!(
+        noise,
+        FogNoise {
+            amount: 0.5,
+            ..FogNoise::default()
+        }
     );
 }
 

@@ -9,7 +9,7 @@ use super::ProjectError;
 /// The density noise as written (all fields default to the pattern of [`FogNoise::default`]).
 #[derive(Serialize, Deserialize)]
 #[serde(default)]
-struct NoiseDoc {
+pub(super) struct NoiseDoc {
     amount: f32,
     scale: f32,
     octaves: u32,
@@ -23,7 +23,7 @@ impl Default for NoiseDoc {
 }
 
 impl NoiseDoc {
-    fn from_noise(n: &FogNoise) -> Self {
+    pub(super) fn from_noise(n: &FogNoise) -> Self {
         Self {
             amount: n.amount,
             scale: n.scale,
@@ -32,7 +32,7 @@ impl NoiseDoc {
         }
     }
 
-    fn to_noise(&self) -> FogNoise {
+    pub(super) fn to_noise(&self) -> FogNoise {
         FogNoise {
             amount: self.amount,
             scale: self.scale,

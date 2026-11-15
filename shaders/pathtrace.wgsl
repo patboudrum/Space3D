@@ -61,7 +61,7 @@ struct Params {
     fog2: vec4<f32>,    // x = fog noise amount (0 = none), y = 1 / scale, z = octaves, w = largest factor
     fog3: vec4<f32>,    // xyz = noise coordinates of the camera
     vols: vec4<f32>,    // x = number of local volumes (see pathtrace_volumes.wgsl)
-    vol: array<vec4<f32>, 40>, // the volumes, five vec4 each
+    vol: array<vec4<f32>, 56>, // the volumes, seven vec4 each
     tile: vec4<u32>,    // x, y, width, height of the tile in pixels
     image: vec4<u32>,   // width, height, sample index, seed
     limits: vec4<u32>,  // x = bounces, y = light count, z = node count
