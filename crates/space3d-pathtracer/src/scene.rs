@@ -8,6 +8,7 @@ use space3d_mesh::FlatMesh;
 use space3d_spacekit::{FogParams, LightParams, WorldParams};
 
 use crate::bodies::{PtPlanet, PtStar};
+use crate::fog::FogNoise;
 use crate::material::PtMaterial;
 
 /// Most lights the tracer keeps in its flat array, all tried at every point (the first ones of
@@ -90,6 +91,9 @@ pub struct PtScene {
     /// goes on to the sky). `rays` has no meaning here: shafts always appear where the lamps'
     /// shadows cut the haze.
     pub fog: FogParams,
+    /// Patchy haze: a noise that multiplies the fog's density (clouds of haze). Does nothing
+    /// while [`FogNoise::amount`] is 0 or the fog is off.
+    pub fog_noise: FogNoise,
     /// Smooth shading: across an edge flatter than this angle (degrees) the normal of a mesh is
     /// interpolated between its corners, so a coarse sphere shades as a sphere while a cube keeps
     /// its edges (the usual crease angle is [`DEFAULT_SMOOTH_ANGLE`]). `0` (the default) shades

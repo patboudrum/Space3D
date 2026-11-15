@@ -10,12 +10,24 @@
 // triangle is the same explicit sampling the surfaces use, with the phase function in place of
 // the BRDF and the fog's transmittance on every shadow ray.
 //
+// Patchy haze: the density is multiplied by a noise factor in `0..fog2.w` (`fog_factor`, mirror
+// of `FogNoise::factor`). The exponential density times the largest factor is the *majorant*:
+// the closed forms above, taken with it, give the distances of candidate events, which are
+// real with probability `factor / largest` (delta tracking, `fog_event`) and otherwise nulls the
+// path flies through. A shadow ray's transmittance is the product of `1 - factor / largest`
+// over its candidate events (ratio tracking, `fog_transmittance`). Without noise (`fog2.x` = 0)
+// every candidate is real and the closed forms are used: the same draws and results as before.
+//
 //   fog0 = rgb albedo, w = Henyey-Greenstein asymmetry g
 //   fog1 = x = density at the eye, y = 1 / height, z = share of the sky covered, w = on
+//   fog2 = x = noise amount, y = 1 / cell size, z = octaves, w = largest factor
+//   fog3 = xyz = noise coordinates of the camera
 
 const FOG_MAX_EXPONENT: f32 = 60.0;
 // Shadow rays at least this long go to infinity (the sun, the sky).
 const FOG_INFINITE: f32 = 1e29;
+// Candidate events one ray may go through (all but a handful are over in a few).
+const FOG_STEPS: i32 = 96;
 
 // True while the lights are sampled for a point in the fog rather than on a surface.
 var<private> in_medium: bool;
@@ -33,9 +45,34 @@ fn fog_on() -> bool {
     return p.fog1.w > 0.5;
 }
 
+fn noise_on() -> bool {
+    return p.fog2.x > 0.0;
+}
+
+// The density the closed forms use: the largest the noise allows.
+fn fog_major() -> f32 {
+    return select(1.0, p.fog2.w, noise_on());
+}
+
+// The noise factor at the camera-relative position `x` (`FogNoise::factor`).
+fn fog_factor(x: vec3<f32>) -> f32 {
+    let q = x * p.fog2.y + p.fog3.xyz;
+    var sum = 0.0;
+    var amp = 0.5;
+    var freq = 1.0;
+    var norm = 0.0;
+    for (var i = 0u; i < u32(p.fog2.z); i++) {
+        sum += amp * value_noise(q * freq);
+        norm += amp;
+        amp *= 0.5;
+        freq *= 2.03;
+    }
+    return clamp(1.0 + 4.0 * p.fog2.x * (sum / norm - 0.5), 0.0, p.fog2.w);
+}
+
 // Optical depth of a ray from `o` along `d` over the length `t`.
 fn fog_tau(o: vec3<f32>, d: vec3<f32>, t: f32) -> f32 {
-    let start = p.fog1.x * exp(clamp(-o.y * p.fog1.y, -FOG_MAX_EXPONENT, FOG_MAX_EXPONENT));
+    let start = p.fog1.x * fog_major() * exp(clamp(-o.y * p.fog1.y, -FOG_MAX_EXPONENT, FOG_MAX_EXPONENT));
     let k = d.y * p.fog1.y;
     var x = 0.0;
     if k != 0.0 {
@@ -50,7 +87,7 @@ fn fog_tau(o: vec3<f32>, d: vec3<f32>, t: f32) -> f32 {
 // Distance at which the optical depth from `o` along `d` reaches `tau` (the inverse of
 // `fog_tau`; `tau` must be below the depth over the whole ray). At most `t_end`.
 fn fog_distance(o: vec3<f32>, d: vec3<f32>, tau: f32, t_end: f32) -> f32 {
-    let start = p.fog1.x * exp(clamp(-o.y * p.fog1.y, -FOG_MAX_EXPONENT, FOG_MAX_EXPONENT));
+    let start = p.fog1.x * fog_major() * exp(clamp(-o.y * p.fog1.y, -FOG_MAX_EXPONENT, FOG_MAX_EXPONENT));
     let k = d.y * p.fog1.y;
     let a = tau * k / start;
     var t = tau / start;
@@ -62,13 +99,52 @@ fn fog_distance(o: vec3<f32>, d: vec3<f32>, tau: f32, t_end: f32) -> f32 {
     return min(t, t_end);
 }
 
+// Where a ray from `o` along `d` scatters in the fog before `reach` (xyz, w = 1), or w = 0 if it
+// does not. `share` scales the density (the sky's share on a ray that leaves the scene).
+fn fog_event(o: vec3<f32>, d: vec3<f32>, reach: f32, share: f32) -> vec4<f32> {
+    var cur = o;
+    var left = reach;
+    for (var k = 0; k < FOG_STEPS; k++) {
+        let tau = -log(1.0 - rnd());
+        if tau >= share * fog_tau(cur, d, left) {
+            break;
+        }
+        let t = fog_distance(cur, d, tau / share, left);
+        cur = cur + d * t;
+        left = left - t;
+        if !noise_on() || rnd() * p.fog2.w < fog_factor(cur) {
+            return vec4<f32>(cur, 1.0);
+        }
+    }
+    return vec4<f32>(0.0);
+}
+
 // Share of the light that survives a shadow ray of length `reach`.
 fn fog_transmittance(o: vec3<f32>, d: vec3<f32>, reach: f32) -> f32 {
     if !fog_on() {
         return 1.0;
     }
     let sky = select(1.0, p.fog1.z, reach >= FOG_INFINITE);
-    return exp(-sky * fog_tau(o, d, reach));
+    if !noise_on() {
+        return exp(-sky * fog_tau(o, d, reach));
+    }
+    var cur = o;
+    var left = reach;
+    var transmitted = 1.0;
+    for (var k = 0; k < FOG_STEPS; k++) {
+        let tau = -log(1.0 - rnd());
+        if tau >= sky * fog_tau(cur, d, left) {
+            break;
+        }
+        let t = fog_distance(cur, d, tau / sky, left);
+        cur = cur + d * t;
+        left = left - t;
+        transmitted = transmitted * (1.0 - fog_factor(cur) / p.fog2.w);
+        if transmitted < 1e-3 {
+            return 0.0;
+        }
+    }
+    return transmitted;
 }
 
 // Henyey-Greenstein phase function (integrates to 1 over the sphere); `c` is the cosine of the

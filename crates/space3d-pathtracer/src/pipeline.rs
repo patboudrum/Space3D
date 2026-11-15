@@ -5,7 +5,7 @@ use wgpu::{
 };
 
 /// Bytes of the uniform block: 15 `vec4` (see `Params` in `pathtrace.wgsl`).
-pub(crate) const PARAMS_SIZE: u64 = 15 * 16;
+pub(crate) const PARAMS_SIZE: u64 = 17 * 16;
 
 fn buffer(binding: u32, ty: BufferBindingType) -> BindGroupLayoutEntry {
     BindGroupLayoutEntry {

@@ -239,6 +239,11 @@ impl PathTracer {
         base.extend(bytes(&[scene.sky[0], scene.sky[1], scene.sky[2], 0.0]));
         base.extend(bytes(&env::params(scene)));
         base.extend(bytes(&fog::params(&scene.fog, camera)));
+        base.extend(bytes(&fog::noise_params(
+            &scene.fog_noise,
+            &scene.fog,
+            camera,
+        )));
         Ok(Render {
             device: self.device.clone(),
             queue: self.queue.clone(),
@@ -275,7 +280,7 @@ pub struct Render {
     bind: BindGroup,
     params: Buffer,
     pub(crate) accum: Buffer,
-    /// The first eleven `vec4` of the parameters (camera, sky, world, fog): constant.
+    /// The first thirteen `vec4` of the parameters (camera, sky, world, fog, fog noise): constant.
     base: Vec<u8>,
     pub(crate) options: RenderOptions,
     light_count: u32,

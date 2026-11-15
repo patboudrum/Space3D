@@ -1584,3 +1584,25 @@ ADR-0074 tirait un point de la calotte visible uniformément en aire : la moiti�
 - **Mutations** : 1 candidat (bruit, 1 échec) ; densité sans l'arc (3 échecs) ; sans la moyenne des poids (3) ; sans MIS (2) ; sans la part `pick` (1). Non attrapés, car sans biais par construction : calotte de nuit non appliquée (`cb = -2`), borne trop étroite ou coupée (bruit seulement, mesuré à part).
 - Coût : 4 évaluations de surface procédurale (6 fbm chacune) au lieu d'une par sommet de chemin et par planète choisie ; **non mesuré sur GPU réel**. 8 candidats gagneraient encore 30 % de bruit.
 - **Limites** : le tirage ignore la BRDF du récepteur (cible = éclat × cosinus) ; la cible ignore les nuages ; une lumière à l'intérieur de la planète ou plus proche que son rayon ne coupe rien (nuit partout).
+
+
+## ADR-0077 — Brume hétérogène : bruit de densité par *delta* / *ratio tracking* (suite de P7.3, complète ADR-0048)
+- **Date** : 2026-11-15
+- **Statut** : Accepté (aucune dépendance ajoutée ; format de projet inchangé)
+
+### Contexte
+ADR-0048 laissait le brouillard homogène en x / z (densité exponentielle en y seulement), ce qui permettait des formes fermées (`fog_tau`, `fog_distance`). Une brume qui a des nuages et des trouées demande une densité qui dépend de la position.
+
+### Décision
+- **Réglage dans le traceur** : `PtScene::fog_noise: FogNoise { amount, scale, octaves, seed }` (crate `space3d-pathtracer`, pas dans `FogParams` : le projet et l'interface ne changent pas, l'application n'utilise pas encore le traceur). `amount` 0 (défaut) = brouillard d'avant, **bit à bit** (aucun tirage de plus). Invalide ou brouillard éteint ⇒ ignoré.
+- **Densité** `σ(p) = σ_h(y) · n(p)`, `n = clamp(1 + 4·amount·(fbm − 0,5), 0, 1 + 2·amount)` : le même `fbm` de valeurs que le ciel (`noise.wgsl`, `octaves` 1–5), en coordonnées monde / `scale` + décalage par graine. `n` vaut 1 en moyenne tant que `amount ≤ 0,25`, puis les trouées se coupent à 0 (nuages) ; `visibility` reste la densité de la brume **non modulée**. Borne supérieure exacte : `max_factor() = 1 + 2·amount` (la valeur de `n` pour `fbm = 1`).
+- **Majorant analytique** : `σ_h(y) · max_factor` garde les formes fermées d'ADR-0048 (inversion de la profondeur optique). Les distances candidates en viennent ; `fog_major()` multiplie la densité dans `fog_tau` / `fog_distance`.
+- **Rayons de la caméra : *delta tracking*** (`fog_event`) : un candidat est réel avec la probabilité `n / max_factor` (poids : albédo, comme avant), sinon c'est un événement nul que le chemin traverse (nouveau tirage de `τ` depuis ce point, 96 candidats au plus).
+- **Rayons d'ombre : *ratio tracking*** (`fog_transmittance`) : transmittance = produit des `1 − n / max_factor` aux candidats ; coupée à 0 sous 10⁻³. Jusqu'à l'infini pour le soleil et le ciel (part `sky` comprise).
+- Coordonnées : les positions du shader sont relatives à la caméra ; `fog3.xyz` porte les coordonnées de bruit de la caméra, calculées en `f64`. Miroir CPU de référence : `FogNoise::factor`. Uniform : 15 → 17 `vec4`.
+
+### Conséquences
+- **Vérifié** (`tests/fog_noise.rs`, `llvmpipe`, contre une quadrature CPU qui utilise `FogNoise::factor`) : sol émissif sous brume absorbante, rayon par rayon = `exp(−∫σ n)` (±5 %, et l'écart avec la brume sans bruit dépasse 8 %, donc le test compte) ; diffusion simple du soleil sur un mur noir = intégrale `∫ σ n · albédo · phase · E · T_œil · T_soleil` avec les deux transmittances bruitées (±6 %) ; **four blanc** avec nuages (`amount` 1) 0,95–1,04 ; `amount` 0 = image identique bit à bit quelles que soient les autres valeurs. Tests unitaires de `FogNoise` (bornes, déterminisme, graine, uniform). `tests/fog.rs` (brume sans bruit) inchangé.
+- **Mutations** : candidats nuls pris pour réels (2 échecs), transmittance d'ombre au majorant seul (1), rapport sans la division par le majorant (1). Le four blanc ne voit pas la première (l'énergie est conservée à albédo 1 quelle que soit la densité).
+- Coût : une évaluation de `fbm` par candidat (jusqu'à `octaves` bruits de valeur) sur le chemin et sur chaque rayon d'ombre dans la brume ; **non mesuré sur GPU réel**. Efficacité du majorant : `moyenne(n) / max_factor` (jusqu'à 1/3 à `amount` 1).
+- **Limites** : un seul milieu pour toute la scène, caméra supposée dans la brume ; le bruit est fixe (pas d'animation) ; le plafond de 96 candidats biaise vers le haut les rayons très longs et très vides (négligeable aux réglages testés) ; le viewport ne connaît pas le bruit (voile analytique) ; pas de nuages à frontière nette (lumière d'un nuage : diffusion multiple en brume épaisse non testée contre une référence).

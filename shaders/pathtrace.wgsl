@@ -58,6 +58,8 @@ struct Params {
     pal2: vec4<f32>,
     fog0: vec4<f32>,    // rgb = fog albedo, w = phase asymmetry (see pathtrace_fog.wgsl)
     fog1: vec4<f32>,    // x = density at the eye, y = 1 / height, z = sky share, w = on
+    fog2: vec4<f32>,    // x = fog noise amount (0 = none), y = 1 / scale, z = octaves, w = largest factor
+    fog3: vec4<f32>,    // xyz = noise coordinates of the camera
     tile: vec4<u32>,    // x, y, width, height of the tile in pixels
     image: vec4<u32>,   // width, height, sample index, seed
     limits: vec4<u32>,  // x = bounces, y = light count, z = node count
@@ -407,9 +409,9 @@ fn radiance(o_in: vec3<f32>, d_in: vec3<f32>) -> vec3<f32> {
             // Does the ray scatter in the fog before it gets to the surface (or the sky)?
             let share = select(1.0, p.fog1.z, escaped);
             let reach = select(hit.t, 1e30, escaped);
-            let tau = -log(1.0 - rnd());
-            if tau < share * fog_tau(o, d, reach) {
-                let x = o + d * fog_distance(o, d, tau / share, reach);
+            let event = fog_event(o, d, reach, share);
+            if event.w > 0.5 {
+                let x = event.xyz;
                 let s = no_surface();
                 record_features(p.fog0.rgb, vec3<f32>(0.0));
                 in_medium = true;

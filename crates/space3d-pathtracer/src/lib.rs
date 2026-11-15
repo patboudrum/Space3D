@@ -27,6 +27,7 @@ mod upload;
 pub use bodies::{MAX_BODIES, PtPlanet, PtStar, STAR_REFERENCE_DISTANCE};
 pub use bvh::{Bvh, Hit, Node, Tri, triangles};
 pub use denoise::{Backend, DenoiseError, DenoiseInput, Denoised, Denoiser};
+pub use fog::{FogNoise, MAX_NOISE_OCTAVES};
 pub use material::{PtEmissionMap, PtHull, PtMaterial};
 pub use passes::Passes;
 pub use readback::Features;
