@@ -297,8 +297,9 @@ impl Oidn {
         &self,
         input: &DenoiseInput,
         policy: DevicePolicy,
+        prefilter: bool,
     ) -> Result<(Vec<[f32; 4]>, DeviceInfo), DenoiseError> {
-        self.run_plan(input, self.plan(policy)?)
+        self.run_plan(input, self.plan(policy)?, prefilter)
     }
 
     /// [`Self::run`] on an explicit list of devices.
@@ -306,10 +307,11 @@ impl Oidn {
         &self,
         input: &DenoiseInput,
         plan: Vec<(Target, Option<DeviceInfo>)>,
+        prefilter: bool,
     ) -> Result<(Vec<[f32; 4]>, DeviceInfo), DenoiseError> {
         let mut last = unavailable("no device to try");
         for (target, info) in plan {
-            match self.run_on(input, target) {
+            match self.run_on(input, target, prefilter) {
                 Ok(pixels) => {
                     let info = info.unwrap_or_else(|| DeviceInfo {
                         name: "CPU".into(),
@@ -325,62 +327,9 @@ impl Oidn {
         }
         Err(last)
     }
-
-    /// Runs the generic ray-tracing filter (`RT`) with albedo and normal, in HDR mode.
-    fn run_on(&self, input: &DenoiseInput, target: Target) -> Result<Vec<[f32; 4]>, DenoiseError> {
-        let [w, h] = input.size;
-        let color = interleave(input.color);
-        let albedo = interleave(&input.features.albedo);
-        let normal = interleave(&input.features.normal);
-        let bytes = color.len() * size_of::<f32>();
-        let mut output = vec![0.0f32; color.len()];
-        let device = self.open(target)?;
-        let buffers = [
-            self.buffer(&device, bytes, Some(&color))?,
-            self.buffer(&device, bytes, Some(&albedo))?,
-            self.buffer(&device, bytes, Some(&normal))?,
-            self.buffer(&device, bytes, None)?,
-        ];
-        // SAFETY: every call below follows the C API's contract: handles are alive, names are
-        // NUL-terminated, the four buffers hold `w * h` float3 pixels and outlive the filter
-        // (declared after the device, dropped before it), and `output` has room for `bytes`.
-        unsafe {
-            let filter = Filter((self.new_filter)(device.0, c"RT".as_ptr()), self);
-            if filter.0.is_null() {
-                self.error_of(device.0)?;
-                return Err(DenoiseError::Oidn("cannot create the RT filter".into()));
-            }
-            let names = [c"color", c"albedo", c"normal", c"output"];
-            for (name, buffer) in names.iter().zip(&buffers) {
-                let (w, h) = (w as usize, h as usize);
-                (self.set_filter_image)(
-                    filter.0,
-                    name.as_ptr(),
-                    buffer.0,
-                    FORMAT_FLOAT3,
-                    w,
-                    h,
-                    0,
-                    0,
-                    0,
-                );
-            }
-            (self.set_bool)(filter.0, c"hdr".as_ptr(), true);
-            (self.commit_filter)(filter.0);
-            self.error_of(device.0)?;
-            (self.execute_filter)(filter.0);
-            self.error_of(device.0)?;
-            (self.read_buffer)(buffers[3].0, 0, bytes, output.as_mut_ptr().cast());
-            self.error_of(device.0)?;
-        }
-        Ok(output
-            .as_chunks::<3>()
-            .0
-            .iter()
-            .map(|p| [p[0], p[1], p[2], 1.0])
-            .collect())
-    }
 }
+
+mod filter;
 
 #[cfg(test)]
 mod tests;

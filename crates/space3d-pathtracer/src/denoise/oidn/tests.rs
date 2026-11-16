@@ -23,9 +23,9 @@ fn a_failing_device_hands_over_to_the_next() {
         features: &features,
     };
     let bad = || (Target::Physical(999), None);
-    assert!(oidn.run_plan(&input, vec![bad()]).is_err());
+    assert!(oidn.run_plan(&input, vec![bad()], true).is_err());
     let (pixels, info) = oidn
-        .run_plan(&input, vec![bad(), (Target::Cpu, None)])
+        .run_plan(&input, vec![bad(), (Target::Cpu, None)], true)
         .unwrap();
     assert_eq!(pixels.len(), n);
     assert!(!info.gpu);

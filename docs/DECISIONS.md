@@ -1910,3 +1910,20 @@ ADR-0053 n'ouvrait qu'un dispositif CPU, avec les pointeurs de l'hôte partagés
 - **Vérifié (Linux, OIDN 2.4 système, CPU)** : `tests/denoise_device.rs` (5 tests : CPU nommé et bruit ÷ 4,7 ; déterminisme ; liste sans doublon ; `Gpu` sans GPU = à-trous ; `Auto` finit sur OIDN) ; test unitaire : un dispositif inexistant (id 999) passe la main au CPU, seul c'est une erreur. **Mutations** attrapées : `Auto` sans le CPU, `run_plan` qui s'arrête au premier échec.
 - **Non vérifié** : **aucune exécution sur un vrai GPU** (la bibliothèque système 2.4 n'a que le dispositif CPU ; celle de Blender 2.5, avec HIP / CUDA / SYCL, ne se charge pas hors de son Flatpak) : l'énumération des GPU, `oidnNewDeviceByID` sur un GPU, le transfert par tampons de périphérique et les images volumineuses sur GPU (mémoire) ne sont donc pas éprouvés ; Windows/CI.
 - **Limites** : pas de choix d'un GPU précis quand il y en a plusieurs (le premier qui marche) ; pas de réglage de mémoire maximale (`maxMemoryMB`) ; un GPU plus lent que le CPU sur une petite image est tout de même préféré (pas de mesure).
+
+## ADR-0094 — Guides préfiltrés pour OIDN (`cleanAux`) (suite de P7.4, complète ADR-0053)
+- **Date** : 2026-11-15
+- **Statut** : Accepté (aucune dépendance ajoutée ; aucun symbole OIDN nouveau)
+
+### Contexte
+Les guides du traceur (albedo, normale du premier impact) sont des moyennes sur quelques échantillons : propres à plat, mais bruités sur les silhouettes, dans le brouillard, avec profondeur de champ. OIDN recommande de les nettoyer avec deux filtres `RT` à part (un par guide, sur place) puis de lancer le filtre principal avec `cleanAux = true`, ce qui lui dit de leur faire confiance.
+
+### Décision
+- `denoise/oidn/filter.rs` (nouveau ; `run_on` y quitte `mod.rs`, qui repasse sous 400 lignes) : `prefilter_guide` crée un filtre `RT` dont la seule entrée est le guide (`albedo`, puis `normal`) et dont la sortie est le même tampon ; ils s'exécutent avant le filtre principal, qui reçoit `cleanAux` = vrai. Mêmes tampons et mêmes dispositifs que ADR-0093 (le relais GPU → CPU couvre aussi le préfiltre).
+- `Denoiser::prefilter` / `with_prefilter` : **actif par défaut**. L'à-trous l'ignore.
+
+### Conséquences
+- **Vérifié (Linux, OIDN 2.4, CPU)** : `tests/denoise_prefilter.rs` (3 tests) : guides très bruités → erreur 0,0148 contre 0,0181 sans préfiltre ; guides propres → 0,0071 contre 0,0099 ; à-trous inchangé. **Mutations** attrapées : guides jamais nettoyés (0,057), `cleanAux` jamais posé.
+- **Observé** : sur des guides très bruités, `cleanAux` vrai est un peu moins bon que faux (0,0148 contre 0,0140 avec seulement le nettoyage) ; sur des guides propres c'est nettement meilleur. Choix : toujours vrai (cas réel = guides moyennés).
+- **Non vérifié** : un GPU réel ; des guides d'un vrai rendu à faible nombre d'échantillons (test synthétique) ; coût (deux passes sur images de 3 flottants).
+- **Limites** : pas de préfiltre pour l'à-trous ; reflets suivis des miroirs, variance plus fine et progressif restent à faire.

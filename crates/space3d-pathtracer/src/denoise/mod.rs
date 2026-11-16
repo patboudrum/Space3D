@@ -101,6 +101,9 @@ pub struct Denoiser {
     oidn: Option<Arc<oidn::Oidn>>,
     /// Which OIDN device to use (ignored by the built-in filter).
     pub device: DevicePolicy,
+    /// Clean the albedo and normal guides before the main filter (OIDN's `cleanAux`); the
+    /// built-in filter ignores it. On by default: the guides are averages of a few samples.
+    pub prefilter: bool,
     /// Settings of the built-in filter (also used as the fallback).
     pub atrous: ATrousParams,
 }
@@ -112,6 +115,7 @@ impl Denoiser {
             Ok(o) => Self {
                 oidn: Some(Arc::new(o)),
                 device: DevicePolicy::default(),
+                prefilter: true,
                 atrous: ATrousParams::default(),
             },
             Err(e) => {
@@ -126,6 +130,7 @@ impl Denoiser {
         Self {
             oidn: None,
             device: DevicePolicy::default(),
+            prefilter: true,
             atrous: ATrousParams::default(),
         }
     }
@@ -135,6 +140,7 @@ impl Denoiser {
         Ok(Self {
             oidn: Some(Arc::new(oidn::Oidn::load()?)),
             device: DevicePolicy::default(),
+            prefilter: true,
             atrous: ATrousParams::default(),
         })
     }
@@ -142,6 +148,12 @@ impl Denoiser {
     /// The same denoiser on another OIDN device policy.
     pub fn with_device(mut self, device: DevicePolicy) -> Self {
         self.device = device;
+        self
+    }
+
+    /// The same denoiser with the guide prefilter switched on or off.
+    pub fn with_prefilter(mut self, prefilter: bool) -> Self {
+        self.prefilter = prefilter;
         self
     }
 
@@ -164,7 +176,7 @@ impl Denoiser {
     pub fn run(&self, input: &DenoiseInput) -> Result<Denoised, DenoiseError> {
         input.check()?;
         if let Some(o) = &self.oidn {
-            match o.run(input, self.device) {
+            match o.run(input, self.device, self.prefilter) {
                 Ok((pixels, device)) => {
                     return Ok(Denoised {
                         pixels,

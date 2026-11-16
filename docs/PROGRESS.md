@@ -2,6 +2,14 @@
 
 Une session neuve doit pouvoir reprendre avec `CLAUDE.md` + ce fichier. Ajouter une entrée après chaque phase.
 
+## P7.4 (suite) — Guides préfiltrés pour OIDN (2026-11-15) — branche `step-7-pathtracer`
+- **Fait** : `denoise/oidn/filter.rs` (nouveau ; `run_on` sorti de `mod.rs`) : l'albedo et la normale sont nettoyés sur place par deux filtres `RT`, puis le filtre principal tourne avec `cleanAux`. `Denoiser::prefilter` / `with_prefilter` (actif par défaut ; l'à-trous l'ignore). ADR-0094.
+- **Vérifié (Linux, OIDN 2.4 CPU)** : `tests/denoise_prefilter.rs` (3 tests) : guides bruités 0,0181 → 0,0148, guides propres 0,0099 → 0,0071, à-trous inchangé. **Mutations** attrapées : guides jamais nettoyés, `cleanAux` jamais posé. `./scripts/check.sh` OK (fmt, clippy, tests, build, deny ; aucune dépendance ajoutée).
+- **Non vérifié** : GPU réel ; guides d'un vrai rendu (test synthétique) ; Windows/CI ; aucune interface (P7.7).
+- **Problèmes connus** : sur des guides très bruités `cleanAux` vrai est un peu moins bon que faux (0,0148 contre 0,0140) ; pas de préfiltre pour l'à-trous ; reste de la suite P7.4 : reflets suivis des miroirs, variance plus fine, progressif / bascule en P7.7.
+- **Suite** : reflets suivis des miroirs (shader) ou **P7.6** — repli CPU (rayon) / GPU faible. Attendre le « go ».
+- **Reprendre** : `cd /data/Devel/PROJETS_VIBE/Space3D && git switch step-7-pathtracer && ./scripts/check.sh && cargo test -p space3d-pathtracer --test denoise_prefilter --test denoise_device -- --nocapture`.
+
 ## P7.4 (suite) — Dispositif GPU d'OIDN (2026-11-15) — branche `step-7-pathtracer`
 - **Fait** : `denoise/oidn/` (ex-`oidn.rs`, + `tests.rs`) : images par tampons OIDN (`oidnNewBuffer`, `oidnSetFilterImage`, lecture / écriture), énumération des dispositifs physiques (symboles optionnels, OIDN ≥ 2.2), `DevicePolicy::{Auto, Cpu, Gpu}` + `Denoiser::with_device` / `devices()`, `Denoised::device`, plan de dispositifs avec relais (GPU en échec → suivant → CPU → à-trous), erreur globale lue quand la création renvoie un pointeur nul. ADR-0093.
 - **Vérifié (Linux)** : **le chemin OIDN a enfin tourné** (`oidn-libs` 2.4 installé, CPU) : `tests/denoise.rs::oidn_denoises…` RMSE 0,0275 → 0,0168 (à-trous 0,0225). `tests/denoise_device.rs` (5 tests) + 1 unitaire (dispositif inexistant → relais CPU). **Mutations** attrapées : `Auto` sans CPU, arrêt au premier échec. `./scripts/check.sh` OK (fmt, clippy, tests, build, deny ; aucune dépendance ajoutée).
