@@ -127,6 +127,23 @@ fn a_graph_survives_a_round_trip_through_its_file() {
 }
 
 #[test]
+fn lens_and_film_nodes_survive_a_round_trip_and_take_one_image() {
+    let mut g = Graph::default();
+    let kinds = [
+        NodeKind::vignette(),
+        NodeKind::chromatic_aberration(),
+        NodeKind::grain(),
+        NodeKind::sharpen(),
+    ];
+    for kind in &kinds {
+        assert_eq!(kind.input_count(), 1);
+        g.add(kind.clone());
+    }
+    let back = Graph::from_json(&g.to_json()).unwrap();
+    assert_eq!(back, g);
+}
+
+#[test]
 fn unusable_files_are_refused_with_a_reason() {
     let good = Graph::default().to_json();
     assert!(matches!(

@@ -117,9 +117,41 @@ pub enum NodeKind {
         /// How much of the tint is applied: 0 = unchanged.
         strength: f32,
     },
+    /// Darkens (or lightens) the image towards its corners.
+    Vignette {
+        /// Stops lost at the corners (negative lightens them).
+        strength: f32,
+        /// Distance from the centre, as a share of the centre-to-corner distance, where the
+        /// fall-off starts (0 = at the centre, 1 = nothing is darkened).
+        radius: f32,
+    },
+    /// Colour fringes that grow towards the edges: red is pushed out, blue pulled in.
+    ChromaticAberration {
+        /// Shift of red and blue as a share of their distance from the centre (0.01 = 1 %).
+        amount: f32,
+    },
+    /// Film grain: noise that scales with the light (black stays black).
+    Grain {
+        /// Peak variation of the light: 0.1 = every pixel gains or loses at most 10 %.
+        amount: f32,
+        /// Size of a grain in pixels.
+        size: f32,
+        /// Starting point of the noise: the same seed always gives the same grain.
+        seed: u32,
+    },
+    /// Unsharp mask: adds back the difference between the image and a blurred copy.
+    Sharpen {
+        /// How much of the difference is added: 0 = unchanged.
+        amount: f32,
+        /// Standard deviation of the blur in pixels.
+        radius: f32,
+    },
     /// The result of the graph.
     Output,
 }
+
+/// The widest blur radius of a [`NodeKind::Sharpen`], in pixels.
+pub const MAX_SHARPEN_RADIUS: f32 = 4.0;
 
 impl NodeKind {
     /// A glare with the orange anamorphic streak of the retro look.
@@ -155,6 +187,36 @@ impl NodeKind {
         }
     }
 
+    /// A soft vignette of two stops.
+    pub fn vignette() -> Self {
+        Self::Vignette {
+            strength: 1.5,
+            radius: 0.4,
+        }
+    }
+
+    /// A small fringe.
+    pub fn chromatic_aberration() -> Self {
+        Self::ChromaticAberration { amount: 0.01 }
+    }
+
+    /// A light fine grain.
+    pub fn grain() -> Self {
+        Self::Grain {
+            amount: 0.08,
+            size: 1.0,
+            seed: 1,
+        }
+    }
+
+    /// A gentle sharpening.
+    pub fn sharpen() -> Self {
+        Self::Sharpen {
+            amount: 0.6,
+            radius: 1.5,
+        }
+    }
+
     /// How many images the node takes.
     pub fn input_count(&self) -> usize {
         match self {
@@ -164,6 +226,10 @@ impl NodeKind {
             | Self::Glare { .. }
             | Self::Curves { .. }
             | Self::SplitTone { .. }
+            | Self::Vignette { .. }
+            | Self::ChromaticAberration { .. }
+            | Self::Grain { .. }
+            | Self::Sharpen { .. }
             | Self::Output => 1,
             Self::Mix { .. } => 2,
         }

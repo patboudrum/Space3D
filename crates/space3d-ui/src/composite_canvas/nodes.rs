@@ -23,6 +23,10 @@ fn body_height(kind: &NodeKind) -> f32 {
         NodeKind::Glare { mode, .. } => super::glare::body_height(*mode),
         NodeKind::Curves { .. } => super::curves::BODY_HEIGHT,
         NodeKind::SplitTone { .. } => super::split_tone::BODY_HEIGHT,
+        NodeKind::Vignette { .. }
+        | NodeKind::ChromaticAberration { .. }
+        | NodeKind::Grain { .. }
+        | NodeKind::Sharpen { .. } => super::lens::body_height(kind),
         NodeKind::Output => 0.0,
     }
 }
@@ -80,6 +84,10 @@ pub(super) fn addable(graph: &Graph) -> Vec<NodeKind> {
         NodeKind::glare(),
         NodeKind::curves(),
         NodeKind::split_tone(),
+        NodeKind::vignette(),
+        NodeKind::chromatic_aberration(),
+        NodeKind::grain(),
+        NodeKind::sharpen(),
     ];
     if graph.output().is_none() {
         kinds.push(NodeKind::Output);
@@ -171,6 +179,10 @@ pub(super) fn edit(ui: &mut Ui, id: NodeId, kind: &mut NodeKind) {
         NodeKind::Glare { .. } => super::glare::edit(ui, id, kind),
         NodeKind::Curves { .. } => super::curves::edit(ui, id, kind),
         NodeKind::SplitTone { .. } => super::split_tone::edit(ui, kind),
+        NodeKind::Vignette { .. }
+        | NodeKind::ChromaticAberration { .. }
+        | NodeKind::Grain { .. }
+        | NodeKind::Sharpen { .. } => super::lens::edit(ui, kind),
         NodeKind::Output => {}
     }
 }

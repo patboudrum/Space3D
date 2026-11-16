@@ -44,12 +44,22 @@ pub struct Compositor {
     pub(crate) blend: ComputePipeline,
     pub(crate) glare: GlarePipelines,
     pub(crate) grade: GradePipelines,
+    pub(crate) lens: LensPipelines,
 }
 
 /// The colour grading passes (see `shaders/grade.wgsl`).
 pub(crate) struct GradePipelines {
     pub(crate) curves: ComputePipeline,
     pub(crate) split_tone: ComputePipeline,
+}
+
+/// The lens and film passes (see `shaders/lens.wgsl`).
+pub(crate) struct LensPipelines {
+    pub(crate) vignette: ComputePipeline,
+    pub(crate) aberration: ComputePipeline,
+    pub(crate) grain: ComputePipeline,
+    pub(crate) blur: ComputePipeline,
+    pub(crate) sharpen: ComputePipeline,
 }
 
 /// The passes of a glare (see `shaders/glare.wgsl`).
@@ -121,6 +131,10 @@ impl Compositor {
             label: Some("grade"),
             source: wgpu::ShaderSource::Wgsl(include_str!("../../../shaders/grade.wgsl").into()),
         });
+        let lens_module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("lens"),
+            source: wgpu::ShaderSource::Wgsl(include_str!("../../../shaders/lens.wgsl").into()),
+        });
         let make = |module: &wgpu::ShaderModule, entry: &'static str| {
             device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
                 label: Some(entry),
@@ -146,6 +160,13 @@ impl Compositor {
             grade: GradePipelines {
                 curves: make(&grade_module, "curves"),
                 split_tone: make(&grade_module, "split_tone"),
+            },
+            lens: LensPipelines {
+                vignette: make(&lens_module, "vignette"),
+                aberration: make(&lens_module, "aberration"),
+                grain: make(&lens_module, "grain"),
+                blur: make(&lens_module, "blur"),
+                sharpen: make(&lens_module, "sharpen"),
             },
         }
     }
@@ -185,6 +206,10 @@ impl Compositor {
                 NodeKind::Glare { .. } => run.glare(&node.kind, a),
                 NodeKind::Curves { .. } => run.curves(&node.kind, a),
                 NodeKind::SplitTone { .. } => run.split_tone(&node.kind, a),
+                NodeKind::Vignette { .. }
+                | NodeKind::ChromaticAberration { .. }
+                | NodeKind::Grain { .. }
+                | NodeKind::Sharpen { .. } => run.lens(&node.kind, a),
                 NodeKind::Output => run.hand_over(a),
             };
             run.results.insert(*id, result);

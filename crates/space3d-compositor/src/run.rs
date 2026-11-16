@@ -9,6 +9,7 @@ use crate::graph::NodeId;
 
 mod glare;
 mod grade;
+mod lens;
 
 /// The state of one evaluation.
 pub(crate) struct Run<'a> {

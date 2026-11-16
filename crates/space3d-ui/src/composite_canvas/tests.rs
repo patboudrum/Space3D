@@ -257,4 +257,28 @@ fn a_glare_can_be_added_and_its_box_holds_the_streak_settings() {
     assert!(node_size(&bloom).y > node_size(&NodeKind::Exposure { stops: 0.0 }).y);
 }
 
+#[test]
+fn the_lens_and_film_nodes_can_be_added_and_each_box_fits_its_settings() {
+    let rig = Rig::new();
+    let kinds = [
+        NodeKind::vignette(),
+        NodeKind::chromatic_aberration(),
+        NodeKind::grain(),
+        NodeKind::sharpen(),
+    ];
+    let one_row = node_size(&NodeKind::chromatic_aberration()).y;
+    for kind in &kinds {
+        assert!(addable(&rig.panel.graph).contains(kind));
+        assert!(!crate::strings::composite_node(kind).is_empty());
+        assert!(node_size(kind).y >= one_row);
+    }
+    // One row per setting: the grain has three, the vignette and the sharpening two.
+    assert!(node_size(&NodeKind::grain()).y > node_size(&NodeKind::vignette()).y);
+    assert!(node_size(&NodeKind::vignette()).y > one_row);
+    assert_eq!(
+        node_size(&NodeKind::vignette()).y,
+        node_size(&NodeKind::sharpen()).y
+    );
+}
+
 mod curve_editor;

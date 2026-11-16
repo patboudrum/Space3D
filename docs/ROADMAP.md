@@ -146,6 +146,8 @@ Phases marquées *(ajoutée)* : détail non précisé dans le prompt initial, à
 - [x] **P8.3** Colorimétrie (courbes, split-toning). DoD : éditeur de courbes. *(ADR-0112 ; nœuds « Courbes » (RVB + R, V, B, éditeur dans le nœud) et « Split-toning », `shaders/grade.wgsl`, `space3d-compositor/src/{curve.rs,run/grade.rs}`, `composite_canvas/curves.rs`)*
   - [ ] **P8.3b** LUT 3D (fichiers `.cube`) : nœud « LUT » avec intensité. *(à part : lecteur de fichier + texture 3D)*
 - [ ] **P8.4** DOF, brouillard de profondeur, vignette, aberration chromatique, grain, sharpen. DoD : nœuds testés vs images de référence.
+  - [x] **P8.4** *(partie objectif / pellicule)* Vignette, aberration chromatique, grain, netteté. *(ADR-0113 ; `shaders/lens.wgsl`, `space3d-compositor/src/run/lens.rs`, `composite_canvas/lens.rs` ; tests contre des valeurs calculées sur le processeur)*
+  - [ ] **P8.4b** DOF et brouillard de profondeur (lisent la passe de profondeur en 2ᵉ entrée du nœud).
 - [ ] **P8.5** Masques depuis passes ID + modes de fusion + dégradés. DoD : masque par objet.
 - [ ] **P8.6** Filtre picturalisant (stylize). DoD : rendu « peinture ».
 - [ ] **P8.7** Looks presets (Retro Berkey, Cinematic hard-surface, Sunset megacity). DoD : applicables en un clic.

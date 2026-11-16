@@ -2218,3 +2218,19 @@ L'AO du viewport (ADR-0044) est une estimation en espace écran (profondeur seul
 - Un clic rapide ailleurs avant un double-clic est compté comme triple clic par egui (position de l'avant-dernier clic ignorée) : la suppression accepte donc aussi le triple clic.
 - La courbe de luminance seule (sans changer la teinte) et les courbes en teinte / saturation ne sont pas faites.
 
+
+## ADR-0113 — Nœuds d'objectif et de pellicule : vignette, aberration chromatique, grain, netteté (P8.4)
+### Décision
+- **P8.4 est coupée en deux** (comme P8.1 / P8.3) : les quatre effets qui n'ont besoin que de l'image (ici) ; le **flou de profondeur et le brouillard**, qui lisent la passe de profondeur en 2ᵉ entrée, forment **P8.4b**. Même ligne de feuille de route.
+- **Quatre nœuds à une entrée** (`Vignette`, `ChromaticAberration`, `Grain`, `Sharpen`), un nœud par effet (pas de « nœud objectif » à cases à cocher : on les ordonne, les désactive et les relie librement). `shaders/lens.wgsl`, mêmes liaisons que les autres passes ; formats de graphe et de projet inchangés (1 / 21).
+- **Vignette** : `d` = distance au centre / distance centre-coin (le coin vaut 1, quel que soit le format), poids `smoothstep(radius, 1, d)`, gain `2^(-strength·poids)` : la force est en **diaphragmes perdus dans les coins** (négative = éclaircit). Multiplicatif, donc le HDR garde ses proportions.
+- **Aberration chromatique** : le rouge est échantillonné à `p − (p − centre)·amount` (il sort, il est agrandi), le bleu à `p + …` (il rentre) ; le vert ne bouge pas. `amount` est une **part de la distance au centre** (indépendant de la résolution, nul au centre). Bilinéaire fait à la main, bord **prolongé** (une frange au bord ne noircit pas).
+- **Grain** : gain `1 + amount·n`, `n` triangulaire dans `[-1, 1)` (somme de deux nombres uniformes), **le même sur les trois canaux** (grain gris), par **cellule** de `size` pixels. Nombres issus d'un **hachage entier PCG** (`cellule`, `seed`) : mêmes valeurs sur tout GPU, répétable par graine (la graine passe en flottant dans l'uniforme : 24 bits utiles). Multiplicatif : le noir reste noir et le grain suit la lumière.
+- **Netteté** (masque flou) : flou gaussien **séparable** (2 passes, σ = `radius` borné à `MAX_SHARPEN_RADIUS` = 4 px, prises jusqu'à ±3σ, bord prolongé) puis `max(c + amount·(c − flou), 0)` : jamais de lumière négative à côté d'une source HDR.
+- **Éditeur** : une ligne par réglage, `composite_canvas/lens.rs` ; libellé « Quantité » (la clé `composite-amount` existante dit « Saturation »).
+
+### Conséquences
+- La netteté coûte 3 passes plein format et 2 × (6σ+1) prises par pixel : négligeable à l'aperçu, à mesurer en 4K/8K (P8.8).
+- Netteté sans seuil ni protection des hautes lumières : un bord HDR très contrasté produit un liseré clair ; le rendu reste valide (pas de valeur négative) mais un nœud « seuil de netteté » pourrait venir.
+- Pas de grain coloré, pas de grain dépendant du ton (ombres / milieux), pas de vignette non ronde ni décentrée, pas de dispersion d'aberration autre que radiale linéaire.
+
