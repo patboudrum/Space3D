@@ -2000,3 +2000,23 @@ Le débruitage ne s'appliquait qu'à une image finie. Un rendu long doit montrer
 - **Limite de l'à-trous** : à partir de 4 échantillons il ne bat plus la somme brute sur cette scène (4 : 0,0375 contre 0,0373 ; 16 : 0,0240 contre 0,0201) — son flou dépasse le bruit restant. Sans OIDN, l'interface devra n'appliquer le filtre qu'aux premiers échantillons ou mélanger selon le nombre d'échantillons (à traiter en P7.7).
 - **Non vérifié** : GPU réel ; Windows/CI ; durée du filtre sur 4K / 8K (la lecture seule du tampon fait 48 octets par pixel, ~400 Mo en 4K) ; OIDN sur GPU ; branchement dans l'application.
 - **Limites** : un résultat que le suivant dépasse avant d'être repris est perdu (voulu) ; pas d'annulation du filtre lui-même (OIDN offre un moniteur de progression, non branché).
+
+## ADR-0099 — Premier branchement du traceur dans l'application : rendu, bascule et réglages du débruitage (suite de P7.4, début de P7.7)
+- **Date** : 2026-11-16
+- **Statut** : Accepté (aucune dépendance externe ; `space3d-app` dépend désormais de `space3d-pathtracer`)
+
+### Contexte
+Le traceur et son débruitage n'existaient qu'en bibliothèque : aucun écran ne les pilotait et les panneaux « Réglages de rendu » / « Aperçu » du poste Rendu étaient des placeholders. Régler le débruitage dans l'interface suppose donc un premier rendu de bout en bout. Choix de l'utilisateur : **tranche verticale minimale** (pas le rendu en arrière-plan complet de P7.7).
+
+### Décision
+- **Pont scène → traceur** (`app/path_scene.rs`) : maillages (matériau d'objet + matériau par face), planètes, étoiles, lampes, volumes, brouillard, monde (nébuleuse), caméra de la vue 3D (`tan_half_fov` → `fov_y`), identifiants comme le viewport (`object_id`). Villes et champs d'astéroïdes (couches instanciées du viewport) **non portés**.
+- **Pilote** (`app/path_render.rs`, `PathRender`) : un rendu à la fois sur l'appareil de l'interface ; chaque image dessine des pas pendant ≤ 10 ms (le pas = un échantillon d'une tuile de 128 px : annulation immédiate, jamais de gel), puis `ProgressiveDenoiser::update` / `take` ; l'image affichée est une texture egui (lecture sRGB 8 bits, brute rafraîchie au plus tous les 250 ms). Le calcul du filtre reste sur le thread de travail de `ProgressiveDenoiser` ; le tracé, lui, reste sur le thread de l'interface (le thread de rendu est la suite de P7.7).
+- **Réglages** (`ui/render_settings.rs`, dans `settings.json`, champs absents = défauts, valeurs bornées à la lecture) : taille (640×360 … 1920×1080), échantillons, `DenoiseMode` {Désactivé, Auto (OIDN sinon à-trous), OIDN seul, à-trous seul}, **limite de l'à-trous** (4 par défaut). Les réglages de débruitage s'appliquent **en direct** : changer de mode recrée le travailleur et redemande un instantané, y compris sur un rendu terminé.
+- **Règle d'affichage** (réponse au problème d'ADR-0098) : une image OIDN est toujours montrée ; une image de l'à-trous seulement jusqu'à `atrous_samples` échantillons, au-delà l'image **brute**. Désactivé = brute.
+- **Annuler** garde l'image calculée et la débruite une dernière fois. Taille / échantillons sont figés pendant un rendu.
+- Panneaux (`ui/render_panel.rs`) : ne connaissent ni le traceur ni wgpu ; ils émettent `RenderCommand` et affichent `RenderStatus` (progression, filtre et dispositif OIDN de l'image montrée, erreur).
+- Outil de dev : `SPACE3D_DEV_RENDER=1` ouvre le poste Rendu et lance un rendu ; avec `SPACE3D_SCREENSHOT`, la capture attend la fin du rendu.
+
+### Conséquences
+- **Vérifié (Linux, `llvmpipe`)** : `app/path_render_tests.rs` (5 tests : rendu jusqu'au bout, limite de l'à-trous appliquée en direct, bascule Désactivé → à-trous → Désactivé après la fin, annulation, taille invalide) ; 2 unitaires de la règle d'affichage ; `path_scene` (3) ; `render_panel` (dessin dans tous les états, bornes) ; `settings` (aller-retour, bornes, défauts). **Mutations** attrapées : limite de l'à-trous ignorée (2 tests), changement de mode en direct ignoré.
+- **Limites** : pas de bascule OIDN **sur GPU** dans l'interface (`DevicePolicy::Auto`) ; pas de barre de progression pour le filtre ; changer la taille après un rendu ne redimensionne que le prochain ; tracé sur le thread de l'interface (une tuile lente = une image lente) ; pas de sauvegarde de l'image rendue ; villes et champs d'astéroïdes absents du rendu ; la caméra est celle de la vue 3D (rapport d'image du rendu ≠ celui de la vue : seul l'angle vertical est conservé).

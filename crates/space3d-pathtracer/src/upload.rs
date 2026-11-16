@@ -58,7 +58,7 @@ pub(crate) fn light_record(l: &PtLight, camera: &PtCamera) -> Option<LightRecord
 }
 
 /// Linear RGBA to 8-bit sRGB RGBA (values outside `0..=1` are clipped, alpha is 255).
-pub(crate) fn srgb8(image: &[[f32; 4]]) -> Vec<u8> {
+pub fn srgb8(image: &[[f32; 4]]) -> Vec<u8> {
     let encode = |c: f32| {
         let c = c.clamp(0.0, 1.0);
         let s = if c <= 0.003_130_8 {

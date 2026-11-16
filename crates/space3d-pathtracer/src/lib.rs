@@ -38,4 +38,5 @@ pub use scene::{DEFAULT_SMOOTH_ANGLE, MAX_LIGHTS, PtCamera, PtLight, PtObject, P
 pub use space3d_spacekit::VolumeShape;
 pub use space3d_spacekit::{FogNoise, MAX_NOISE_OCTAVES};
 pub use tracer::{PathTracer, Progress, PtError, Render, RenderOptions};
+pub use upload::srgb8;
 pub use volumes::{MAX_VOLUMES, PtVolume};

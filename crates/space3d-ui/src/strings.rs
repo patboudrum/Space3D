@@ -17,6 +17,7 @@ mod light;
 mod materials;
 mod planet;
 mod post;
+mod render;
 mod shadows;
 mod star;
 mod volume;
@@ -43,6 +44,10 @@ pub use planet::{
     PlanetText, planet, planet_coverage, planet_kind_name, planet_palette_hint, planet_relief,
 };
 pub use post::{PostText, post};
+pub use render::{
+    RenderText, denoise_mode, render, render_atrous_name, render_failed, render_progress,
+    render_shown,
+};
 pub use shadows::{ShadowText, shadows};
 pub use star::{StarText, star, star_kind_name};
 pub use volume::{VolumeText, volume, volume_shape_name};

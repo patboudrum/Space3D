@@ -5,6 +5,8 @@ use std::{ops::RangeInclusive, time::Duration};
 use serde::{Deserialize, Serialize};
 use space3d_i18n::LanguagePref;
 
+use crate::render_settings::RenderSettings;
+
 /// Version of the settings file; bump when the format changes incompatibly.
 pub const SETTINGS_FORMAT_VERSION: u32 = 1;
 
@@ -40,6 +42,8 @@ pub struct Settings {
     pub autosave: bool,
     /// Minutes between two autosaves.
     pub autosave_minutes: u32,
+    /// Size, samples and denoising of the path-traced render.
+    pub render: RenderSettings,
 }
 
 impl Default for Settings {
@@ -49,6 +53,7 @@ impl Default for Settings {
             language: LanguagePref::Auto,
             autosave: true,
             autosave_minutes: 2,
+            render: RenderSettings::default(),
         }
     }
 }
@@ -77,6 +82,7 @@ impl Settings {
         settings.autosave_minutes = settings
             .autosave_minutes
             .clamp(*AUTOSAVE_MINUTES.start(), *AUTOSAVE_MINUTES.end());
+        settings.render = settings.render.clamped();
         Ok(settings)
     }
 }
@@ -84,6 +90,7 @@ impl Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::render_settings::DenoiseMode;
 
     #[test]
     fn round_trip_keeps_every_field() {
@@ -91,6 +98,12 @@ mod tests {
             language: LanguagePref::En,
             autosave: false,
             autosave_minutes: 10,
+            render: RenderSettings {
+                denoise: DenoiseMode::ATrous,
+                atrous_samples: 8,
+                samples: 200,
+                size: [1280, 720],
+            },
             ..Settings::default()
         };
         assert_eq!(Settings::from_json(&settings.to_json()).unwrap(), settings);
@@ -105,6 +118,14 @@ mod tests {
             Settings::default().autosave_minutes
         );
         assert_eq!(Settings::from_json("{}").unwrap(), Settings::default());
+    }
+
+    #[test]
+    fn render_settings_are_clamped_and_default_when_missing() {
+        let s = Settings::from_json(r#"{"render":{"samples":0,"denoise":"Off"}}"#).unwrap();
+        assert_eq!(s.render.samples, 1);
+        assert_eq!(s.render.denoise, DenoiseMode::Off);
+        assert_eq!(s.render.size, RenderSettings::default().size);
     }
 
     #[test]

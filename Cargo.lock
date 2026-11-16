@@ -2640,6 +2640,7 @@ dependencies = [
  "space3d-core",
  "space3d-gen",
  "space3d-io",
+ "space3d-pathtracer",
  "space3d-platform",
  "space3d-render",
  "space3d-ui",

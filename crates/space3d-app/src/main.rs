@@ -9,6 +9,10 @@ mod gpu;
 mod image_export;
 mod layout_store;
 mod logging;
+mod path_render;
+#[cfg(test)]
+mod path_render_tests;
+mod path_scene;
 mod project_file;
 mod screenshot;
 mod settings_store;

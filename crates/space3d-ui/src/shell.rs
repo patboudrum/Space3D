@@ -11,6 +11,8 @@ use crate::GpuSummary;
 use crate::layout::Layouts;
 use crate::outliner::{EditRequest, OutlinerPanel, add_menu};
 use crate::properties::PropertiesPanel;
+use crate::render_panel::RenderPanel;
+use crate::render_settings::RenderSettings;
 use crate::scene_objects::Preview;
 use crate::settings::Settings;
 use crate::strings;
@@ -25,6 +27,7 @@ pub struct Shell {
     viewport: ViewportPanel,
     outliner: OutlinerPanel,
     properties: PropertiesPanel,
+    render: RenderPanel,
     scene: Scene,
     history: History,
     selection: Option<NodeId>,
@@ -80,6 +83,7 @@ impl Shell {
             viewport: ViewportPanel::default(),
             outliner: OutlinerPanel::default(),
             properties: PropertiesPanel::default(),
+            render: RenderPanel::default(),
             scene,
             history: History::default(),
             selection,
@@ -299,6 +303,7 @@ impl Shell {
                         viewport: &mut self.viewport,
                         outliner: &mut self.outliner,
                         properties: &mut self.properties,
+                        render: (&mut self.render, &mut self.settings.render),
                         scene: &self.scene,
                         selection: self.selection,
                         face: self.face,
@@ -318,6 +323,7 @@ struct PanelViewer<'a> {
     viewport: &'a mut ViewportPanel,
     outliner: &'a mut OutlinerPanel,
     properties: &'a mut PropertiesPanel,
+    render: (&'a mut RenderPanel, &'a mut RenderSettings),
     scene: &'a Scene,
     selection: Option<NodeId>,
     face: Option<u32>,
@@ -364,6 +370,11 @@ impl TabViewer for PanelViewer<'_> {
                 .show(ui, self.scene, (self.selection, self.face), self.requests);
             return;
         }
+        match tab {
+            Panel::RenderSettings => return self.render.0.show_settings(ui, self.render.1),
+            Panel::RenderPreview => return self.render.0.show_preview(ui),
+            _ => {}
+        }
         let hint = match tab {
             Panel::Log => strings::log_hint(self.log_path),
             other => strings::panel_hint(*other),
@@ -383,6 +394,7 @@ mod files;
 mod image_export;
 mod light_edit;
 mod material_add;
+mod render;
 mod scene_view;
 mod session;
 

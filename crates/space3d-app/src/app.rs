@@ -4,7 +4,7 @@ use std::{num::NonZeroU32, sync::Arc, time::Instant};
 
 use egui::ViewportId;
 use egui_wgpu::winit::Painter;
-use space3d_ui::Shell;
+use space3d_ui::{Shell, Workspace};
 use winit::{
     application::ApplicationHandler,
     dpi::LogicalSize,
@@ -14,8 +14,8 @@ use winit::{
 };
 
 use crate::{
-    autosave::Autosave, gpu, image_export, layout_store, project_file, screenshot::Screenshot,
-    settings_store, viewport::ViewportBridge,
+    autosave::Autosave, gpu, image_export, layout_store, path_render, project_file,
+    screenshot::Screenshot, settings_store, viewport::ViewportBridge,
 };
 
 /// Everything that exists once the window is created.
@@ -25,6 +25,8 @@ struct Running {
     egui_state: egui_winit::State,
     shell: Shell,
     viewport: ViewportBridge,
+    /// The path-traced render of the Render workspace.
+    path: path_render::PathRender,
     /// JSON of the layouts last written to disk (skip redundant saves).
     saved_layouts: String,
     /// JSON of the settings last written to disk.
@@ -62,6 +64,9 @@ pub struct App {
     autosave: Autosave,
     /// Dev image export request: `SPACE3D_EXPORT_IMAGE`.
     dev_export: image_export::DevExport,
+    /// Dev hook `SPACE3D_DEV_RENDER`: open the Render workspace, start a render, and take the
+    /// screenshot (`SPACE3D_SCREENSHOT`) once it is over.
+    dev_render: bool,
     /// Log file shown in the log panel (`None` if logging to stderr only).
     log_path: Option<std::path::PathBuf>,
     frames: u64,
@@ -83,6 +88,7 @@ impl App {
             screenshot: Screenshot::from_env(),
             autosave: Autosave::new(),
             dev_export: image_export::DevExport::from_env(),
+            dev_render: std::env::var_os("SPACE3D_DEV_RENDER").is_some(),
             log_path,
             frames: 0,
             error: None,
@@ -125,6 +131,7 @@ impl App {
             painter,
             egui_state,
             shell,
+            path: path_render::PathRender::new(&render_state.device, &render_state.queue),
             viewport: ViewportBridge::new(render_state),
             saved_layouts,
             saved_settings,
@@ -170,6 +177,16 @@ impl App {
         if image_export::wire(shell, &mut run.viewport, &mut self.dev_export, self.frames) {
             event_loop.exit(); // the dev export (`SPACE3D_EXPORT_IMAGE`) is over
             return;
+        }
+        if self.dev_render {
+            match self.frames {
+                3 => shell.set_active(Workspace::Render),
+                6 => shell.request_render(),
+                _ => {}
+            }
+        }
+        if path_render::wire(shell, &mut run.path, &run.viewport.view(), &self.ctx) {
+            self.ctx.request_repaint(); // the render goes on, or its picture just changed
         }
         // Render the 3D view before egui paints, so this frame already shows the fresh image.
         if let Some(frame) = shell.take_viewport_frame() {
@@ -217,9 +234,14 @@ impl App {
             [0.0, 0.0, 0.0, 1.0],
             &primitives,
             &mut textures_delta,
-            self.screenshot
-                .as_mut()
-                .map_or_else(Vec::new, |s| s.capture_request(self.frames)),
+            self.screenshot.as_mut().map_or_else(Vec::new, |s| {
+                // A dev render is photographed when it is over, not before.
+                if self.dev_render && (self.frames < 8 || run.path.status().running) {
+                    Vec::new()
+                } else {
+                    s.capture_request(self.frames)
+                }
+            }),
             &run.window,
         );
 
