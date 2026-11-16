@@ -2,6 +2,14 @@
 
 Une session neuve doit pouvoir reprendre avec `CLAUDE.md` + ce fichier. Ajouter une entrée après chaque phase.
 
+## P7.4 (suite) — Reflets suivis pour les miroirs (2026-11-15) — branche `step-7-pathtracer`
+- **Fait** : `shaders/pathtrace.wgsl` : sur un rebond net d'un **miroir** (`is_mirror` : ≥ 90 % de l'albedo spéculaire dans des lobes nets, décidé sur la surface), les guides albedo / normale passent à ce que le miroir montre (surface, ciel, étoile, brume), albedo teinté par la réflectance des miroirs (`feat_tint`) ; `feat_open` referme le suivi dès l'atterrissage. Un vernis sur base diffuse n'est pas un miroir. ADR-0095.
+- **Vérifié (Linux, `llvmpipe`, OIDN 2.4 CPU)** : `tests/denoise_mirror.rs` (3 tests) : albedo 0,77 et normale de la boule dans son reflet, ciel reflété sans normale, boule / sol mat / sol verni inchangés ; damier reflété débruité par OIDN à 4 échantillons : 0,0118 contre 0,0140 avec l'ancien guide (2 et 8 échantillons : même sens). **Mutations** attrapées : suivi jamais ouvert, teinte retirée, critère relâché. `./scripts/check.sh` OK (fmt, clippy, tests, build, deny ; aucune dépendance ajoutée).
+- **Non vérifié** : GPU réel ; Windows/CI ; vrai décor (vaisseau poli, ville) ; **à-trous** (guides non préfiltrés : l'ancien guide plat y fait mieux sur ce test, le bruit d'antialiasing des guides domine) ; miroirs rugueux (> 0,28) non suivis ; aucune interface (P7.7).
+- **Problèmes connus** : bug trouvé en route (le suivi se rouvrait au rebond suivant) corrigé par `feat_open` ; caustiques d'un soleil / d'une lampe vue dans un miroir = lucioles que les guides n'aident pas (le test n'utilise que le ciel) ; reste de la suite P7.4 : variance plus fine, préfiltre à-trous, progressif / bascule en P7.7.
+- **Suite** : **P7.6** — repli CPU (rayon) / GPU faible. Attendre le « go ».
+- **Reprendre** : `cd /data/Devel/PROJETS_VIBE/Space3D && git switch step-7-pathtracer && ./scripts/check.sh && cargo test -p space3d-pathtracer --test denoise_mirror -- --nocapture`.
+
 ## P7.4 (suite) — Guides préfiltrés pour OIDN (2026-11-15) — branche `step-7-pathtracer`
 - **Fait** : `denoise/oidn/filter.rs` (nouveau ; `run_on` sorti de `mod.rs`) : l'albedo et la normale sont nettoyés sur place par deux filtres `RT`, puis le filtre principal tourne avec `cleanAux`. `Denoiser::prefilter` / `with_prefilter` (actif par défaut ; l'à-trous l'ignore). ADR-0094.
 - **Vérifié (Linux, OIDN 2.4 CPU)** : `tests/denoise_prefilter.rs` (3 tests) : guides bruités 0,0181 → 0,0148, guides propres 0,0099 → 0,0071, à-trous inchangé. **Mutations** attrapées : guides jamais nettoyés, `cleanAux` jamais posé. `./scripts/check.sh` OK (fmt, clippy, tests, build, deny ; aucune dépendance ajoutée).

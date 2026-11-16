@@ -87,14 +87,20 @@ var<private> rng: u32;
 var<private> ring_roll: f32 = -1.0;
 // What the camera ray sees first, for the denoiser: reflectance and shading normal (zero when
 // there is no surface, as for the sky). `feat_set` is false until the first hit is recorded.
+// A mirror is not what the camera sees: the guides follow its sharp reflections to the first
+// surface that is not one (`feat_set` stays false there, so the next hit overwrites the mirror's
+// own values), and the albedo is tinted by what the mirrors reflect (`feat_tint`).
 var<private> feat_albedo: vec3<f32>;
 var<private> feat_normal: vec3<f32>;
 var<private> feat_set: bool;
+var<private> feat_tint: vec3<f32>;
+// True while the guides may still move on to a mirror's reflection; false once they have landed.
+var<private> feat_open: bool;
 
 fn record_features(albedo: vec3<f32>, normal: vec3<f32>) {
     if !feat_set {
         feat_set = true;
-        feat_albedo = clamp(albedo, vec3<f32>(0.0), vec3<f32>(1.0));
+        feat_albedo = clamp(albedo * feat_tint, vec3<f32>(0.0), vec3<f32>(1.0));
         feat_normal = normal;
     }
 }
@@ -370,6 +376,21 @@ fn bounce(s: Surface, n: vec3<f32>, v: vec3<f32>) -> Bounce {
     return Bounce(l, fresnel(s.f0, vdh) * (s.under * g / p_spec), alpha <= STAR_ALPHA);
 }
 
+// The surface is (nearly) all sharp reflection: a mirror, a polished metal. Its look is what it
+// reflects, so the denoiser's guides must come from there. Decided from the surface alone (not
+// from the lobe this sample drew), so a coated diffuse surface keeps its own guides.
+fn is_mirror(s: Surface) -> bool {
+    let total = luma(s.spec_albedo) + luma(s.diffuse) + luma(s.ms_albedo) + s.c_albedo;
+    var sharp = 0.0;
+    if s.alpha <= STAR_ALPHA {
+        sharp = sharp + luma(s.spec_albedo);
+    }
+    if s.coat > 0.0 && s.c_alpha <= STAR_ALPHA {
+        sharp = sharp + s.c_albedo;
+    }
+    return total > 1e-6 && sharp >= 0.9 * total;
+}
+
 // Ends dim paths and, from the fourth bounce on, thins the others out by Russian roulette
 // (the survivors' weight grows to compensate). False = the path stops here.
 fn survives(depth: u32, through: ptr<function, vec3<f32>>) -> bool {
@@ -416,6 +437,7 @@ fn radiance(o_in: vec3<f32>, d_in: vec3<f32>) -> vec3<f32> {
                 let x = event.xyz;
                 let s = no_surface();
                 record_features(med_rgb, vec3<f32>(0.0));
+                feat_open = false;
                 in_medium = true;
                 air_lit = true;
                 sum = sum + through * (direct(s, x, vec3<f32>(0.0), -d)
@@ -563,6 +585,15 @@ fn radiance(o_in: vec3<f32>, d_in: vec3<f32>) -> vec3<f32> {
         }
         through = through * b.weight;
         mirror = mirror && b.sharp;
+        if feat_open {
+            if b.sharp && is_mirror(s) {
+                // Not the guides' last word: what the mirror shows comes next.
+                feat_set = false;
+                feat_tint = feat_tint * min(b.weight, vec3<f32>(1.0));
+            } else {
+                feat_open = false;
+            }
+        }
         if !survives(depth, &through) {
             break;
         }
@@ -594,6 +625,8 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     feat_set = false;
     feat_albedo = vec3<f32>(0.0);
     feat_normal = vec3<f32>(0.0);
+    feat_tint = vec3<f32>(1.0);
+    feat_open = true;
     var c = radiance(vec3<f32>(0.0), dir);
     if !finite3(c) {
         c = vec3<f32>(0.0);

@@ -1927,3 +1927,20 @@ Les guides du traceur (albedo, normale du premier impact) sont des moyennes sur 
 - **Observé** : sur des guides très bruités, `cleanAux` vrai est un peu moins bon que faux (0,0148 contre 0,0140 avec seulement le nettoyage) ; sur des guides propres c'est nettement meilleur. Choix : toujours vrai (cas réel = guides moyennés).
 - **Non vérifié** : un GPU réel ; des guides d'un vrai rendu à faible nombre d'échantillons (test synthétique) ; coût (deux passes sur images de 3 flottants).
 - **Limites** : pas de préfiltre pour l'à-trous ; reflets suivis des miroirs, variance plus fine et progressif restent à faire.
+
+## ADR-0095 — Reflets suivis dans les guides du débruiteur (suite de P7.4, complète ADR-0053)
+- **Date** : 2026-11-15
+- **Statut** : Accepté (aucune dépendance ajoutée ; shader seul)
+
+### Contexte
+Les guides (albedo, normale) sont ceux du premier impact de la caméra. Sur un miroir, c'est le miroir : un gris uni, normale vers le haut. Le débruiteur y voit une surface plate et lisse ce qu'elle reflète, alors que la vraie image est celle de l'objet reflété (détail, arêtes).
+
+### Décision
+- **Suivi** (`shaders/pathtrace.wgsl`) : sur un rebond net (`Bounce::sharp`) d'un **miroir**, les guides ne sont pas figés : `feat_set` repasse à faux, le prochain impact (surface, ciel, étoile, brume) les remplace. La **teinte** `feat_tint` (produit des poids de rebond des miroirs, plafonnés à 1) multiplie l'albedo, pas la normale. Si le chemin s'arrête avant, les valeurs du miroir restent.
+- **Qu'est-ce qu'un miroir** (`is_mirror`) : décidé sur la **surface**, pas sur le lobe tiré : au moins 90 % de son albedo spéculaire (+ vernis) est dans des lobes nets (alpha ≤ `STAR_ALPHA`, comme pour les étoiles). Un vernis sur une base diffuse n'en est pas un (4 % de reflet) : ses guides restent ceux de la base, sans mélange selon le lobe tiré.
+- **Une seule fois** : `feat_open` ferme le suivi dès que les guides ont atterri sur une surface non spéculaire ; sans cela, le rebond de cette surface sur un sol miroir rouvrait les guides (bug trouvé au premier essai : moitié des échantillons sur le ciel).
+
+### Conséquences
+- **Vérifié (Linux, `llvmpipe`, OIDN 2.4 CPU)** : `tests/denoise_mirror.rs` (3 tests) : sol miroir sous une boule rouge → albedo 0,77 (rouge × 0,9 du miroir), normale de la boule renversée ; ciel reflété = couleur du ciel sans normale ; boule directe et sol mat inchangés ; sol verni = guides de la base ; débruitage OIDN à 4 échantillons d'un damier reflété : erreur 0,0118 contre 0,0140 avec l'ancien guide plat (0,0149 contre 0,0186 à 2 échantillons ; 0,0092 contre 0,0116 à 8). **Mutations** attrapées : suivi jamais ouvert, teinte retirée, critère « miroir » relâché.
+- **Non vérifié** : GPU réel ; Windows/CI ; un vrai décor (vaisseau métallique poli, ville) ; le gain avec l'à-trous (ses guides ne sont pas préfiltrés : le bruit d'antialiasing des guides masque l'effet, mesuré à l'avantage de l'ancien guide) ; verre / réfraction (pas géré par le traceur).
+- **Limites** : miroirs rugueux (rugosité > 0,28) non suivis ; un miroir qui renvoie un autre miroir est suivi jusqu'à la première surface non spéculaire, mais la teinte est un produit approché (sans Fresnel de chaque angle fin) ; un chemin qui tire le lobe diffus d'un miroir (≤ 10 % de son albedo) garde les guides du miroir.
