@@ -43,6 +43,13 @@ pub struct Compositor {
     pub(crate) saturation: ComputePipeline,
     pub(crate) blend: ComputePipeline,
     pub(crate) glare: GlarePipelines,
+    pub(crate) grade: GradePipelines,
+}
+
+/// The colour grading passes (see `shaders/grade.wgsl`).
+pub(crate) struct GradePipelines {
+    pub(crate) curves: ComputePipeline,
+    pub(crate) split_tone: ComputePipeline,
 }
 
 /// The passes of a glare (see `shaders/glare.wgsl`).
@@ -110,6 +117,10 @@ impl Compositor {
             label: Some("glare"),
             source: wgpu::ShaderSource::Wgsl(include_str!("../../../shaders/glare.wgsl").into()),
         });
+        let grade_module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("grade"),
+            source: wgpu::ShaderSource::Wgsl(include_str!("../../../shaders/grade.wgsl").into()),
+        });
         let make = |module: &wgpu::ShaderModule, entry: &'static str| {
             device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
                 label: Some(entry),
@@ -131,6 +142,10 @@ impl Compositor {
                 threshold: make(&glare_module, "threshold"),
                 blur: make(&glare_module, "blur"),
                 add: make(&glare_module, "glare_add"),
+            },
+            grade: GradePipelines {
+                curves: make(&grade_module, "curves"),
+                split_tone: make(&grade_module, "split_tone"),
             },
         }
     }
@@ -168,6 +183,8 @@ impl Compositor {
                     run.pass(&self.blend, params([*factor, mode as f32]), &[a, b])
                 }
                 NodeKind::Glare { .. } => run.glare(&node.kind, a),
+                NodeKind::Curves { .. } => run.curves(&node.kind, a),
+                NodeKind::SplitTone { .. } => run.split_tone(&node.kind, a),
                 NodeKind::Output => run.hand_over(a),
             };
             run.results.insert(*id, result);
@@ -236,7 +253,7 @@ impl Compositor {
 
     /// A new texture holding `rgba`. Never taken from the pool: the upload happens before the
     /// passes of the evaluation, so a texture they still read must not be overwritten.
-    fn upload(&self, size: [u32; 2], rgba: &[f32]) -> Texture {
+    pub(crate) fn upload(&self, size: [u32; 2], rgba: &[f32]) -> Texture {
         let texture = self.texture(size);
         let bytes: Vec<u8> = rgba
             .iter()

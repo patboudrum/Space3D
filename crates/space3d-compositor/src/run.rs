@@ -8,6 +8,7 @@ use crate::gpu::{Compositor, TILE};
 use crate::graph::NodeId;
 
 mod glare;
+mod grade;
 
 /// The state of one evaluation.
 pub(crate) struct Run<'a> {

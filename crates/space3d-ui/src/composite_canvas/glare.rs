@@ -15,7 +15,7 @@ pub(super) fn body_height(mode: GlareMode) -> f32 {
     }
 }
 
-fn row(ui: &mut Ui, text: CompositeText, add: impl FnOnce(&mut Ui)) {
+pub(super) fn row(ui: &mut Ui, text: CompositeText, add: impl FnOnce(&mut Ui)) {
     ui.horizontal(|ui| {
         ui.label(strings::composite(text));
         add(ui);
@@ -62,11 +62,13 @@ pub(super) fn edit(ui: &mut Ui, id: NodeId, kind: &mut NodeKind) {
             ui.add(Slider::new(directions, 1..=MAX_GLARE_DIRECTIONS));
         });
     }
-    row(ui, CompositeText::Tint, |ui| {
-        // The button works in display colours; the node keeps linear light.
-        let mut shown = tint.map(|v| v.max(0.0).powf(1.0 / 2.2));
-        if ui.color_edit_button_rgb(&mut shown).changed() {
-            *tint = shown.map(|v| v.powf(2.2));
-        }
-    });
+    row(ui, CompositeText::Tint, |ui| tint_button(ui, tint));
+}
+
+/// A colour button for a linear colour: the button works in display colours.
+pub(super) fn tint_button(ui: &mut Ui, tint: &mut [f32; 3]) {
+    let mut shown = tint.map(|v| v.max(0.0).powf(1.0 / 2.2));
+    if ui.color_edit_button_rgb(&mut shown).changed() {
+        *tint = shown.map(|v| v.powf(2.2));
+    }
 }

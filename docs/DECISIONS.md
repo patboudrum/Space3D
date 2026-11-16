@@ -2201,3 +2201,20 @@ L'AO du viewport (ADR-0044) est une estimation en espace écran (profondeur seul
 - Coût d'une traînée : 8 passes plein format (+1 pour la fusion) par direction, 24 pour un halo ; acceptable aux tailles d'aperçu, à mesurer en 4K/8K (P8.8).
 - Les très petites tailles (`u` < 1 pixel) ondulent d'environ ±15 % (taps plus espacés que le pixel sur la dernière passe) ; invisible aux tailles utiles, couvert par une tolérance dans le test.
 - La teinte est éditée en couleur d'affichage (γ 2,2) et gardée linéaire ; pas de sélecteur HDR.
+
+
+## ADR-0112 — Colorimétrie : nœuds « Courbes » et « Split-toning » (P8.3)
+### Décision
+- **Courbe** (`Curve`, `space3d-compositor/src/curve.rs`) : points `[x, y]` dans le carré unité, triés, au moins 2 en pratique, reliés par une **spline cubique monotone** (Fritsch–Carlson) : passe exactement par chaque point, sans dépassement ni oscillation (une courbe de retouche ne doit pas « sonner » autour d'un coude). Plate en dehors des points extrêmes. `normalized()` trie, borne et écarte les points trop proches (`MIN_POINT_GAP`) ; les fichiers sont donc relus avec n'importe quelle liste de points sans erreur.
+- **Nœud `Curves`** : 4 courbes (`master`, `red`, `green`, `blue`), le maître d'abord puis le canal. Elles sont **cuites côté processeur en une table de 256 entrées** par canal (`canal(maître(x))`) envoyée comme petite texture `rgba16float` 256×1 dans la 2e entrée de la passe : aucune nouvelle liaison, aucun nouveau groupe. Le GPU interpole linéairement dans la table.
+- **Domaine d'édition = valeurs d'affichage** (lumière linéaire encodée en γ 2,2), comme dans un éditeur de courbes habituel : le milieu de la courbe agit sur les tons moyens visibles, pas sur le 0,18 linéaire. **Au-dessus de 1 la courbe continue avec une pente de 1** : une valeur HDR monte toujours et la courbe droite reste exactement l'identité.
+- **Nœud `SplitTone`** : gain des ombres, gain des hautes lumières (couleurs linéaires, blanc = aucun effet), `balance` (−1 à 1, position de la frontière entre les deux), `strength` (0 à 1). Le poids des hautes lumières = `smoothstep` de la luminance d'affichage autour du pivot `0,5 + 0,5·balance` (±0,35). Chaque teinte est **divisée par sa moyenne** avant d'être appliquée (la luminosité ne bouge pas quand on colore).
+- **Éditeur** (`composite_canvas/curves.rs`) : dans le nœud, onglets RVB / R / V / B (canal choisi gardé dans la mémoire d'egui, pas dans le projet), carré de 150 px avec grille et diagonale ; **clic = ajouter un point, glisser = déplacer** (entre ses voisins), **double-clic ou clic droit = supprimer** (2 points restent toujours), bouton « Droite ». Un geste = une étape d'annulation (mécanisme de P8.1c).
+- **Formats inchangés** : graphe 1, projet 21 (de nouvelles variantes de `NodeKind`, les anciens fichiers se relisent).
+- **LUT 3D reportée en P8.3b** : lecteur `.cube`, texture 3D et nœud à part ; l'objectif de la phase (éditeur de courbes) n'en dépend pas.
+
+### Conséquences
+- 256 entrées en `f16` : l'identité n'est pas exacte au bit près (≈ 0,1 % de la valeur) ; invisible, couvert par une tolérance de 0,2 % dans les tests.
+- Un clic rapide ailleurs avant un double-clic est compté comme triple clic par egui (position de l'avant-dernier clic ignorée) : la suppression accepte donc aussi le triple clic.
+- La courbe de luminance seule (sans changer la teinte) et les courbes en teinte / saturation ne sont pas faites.
+

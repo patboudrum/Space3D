@@ -240,3 +240,20 @@ fn a_glare_has_one_input_changes_mode_in_place_and_survives_its_file() {
     assert_eq!(back, g);
     assert_eq!(back.node(glare).unwrap().kind, g.node(glare).unwrap().kind);
 }
+
+#[test]
+fn grading_nodes_have_one_input_and_keep_their_curves_through_the_file() {
+    let mut g = Graph::default();
+    let curves = g.add(NodeKind::curves());
+    let tone = g.add(NodeKind::split_tone());
+    assert_eq!(g.node(curves).unwrap().inputs.len(), 1);
+    assert_eq!(g.node(tone).unwrap().inputs.len(), 1);
+    let mut bent = NodeKind::curves();
+    if let NodeKind::Curves { red, .. } = &mut bent {
+        red.points = vec![[0.0, 0.1], [0.4, 0.3], [1.0, 1.0]];
+    }
+    g.set_kind(curves, bent.clone()).unwrap();
+    let back = Graph::from_json(&g.to_json()).unwrap();
+    assert_eq!(back, g);
+    assert_eq!(back.node(curves).unwrap().kind, bent);
+}

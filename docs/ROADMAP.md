@@ -143,7 +143,8 @@ Phases marquées *(ajoutée)* : détail non précisé dans le prompt initial, à
   - [x] **P8.1d** Évaluation hors du thread de l'interface. *(ADR-0109 ; `app/composite/worker.rs`, le plus récent gagne, note « Évaluation… »)*
   - [x] **P8.1e** Passes du traceur (profondeur, normale, émission, ID, occlusion) comme sources du graphe. *(ADR-0110 ; nœud « Source » à liste, passes flottantes linéaires calculées à la demande ; rendu GPU seulement)*
 - [x] **P8.2** Glare/bloom/streaks directionnels. DoD : traînées orange type Berkey. *(ADR-0111 ; nœud « Lueur » : halo + 1 à 4 traînées teintées, `shaders/glare.wgsl`, `space3d-compositor/src/run/glare.rs`)*
-- [ ] **P8.3** Colorimétrie (courbes, LUT, split-toning). DoD : éditeur de courbes.
+- [x] **P8.3** Colorimétrie (courbes, split-toning). DoD : éditeur de courbes. *(ADR-0112 ; nœuds « Courbes » (RVB + R, V, B, éditeur dans le nœud) et « Split-toning », `shaders/grade.wgsl`, `space3d-compositor/src/{curve.rs,run/grade.rs}`, `composite_canvas/curves.rs`)*
+  - [ ] **P8.3b** LUT 3D (fichiers `.cube`) : nœud « LUT » avec intensité. *(à part : lecteur de fichier + texture 3D)*
 - [ ] **P8.4** DOF, brouillard de profondeur, vignette, aberration chromatique, grain, sharpen. DoD : nœuds testés vs images de référence.
 - [ ] **P8.5** Masques depuis passes ID + modes de fusion + dégradés. DoD : masque par objet.
 - [ ] **P8.6** Filtre picturalisant (stylize). DoD : rendu « peinture ».

@@ -303,7 +303,9 @@ fn canvas(ui: &mut Ui, graph: &mut Graph, state: &mut CanvasState) -> bool {
     changed
 }
 
+mod curves;
 mod glare;
 mod nodes;
+mod split_tone;
 #[cfg(test)]
 mod tests;

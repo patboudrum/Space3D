@@ -256,3 +256,5 @@ fn a_glare_can_be_added_and_its_box_holds_the_streak_settings() {
     assert!(node_size(&glare).y > node_size(&bloom).y + 40.0);
     assert!(node_size(&bloom).y > node_size(&NodeKind::Exposure { stops: 0.0 }).y);
 }
+
+mod curve_editor;
