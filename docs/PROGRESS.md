@@ -2,6 +2,14 @@
 
 Une session neuve doit pouvoir reprendre avec `CLAUDE.md` + ce fichier. Ajouter une entrée après chaque phase.
 
+## P7.4 (suite) — Débruitage progressif (2026-11-15) — branche `step-7-pathtracer`
+- **Fait** : `Render::snapshot` (une lecture du tampon → `Snapshot` image + guides + échantillons, possédé) ; `denoise/progressive.rs` (nouveau) : `ProgressiveDenoiser` (thread de travail, `submit` remplace l'instantané en attente, `take`, `busy`, `cancel` qui fait aussi disparaître le calcul en cours, `Drop` propre), `update(&Render, done)` pilotée par `Cadence` (2, 4, 8, 16…, image finale toujours mise en file, rien lu si le thread est occupé). ADR-0098.
+- **Vérifié (Linux, `llvmpipe`, OIDN 2.4 CPU)** : `tests/denoise_progressive.rs` (9 tests) + 2 unitaires. OIDN : erreur brute → débruitée 0,0524 → 0,0293 (2 éch.), 0,0373 → 0,0243 (4), 0,0279 → 0,0192 (8), 0,0201 → 0,0158 (16). **Mutations** attrapées (3, dont 2 après renforcement des tests). `./scripts/check.sh` OK (fmt, clippy, tests, build, deny ; aucune dépendance ajoutée).
+- **Non vérifié** : GPU réel ; Windows/CI ; 4K / 8K (lecture ~400 Mo en 4K) ; OIDN sur GPU ; **aucun branchement dans l'application** (P7.7).
+- **Problèmes connus** : **l'à-trous dégrade l'image dès 4 échantillons** sur la scène de test (0,0375 contre 0,0373 brut ; 0,0240 contre 0,0201 à 16) : sans OIDN, P7.7 devra le limiter aux premiers échantillons ou mélanger selon le nombre d'échantillons ; calcul du filtre non interruptible (le résultat périmé est jeté).
+- **Suite** : **P7.4 est complète côté bibliothèque** (reste l'interface, en P7.7). Prochaine : **P7.6** — repli CPU (rayon) / GPU faible. Attendre le « go ».
+- **Reprendre** : `cd /data/Devel/PROJETS_VIBE/Space3D && git switch step-7-pathtracer && ./scripts/check.sh && cargo test -p space3d-pathtracer --test denoise_progressive -- --nocapture`.
+
 ## P7.4 (suite) — Préfiltre des guides pour l'à-trous (2026-11-15) — branche `step-7-pathtracer`
 - **Fait** : `denoise/guides.rs` (nouveau) : albedo et normale nettoyés par un bilatéral conjoint 5 × 5, 2 passes (`GuideParams` : σ 0,45 / 0,7), avant les passes de l'à-trous ; **l'albedo nettoyé sert aussi à diviser / remultiplier la radiance** (sinon pire que sans). `Denoiser::prefilter` pilote maintenant aussi l'à-trous ; `ATrousParams::guides: Option<GuideParams>`. ADR-0097.
 - **Vérifié (Linux, `llvmpipe`)** : `tests/denoise_guides.rs` (5) + 3 tests unitaires : guides bruités 0,0369 → 0,0133, guides propres inchangés, bord net. Vrai rendu (miroir à damier, 4 échantillons) : réflexion 0,0178 → 0,0149, image entière 0,0136 → 0,0132. **Mutations** attrapées : pas de nettoyage, sans arrêt aux bords. `./scripts/check.sh` OK (fmt, clippy, tests, build, deny ; aucune dépendance ajoutée).

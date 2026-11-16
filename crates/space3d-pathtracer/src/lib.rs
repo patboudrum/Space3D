@@ -28,12 +28,12 @@ mod volumes;
 pub use bodies::{MAX_BODIES, PtPlanet, PtStar, STAR_REFERENCE_DISTANCE};
 pub use bvh::{Bvh, Hit, Node, Tri, triangles};
 pub use denoise::{
-    ATrousParams, Backend, DenoiseError, DenoiseInput, Denoised, Denoiser, DeviceInfo,
-    DevicePolicy, GuideParams,
+    ATrousParams, Backend, Cadence, DenoiseError, DenoiseInput, Denoised, Denoiser, DeviceInfo,
+    DevicePolicy, Frame, GuideParams, ProgressiveDenoiser,
 };
 pub use material::{PtEmissionMap, PtHull, PtMaterial};
 pub use passes::Passes;
-pub use readback::Features;
+pub use readback::{Features, Snapshot};
 pub use scene::{DEFAULT_SMOOTH_ANGLE, MAX_LIGHTS, PtCamera, PtLight, PtObject, PtScene};
 pub use space3d_spacekit::VolumeShape;
 pub use space3d_spacekit::{FogNoise, MAX_NOISE_OCTAVES};

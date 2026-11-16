@@ -119,7 +119,8 @@ Phases marquées *(ajoutée)* : détail non précisé dans le prompt initial, à
   - [x] *(suite P7.4)* Reflets suivis pour les miroirs : les guides albedo / normale suivent les rebonds nets jusqu'à la première surface non spéculaire (teinte du miroir). *(ADR-0095 ; `is_mirror` / `feat_open` / `feat_tint` dans `shaders/pathtrace.wgsl`, `tests/denoise_mirror.rs`)*
   - [x] *(suite P7.4)* Variance par échantillon : le tracé enregistre la variance de la moyenne de chaque pixel, l'à-trous s'en sert au lieu de l'estimation 3 × 3. *(ADR-0096 ; la variance « temporelle » est sans objet pour une image fixe)*
   - [x] *(suite P7.4)* Préfiltre des guides pour l'à-trous : bilatéral conjoint 5 × 5 en 2 passes, l'albedo nettoyé sert aussi à la démodulation. *(ADR-0097 ; `denoise/guides.rs`, `tests/denoise_guides.rs`)*
-  - [ ] *(suite P7.4, à placer)* Débruitage progressif pendant le rendu (P7.7), bascule dans l'interface (P7.7).
+  - [x] *(suite P7.4)* Débruitage progressif : `Render::snapshot`, `ProgressiveDenoiser` (thread de travail, dernier instantané gagnant, annulation, cadence 2 / 4 / 8 / 16…). *(ADR-0098 ; `denoise/progressive.rs`, `tests/denoise_progressive.rs`)*
+  - [ ] *(suite P7.4, à placer en P7.7)* Bascule et réglages du débruitage dans l'interface ; à-trous seulement aux premiers échantillons (il dégrade dès 4 sur la scène de test).
 - [ ] **P7.5** Passes (depth/normal/ID/emission). DoD : cohérentes avec le temps réel.
   - [x] Profondeur, normale, émission. *(ADR-0068 ; `PathTracer::passes` → `Passes`, `shaders/pathtrace_pass.wgsl`, `tests/passes.rs`)*
   - [x] Passe d'ID (identifiant par triangle de l'instance du monde, par instance et par corps). *(ADR-0069 ; `PtObject::id` / `PtPlanet::id` / `PtStar::id`, `Passes::id`, tampon `tri_ids` (liaison 11), lumières passées en uniforme, `tests/ids.rs`)*

@@ -1981,3 +1981,22 @@ L'à-trous juge chaque voisin par l'écart d'albedo et de normale, et divise la 
 - **Vérifié (Linux, `llvmpipe`)** : `tests/denoise_guides.rs` (5 tests) et `guides.rs` (3 tests unitaires) : guides très bruités (±0,25) : erreur 0,0369 → 0,0133 ; guides propres inchangés (0,0061) ; bord conservé. Vrai rendu (boule à damier dans un miroir, 4 échantillons, `tests/denoise_mirror.rs`) : réflexion 0,0178 → 0,0149, image entière 0,0136 → 0,0132. **Mutations** attrapées : pas de nettoyage, sans arrêt aux bords.
 - **Réglage** : σ plus larges (0,6 / 0,9) nettoient plus sur le synthétique (0,0116) mais dégradent la réflexion réelle (0,0152) ; 0,3 / 0,5 : 0,0235 et 0,0147. Retenu : le milieu.
 - **Limites** : un détail plus fin que ±6 pixels et de faible contraste d'albedo peut être adouci ; coût : 2 passes de 25 taps sur 2 guides (négligeable devant les passes de l'à-trous) ; non vérifié : GPU réel, Windows/CI, décor complexe.
+
+## ADR-0098 — Débruitage progressif pendant le rendu (suite de P7.4, complète ADR-0053 et ADR-0096)
+- **Date** : 2026-11-15
+- **Statut** : Accepté (aucune dépendance ajoutée ; `std::thread` + `Mutex` / `Condvar`)
+
+### Contexte
+Le débruitage ne s'appliquait qu'à une image finie. Un rendu long doit montrer une image propre dès les premiers échantillons, sans que le tracé attende le filtre (UI jamais gelée, P7.7). La lecture du tampon d'accumulation doit rester sur le thread du rendu (le GPU est piloté d'ici) ; le filtre, lui, est du CPU pur.
+
+### Décision
+- **`Render::snapshot() -> Snapshot`** (`readback.rs`) : image + guides + nombre d'échantillons, **une seule lecture** du tampon (`read_linear` / `read_features` partagent les mêmes fonctions de conversion), possédé donc envoyable à un autre thread.
+- **`ProgressiveDenoiser`** (`denoise/progressive.rs`) : un thread de travail qui exécute `Denoiser::run`. `submit` **remplace** l'instantané en attente (seul le plus récent compte) ; `take` rend la dernière image finie, une fois (`Frame { samples, size, image }`, erreur comprise) ; `busy` ; `cancel` jette l'attente, le résultat non repris, et **fait disparaître** celui en cours (compteur de génération : un calcul de filtre ne s'interrompt pas) ; `Drop` arrête et attend le thread.
+- **`update(&Render, done)`** à appeler entre deux pas : prend un instantané quand `Cadence` le dit (par défaut après 2 échantillons puis ×2 : 2, 4, 8, 16, …) **sauf si le thread est occupé** (aucune lecture GPU inutile), et toujours à la fin du rendu (`done`) pour que l'image finale soit débruitée.
+- Hors périmètre : bascule et réglages dans l'interface, thread de rendu lui-même (P7.7).
+
+### Conséquences
+- **Vérifié (Linux, `llvmpipe`)** : `tests/denoise_progressive.rs` (9 tests) + 2 unitaires (cadence) : instantané = `read_linear` / `read_features` ; images dans l'ordre 2, 4, 8, 16 et la dernière = débruitage direct (à-trous, bit à bit) ; image finale mise en file hors cadence (10 échantillons) ; occupé = aucune lecture ; le dernier instantané remplace celui en attente ; annulation d'un calcul **en cours** (image 1200 × 900) et d'un résultat fini ; erreur remontée ; `Drop` sans blocage. **OIDN 2.4 (CPU)** : erreur contre la vérité, brute → débruitée : 2 éch. 0,0524 → 0,0293, 4 : 0,0373 → 0,0243, 8 : 0,0279 → 0,0192, 16 : 0,0201 → 0,0158. **Mutations** attrapées : génération non incrémentée, lecture malgré l'occupation, image finale jamais forcée.
+- **Limite de l'à-trous** : à partir de 4 échantillons il ne bat plus la somme brute sur cette scène (4 : 0,0375 contre 0,0373 ; 16 : 0,0240 contre 0,0201) — son flou dépasse le bruit restant. Sans OIDN, l'interface devra n'appliquer le filtre qu'aux premiers échantillons ou mélanger selon le nombre d'échantillons (à traiter en P7.7).
+- **Non vérifié** : GPU réel ; Windows/CI ; durée du filtre sur 4K / 8K (la lecture seule du tampon fait 48 octets par pixel, ~400 Mo en 4K) ; OIDN sur GPU ; branchement dans l'application.
+- **Limites** : un résultat que le suivant dépasse avant d'être repris est perdu (voulu) ; pas d'annulation du filtre lui-même (OIDN offre un moniteur de progression, non branché).

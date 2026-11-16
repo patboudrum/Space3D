@@ -8,6 +8,7 @@
 mod atrous;
 mod guides;
 mod oidn;
+mod progressive;
 
 use std::sync::Arc;
 
@@ -15,6 +16,7 @@ use crate::readback::Features;
 
 pub use atrous::ATrousParams;
 pub use guides::GuideParams;
+pub use progressive::{Cadence, Frame, ProgressiveDenoiser};
 
 /// Why an image could not be denoised.
 #[derive(Debug, thiserror::Error)]

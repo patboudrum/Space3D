@@ -70,48 +70,79 @@ impl Render {
     /// The image so far: linear RGBA (alpha 1), row by row from the top; pixels not yet drawn
     /// are black.
     pub fn read_linear(&self) -> Result<Vec<[f32; 4]>, PtError> {
-        Ok(self
-            .read_raw()?
-            .as_chunks::<12>()
-            .0
-            .iter()
-            .map(|p| {
-                let n = p[3].max(1.0);
-                [p[0] / n, p[1] / n, p[2] / n, 1.0]
-            })
-            .collect())
+        Ok(linear_from_raw(&self.read_raw()?))
     }
 
     /// The albedo and normal guides so far, same layout as [`Self::read_linear`].
     pub fn read_features(&self) -> Result<Features, PtError> {
+        Ok(features_from_raw(&self.read_raw()?, self.samples_done()))
+    }
+
+    /// The image and its guides so far from **one** read of the accumulation buffer, owned so it
+    /// can leave for another thread (see [`crate::ProgressiveDenoiser`]).
+    pub fn snapshot(&self) -> Result<Snapshot, PtError> {
         let raw = self.read_raw()?;
-        let mut features = Features {
-            albedo: Vec::with_capacity(raw.len() / 12),
-            normal: Vec::with_capacity(raw.len() / 12),
-            variance: None,
-        };
-        let mut variance = Vec::with_capacity(raw.len() / 12);
-        for p in raw.as_chunks::<12>().0.iter() {
-            let n = p[3].max(1.0);
-            features.albedo.push([p[4] / n, p[5] / n, p[6] / n]);
-            features.normal.push([p[8] / n, p[9] / n, p[10] / n]);
-            // Luminance of the mean, then the unbiased variance of that mean.
-            let mean = 0.2126 * p[0] + 0.7152 * p[1] + 0.0722 * p[2];
-            let mean = mean / n;
-            variance.push(if n > 1.0 {
-                ((p[7] / n - mean * mean) / (n - 1.0)).max(0.0)
-            } else {
-                0.0
-            });
-        }
-        if self.samples_done() > 1 {
-            features.variance = Some(variance);
-        }
-        Ok(features)
+        let samples = self.samples_done();
+        Ok(Snapshot {
+            size: self.options.size,
+            samples,
+            color: linear_from_raw(&raw),
+            features: features_from_raw(&raw, samples),
+        })
     }
 
     /// The image so far as 8-bit sRGB RGBA (values above 1 are clipped).
     pub fn read_srgb8(&self) -> Result<Vec<u8>, PtError> {
         Ok(srgb8(&self.read_linear()?))
     }
+}
+
+/// The image and guides of a render at one moment, owned ([`Render::snapshot`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Snapshot {
+    /// Image size in pixels.
+    pub size: [u32; 2],
+    /// Complete samples per pixel drawn when it was taken.
+    pub samples: u32,
+    /// Linear RGBA, as [`Render::read_linear`].
+    pub color: Vec<[f32; 4]>,
+    /// The guides, as [`Render::read_features`].
+    pub features: Features,
+}
+
+fn linear_from_raw(raw: &[f32]) -> Vec<[f32; 4]> {
+    raw.as_chunks::<12>()
+        .0
+        .iter()
+        .map(|p| {
+            let n = p[3].max(1.0);
+            [p[0] / n, p[1] / n, p[2] / n, 1.0]
+        })
+        .collect()
+}
+
+fn features_from_raw(raw: &[f32], samples: u32) -> Features {
+    let mut features = Features {
+        albedo: Vec::with_capacity(raw.len() / 12),
+        normal: Vec::with_capacity(raw.len() / 12),
+        variance: None,
+    };
+    let mut variance = Vec::with_capacity(raw.len() / 12);
+    for p in raw.as_chunks::<12>().0.iter() {
+        let n = p[3].max(1.0);
+        features.albedo.push([p[4] / n, p[5] / n, p[6] / n]);
+        features.normal.push([p[8] / n, p[9] / n, p[10] / n]);
+        // Luminance of the mean, then the unbiased variance of that mean.
+        let mean = 0.2126 * p[0] + 0.7152 * p[1] + 0.0722 * p[2];
+        let mean = mean / n;
+        variance.push(if n > 1.0 {
+            ((p[7] / n - mean * mean) / (n - 1.0)).max(0.0)
+        } else {
+            0.0
+        });
+    }
+    if samples > 1 {
+        features.variance = Some(variance);
+    }
+    features
 }
