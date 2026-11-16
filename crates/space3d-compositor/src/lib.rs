@@ -9,9 +9,13 @@ mod graph;
 mod half;
 mod kind;
 mod readback;
+mod run;
 
 pub use error::{CompositeError, GraphError};
 pub use gpu::{Compositor, SourceImage};
 pub use graph::{GRAPH_FORMAT_VERSION, Graph, Node, NodeId};
-pub use kind::{BlendMode, IMAGE_SOURCE, NodeKind, SOURCE_NAMES, is_pass_source};
+pub use kind::{
+    BlendMode, GlareMode, IMAGE_SOURCE, MAX_GLARE_DIRECTIONS, NodeKind, SOURCE_NAMES,
+    is_pass_source,
+};
 pub use readback::Evaluated;

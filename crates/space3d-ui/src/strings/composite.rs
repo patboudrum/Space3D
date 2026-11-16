@@ -1,6 +1,6 @@
 //! Texts of the compositing panels.
 
-use space3d_compositor::{BlendMode, NodeKind};
+use space3d_compositor::{BlendMode, GlareMode, NodeKind};
 use space3d_i18n::t;
 
 /// A fixed text of the compositing panels in the current language.
@@ -15,6 +15,12 @@ pub enum CompositeText {
     Mode,
     Factor,
     SourceName,
+    Threshold,
+    Intensity,
+    Size,
+    Angle,
+    Directions,
+    Tint,
     Add,
     Delete,
     Cycle,
@@ -32,6 +38,12 @@ pub fn composite(text: CompositeText) -> String {
         CompositeText::Mode => "composite-mode",
         CompositeText::Factor => "composite-factor",
         CompositeText::SourceName => "composite-source-name",
+        CompositeText::Threshold => "composite-threshold",
+        CompositeText::Intensity => "composite-intensity",
+        CompositeText::Size => "composite-size",
+        CompositeText::Angle => "composite-angle",
+        CompositeText::Directions => "composite-directions",
+        CompositeText::Tint => "composite-tint",
         CompositeText::Add => "composite-add",
         CompositeText::Delete => "composite-delete",
         CompositeText::Cycle => "composite-cycle",
@@ -45,6 +57,7 @@ pub fn composite_node(kind: &NodeKind) -> String {
         NodeKind::Exposure { .. } => "composite-node-exposure",
         NodeKind::Saturation { .. } => "composite-node-saturation",
         NodeKind::Mix { .. } => "composite-node-mix",
+        NodeKind::Glare { .. } => "composite-node-glare",
         NodeKind::Output => "composite-node-output",
     })
 }
@@ -69,5 +82,13 @@ pub fn blend_mode(mode: BlendMode) -> String {
         BlendMode::Add => "composite-blend-add",
         BlendMode::Multiply => "composite-blend-multiply",
         BlendMode::Screen => "composite-blend-screen",
+    })
+}
+
+/// Name of a glare mode in the list.
+pub fn glare_mode(mode: GlareMode) -> String {
+    t(match mode {
+        GlareMode::Bloom => "composite-glare-bloom",
+        GlareMode::Streaks => "composite-glare-streaks",
     })
 }

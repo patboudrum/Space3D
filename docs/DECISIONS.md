@@ -2187,3 +2187,17 @@ L'AO du viewport (ADR-0044) est une estimation en espace écran (profondeur seul
 - Toutes les sources d'une évaluation ont la taille du rendu : pas de refus de tailles différentes.
 - La copie flottante des passes double leur mémoire (5 × 16 octets par pixel) tant que le rendu existe ; acceptable aux tailles d'aperçu, à revoir pour le 8K (P8.8).
 - Le message d'erreur des passes indisponibles n'est pas encore traduit (comme les autres erreurs d'évaluation).
+
+
+## ADR-0111 — Nœud « Lueur » : halo et traînées directionnelles (P8.2)
+### Décision
+- **Un seul nœud `Glare`** (une entrée) qui **ajoute** de la lumière à l'image : mode `Bloom` (halo rond) ou `Streaks` (1 à 4 traînées réparties sur un demi-tour, `angle` de la première), `threshold` (seuil linéaire, genou doux = moitié du seuil), `intensity`, `size` (part de la largeur de l'image : indépendant de la résolution) et `tint` (lumière linéaire ; orange par défaut, comme les traînées anamorphiques rétro). Nouvelle variante de `NodeKind` : les anciens fichiers se lisent toujours, le format de graphe reste en version 1 et celui du projet en 21.
+- **Passes GPU** (`shaders/glare.wgsl`, mêmes liaisons que `composite.wgsl`) : seuil → flou directionnel → addition. Le flou est une **chaîne de 4 passes à 5 prises** espacées de `u·5^i` : atteint toute position jusqu'à ±312·u (ou 0..624·u en avant) sans trou, en 20 prises au lieu de 625, avec échantillonnage bilinéaire fait à la main (`textureLoad`, noir hors image : une traînée ne bave pas sur le bord).
+- **Traînée = poids exactement exponentiels** : la chaîne ne regarde qu'**en avant** (chiffres 0..4 en base 5 : chaque distance n'a qu'un chemin, donc `exp(-k·pas/λ)` par prise donne `exp(-distance/λ)` au total) ; on fait une chaîne dans chaque sens et on moyenne. Une première version à prises symétriques donnait des **paliers** (poids non monotone : 100 = 125 − 25 coûtait plus que 125), vus à l'écran puis corrigés. Longueur de chute λ = `size·largeur / 4`.
+- **Halo = 3 flous en boîte** par axe (chaînes symétriques à poids égaux : une boîte exacte de 625·u), ≈ gaussienne d'écart-type `size·largeur / 3`. Pas de pyramide de résolutions : `Run` garde des textures de même taille.
+- **`Run` extrait de `gpu.rs`** vers `run.rs` (+ `run/glare.rs`) pour tenir la limite de 400 lignes ; `pass` (nœud) s'appuie sur `dispatch` (textures), les intermédiaires du nœud reviennent au réservoir à mesure.
+
+### Conséquences
+- Coût d'une traînée : 8 passes plein format (+1 pour la fusion) par direction, 24 pour un halo ; acceptable aux tailles d'aperçu, à mesurer en 4K/8K (P8.8).
+- Les très petites tailles (`u` < 1 pixel) ondulent d'environ ±15 % (taps plus espacés que le pixel sur la dernière passe) ; invisible aux tailles utiles, couvert par une tolérance dans le test.
+- La teinte est éditée en couleur d'affichage (γ 2,2) et gardée linéaire ; pas de sélecteur HDR.

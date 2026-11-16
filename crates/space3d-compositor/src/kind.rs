@@ -33,6 +33,23 @@ impl BlendMode {
     pub const ALL: [BlendMode; 4] = [Self::Mix, Self::Add, Self::Multiply, Self::Screen];
 }
 
+/// The shape of a [`NodeKind::Glare`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum GlareMode {
+    /// A soft halo around the bright parts, the same in every direction.
+    Bloom,
+    /// Streaks along one or several directions (anamorphic flares, star filters).
+    Streaks,
+}
+
+impl GlareMode {
+    /// Every mode, in the order of a list.
+    pub const ALL: [GlareMode; 2] = [Self::Bloom, Self::Streaks];
+}
+
+/// The most streak directions a glare draws.
+pub const MAX_GLARE_DIRECTIONS: u32 = 4;
+
 /// What a node does and its parameters.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type")]
@@ -59,16 +76,48 @@ pub enum NodeKind {
         /// Strength of the effect: 0 = the first image alone.
         factor: f32,
     },
+    /// Light spilling from the bright parts, added to the image.
+    Glare {
+        /// Halo or streaks.
+        mode: GlareMode,
+        /// Linear brightness above which light spills (a soft knee lies below it).
+        threshold: f32,
+        /// Strength of what is added.
+        intensity: f32,
+        /// Reach of the halo / length of the streaks, as a share of the image width.
+        size: f32,
+        /// Direction of the first streak in degrees, counter-clockwise from the right.
+        angle: f32,
+        /// Number of streaks, spread evenly over a half turn (`1..=`[`MAX_GLARE_DIRECTIONS`]).
+        directions: u32,
+        /// Linear colour of the light.
+        tint: [f32; 3],
+    },
     /// The result of the graph.
     Output,
 }
 
 impl NodeKind {
+    /// A glare with the orange anamorphic streak of the retro look.
+    pub fn glare() -> Self {
+        Self::Glare {
+            mode: GlareMode::Streaks,
+            threshold: 1.0,
+            intensity: 1.0,
+            size: 0.25,
+            angle: 0.0,
+            directions: 1,
+            tint: [1.0, 0.45, 0.12],
+        }
+    }
+
     /// How many images the node takes.
     pub fn input_count(&self) -> usize {
         match self {
             Self::Source { .. } => 0,
-            Self::Exposure { .. } | Self::Saturation { .. } | Self::Output => 1,
+            Self::Exposure { .. } | Self::Saturation { .. } | Self::Glare { .. } | Self::Output => {
+                1
+            }
             Self::Mix { .. } => 2,
         }
     }

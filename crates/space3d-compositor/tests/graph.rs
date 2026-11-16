@@ -1,6 +1,6 @@
 //! The graph as data: edits, ordering, and the file format.
 
-use space3d_compositor::{BlendMode, Graph, GraphError, NodeId, NodeKind};
+use space3d_compositor::{BlendMode, GlareMode, Graph, GraphError, NodeId, NodeKind};
 
 fn source(graph: &mut Graph, name: &str) -> NodeId {
     graph.add(NodeKind::Source { name: name.into() })
@@ -216,4 +216,27 @@ fn the_sources_an_output_reads_are_listed_once_and_the_others_are_ignored() {
             .iter()
             .all(|n| *n == IMAGE_SOURCE || is_pass_source(n))
     );
+}
+
+#[test]
+fn a_glare_has_one_input_changes_mode_in_place_and_survives_its_file() {
+    let mut g = Graph::default();
+    let glare = g.add(NodeKind::glare());
+    assert_eq!(g.node(glare).unwrap().inputs.len(), 1);
+    let NodeKind::Glare { mode, .. } = g.node(glare).unwrap().kind.clone() else {
+        panic!("not a glare");
+    };
+    assert_eq!(mode, GlareMode::Streaks, "the default is the streak");
+    let mut bloom = NodeKind::glare();
+    if let NodeKind::Glare {
+        mode, directions, ..
+    } = &mut bloom
+    {
+        *mode = GlareMode::Bloom;
+        *directions = 3;
+    }
+    g.set_kind(glare, bloom).unwrap();
+    let back = Graph::from_json(&g.to_json()).unwrap();
+    assert_eq!(back, g);
+    assert_eq!(back.node(glare).unwrap().kind, g.node(glare).unwrap().kind);
 }

@@ -1,11 +1,9 @@
 //! GPU evaluation: one compute pass per node, on `rgba16float` textures.
 
-use std::collections::HashMap;
-
 use wgpu::{
-    BindGroupEntry, BindGroupLayoutEntry, BindingResource, BindingType, BufferUsages,
-    ComputePipeline, Device, Extent3d, Queue, ShaderStages, StorageTextureAccess, Texture,
-    TextureFormat, TextureSampleType, TextureUsages, TextureViewDimension,
+    BindGroupLayoutEntry, BindingType, ComputePipeline, Device, Extent3d, Queue, ShaderStages,
+    StorageTextureAccess, Texture, TextureFormat, TextureSampleType, TextureUsages,
+    TextureViewDimension,
 };
 
 use crate::error::CompositeError;
@@ -13,9 +11,10 @@ use crate::graph::{Graph, NodeId};
 use crate::half::f32_to_f16;
 use crate::kind::{BlendMode, NodeKind};
 use crate::readback::Evaluated;
+use crate::run::Run;
 
 const FORMAT: TextureFormat = TextureFormat::Rgba16Float;
-const TILE: u32 = 8;
+pub(crate) const TILE: u32 = 8;
 
 /// A linear RGBA image the graph's source nodes read.
 #[derive(Debug, Clone, Copy)]
@@ -28,14 +27,29 @@ pub struct SourceImage<'a> {
     pub rgba: &'a [f32],
 }
 
+/// Uniform values from the first few parameters of a pass, the rest zero.
+pub(crate) fn params<const N: usize>(values: [f32; N]) -> [f32; 8] {
+    let mut all = [0.0; 8];
+    all[..N].copy_from_slice(&values);
+    all
+}
+
 /// Evaluates [`Graph`]s on the GPU.
 pub struct Compositor {
-    device: Device,
+    pub(crate) device: Device,
     queue: Queue,
-    layout: wgpu::BindGroupLayout,
-    exposure: ComputePipeline,
-    saturation: ComputePipeline,
-    blend: ComputePipeline,
+    pub(crate) layout: wgpu::BindGroupLayout,
+    pub(crate) exposure: ComputePipeline,
+    pub(crate) saturation: ComputePipeline,
+    pub(crate) blend: ComputePipeline,
+    pub(crate) glare: GlarePipelines,
+}
+
+/// The passes of a glare (see `shaders/glare.wgsl`).
+pub(crate) struct GlarePipelines {
+    pub(crate) threshold: ComputePipeline,
+    pub(crate) blur: ComputePipeline,
+    pub(crate) add: ComputePipeline,
 }
 
 fn texture_entry(binding: u32) -> BindGroupLayoutEntry {
@@ -92,11 +106,15 @@ impl Compositor {
             bind_group_layouts: &[Some(&layout)],
             immediate_size: 0,
         });
-        let make = |entry: &'static str| {
+        let glare_module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("glare"),
+            source: wgpu::ShaderSource::Wgsl(include_str!("../../../shaders/glare.wgsl").into()),
+        });
+        let make = |module: &wgpu::ShaderModule, entry: &'static str| {
             device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
                 label: Some(entry),
                 layout: Some(&pipeline_layout),
-                module: &module,
+                module,
                 entry_point: Some(entry),
                 compilation_options: Default::default(),
                 cache: None,
@@ -106,9 +124,14 @@ impl Compositor {
             device: device.clone(),
             queue: queue.clone(),
             layout,
-            exposure: make("exposure"),
-            saturation: make("saturation"),
-            blend: make("blend"),
+            exposure: make(&module, "exposure"),
+            saturation: make(&module, "saturation"),
+            blend: make(&module, "blend"),
+            glare: GlarePipelines {
+                threshold: make(&glare_module, "threshold"),
+                blur: make(&glare_module, "blur"),
+                add: make(&glare_module, "glare_add"),
+            },
         }
     }
 
@@ -122,19 +145,7 @@ impl Compositor {
         let output = graph.output().ok_or(CompositeError::NoOutput)?;
         let order = graph.order_for(output);
         let size = self.common_size(graph, &order, sources)?;
-        let mut run = Run {
-            compositor: self,
-            size,
-            encoder: self
-                .device
-                .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                    label: Some("composite"),
-                }),
-            pool: Vec::new(),
-            black: None,
-            results: HashMap::new(),
-            uses: HashMap::new(),
-        };
+        let mut run = Run::new(self, size);
         for node in graph.nodes().iter().filter(|n| order.contains(&n.id)) {
             for id in node.inputs.iter().flatten() {
                 *run.uses.entry(*id).or_insert(0usize) += 1;
@@ -148,12 +159,15 @@ impl Compositor {
                     let image = sources.iter().find(|s| s.name == name).expect("checked");
                     self.upload(size, image.rgba)
                 }
-                NodeKind::Exposure { stops } => run.pass(&self.exposure, [*stops, 0.0], &[a]),
-                NodeKind::Saturation { amount } => run.pass(&self.saturation, [*amount, 0.0], &[a]),
+                NodeKind::Exposure { stops } => run.pass(&self.exposure, params([*stops]), &[a]),
+                NodeKind::Saturation { amount } => {
+                    run.pass(&self.saturation, params([*amount]), &[a])
+                }
                 NodeKind::Mix { mode, factor } => {
                     let mode = BlendMode::ALL.iter().position(|m| m == mode).unwrap_or(0);
-                    run.pass(&self.blend, [*factor, mode as f32], &[a, b])
+                    run.pass(&self.blend, params([*factor, mode as f32]), &[a, b])
                 }
+                NodeKind::Glare { .. } => run.glare(&node.kind, a),
                 NodeKind::Output => run.hand_over(a),
             };
             run.results.insert(*id, result);
@@ -200,7 +214,7 @@ impl Compositor {
         size.ok_or(CompositeError::NoSource)
     }
 
-    fn texture(&self, size: [u32; 2]) -> Texture {
+    pub(crate) fn texture(&self, size: [u32; 2]) -> Texture {
         self.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("composite_image"),
             size: Extent3d {
@@ -243,131 +257,5 @@ impl Compositor {
             },
         );
         texture
-    }
-}
-
-/// The state of one evaluation.
-struct Run<'a> {
-    compositor: &'a Compositor,
-    size: [u32; 2],
-    encoder: wgpu::CommandEncoder,
-    /// Textures nobody reads any more, ready to be written again.
-    pool: Vec<Texture>,
-    /// Never written: what an unconnected input reads (new textures start black).
-    black: Option<Texture>,
-    results: HashMap<NodeId, Texture>,
-    /// How many inputs still wait for the result of a node.
-    uses: HashMap<NodeId, usize>,
-}
-
-impl Run<'_> {
-    fn black(&mut self) -> Texture {
-        let size = self.size;
-        let compositor = self.compositor;
-        self.black
-            .get_or_insert_with(|| compositor.texture(size))
-            .clone()
-    }
-
-    fn input(&mut self, from: Option<NodeId>) -> Texture {
-        match from {
-            Some(id) => self.results[&id].clone(),
-            None => self.black(),
-        }
-    }
-
-    /// Notes that an input of the node being run was read; the texture of a node nobody else
-    /// reads goes back to the pool.
-    fn release(&mut self, from: Option<NodeId>) {
-        let Some(id) = from else { return };
-        let left = self.uses.get_mut(&id).expect("counted");
-        *left -= 1;
-        if *left == 0
-            && let Some(texture) = self.results.remove(&id)
-        {
-            self.pool.push(texture);
-        }
-    }
-
-    /// The output node: its result is the texture of its input.
-    fn hand_over(&mut self, from: Option<NodeId>) -> Texture {
-        let texture = self.input(from);
-        if let Some(id) = from {
-            // The result leaves the pool's reach: only the count goes down.
-            *self.uses.get_mut(&id).expect("counted") -= 1;
-        }
-        texture
-    }
-
-    /// One compute pass writing a (recycled or new) texture, reading one or two inputs.
-    fn pass(
-        &mut self,
-        pipeline: &ComputePipeline,
-        params: [f32; 2],
-        inputs: &[Option<NodeId>],
-    ) -> Texture {
-        let size = self.size;
-        let out = self
-            .pool
-            .pop()
-            .unwrap_or_else(|| self.compositor.texture(size));
-        // A one-input node reads its input through both slots.
-        let src_a = self.input(inputs[0]);
-        let src_b = inputs
-            .get(1)
-            .map_or_else(|| src_a.clone(), |b| self.input(*b));
-        let device = &self.compositor.device;
-        let uniform = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("composite_params"),
-            size: 32,
-            usage: BufferUsages::UNIFORM,
-            mapped_at_creation: true,
-        });
-        let mut values = [0.0f32; 8];
-        values[..2].copy_from_slice(&params);
-        let bytes: Vec<u8> = values.iter().flat_map(|v| v.to_le_bytes()).collect();
-        uniform
-            .get_mapped_range_mut(..)
-            .expect("mapped at creation")
-            .copy_from_slice(&bytes);
-        uniform.unmap();
-        let views = [&src_a, &src_b, &out].map(|t| t.create_view(&Default::default()));
-        let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("composite_group"),
-            layout: &self.compositor.layout,
-            entries: &[
-                BindGroupEntry {
-                    binding: 0,
-                    resource: uniform.as_entire_binding(),
-                },
-                BindGroupEntry {
-                    binding: 1,
-                    resource: BindingResource::TextureView(&views[0]),
-                },
-                BindGroupEntry {
-                    binding: 2,
-                    resource: BindingResource::TextureView(&views[1]),
-                },
-                BindGroupEntry {
-                    binding: 3,
-                    resource: BindingResource::TextureView(&views[2]),
-                },
-            ],
-        });
-        {
-            let mut pass = self
-                .encoder
-                .begin_compute_pass(&wgpu::ComputePassDescriptor {
-                    label: Some("composite_pass"),
-                    timestamp_writes: None,
-                });
-            pass.set_pipeline(pipeline);
-            pass.set_bind_group(0, &group, &[]);
-            pass.dispatch_workgroups(size[0].div_ceil(TILE), size[1].div_ceil(TILE), 1);
-        }
-        for from in inputs {
-            self.release(*from);
-        }
-        out
     }
 }

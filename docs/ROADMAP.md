@@ -142,7 +142,7 @@ Phases marquées *(ajoutée)* : détail non précisé dans le prompt initial, à
   - [x] **P8.1c** Graphe enregistré dans le projet (version de projet 21) ; annuler / rétablir les modifications du graphe. *(ADR-0108 ; `SetCompositing`, `Scene::compositing`)*
   - [x] **P8.1d** Évaluation hors du thread de l'interface. *(ADR-0109 ; `app/composite/worker.rs`, le plus récent gagne, note « Évaluation… »)*
   - [x] **P8.1e** Passes du traceur (profondeur, normale, émission, ID, occlusion) comme sources du graphe. *(ADR-0110 ; nœud « Source » à liste, passes flottantes linéaires calculées à la demande ; rendu GPU seulement)*
-- [ ] **P8.2** Glare/bloom/streaks directionnels. DoD : traînées orange type Berkey.
+- [x] **P8.2** Glare/bloom/streaks directionnels. DoD : traînées orange type Berkey. *(ADR-0111 ; nœud « Lueur » : halo + 1 à 4 traînées teintées, `shaders/glare.wgsl`, `space3d-compositor/src/run/glare.rs`)*
 - [ ] **P8.3** Colorimétrie (courbes, LUT, split-toning). DoD : éditeur de courbes.
 - [ ] **P8.4** DOF, brouillard de profondeur, vignette, aberration chromatique, grain, sharpen. DoD : nœuds testés vs images de référence.
 - [ ] **P8.5** Masques depuis passes ID + modes de fusion + dégradés. DoD : masque par objet.

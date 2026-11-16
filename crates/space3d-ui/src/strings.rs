@@ -24,7 +24,9 @@ mod star;
 mod volume;
 mod world;
 pub use ao::{AoText, ao};
-pub use composite::{CompositeText, blend_mode, composite, composite_node, composite_source};
+pub use composite::{
+    CompositeText, blend_mode, composite, composite_node, composite_source, glare_mode,
+};
 pub use fog::{FogText, fog};
 pub use generators::{
     GenText, generator_name, generator_text, option_label, param_label, preset_label,

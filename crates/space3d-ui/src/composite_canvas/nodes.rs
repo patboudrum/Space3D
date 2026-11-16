@@ -20,6 +20,7 @@ fn body_height(kind: &NodeKind) -> f32 {
         NodeKind::Source { .. } => 26.0,
         NodeKind::Exposure { .. } | NodeKind::Saturation { .. } => 26.0,
         NodeKind::Mix { .. } => 54.0,
+        NodeKind::Glare { mode, .. } => super::glare::body_height(*mode),
         NodeKind::Output => 0.0,
     }
 }
@@ -74,6 +75,7 @@ pub(super) fn addable(graph: &Graph) -> Vec<NodeKind> {
             mode: BlendMode::Mix,
             factor: 0.5,
         },
+        NodeKind::glare(),
     ];
     if graph.output().is_none() {
         kinds.push(NodeKind::Output);
@@ -162,6 +164,7 @@ pub(super) fn edit(ui: &mut Ui, id: NodeId, kind: &mut NodeKind) {
                 ui.add(Slider::new(factor, 0.0..=1.0));
             });
         }
+        NodeKind::Glare { .. } => super::glare::edit(ui, id, kind),
         NodeKind::Output => {}
     }
 }

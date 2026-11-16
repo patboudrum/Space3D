@@ -237,3 +237,22 @@ fn a_source_node_chooses_what_it_reads_from_a_list() {
     assert_eq!(rig.panel.revision, 1, "one undoable step");
     assert!(!egui::Popup::is_any_open(&rig.ctx), "the list closed");
 }
+
+#[test]
+fn a_glare_can_be_added_and_its_box_holds_the_streak_settings() {
+    let mut rig = Rig::new();
+    let glare = NodeKind::glare();
+    assert!(addable(&rig.panel.graph).contains(&glare));
+    let at = rig.panel.canvas.origin + Vec2::new(300.0, 150.0);
+    let CompositePanel { graph, canvas, .. } = &mut rig.panel;
+    canvas.add(graph, glare.clone(), at);
+    rig.frame(vec![]);
+    rig.frame(vec![]);
+    let mut bloom = glare.clone();
+    if let NodeKind::Glare { mode, .. } = &mut bloom {
+        *mode = space3d_compositor::GlareMode::Bloom;
+    }
+    // Streaks add the angle and the number of directions.
+    assert!(node_size(&glare).y > node_size(&bloom).y + 40.0);
+    assert!(node_size(&bloom).y > node_size(&NodeKind::Exposure { stops: 0.0 }).y);
+}

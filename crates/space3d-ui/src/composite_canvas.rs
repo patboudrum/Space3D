@@ -303,6 +303,7 @@ fn canvas(ui: &mut Ui, graph: &mut Graph, state: &mut CanvasState) -> bool {
     changed
 }
 
+mod glare;
 mod nodes;
 #[cfg(test)]
 mod tests;
