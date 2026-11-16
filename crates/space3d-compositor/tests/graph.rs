@@ -168,3 +168,17 @@ fn a_file_with_a_cycle_or_a_wrong_input_count_is_refused() {
         {"id":0,"kind":{"type":"Output"},"inputs":[null],"position":[0,0]}]}}"#;
     assert!(matches!(Graph::from_json(twice), Err(GraphError::Parse(_))));
 }
+
+#[test]
+fn a_node_can_be_moved_without_changing_what_the_graph_computes() {
+    let mut graph = Graph::default();
+    let output = graph.output().unwrap();
+    let order = graph.order_for(output);
+    graph.set_position(order[1], [300.0, -20.0]).unwrap();
+    assert_eq!(graph.node(order[1]).unwrap().position, [300.0, -20.0]);
+    assert_eq!(graph.order_for(output), order);
+    assert_eq!(
+        graph.set_position(NodeId(99), [0.0, 0.0]),
+        Err(GraphError::NoNode(NodeId(99)))
+    );
+}

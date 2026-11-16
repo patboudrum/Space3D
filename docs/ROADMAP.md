@@ -138,7 +138,8 @@ Phases marquées *(ajoutée)* : détail non précisé dans le prompt initial, à
 
 ## Step 8 — Compositeur (`step-8-compositor`)
 - [x] **P8.1** Moteur de graphe de compositing + aperçu live. DoD : graphe sérialisable, évaluation GPU. *(ADR-0106 ; `compositor/` (`Graph`, `NodeKind` : image / exposition / saturation / mélange / sortie, `Compositor`), `shaders/composite.wgsl`, panneaux « Graphe de nœuds » + « Aperçu du compositing » ; **éditeur de graphe à canvas et graphe dans le projet : P8.1b**)*
-  - [ ] **P8.1b** Éditeur de graphe à canvas (ajouter / relier / supprimer des nœuds à la souris), graphe enregistré dans le projet (version de projet), évaluation hors du thread de l'interface, passes du traceur (profondeur, ID…) comme sources.
+  - [x] **P8.1b** Éditeur de graphe à canvas (ajouter / relier / supprimer des nœuds à la souris). *(ADR-0107 ; `composite_canvas.rs`, panneau « Graphe de nœuds » sous l'aperçu)*
+  - [ ] **P8.1c** Graphe enregistré dans le projet (version de projet), évaluation hors du thread de l'interface, passes du traceur (profondeur, ID…) comme sources ; annuler / rétablir les modifications du graphe.
 - [ ] **P8.2** Glare/bloom/streaks directionnels. DoD : traînées orange type Berkey.
 - [ ] **P8.3** Colorimétrie (courbes, LUT, split-toning). DoD : éditeur de courbes.
 - [ ] **P8.4** DOF, brouillard de profondeur, vignette, aberration chromatique, grain, sharpen. DoD : nœuds testés vs images de référence.

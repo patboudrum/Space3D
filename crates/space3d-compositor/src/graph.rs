@@ -58,7 +58,7 @@ impl Default for Graph {
                 .expect("the default chain is valid");
         }
         for (i, node) in graph.nodes.iter_mut().enumerate() {
-            node.position = [40.0 + 170.0 * i as f32, 40.0];
+            node.position = [20.0 + 250.0 * i as f32, 30.0];
         }
         graph
     }
@@ -95,6 +95,17 @@ impl Graph {
             return Err(GraphError::NoInput(id, kind.input_count()));
         }
         node.kind = kind;
+        Ok(())
+    }
+
+    /// Moves a node on the editor's canvas (this changes nothing in the image).
+    pub fn set_position(&mut self, id: NodeId, position: [f32; 2]) -> Result<(), GraphError> {
+        let node = self
+            .nodes
+            .iter_mut()
+            .find(|n| n.id == id)
+            .ok_or(GraphError::NoNode(id))?;
+        node.position = position;
         Ok(())
     }
 

@@ -1,0 +1,215 @@
+//! The editor with a simulated mouse: the events go through egui as a real mouse's would.
+
+use egui::{Context, Event, PointerButton, Pos2, RawInput, Rect, Vec2};
+use space3d_compositor::{BlendMode, Graph, NodeId, NodeKind};
+
+use super::*;
+use crate::composite_panel::CompositePanel;
+
+struct Rig {
+    ctx: Context,
+    panel: CompositePanel,
+}
+
+impl Rig {
+    fn new() -> Self {
+        let mut rig = Self {
+            ctx: Context::default(),
+            panel: CompositePanel::default(),
+        };
+        rig.frame(vec![]);
+        rig
+    }
+
+    fn frame(&mut self, events: Vec<Event>) {
+        let input = RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(900.0, 500.0))),
+            events,
+            ..RawInput::default()
+        };
+        let panel = &mut self.panel;
+        let mut out = self.ctx.run_ui(input, |ui| panel.show_graph(ui));
+        out.textures_delta.clear();
+    }
+
+    fn button(pos: Pos2, pressed: bool) -> Event {
+        Event::PointerButton {
+            pos,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        }
+    }
+
+    /// Where a node is on screen.
+    fn rect(&self, id: NodeId) -> Rect {
+        let node = self.panel.graph.node(id).unwrap();
+        Rect::from_min_size(
+            self.panel.canvas.origin + Vec2::from(node.position) + self.panel.canvas.pan,
+            node_size(&node.kind),
+        )
+    }
+
+    fn click(&mut self, at: Pos2) {
+        self.frame(vec![Event::PointerMoved(at)]);
+        self.frame(vec![Self::button(at, true)]);
+        self.frame(vec![Self::button(at, false)]);
+        self.frame(vec![]);
+    }
+
+    fn drag(&mut self, from: Pos2, to: Pos2) {
+        self.frame(vec![Event::PointerMoved(from)]);
+        self.frame(vec![Self::button(from, true)]);
+        self.frame(vec![Event::PointerMoved(from.lerp(to, 0.5))]);
+        self.frame(vec![Event::PointerMoved(to)]);
+        self.frame(vec![Self::button(to, false)]);
+        self.frame(vec![]);
+    }
+
+    fn ids(&self) -> Vec<NodeId> {
+        let graph = &self.panel.graph;
+        graph.order_for(graph.output().unwrap())
+    }
+}
+
+#[test]
+fn ports_sit_on_the_edges_and_a_drop_snaps_to_the_nearest_input() {
+    let mut graph = Graph::empty();
+    let mix = graph.add(NodeKind::Mix {
+        mode: BlendMode::Add,
+        factor: 0.5,
+    });
+    let rect = Rect::from_min_size(
+        Pos2::new(100.0, 50.0),
+        node_size(&graph.node(mix).unwrap().kind),
+    );
+    assert_eq!(input_port(rect, 0).x, rect.left());
+    assert_eq!(output_port(rect).x, rect.right());
+    assert!(input_port(rect, 1).y > input_port(rect, 0).y);
+    assert!(input_port(rect, 1).y < rect.bottom());
+    let rects = [(mix, rect)];
+    let near = input_port(rect, 1) + Vec2::new(-6.0, 3.0);
+    assert_eq!(input_at(&graph, &rects, near), Some((mix, 1)));
+    assert_eq!(input_at(&graph, &rects, rect.center()), None);
+    assert_eq!(input_at(&graph, &rects, output_port(rect)), None);
+}
+
+#[test]
+fn dragging_from_an_output_to_an_input_links_and_asks_for_a_new_image() {
+    let mut rig = Rig::new();
+    let ids = rig.ids();
+    let mix = rig.panel.graph.add(NodeKind::Mix {
+        mode: BlendMode::Add,
+        factor: 0.5,
+    });
+    rig.panel.graph.set_position(mix, [20.0, 150.0]).unwrap();
+    rig.frame(vec![]);
+    let (from, to) = (output_port(rig.rect(ids[0])), input_port(rig.rect(mix), 1));
+    rig.drag(from, to);
+    assert_eq!(rig.panel.graph.node(mix).unwrap().inputs[1], Some(ids[0]));
+    assert_eq!(rig.panel.revision, 1);
+    // A drop on nothing changes nothing.
+    rig.drag(from, Pos2::new(600.0, 450.0));
+    assert_eq!(rig.panel.revision, 1);
+    assert_eq!(rig.panel.canvas.link_from, None);
+}
+
+#[test]
+fn a_link_that_would_make_a_loop_is_refused_with_a_notice() {
+    let mut rig = Rig::new();
+    let ids = rig.ids(); // source, exposure, saturation, output
+    let before = rig.panel.graph.clone();
+    rig.drag(
+        output_port(rig.rect(ids[2])),
+        input_port(rig.rect(ids[1]), 0),
+    );
+    assert_eq!(rig.panel.graph, before);
+    assert_eq!(rig.panel.revision, 0);
+    assert_eq!(rig.panel.canvas.notice, Some(CompositeText::Cycle));
+}
+
+#[test]
+fn clicking_a_linked_input_unlinks_it() {
+    let mut rig = Rig::new();
+    let ids = rig.ids();
+    rig.click(input_port(rig.rect(ids[1]), 0));
+    assert_eq!(rig.panel.graph.node(ids[1]).unwrap().inputs[0], None);
+    assert_eq!(rig.panel.revision, 1);
+    // Clicking a free input does nothing.
+    rig.click(input_port(rig.rect(ids[1]), 0));
+    assert_eq!(rig.panel.revision, 1);
+}
+
+#[test]
+fn dragging_a_title_moves_the_node_without_asking_for_a_new_image() {
+    let mut rig = Rig::new();
+    let ids = rig.ids();
+    let rect = rig.rect(ids[1]);
+    let grab = rect.left_top() + Vec2::new(30.0, 10.0);
+    let before = rig.panel.graph.node(ids[1]).unwrap().position;
+    rig.drag(grab, grab + Vec2::new(40.0, 60.0));
+    let after = rig.panel.graph.node(ids[1]).unwrap().position;
+    assert!(
+        (after[0] - before[0] - 40.0).abs() < 8.0,
+        "{before:?} -> {after:?}"
+    );
+    assert!(
+        (after[1] - before[1] - 60.0).abs() < 8.0,
+        "{before:?} -> {after:?}"
+    );
+    assert_eq!(rig.panel.revision, 0);
+    assert_eq!(rig.panel.canvas.selected, Some(ids[1]));
+}
+
+#[test]
+fn the_cross_deletes_a_node_and_frees_what_it_fed_but_the_output_has_none() {
+    let mut rig = Rig::new();
+    let ids = rig.ids();
+    let rect = rig.rect(ids[1]);
+    rig.click(rect.right_top() + Vec2::new(-12.0, 11.0));
+    assert!(rig.panel.graph.node(ids[1]).is_none());
+    assert_eq!(rig.panel.graph.node(ids[2]).unwrap().inputs[0], None);
+    assert_eq!(rig.panel.revision, 1);
+    // The output node has no cross: the same spot on it deletes nothing.
+    let rect = rig.rect(ids[3]);
+    rig.click(rect.right_top() + Vec2::new(-12.0, 11.0));
+    assert!(rig.panel.graph.node(ids[3]).is_some());
+}
+
+#[test]
+fn dragging_the_background_pans_and_a_double_click_comes_back() {
+    let mut rig = Rig::new();
+    let start = rig.panel.canvas.origin + Vec2::new(300.0, 300.0);
+    rig.drag(start, start + Vec2::new(-50.0, -20.0));
+    let pan = rig.panel.canvas.pan;
+    assert!(
+        (pan.x + 50.0).abs() < 8.0 && (pan.y + 20.0).abs() < 8.0,
+        "{pan:?}"
+    );
+    assert_eq!(rig.panel.revision, 0);
+    rig.click(start);
+    rig.frame(vec![Rig::button(start, true)]);
+    rig.frame(vec![Rig::button(start, false)]);
+    assert_eq!(rig.panel.canvas.pan, Vec2::ZERO);
+}
+
+#[test]
+fn a_node_added_at_a_screen_point_lands_there_whatever_the_pan() {
+    let mut rig = Rig::new();
+    rig.panel.canvas.pan = Vec2::new(-30.0, 12.0);
+    let at = rig.panel.canvas.origin + Vec2::new(200.0, 250.0);
+    let CompositePanel { graph, canvas, .. } = &mut rig.panel;
+    canvas.add(graph, NodeKind::Exposure { stops: 1.0 }, at);
+    let id = canvas.selected.unwrap();
+    rig.frame(vec![]);
+    assert_eq!(rig.rect(id).min, at);
+}
+
+#[test]
+fn the_menu_offers_an_output_only_when_the_graph_has_none() {
+    let mut graph = Graph::default();
+    assert!(!addable(&graph).contains(&NodeKind::Output));
+    let output = graph.output().unwrap();
+    graph.remove(output).unwrap();
+    assert!(addable(&graph).contains(&NodeKind::Output));
+}

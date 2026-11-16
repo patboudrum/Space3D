@@ -78,7 +78,7 @@ pub fn default_layout(ws: Workspace) -> DockState<Panel> {
         Workspace::Composite => {
             let mut dock = DockState::new(vec![Panel::CompositePreview, Panel::RenderPreview]);
             let tree = dock.main_surface_mut();
-            tree.split_right(NodeIndex::root(), 0.68, vec![Panel::NodeGraph]);
+            tree.split_below(NodeIndex::root(), 0.55, vec![Panel::NodeGraph]);
             dock
         }
     }

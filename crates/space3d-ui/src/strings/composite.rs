@@ -14,6 +14,9 @@ pub enum CompositeText {
     Mode,
     Factor,
     SourceName,
+    Add,
+    Delete,
+    Cycle,
 }
 
 /// The text for `text`.
@@ -27,6 +30,9 @@ pub fn composite(text: CompositeText) -> String {
         CompositeText::Mode => "composite-mode",
         CompositeText::Factor => "composite-factor",
         CompositeText::SourceName => "composite-source-name",
+        CompositeText::Add => "composite-add",
+        CompositeText::Delete => "composite-delete",
+        CompositeText::Cycle => "composite-cycle",
     })
 }
 
