@@ -1,6 +1,7 @@
 // Progressive path tracer: one sample per pixel of one tile per dispatch, added to an
 // accumulation buffer of three `vec4` per pixel: (sum of radiance, number of samples), then the
-// sums of the first hit's albedo and of its shading normal (the denoiser's guides).
+// sums of the first hit's albedo and of its shading normal (the denoiser's guides). The unused
+// `w` of the albedo holds the sum of the squared luminance of the samples (their variance).
 //
 // Conventions follow the viewport so both renderers agree: a light's colour is a Lambert
 // radiance (no 1/pi), so the irradiance it brings is `PI * radiance`; the sky's radiance is what
@@ -633,6 +634,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     }
     let i = (py * width + px) * 3u;
     accum[i] = accum[i] + vec4<f32>(c, 1.0);
-    accum[i + 1u] = accum[i + 1u] + vec4<f32>(feat_albedo, 0.0);
+    let luma = dot(c, vec3<f32>(0.2126, 0.7152, 0.0722));
+    accum[i + 1u] = accum[i + 1u] + vec4<f32>(feat_albedo, luma * luma);
     accum[i + 2u] = accum[i + 2u] + vec4<f32>(feat_normal, 0.0);
 }

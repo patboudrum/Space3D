@@ -23,6 +23,7 @@ fn image() -> (Vec<[f32; 4]>, Vec<[f32; 4]>, Features) {
     let mut features = Features {
         albedo: vec![],
         normal: vec![],
+        variance: None,
     };
     for y in 0..H {
         for x in 0..W {

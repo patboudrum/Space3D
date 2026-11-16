@@ -15,6 +15,7 @@ fn a_failing_device_hands_over_to_the_next() {
     let features = Features {
         albedo: vec![[0.5; 3]; n],
         normal: vec![[0.0, 1.0, 0.0]; n],
+        variance: None,
     };
     let color = vec![[0.4, 0.4, 0.4, 1.0]; n];
     let input = DenoiseInput {

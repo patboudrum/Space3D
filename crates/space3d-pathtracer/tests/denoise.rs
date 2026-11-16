@@ -48,6 +48,7 @@ fn synthetic(sigma: f32, lights: [f32; 2]) -> (Vec<[f32; 4]>, Vec<[f32; 4]>, Fea
     let mut features = Features {
         albedo: vec![],
         normal: vec![],
+        variance: None,
     };
     for _y in 0..H {
         for x in 0..W {
@@ -99,6 +100,7 @@ fn atrous_cuts_the_error_and_the_guides_keep_the_edge() {
     let flat = Features {
         albedo: vec![[0.5; 3]; features.albedo.len()],
         normal: vec![[0.0, 1.0, 0.0]; features.normal.len()],
+        variance: None,
     };
     let blind = rmse(&atrous(&noisy, &flat), &clean, W, seam);
     eprintln!("seam: guided {guided:.4}, without guides {blind:.4}");
@@ -131,10 +133,12 @@ fn the_normal_guide_keeps_a_subtle_edge() {
     let guided = Features {
         albedo: vec![[0.5; 3]; n],
         normal,
+        variance: None,
     };
     let blind = Features {
         albedo: vec![[0.5; 3]; n],
         normal: flat,
+        variance: None,
     };
     let seam = (W / 2 - 3, 8, W / 2 + 3, H - 8);
     let g = rmse(&atrous(&noisy, &guided), &clean, W, seam);
@@ -151,6 +155,7 @@ fn atrous_keeps_a_texture_only_through_the_albedo() {
     let mut features = Features {
         albedo: vec![],
         normal: vec![],
+        variance: None,
     };
     for y in 0..H {
         for x in 0..W {
@@ -168,6 +173,7 @@ fn atrous_keeps_a_texture_only_through_the_albedo() {
     let plain = Features {
         albedo: vec![[0.5; 3]; features.albedo.len()],
         normal: features.normal.clone(),
+        variance: None,
     };
     let blind = atrous(&noisy, &plain);
     let all = (0, 0, W, H);

@@ -187,6 +187,7 @@ fn guides_that_follow_the_mirror_help_the_denoiser() {
     let mut old = Features {
         albedo: features.albedo.clone(),
         normal: features.normal.clone(),
+        variance: features.variance.clone(),
     };
     for y in horizon + 1..H {
         for x in 0..W {

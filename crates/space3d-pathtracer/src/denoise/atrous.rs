@@ -4,7 +4,8 @@
 //! texture (checkers, panel lines, windows) is put back untouched afterwards. Each of the
 //! passes blurs with a 5 x 5 kernel whose taps are `2^pass` pixels apart; a tap counts less
 //! when its normal or albedo differs, or when its lighting differs by more than the local noise
-//! (a variance estimate that the passes smooth along with the colour).
+//! (the variance of each pixel's own samples when the tracer recorded it, else an estimate from
+//! the 3 x 3 neighbours; the passes smooth it along with the colour).
 
 use super::DenoiseInput;
 
@@ -19,6 +20,10 @@ pub struct ATrousParams {
     pub sigma_normal: f32,
     /// Same for the albedo.
     pub sigma_albedo: f32,
+    /// Take the noise level from the variance of each pixel's own samples when the guides carry
+    /// it ([`crate::Features::variance`]); otherwise, or when false, estimate it from the 3 x 3
+    /// neighbours.
+    pub sample_variance: bool,
 }
 
 impl Default for ATrousParams {
@@ -28,6 +33,7 @@ impl Default for ATrousParams {
             sigma_color: 2.0,
             sigma_normal: 0.25,
             sigma_albedo: 0.15,
+            sample_variance: true,
         }
     }
 }
@@ -82,6 +88,27 @@ fn local_variance(light: &[[f32; 3]], w: usize, h: usize) -> Vec<f32> {
     out
 }
 
+/// Mean of a scalar field over the `(2 * radius + 1)` square around each pixel.
+fn box_mean(field: &[f32], w: usize, h: usize, radius: usize) -> Vec<f32> {
+    let mut out = vec![0.0f32; w * h];
+    par_rows(&mut out, w, |y0, rows| {
+        for (j, row) in rows.chunks_mut(w).enumerate() {
+            let y = y0 + j;
+            for (x, v) in row.iter_mut().enumerate() {
+                let (mut s, mut n) = (0.0f32, 0.0f32);
+                for yy in y.saturating_sub(radius)..(y + radius + 1).min(h) {
+                    for xx in x.saturating_sub(radius)..(x + radius + 1).min(w) {
+                        s += field[yy * w + xx];
+                        n += 1.0;
+                    }
+                }
+                *v = s / n;
+            }
+        }
+    });
+    out
+}
+
 /// One pass: the new lighting and the new variance.
 fn pass(
     light: &[[f32; 3]],
@@ -93,22 +120,7 @@ fn pass(
     let (w, h) = (input.size[0] as usize, input.size[1] as usize);
     let (albedo, normal) = (&input.features.albedo, &input.features.normal);
     // The variance a tap is judged against is itself smoothed (3 x 3) to be less noisy.
-    let mut smooth = vec![0.0f32; w * h];
-    par_rows(&mut smooth, w, |y0, rows| {
-        for (j, row) in rows.chunks_mut(w).enumerate() {
-            let y = y0 + j;
-            for (x, v) in row.iter_mut().enumerate() {
-                let (mut s, mut n) = (0.0f32, 0.0f32);
-                for yy in y.saturating_sub(1)..(y + 2).min(h) {
-                    for xx in x.saturating_sub(1)..(x + 2).min(w) {
-                        s += var[yy * w + xx];
-                        n += 1.0;
-                    }
-                }
-                *v = s / n;
-            }
-        }
-    });
+    let smooth = box_mean(var, w, h, 1);
     let inv_n = 1.0 / (p.sigma_normal * p.sigma_normal);
     let inv_a = 1.0 / (p.sigma_albedo * p.sigma_albedo);
     let mut out = vec![([0.0f32; 3], 0.0f32); w * h];
@@ -164,7 +176,22 @@ pub(crate) fn filter(input: &DenoiseInput, p: &ATrousParams) -> Vec<[f32; 4]> {
             [clean(c[0]) / a[0], clean(c[1]) / a[1], clean(c[2]) / a[2]]
         })
         .collect();
-    let mut var = local_variance(&light, w, h);
+    let mut var = match (&input.features.variance, p.sample_variance) {
+        // The lighting is the radiance divided by the albedo: so is its noise (the variance
+        // goes by the square).
+        // With only a few samples each pixel's own estimate is itself noisy (and often zero when
+        // the samples happen to agree), so it is smoothed once before the passes start.
+        (Some(v), true) => {
+            let demodulated: Vec<f32> = (0..w * h)
+                .map(|i| {
+                    let a = luma(base(i));
+                    clean(v[i]) / (a * a)
+                })
+                .collect();
+            box_mean(&demodulated, w, h, 1)
+        }
+        _ => local_variance(&light, w, h),
+    };
     for k in 0..p.passes {
         (light, var) = pass(&light, &var, input, 1 << k, p);
     }

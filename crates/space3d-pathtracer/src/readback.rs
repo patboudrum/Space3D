@@ -1,7 +1,8 @@
 //! Reading the accumulation buffer back: the image and the denoiser's guides.
 //!
 //! Each pixel holds three `vec4` (48 bytes): the radiance sum and sample count, the sum of the
-//! first hit's albedo, the sum of its shading normal. Dividing by the count gives the means.
+//! first hit's albedo (and, in its spare slot, the sum of the samples' squared luminance), the
+//! sum of its shading normal. Dividing by the count gives the means.
 
 use wgpu::{BufferUsages, MapMode};
 
@@ -20,6 +21,11 @@ pub struct Features {
     /// Mean shading normal of the first hit in world space (zero where there is no surface; it
     /// is shorter than 1 on silhouettes, where the samples disagree).
     pub normal: Vec<[f32; 3]>,
+    /// Variance of the *mean* luminance of each pixel, estimated from its own samples
+    /// (`(E[x²] - E[x]²) / (n - 1)`); `None` when it is unknown (fewer than two samples, or an
+    /// image that did not come from the tracer). The built-in filter then estimates it from the
+    /// neighbours, which counts every edge and gradient as noise.
+    pub variance: Option<Vec<f32>>,
 }
 
 impl Render {
@@ -82,11 +88,24 @@ impl Render {
         let mut features = Features {
             albedo: Vec::with_capacity(raw.len() / 12),
             normal: Vec::with_capacity(raw.len() / 12),
+            variance: None,
         };
+        let mut variance = Vec::with_capacity(raw.len() / 12);
         for p in raw.as_chunks::<12>().0.iter() {
             let n = p[3].max(1.0);
             features.albedo.push([p[4] / n, p[5] / n, p[6] / n]);
             features.normal.push([p[8] / n, p[9] / n, p[10] / n]);
+            // Luminance of the mean, then the unbiased variance of that mean.
+            let mean = 0.2126 * p[0] + 0.7152 * p[1] + 0.0722 * p[2];
+            let mean = mean / n;
+            variance.push(if n > 1.0 {
+                ((p[7] / n - mean * mean) / (n - 1.0)).max(0.0)
+            } else {
+                0.0
+            });
+        }
+        if self.samples_done() > 1 {
+            features.variance = Some(variance);
         }
         Ok(features)
     }

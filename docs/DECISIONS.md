@@ -1944,3 +1944,23 @@ Les guides (albedo, normale) sont ceux du premier impact de la caméra. Sur un m
 - **Vérifié (Linux, `llvmpipe`, OIDN 2.4 CPU)** : `tests/denoise_mirror.rs` (3 tests) : sol miroir sous une boule rouge → albedo 0,77 (rouge × 0,9 du miroir), normale de la boule renversée ; ciel reflété = couleur du ciel sans normale ; boule directe et sol mat inchangés ; sol verni = guides de la base ; débruitage OIDN à 4 échantillons d'un damier reflété : erreur 0,0118 contre 0,0140 avec l'ancien guide plat (0,0149 contre 0,0186 à 2 échantillons ; 0,0092 contre 0,0116 à 8). **Mutations** attrapées : suivi jamais ouvert, teinte retirée, critère « miroir » relâché.
 - **Non vérifié** : GPU réel ; Windows/CI ; un vrai décor (vaisseau métallique poli, ville) ; le gain avec l'à-trous (ses guides ne sont pas préfiltrés : le bruit d'antialiasing des guides masque l'effet, mesuré à l'avantage de l'ancien guide) ; verre / réfraction (pas géré par le traceur).
 - **Limites** : miroirs rugueux (rugosité > 0,28) non suivis ; un miroir qui renvoie un autre miroir est suivi jusqu'à la première surface non spéculaire, mais la teinte est un produit approché (sans Fresnel de chaque angle fin) ; un chemin qui tire le lobe diffus d'un miroir (≤ 10 % de son albedo) garde les guides du miroir.
+
+
+## ADR-0096 — Variance propre à chaque pixel pour l'à-trous (suite de P7.4, complète ADR-0053)
+- **Date** : 2026-11-15
+- **Statut** : Accepté (aucune dépendance ajoutée ; format de projet inchangé)
+
+### Contexte
+L'à-trous juge un voisin d'après le bruit local, estimé sur 3 × 3 pixels voisins (ADR-0053). Cette estimation compte tout écart entre voisins comme du bruit : un bord d'ombre ou un dégradé paraissent « très bruités », le filtre y tolère de grands écarts et mélange les deux côtés. Or le traceur connaît le vrai bruit : les échantillons de chaque pixel.
+
+### Décision
+- **Enregistré par le tracé** : l'emplacement `w` libre de l'albedo accumulé (`accum[i + 1].w`) somme le carré de la luminance de chaque échantillon (`shaders/pathtrace.wgsl`) ; aucun tampon ni octet de plus (48 octets par pixel, comme avant).
+- **`Features::variance: Option<Vec<f32>>`** (`readback.rs`) : variance de la **moyenne** de la luminance, `(E[x²] − E[x]²) / (n − 1)` (non biaisée). `None` avec moins de deux échantillons, ou pour une image qui ne vient pas du tracé ; `DenoiseInput::check` exige la même taille que l'image. OIDN l'ignore.
+- **À-trous** (`ATrousParams::sample_variance`, vrai par défaut) : si la variance est là, elle remplace l'estimation 3 × 3 au départ des passes. Elle est ramenée à l'éclairage (divisée par le carré de la luminance de l'albedo, comme la radiance) puis **lissée une fois en 3 × 3** (à 4 échantillons l'estimation d'un pixel est elle-même très bruitée, et nulle quand les échantillons s'accordent) ; les passes la propagent comme avant. Sans variance, ou à faux : l'ancien chemin, inchangé.
+- **« Temporelle »** : sans objet pour une image fixe ; dans un rendu progressif (P7.7) les échantillons qui s'ajoutent jouent ce rôle (la somme des carrés suit l'accumulation).
+
+### Conséquences
+- **Vérifié (`tests/denoise_variance.rs`, 5 tests `llvmpipe`)** : sur 12 rendus à 8 échantillons de graines différentes, la variance enregistrée vaut 0,96–0,98 × l'écart réel entre rendus (sol éclairé, boule au soleil) ; ciel = 0 ; 1 échantillon = `None`. Marche d'éclairage (0,2) sous bruit connu : erreur au bord 0,0067 avec l'estimation 3 × 3 → **0,0020** avec la variance enregistrée ; loin du bord le bruit est toujours réduit (× 0,3). Taille incohérente = erreur. Sans variance = ancien chemin bit à bit. **Mutations** attrapées : `/ n` au lieu de `/ (n − 1)`, variance ignorée par le filtre.
+- **Gain modeste sur un vrai rendu à 4 échantillons** (soleil de 3 de large, 96 × 64, contre 512 échantillons) : erreur 0,0345 (bruité) → 0,0325 (estimation voisine) → 0,0318 (variance enregistrée) ; mieux sur la boule (0,0460 → 0,0430), un peu moins bien sur le sol en pénombre (0,0249 → 0,0277) où l'estimation voisine, trop prudente, lisse plus. Essayés sans gain : lissage 5 × 5 / 7 × 7, mélange 25 / 50 % avec l'estimation voisine (0,0316–0,0318).
+- **Non vérifié** : GPU réel ; Windows/CI ; décor réel complexe ; effet sur OIDN (qui n'a pas d'entrée de variance).
+- **Limites** : la variance est celle de la luminance (un bruit de couleur pur n'y est pas) ; une luciole fait exploser la variance de son pixel (le filtre y lisse fort, voulu) ; à 2–3 échantillons l'estimation reste très imprécise.

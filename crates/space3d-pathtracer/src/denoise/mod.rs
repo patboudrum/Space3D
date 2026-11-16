@@ -77,7 +77,8 @@ impl DenoiseInput<'_> {
             self.features.albedo.len(),
             self.features.normal.len(),
         ];
-        match lens.into_iter().find(|&l| l != n) {
+        let variance = self.features.variance.as_ref().map(Vec::len);
+        match lens.into_iter().chain(variance).find(|&l| l != n) {
             Some(bad) => Err(DenoiseError::Size(self.size[0], self.size[1], bad)),
             None => Ok(n),
         }
