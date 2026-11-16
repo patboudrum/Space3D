@@ -37,6 +37,27 @@ pub enum Backend {
     ATrous,
 }
 
+/// Which OIDN device runs the filter.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum DevicePolicy {
+    /// The first GPU OIDN can drive, else the CPU; a GPU that fails hands over to the CPU.
+    #[default]
+    Auto,
+    /// The CPU only.
+    Cpu,
+    /// A GPU only: an error (then the built-in filter) when there is none or it fails.
+    Gpu,
+}
+
+/// A device OIDN can run on.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeviceInfo {
+    /// The name the driver gives it (`"CPU"` for the processor).
+    pub name: String,
+    /// True for a graphics card, false for the processor.
+    pub gpu: bool,
+}
+
 /// The noisy image and its guides.
 #[derive(Debug, Clone, Copy)]
 pub struct DenoiseInput<'a> {
@@ -70,12 +91,16 @@ pub struct Denoised {
     pub pixels: Vec<[f32; 4]>,
     /// The filter that ran (the fallback when OIDN failed).
     pub backend: Backend,
+    /// The OIDN device that ran it; `None` for the built-in filter.
+    pub device: Option<DeviceInfo>,
 }
 
 /// A denoiser: create once, then [`Self::run`] on as many images as needed.
 #[derive(Clone)]
 pub struct Denoiser {
     oidn: Option<Arc<oidn::Oidn>>,
+    /// Which OIDN device to use (ignored by the built-in filter).
+    pub device: DevicePolicy,
     /// Settings of the built-in filter (also used as the fallback).
     pub atrous: ATrousParams,
 }
@@ -86,6 +111,7 @@ impl Denoiser {
         match oidn::Oidn::load() {
             Ok(o) => Self {
                 oidn: Some(Arc::new(o)),
+                device: DevicePolicy::default(),
                 atrous: ATrousParams::default(),
             },
             Err(e) => {
@@ -99,6 +125,7 @@ impl Denoiser {
     pub fn atrous() -> Self {
         Self {
             oidn: None,
+            device: DevicePolicy::default(),
             atrous: ATrousParams::default(),
         }
     }
@@ -107,8 +134,20 @@ impl Denoiser {
     pub fn oidn() -> Result<Self, DenoiseError> {
         Ok(Self {
             oidn: Some(Arc::new(oidn::Oidn::load()?)),
+            device: DevicePolicy::default(),
             atrous: ATrousParams::default(),
         })
+    }
+
+    /// The same denoiser on another OIDN device policy.
+    pub fn with_device(mut self, device: DevicePolicy) -> Self {
+        self.device = device;
+        self
+    }
+
+    /// The devices OIDN offers (empty without OIDN), for a choice in the interface.
+    pub fn devices(&self) -> Vec<DeviceInfo> {
+        self.oidn.as_ref().map(|o| o.devices()).unwrap_or_default()
     }
 
     /// The backend [`Self::run`] tries first.
@@ -125,11 +164,12 @@ impl Denoiser {
     pub fn run(&self, input: &DenoiseInput) -> Result<Denoised, DenoiseError> {
         input.check()?;
         if let Some(o) = &self.oidn {
-            match o.run(input) {
-                Ok(pixels) => {
+            match o.run(input, self.device) {
+                Ok((pixels, device)) => {
                     return Ok(Denoised {
                         pixels,
                         backend: Backend::Oidn,
+                        device: Some(device),
                     });
                 }
                 Err(e) => tracing::warn!("{e}; falling back to the built-in filter"),
@@ -138,6 +178,7 @@ impl Denoiser {
         Ok(Denoised {
             pixels: atrous::filter(input, &self.atrous),
             backend: Backend::ATrous,
+            device: None,
         })
     }
 }

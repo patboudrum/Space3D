@@ -1891,3 +1891,22 @@ Les cartes d'ombre des deux premières lampes (cube de six faces, cascades d'un 
 - **Vérifié (Linux, `llvmpipe`)** : `render/tests/lamp_surface_shadows.rs` (7 tests) : une dalle ombre le sol sous une lampe ponctuelle, surfacique et un soleil (ombre < moitié de la lumière, hors ombre inchangé, ombres éteintes = sol éclairé) ; occulteur **hors champ** ; la 3ᵉ lampe n'est pas coupée ; un sol nu ne change pas d'un pixel de plus de 6 niveaux avec les ombres (5 lampes, rasantes comprises : pas d'acné) ; force des ombres. **Mutations** attrapées : aucune ombre (5 tests), biais retirés (4 tests) ; non attrapée : la borne `LS_SHADOWED` (sans effet de comportement : le bloc ne contient que deux emplacements, la borne protège la lecture).
 - **Non vérifié** : Windows/CI ; GPU réel (RADV) ; coût (≤ 12 passes de profondeur par image dès qu'une lampe existe avec les ombres, 50 Mo de cartes à 1024 ; non chronométré) ; application non pilotée ; fuite de lumière près des coins (biais de normale sur des arêtes vives).
 - **Limites** : pas de pénombre proportionnelle à la taille de la lampe (filtre fixe) ; la lampe est un point pour son ombre ; au-delà des deux premières lampes, aucune ombre ; la lumière d'une lampe sans carte traverse tout.
+
+## ADR-0093 — Dispositif d'OIDN : GPU si possible, relais vers le CPU (suite de P7.4, complète ADR-0053)
+- **Date** : 2026-11-15
+- **Statut** : Accepté (aucune dépendance ajoutée ; OIDN reste chargé à l'exécution)
+
+### Contexte
+ADR-0053 n'ouvrait qu'un dispositif CPU, avec les pointeurs de l'hôte partagés directement. Un dispositif GPU (SYCL, CUDA, HIP, Metal) n'accepte pas cette mémoire : il faut des tampons OIDN. Une bibliothèque peut aussi lister un GPU dont l'exécution manque (pilote, mémoire) : le rendu ne doit pas échouer pour autant.
+
+### Décision
+- **Tampons pour tous les dispositifs** : `oidnNewBuffer` / `oidnWriteBuffer` / `oidnSetFilterImage` / `oidnReadBuffer` remplacent `oidnSetSharedFilterImage` ; un seul chemin pour le CPU et le GPU (une copie de plus sur le CPU, négligeable devant le filtre).
+- **Énumération** : `oidnGetNumPhysicalDevices` + `oidnGetPhysicalDeviceInt("type")` / `String("name")` (OIDN ≥ 2.2, symboles **optionnels** : une bibliothèque plus ancienne n'offre que le CPU) ; un GPU est tout type autre que le CPU. `Denoiser::devices() -> Vec<DeviceInfo>` pour l'interface (P7.7).
+- **Politique** `DevicePolicy` (`Denoiser::with_device`, champ `device`) : `Auto` (défaut : les GPU dans l'ordre d'OIDN, puis le CPU), `Cpu`, `Gpu` (erreur s'il n'y en a pas ; `Denoiser::run` se rabat alors sur l'à-trous). Un dispositif qui échoue (création, validation du filtre, exécution, mémoire) est **journalisé** (`tracing::warn!`) et le suivant est essayé : `Auto` finit toujours sur le CPU avant l'à-trous.
+- **Rapport** : `Denoised::device: Option<DeviceInfo>` (nom du pilote ; `None` pour l'à-trous). Une création qui renvoie un pointeur nul lit l'erreur globale d'OIDN (`oidnGetDeviceError(NULL)`).
+- `denoise/oidn.rs` devient `denoise/oidn/{mod,tests}.rs` (400 lignes).
+
+### Conséquences
+- **Vérifié (Linux, OIDN 2.4 système, CPU)** : `tests/denoise_device.rs` (5 tests : CPU nommé et bruit ÷ 4,7 ; déterminisme ; liste sans doublon ; `Gpu` sans GPU = à-trous ; `Auto` finit sur OIDN) ; test unitaire : un dispositif inexistant (id 999) passe la main au CPU, seul c'est une erreur. **Mutations** attrapées : `Auto` sans le CPU, `run_plan` qui s'arrête au premier échec.
+- **Non vérifié** : **aucune exécution sur un vrai GPU** (la bibliothèque système 2.4 n'a que le dispositif CPU ; celle de Blender 2.5, avec HIP / CUDA / SYCL, ne se charge pas hors de son Flatpak) : l'énumération des GPU, `oidnNewDeviceByID` sur un GPU, le transfert par tampons de périphérique et les images volumineuses sur GPU (mémoire) ne sont donc pas éprouvés ; Windows/CI.
+- **Limites** : pas de choix d'un GPU précis quand il y en a plusieurs (le premier qui marche) ; pas de réglage de mémoire maximale (`maxMemoryMB`) ; un GPU plus lent que le CPU sur une petite image est tout de même préféré (pas de mesure).
