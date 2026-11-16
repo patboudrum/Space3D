@@ -20,6 +20,7 @@ use crate::path_build::Building;
 use crate::path_passes::PassState;
 
 mod launch;
+mod source;
 mod wire;
 
 pub use wire::wire;
@@ -93,6 +94,10 @@ struct Job {
     raw: Option<Picture>,
     raws: u64,
     shown: Option<Shown>,
+    /// The picture of the render itself (never a pass), for the compositor.
+    image: Shown,
+    /// Which render of the session this is.
+    serial: u64,
 }
 
 /// The path-traced render of the application: at most one at a time.
@@ -110,6 +115,8 @@ pub struct PathRender {
     building: Option<Building>,
     texture: Option<TextureHandle>,
     status: RenderStatus,
+    /// Renders started so far.
+    renders: u64,
 }
 
 impl PathRender {
@@ -126,6 +133,7 @@ impl PathRender {
             building: None,
             texture: None,
             status: RenderStatus::default(),
+            renders: 0,
         }
     }
 
@@ -272,6 +280,7 @@ impl PathRender {
             view if job.passes.ready() && view != RenderView::Image => Shown::Pass(view),
             _ => Self::choose(job, settings),
         };
+        job.image = Self::choose(job, settings);
         let pending = job.denoiser.as_ref().is_some_and(|d| d.busy()) || job.passes.busy();
         let mut upload = None;
         if job.shown != Some(want) {

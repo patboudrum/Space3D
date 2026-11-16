@@ -9,6 +9,7 @@ use space3d_i18n::{t, t_args};
 use crate::workspace::{Panel, Workspace};
 
 mod ao;
+mod composite;
 mod fog;
 mod generators;
 mod greebles;
@@ -23,6 +24,7 @@ mod star;
 mod volume;
 mod world;
 pub use ao::{AoText, ao};
+pub use composite::{CompositeText, blend_mode, composite, composite_node};
 pub use fog::{FogText, fog};
 pub use generators::{
     GenText, generator_name, generator_text, option_label, param_label, preset_label,
@@ -73,6 +75,7 @@ pub fn panel_title(panel: Panel) -> String {
         Panel::RenderSettings => "panel-render-settings",
         Panel::RenderPreview => "panel-render-preview",
         Panel::NodeGraph => "panel-node-graph",
+        Panel::CompositePreview => "panel-composite-preview",
         Panel::Log => "panel-log",
     })
 }
@@ -87,6 +90,7 @@ pub fn panel_hint(panel: Panel) -> String {
         Panel::RenderSettings => "hint-render-settings",
         Panel::RenderPreview => "hint-render-preview",
         Panel::NodeGraph => "hint-node-graph",
+        Panel::CompositePreview => "hint-composite-preview",
         Panel::Log => "hint-log-none",
     })
 }

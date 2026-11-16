@@ -20,7 +20,7 @@ hint-outliner = Hiérarchie de la scène.
 hint-library = Presets et bibliothèques : arrivent en Step 3.
 hint-render-settings = Réglages du rendu path-tracé.
 hint-render-preview = Aucun rendu : lancez-le depuis les réglages.
-hint-node-graph = Compositeur par nœuds : arrive en Step 8.
+hint-node-graph = Graphe de compositing : paramètres des nœuds.
 hint-log = Le journal est écrit dans : { $path }
 hint-log-none = Aucun fichier de journal (dossier inaccessible) : les messages vont sur la sortie d'erreur.
 
@@ -724,3 +724,24 @@ render-limit-fog = Non dessiné par le processeur : brouillard.
 render-limit-volumes = Non dessiné par le processeur : volumes.
 render-limit-nebula = Non dessinée par le processeur : la nébuleuse (le ciel reste uni).
 render-limit-layers = Simplifié par le processeur : vernis, coque, damier et motifs d'émission.
+
+# Compositeur (P8.1)
+panel-composite-preview = Aperçu du compositing
+hint-composite-preview = Image composée, en direct.
+composite-empty = Rien à composer : lancez d'abord un rendu (espace Rendu).
+composite-reset = Rétablir le graphe
+composite-reset-hint = Remplace le graphe par le graphe de départ (image → exposition → saturation → sortie).
+composite-stops = Diaphragmes
+composite-amount = Saturation
+composite-mode = Mode
+composite-factor = Force
+composite-source-name = Nom
+composite-node-source = Image
+composite-node-exposure = Exposition
+composite-node-saturation = Saturation
+composite-node-mix = Mélange
+composite-node-output = Sortie
+composite-blend-mix = Fondu
+composite-blend-add = Addition
+composite-blend-multiply = Multiplication
+composite-blend-screen = Écran

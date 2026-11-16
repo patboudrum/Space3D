@@ -43,6 +43,8 @@ pub enum Panel {
     RenderPreview,
     /// Compositor node graph.
     NodeGraph,
+    /// The composited picture, live.
+    CompositePreview,
     /// Application log.
     Log,
 }
@@ -74,10 +76,9 @@ pub fn default_layout(ws: Workspace) -> DockState<Panel> {
             dock
         }
         Workspace::Composite => {
-            let mut dock = DockState::new(vec![Panel::RenderPreview]);
+            let mut dock = DockState::new(vec![Panel::CompositePreview, Panel::RenderPreview]);
             let tree = dock.main_surface_mut();
-            let [main, _right] = tree.split_right(NodeIndex::root(), 0.78, vec![Panel::Properties]);
-            tree.split_below(main, 0.55, vec![Panel::NodeGraph]);
+            tree.split_right(NodeIndex::root(), 0.68, vec![Panel::NodeGraph]);
             dock
         }
     }

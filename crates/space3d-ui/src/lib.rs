@@ -2,6 +2,7 @@
 //!
 //! This crate is the only one (besides the app wiring) that knows about egui widgets.
 
+mod composite_panel;
 mod layout;
 mod outliner;
 mod properties;

@@ -20,7 +20,7 @@ hint-outliner = Scene hierarchy.
 hint-library = Presets and libraries: coming in Step 3.
 hint-render-settings = Path-traced render settings.
 hint-render-preview = No render yet: start it from the settings.
-hint-node-graph = Node-based compositor: coming in Step 8.
+hint-node-graph = Compositing graph: parameters of the nodes.
 hint-log = The log is written to: { $path }
 hint-log-none = No log file (folder not accessible): messages go to standard error.
 
@@ -724,3 +724,24 @@ render-limit-fog = Not drawn by the processor: fog.
 render-limit-volumes = Not drawn by the processor: volumes.
 render-limit-nebula = Not drawn by the processor: the nebula (the sky stays a flat colour).
 render-limit-layers = Simplified by the processor: clear coat, hull, checker and emission patterns.
+
+# Compositor (P8.1)
+panel-composite-preview = Compositing preview
+hint-composite-preview = The composited picture, live.
+composite-empty = Nothing to composite: start a render first (Render workspace).
+composite-reset = Reset graph
+composite-reset-hint = Replaces the graph with the starting one (image → exposure → saturation → output).
+composite-stops = Stops
+composite-amount = Saturation
+composite-mode = Mode
+composite-factor = Strength
+composite-source-name = Name
+composite-node-source = Image
+composite-node-exposure = Exposure
+composite-node-saturation = Saturation
+composite-node-mix = Mix
+composite-node-output = Output
+composite-blend-mix = Crossfade
+composite-blend-add = Add
+composite-blend-multiply = Multiply
+composite-blend-screen = Screen

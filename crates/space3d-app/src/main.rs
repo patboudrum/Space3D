@@ -4,6 +4,7 @@ mod app;
 mod asteroids;
 mod autosave;
 mod city;
+mod composite;
 mod fsutil;
 mod gpu;
 mod image_export;

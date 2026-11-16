@@ -19,7 +19,7 @@ use winit::{
 };
 
 use crate::{
-    autosave::Autosave, gpu, image_export, layout_store, path_render, project_file,
+    autosave::Autosave, composite, gpu, image_export, layout_store, path_render, project_file,
     screenshot::Screenshot, settings_store, viewport::ViewportBridge,
 };
 
@@ -32,6 +32,7 @@ struct Running {
     viewport: ViewportBridge,
     /// The path-traced render of the Render workspace.
     path: path_render::PathRender,
+    composite: composite::Composite,
     /// JSON of the layouts last written to disk (skip redundant saves).
     saved_layouts: String,
     /// JSON of the settings last written to disk.
@@ -72,6 +73,8 @@ pub struct App {
     /// Dev hook `SPACE3D_DEV_RENDER`: open the Render workspace, start a render, and take the
     /// screenshot (`SPACE3D_SCREENSHOT`) once it is over.
     dev_render: bool,
+    /// Dev hook `SPACE3D_DEV_COMPOSITE` (see [`composite::DevHook`]).
+    dev_composite: composite::DevHook,
     /// What the dev render's preview shows (`SPACE3D_DEV_RENDER=depth|normal|emission|id|ao`).
     dev_view: space3d_ui::RenderView,
     /// Frames the dev render has counted (it does not count while a city is being built).
@@ -111,6 +114,7 @@ impl App {
             autosave: Autosave::new(),
             dev_export: image_export::DevExport::from_env(),
             dev_render: std::env::var_os("SPACE3D_DEV_RENDER").is_some(),
+            dev_composite: composite::DevHook::from_env(),
             dev_view: dev_view(std::env::var("SPACE3D_DEV_RENDER").ok().as_deref()),
             dev_frames: 0,
             log_path,
@@ -160,6 +164,7 @@ impl App {
                 &render_state.queue,
                 GpuCapabilities::detect(&render_state.adapter).supports_gpu_path_tracing(),
             ),
+            composite: composite::Composite::new(&render_state.device, &render_state.queue),
             viewport: ViewportBridge::new(render_state),
             saved_layouts,
             saved_settings,
@@ -227,9 +232,16 @@ impl App {
                 _ => {}
             }
         }
+        if self.dev_render {
+            self.dev_composite
+                .step(shell, &run.path, self.dev_frames, self.frames);
+        }
         if path_render::wire(shell, &mut run.path, &run.viewport.view(), &self.ctx) {
             // The render goes on in its own thread, or its picture just changed: look again soon.
             self.ctx.request_repaint_after(Duration::from_millis(33));
+        }
+        if run.composite.wire(shell, &run.path, &self.ctx) {
+            self.ctx.request_repaint(); // the texture changed after this frame was laid out
         }
         // Render the 3D view before egui paints, so this frame already shows the fresh image.
         if let Some(frame) = shell.take_viewport_frame() {
@@ -279,8 +291,12 @@ impl App {
             &mut textures_delta,
             self.screenshot.as_mut().map_or_else(Vec::new, |s| {
                 // A dev render is photographed when it is over, not before.
+                let composite_pending = self.dev_composite.pending(self.frames);
                 if self.dev_render
-                    && (self.frames < 8 || run.path.status().running || run.path.passes_busy())
+                    && (self.frames < 8
+                        || run.path.status().running
+                        || run.path.passes_busy()
+                        || composite_pending)
                 {
                     Vec::new()
                 } else {

@@ -1,0 +1,170 @@
+//! The graph as data: edits, ordering, and the file format.
+
+use space3d_compositor::{BlendMode, Graph, GraphError, NodeId, NodeKind};
+
+fn source(graph: &mut Graph, name: &str) -> NodeId {
+    graph.add(NodeKind::Source { name: name.into() })
+}
+
+#[test]
+fn the_default_graph_is_a_chain_ending_in_the_output() {
+    let graph = Graph::default();
+    let output = graph.output().expect("an output");
+    let order = graph.order_for(output);
+    let kinds: Vec<_> = order
+        .iter()
+        .map(|id| graph.node(*id).unwrap().kind.clone())
+        .collect();
+    assert_eq!(order.len(), 4);
+    assert!(matches!(kinds[0], NodeKind::Source { .. }));
+    assert!(matches!(kinds[1], NodeKind::Exposure { .. }));
+    assert!(matches!(kinds[2], NodeKind::Saturation { .. }));
+    assert_eq!(kinds[3], NodeKind::Output);
+}
+
+#[test]
+fn a_diamond_lists_every_feeder_once_and_before_its_consumers() {
+    let mut g = Graph::empty();
+    let s = source(&mut g, "a");
+    let e = g.add(NodeKind::Exposure { stops: 1.0 });
+    let t = g.add(NodeKind::Saturation { amount: 0.0 });
+    let m = g.add(NodeKind::Mix {
+        mode: BlendMode::Add,
+        factor: 1.0,
+    });
+    let o = g.add(NodeKind::Output);
+    for (to, slot, from) in [(e, 0, s), (t, 0, s), (m, 0, e), (m, 1, t), (o, 0, m)] {
+        g.connect(to, slot, from).unwrap();
+    }
+    let order = g.order_for(o);
+    assert_eq!(order.len(), 5);
+    let at = |id| order.iter().position(|x| *x == id).unwrap();
+    assert!(at(s) < at(e) && at(s) < at(t) && at(e) < at(m) && at(t) < at(m) && at(m) < at(o));
+}
+
+#[test]
+fn unreachable_nodes_are_not_ordered() {
+    let mut g = Graph::default();
+    let stray = g.add(NodeKind::Exposure { stops: 3.0 });
+    let output = g.output().unwrap();
+    assert!(!g.order_for(output).contains(&stray));
+}
+
+#[test]
+fn refuses_cycles_bad_slots_missing_nodes_and_links_from_an_output() {
+    let mut g = Graph::empty();
+    let a = g.add(NodeKind::Exposure { stops: 0.0 });
+    let b = g.add(NodeKind::Exposure { stops: 0.0 });
+    let o = g.add(NodeKind::Output);
+    g.connect(b, 0, a).unwrap();
+    assert_eq!(
+        g.connect(a, 0, b),
+        Err(GraphError::Cycle { from: b, to: a })
+    );
+    assert_eq!(
+        g.connect(a, 0, a),
+        Err(GraphError::Cycle { from: a, to: a })
+    );
+    assert_eq!(g.connect(a, 1, b), Err(GraphError::NoInput(a, 1)));
+    assert_eq!(
+        g.connect(a, 0, NodeId(99)),
+        Err(GraphError::NoNode(NodeId(99)))
+    );
+    g.connect(o, 0, b).unwrap();
+    assert_eq!(g.connect(a, 0, o), Err(GraphError::FromOutput(o)));
+    // A refused link leaves the graph as it was.
+    assert_eq!(g.node(a).unwrap().inputs, vec![None]);
+}
+
+#[test]
+fn removing_a_node_frees_the_inputs_it_fed_and_ids_are_not_reused() {
+    let mut g = Graph::default();
+    let output = g.output().unwrap();
+    let before = g.order_for(output);
+    let middle = before[1];
+    g.remove(middle).unwrap();
+    assert!(g.node(middle).is_none());
+    assert_eq!(g.node(before[2]).unwrap().inputs, vec![None]);
+    let fresh = g.add(NodeKind::Output);
+    assert!(!before.contains(&fresh));
+    assert_eq!(g.remove(middle), Err(GraphError::NoNode(middle)));
+}
+
+#[test]
+fn set_kind_edits_parameters_but_not_the_number_of_inputs() {
+    let mut g = Graph::default();
+    let exposure = g.order_for(g.output().unwrap())[1];
+    g.set_kind(exposure, NodeKind::Exposure { stops: 2.5 })
+        .unwrap();
+    assert_eq!(
+        g.node(exposure).unwrap().kind,
+        NodeKind::Exposure { stops: 2.5 }
+    );
+    let mix = NodeKind::Mix {
+        mode: BlendMode::Add,
+        factor: 1.0,
+    };
+    assert!(g.set_kind(exposure, mix).is_err());
+}
+
+#[test]
+fn a_graph_survives_a_round_trip_through_its_file() {
+    let mut g = Graph::default();
+    let m = g.add(NodeKind::Mix {
+        mode: BlendMode::Screen,
+        factor: 0.3,
+    });
+    let extra = source(&mut g, "depth");
+    g.connect(m, 1, extra).unwrap();
+    let text = g.to_json();
+    let back = Graph::from_json(&text).unwrap();
+    assert_eq!(back, g);
+    assert_eq!(back.to_json(), text);
+    // New nodes keep getting fresh ids after a reload.
+    let mut back = back;
+    let fresh = back.add(NodeKind::Output);
+    assert!(g.node(fresh).is_none());
+}
+
+#[test]
+fn unusable_files_are_refused_with_a_reason() {
+    let good = Graph::default().to_json();
+    assert!(matches!(
+        Graph::from_json("nope"),
+        Err(GraphError::Parse(_))
+    ));
+    let newer = good.replacen("\"version\": 1", "\"version\": 7", 1);
+    assert_eq!(Graph::from_json(&newer), Err(GraphError::Version(7)));
+    // A link to a node that does not exist.
+    let dangling = good.replacen(
+        "\"inputs\": [\n          0\n        ]",
+        "\"inputs\": [\n          42\n        ]",
+        1,
+    );
+    assert_ne!(dangling, good, "the test edits something");
+    assert_eq!(
+        Graph::from_json(&dangling),
+        Err(GraphError::NoNode(NodeId(42)))
+    );
+}
+
+#[test]
+fn a_file_with_a_cycle_or_a_wrong_input_count_is_refused() {
+    let cyclic = r#"{"version":1,"graph":{"next_id":2,"nodes":[
+        {"id":0,"kind":{"type":"Exposure","stops":0.0},"inputs":[1],"position":[0,0]},
+        {"id":1,"kind":{"type":"Exposure","stops":0.0},"inputs":[0],"position":[0,0]}]}}"#;
+    assert!(matches!(
+        Graph::from_json(cyclic),
+        Err(GraphError::Cycle { .. })
+    ));
+    let arity = r#"{"version":1,"graph":{"next_id":1,"nodes":[
+        {"id":0,"kind":{"type":"Output"},"inputs":[null,null],"position":[0,0]}]}}"#;
+    assert_eq!(
+        Graph::from_json(arity),
+        Err(GraphError::NoInput(NodeId(0), 2))
+    );
+    let twice = r#"{"version":1,"graph":{"next_id":1,"nodes":[
+        {"id":0,"kind":{"type":"Output"},"inputs":[null],"position":[0,0]},
+        {"id":0,"kind":{"type":"Output"},"inputs":[null],"position":[0,0]}]}}"#;
+    assert!(matches!(Graph::from_json(twice), Err(GraphError::Parse(_))));
+}

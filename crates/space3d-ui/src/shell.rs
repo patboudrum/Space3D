@@ -8,6 +8,7 @@ pub use files::{FileOp, FileRequest};
 pub use image_export::{IMAGE_SIZES, ImagePass, ImageRequest};
 
 use crate::GpuSummary;
+use crate::composite_panel::CompositePanel;
 use crate::layout::Layouts;
 use crate::outliner::{EditRequest, OutlinerPanel, add_menu};
 use crate::properties::PropertiesPanel;
@@ -28,6 +29,7 @@ pub struct Shell {
     outliner: OutlinerPanel,
     properties: PropertiesPanel,
     render: RenderPanel,
+    composite: CompositePanel,
     scene: Scene,
     history: History,
     selection: Option<NodeId>,
@@ -84,6 +86,7 @@ impl Shell {
             outliner: OutlinerPanel::default(),
             properties: PropertiesPanel::default(),
             render: RenderPanel::default(),
+            composite: CompositePanel::default(),
             scene,
             history: History::default(),
             selection,
@@ -304,6 +307,7 @@ impl Shell {
                         outliner: &mut self.outliner,
                         properties: &mut self.properties,
                         render: (&mut self.render, &mut self.settings.render),
+                        composite: &mut self.composite,
                         scene: &self.scene,
                         selection: self.selection,
                         face: self.face,
@@ -324,6 +328,7 @@ struct PanelViewer<'a> {
     outliner: &'a mut OutlinerPanel,
     properties: &'a mut PropertiesPanel,
     render: (&'a mut RenderPanel, &'a mut RenderSettings),
+    composite: &'a mut CompositePanel,
     scene: &'a Scene,
     selection: Option<NodeId>,
     face: Option<u32>,
@@ -373,6 +378,8 @@ impl TabViewer for PanelViewer<'_> {
         match tab {
             Panel::RenderSettings => return self.render.0.show_settings(ui, self.render.1),
             Panel::RenderPreview => return self.render.0.show_preview(ui),
+            Panel::NodeGraph => return self.composite.show_graph(ui),
+            Panel::CompositePreview => return self.composite.show_preview(ui),
             _ => {}
         }
         let hint = match tab {
@@ -386,6 +393,7 @@ impl TabViewer for PanelViewer<'_> {
     }
 }
 
+mod composite;
 mod edit;
 mod exchange;
 mod file_menu;

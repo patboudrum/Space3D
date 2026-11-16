@@ -2676,6 +2676,7 @@ dependencies = [
  "glam",
  "png",
  "pollster",
+ "space3d-compositor",
  "space3d-core",
  "space3d-gen",
  "space3d-io",
@@ -2692,6 +2693,13 @@ dependencies = [
 [[package]]
 name = "space3d-compositor"
 version = "0.0.1"
+dependencies = [
+ "pollster",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "wgpu",
+]
 
 [[package]]
 name = "space3d-core"
@@ -2809,6 +2817,7 @@ dependencies = [
  "glam",
  "serde",
  "serde_json",
+ "space3d-compositor",
  "space3d-core",
  "space3d-i18n",
  "space3d-io",

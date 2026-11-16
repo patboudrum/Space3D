@@ -9,7 +9,7 @@ use space3d_pathtracer::{
 };
 use space3d_ui::{DenoiseMode, RenderSettings, RenderStatus};
 
-use super::{Job, PathRender, TILE, limits_of};
+use super::{Job, PathRender, Shown, TILE, limits_of};
 use crate::path_build::{Building, Built};
 use crate::path_passes::PassState;
 use crate::path_scene::SceneData;
@@ -68,6 +68,7 @@ impl PathRender {
         self.status.on_cpu = on_cpu;
         self.status.limits = limits.clone();
         self.status.total = options.samples;
+        self.renders += 1;
         self.job = Some(Job {
             worker,
             scene,
@@ -92,6 +93,8 @@ impl PathRender {
             raw: None,
             raws: 0,
             shown: None,
+            image: Shown::Raw(0),
+            serial: self.renders,
         });
         self.set_mode(settings.denoise, settings.oidn_device);
     }

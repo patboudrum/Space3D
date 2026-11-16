@@ -94,6 +94,14 @@ impl Layouts {
         for ws in Workspace::ALL {
             layouts.dock_mut(ws);
         }
+        // The Composite layout saved before its preview panel existed would show no picture.
+        let dock = layouts.dock_mut(Workspace::Composite);
+        if !dock
+            .iter_all_tabs()
+            .any(|(_, p)| *p == Panel::CompositePreview)
+        {
+            layouts.reset(Workspace::Composite);
+        }
         Ok(layouts)
     }
 }
@@ -125,6 +133,24 @@ mod tests {
 
     fn tabs(dock: &DockState<Panel>) -> Vec<Panel> {
         dock.iter_all_tabs().map(|(_, p)| *p).collect()
+    }
+
+    #[test]
+    fn a_composite_layout_saved_before_the_preview_existed_is_reset() {
+        let mut old = Layouts::default();
+        *old.dock_mut(Workspace::Composite) =
+            DockState::new(vec![Panel::RenderPreview, Panel::NodeGraph]);
+        let mut loaded = Layouts::from_json(&old.to_json()).unwrap();
+        let panels = tabs(loaded.dock_mut(Workspace::Composite));
+        assert!(panels.contains(&Panel::CompositePreview));
+        // A layout that has it (here: a user's own arrangement) is kept as saved.
+        *loaded.dock_mut(Workspace::Composite) =
+            DockState::new(vec![Panel::CompositePreview, Panel::Log]);
+        let mut again = Layouts::from_json(&loaded.to_json()).unwrap();
+        assert_eq!(
+            tabs(again.dock_mut(Workspace::Composite)),
+            vec![Panel::CompositePreview, Panel::Log]
+        );
     }
 
     #[test]

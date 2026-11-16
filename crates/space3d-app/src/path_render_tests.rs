@@ -11,7 +11,7 @@ use space3d_ui::{
 use crate::path_passes::id_color;
 use crate::path_render::{Display, PathRender};
 
-fn device() -> Option<(wgpu::Device, wgpu::Queue)> {
+pub(crate) fn device() -> Option<(wgpu::Device, wgpu::Queue)> {
     let mut descriptor = wgpu::InstanceDescriptor::new_without_display_handle();
     descriptor.backends = wgpu::Backends::PRIMARY;
     let instance = wgpu::Instance::new(descriptor);
@@ -27,7 +27,7 @@ fn device() -> Option<(wgpu::Device, wgpu::Queue)> {
     Some(gpu)
 }
 
-fn settings(samples: u32, denoise: DenoiseMode) -> RenderSettings {
+pub(crate) fn settings(samples: u32, denoise: DenoiseMode) -> RenderSettings {
     RenderSettings {
         size: [32, 24],
         samples,
@@ -38,7 +38,7 @@ fn settings(samples: u32, denoise: DenoiseMode) -> RenderSettings {
     }
 }
 
-fn scene() -> (PtScene, PtCamera) {
+pub(crate) fn scene() -> (PtScene, PtCamera) {
     let scene = PtScene {
         sky: [0.3, 0.4, 0.6],
         ..PtScene::default()
@@ -53,7 +53,7 @@ fn scene() -> (PtScene, PtCamera) {
 }
 
 /// Ticks until the render needs nothing more (or the time is up).
-fn settle(render: &mut PathRender, ctx: &egui::Context, settings: &RenderSettings) {
+pub(crate) fn settle(render: &mut PathRender, ctx: &egui::Context, settings: &RenderSettings) {
     settle_with(render, ctx, settings, &Display::default());
 }
 
@@ -70,7 +70,10 @@ fn settle_with(
     }
 }
 
-fn started(samples: u32, mode: DenoiseMode) -> Option<(PathRender, egui::Context, RenderSettings)> {
+pub(crate) fn started(
+    samples: u32,
+    mode: DenoiseMode,
+) -> Option<(PathRender, egui::Context, RenderSettings)> {
     let gpu = device()?;
     let mut render = PathRender::new(&gpu.0, &gpu.1, true);
     let s = settings(samples, mode);
