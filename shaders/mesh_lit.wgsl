@@ -57,7 +57,8 @@ struct Material {
 @group(2) @binding(0) var<storage, read> materials: array<Material>;
 @group(2) @binding(1) var<storage, read> face_materials: array<u32>;
 // Cascaded shadow maps of the key light (see `shadow.rs`); bindings 1 and 2 of group 3 (binding
-// 0 is the scene depth of the second pass, which does not use this module's lit pipelines).
+// 0 is the scene depth of the second pass, which does not use this module's lit pipelines; binding
+// 3, the lamps' maps, is declared in lamp_surface.wgsl).
 @group(3) @binding(1) var shadow_map: texture_depth_2d_array;
 @group(3) @binding(2) var shadow_sampler: sampler_comparison;
 
@@ -276,7 +277,8 @@ fn shade_pbr(n: vec3<f32>, s: Pbr, rel: vec3<f32>) -> vec3<f32> {
 // The scene's own lights (sun, point, area), added to the sky's key light. Point and area
 // lights are shaded as small spheres / rectangles by the representative-point method (Karis):
 // the highlight comes from the point of the source closest to the mirror direction, and the
-// lobe is widened and renormalised by the source size. They cast no shadows (only the key light does).
+// lobe is widened and renormalised by the source size. The first two are shadowed by their own maps
+// (`lamp_surface_lit`, lamp_surface.wgsl); the others cast no shadow.
 fn shade_lights(n: vec3<f32>, v: vec3<f32>, ndv: f32, s: Pbr, rel: vec3<f32>) -> vec3<f32> {
     let count = min(u32(g.light_count.x), 8u);
     if count == 0u {
@@ -366,7 +368,7 @@ fn shade_lights(n: vec3<f32>, v: vec3<f32>, ndv: f32, s: Pbr, rel: vec3<f32>) ->
             c = c * (1.0 - fc);
             coat_term = vec3<f32>(ch);
         }
-        total = total + (c + coat_term) * radiance;
+        total = total + (c + coat_term) * radiance * lamp_surface_lit(i, rel, n, ndl_d);
     }
     return total;
 }

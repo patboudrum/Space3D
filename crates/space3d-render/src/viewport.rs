@@ -210,18 +210,17 @@ impl ViewportRenderer {
         batches: &[InstanceBatch],
     ) -> InstanceStats {
         // The maps are one texel while shadows are off: the lit pipelines still bind them. The
-        // lamps have maps only for the volumes of haze, and only in a beauty pass.
+        // lamps have maps (for the surfaces and the volumes of haze) only in a beauty pass.
         let side = if self.shadows.enabled {
             self.shadows.resolution
         } else {
             1
         };
-        let lamp_shadows =
-            if self.shadows.enabled && self.pass == Pass::Beauty && !self.volumes.is_empty() {
-                lamp_shadow::select(camera, &self.lights, &self.shadows)
-            } else {
-                Vec::new()
-            };
+        let lamp_shadows = if self.shadows.enabled && self.pass == Pass::Beauty {
+            lamp_shadow::select(camera, &self.lights, &self.shadows)
+        } else {
+            Vec::new()
+        };
         let lamp_side = lamp_shadow::side(&self.shadows, &lamp_shadows);
         self.shadow_maps
             .resize(&self.device, &self.pipelines, (side, lamp_side));

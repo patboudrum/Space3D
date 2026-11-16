@@ -1873,3 +1873,21 @@ ADR-0090 donnait un cube de cartes aux lampes ponctuelles et surfaciques ; un so
 - **Vérifié (Linux, `llvmpipe`)** : `render/tests/volumes_lamp_maps.rs` (10 tests, dont 5 pour le soleil) : une dalle coupe tout le soleil au centre ; une plaque **hors champ** le coupe (impossible en espace écran) ; dessous / à côté = aucun effet ; un soleil latéral (+X) ; 2ᵉ emplacement coupé, 3ᵉ non ; 3 tests unitaires `sun_shadow` (direction, cascades d'un soleil seulement, bloc). **Mutations** attrapées : cascades jamais ajustées, couche de la cascade ignorée, direction du soleil inversée.
 - **Non vérifié** : Windows/CI ; GPU réel (RADV) ; coût (≤ 4 passes de plus par soleil, 8 cartes de profondeur maximum pour les deux soleils) ; application non pilotée.
 - **Limites** : pas de pénombre ; biais de la lumière clé repris tel quel (non testé seul) ; l'ombre des lampes sur les **surfaces** du viewport reste à faire (`mesh_lit.wgsl`, cartes à dessiner même sans volume).
+
+## ADR-0092 — Ombre des lampes sur les surfaces du viewport (suite de P7.3, complète ADR-0090 / 0091)
+- **Date** : 2026-11-15
+- **Statut** : Accepté (aucune dépendance ajoutée ; format de projet inchangé)
+
+### Contexte
+Les cartes d'ombre des deux premières lampes (cube de six faces, cascades d'un soleil) n'étaient dessinées que pour l'aperçu des volumes de brume, alors qu'elles étaient déjà liées au groupe 3 des pipelines éclairés. Un objet posé sous une lampe ne projetait donc aucune ombre sur les surfaces du viewport : seule la lumière clé du monde en projetait.
+
+### Décision
+- **Cartes dessinées dès qu'il y a une lampe** : ombres actives + passe beauté (la condition « au moins un volume » disparaît dans `ViewportRenderer::render_instanced`). Sans lampe, la texture reste à 1 texel.
+- **Recherche pour une surface** (`shaders/lamp_surface.wgsl`, ajouté au module de `mesh_lit.wgsl`) : `lamp_surface_lit(i, rel, n, ndl)` multiplie la contribution (diffuse + reflet + vernis) de chacune des `LS_SHADOWED` (2) premières lampes dans `shade_lights`. Comme `key_shadow` pour la lumière clé : récepteur poussé le long de sa normale d'environ un texel (plus aux angles rasants), biais de profondeur proportionnel à la pente vue de la lampe, 3 × 3 prises espacées de la douceur, force des ombres, mêmes réglages (`g.shadow0`). Un cube : face = plus grande composante du vecteur lampe → point, profondeur `near / distance` (texel = `2 / (0,97 × taille)` de la distance) ; un soleil : cascade choisie par la profondeur le long de la vue, fondu en fin de portée.
+- Les planètes (même module) reçoivent aussi ces ombres ; les planètes et les étoiles, impostures analytiques, n'en projettent toujours pas.
+- La recherche des volumes (`vl_lamp_map`, `vl_sun_map`) est **inchangée** : biais fixes, un seul test, sans normale. Les deux restent des copies l'une de l'autre (groupes différents).
+
+### Conséquences
+- **Vérifié (Linux, `llvmpipe`)** : `render/tests/lamp_surface_shadows.rs` (7 tests) : une dalle ombre le sol sous une lampe ponctuelle, surfacique et un soleil (ombre < moitié de la lumière, hors ombre inchangé, ombres éteintes = sol éclairé) ; occulteur **hors champ** ; la 3ᵉ lampe n'est pas coupée ; un sol nu ne change pas d'un pixel de plus de 6 niveaux avec les ombres (5 lampes, rasantes comprises : pas d'acné) ; force des ombres. **Mutations** attrapées : aucune ombre (5 tests), biais retirés (4 tests) ; non attrapée : la borne `LS_SHADOWED` (sans effet de comportement : le bloc ne contient que deux emplacements, la borne protège la lecture).
+- **Non vérifié** : Windows/CI ; GPU réel (RADV) ; coût (≤ 12 passes de profondeur par image dès qu'une lampe existe avec les ombres, 50 Mo de cartes à 1024 ; non chronométré) ; application non pilotée ; fuite de lumière près des coins (biais de normale sur des arêtes vives).
+- **Limites** : pas de pénombre proportionnelle à la taille de la lampe (filtre fixe) ; la lampe est un point pour son ombre ; au-delà des deux premières lampes, aucune ombre ; la lumière d'une lampe sans carte traverse tout.

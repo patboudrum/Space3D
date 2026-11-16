@@ -1,10 +1,11 @@
-//! Shadow maps of the scene lamps, for the volumes of haze: of the first `MAX_LAMP_SHADOWS` lamps,
+//! Shadow maps of the scene lamps, for the surfaces of the viewport (`lamp_surface.wgsl`) and the
+//! volumes of haze (`volumes.wgsl`): of the first `MAX_LAMP_SHADOWS` lamps,
 //! each point or area lamp gets a cube of six perspective maps, drawn with the objects that can
 //! reach them (on screen or not); a sun gets orthographic cascades instead (`sun_shadow.rs`).
 //!
 //! A face looks along one axis of the world. Its matrix keeps the depth constant in clip space and
 //! puts the distance along the axis in `w`, so the stored value is `near / distance` (reversed Z,
-//! like every map of the renderer) and the lookup in `volumes.wgsl` repeats the same few products
+//! like every map of the renderer) and the lookups in those shaders repeat the same few products
 //! without any matrix. Face `f` looks along axis `f / 2`, towards `+` for even `f`; its two other
 //! axes are the next two in the cycle `x -> y -> z`.
 
@@ -28,7 +29,7 @@ pub(crate) const MAX_LAMP_SHADOWS: usize = 2;
 /// Maps per lamp: the faces of a cube.
 pub(crate) const FACES: usize = 6;
 /// A face covers slightly more than 90 degrees (`1 / FACE_SCALE` of its half side), so that the
-/// soft filter never reads past the edge of a map. Also in `volumes.wgsl`.
+/// soft filter never reads past the edge of a map. Also in `volumes.wgsl` and `lamp_surface.wgsl`.
 pub(crate) const FACE_SCALE: f64 = 0.97;
 /// Floats of the lamps' part of the globals block: one `vec4` per shadowed lamp, then the block of
 /// each sun slot.

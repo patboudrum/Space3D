@@ -151,6 +151,7 @@ impl Pipelines {
             &[
                 noise,
                 include_str!("../../../shaders/mesh_lit.wgsl"),
+                include_str!("../../../shaders/lamp_surface.wgsl"),
                 include_str!("../../../shaders/hull.wgsl"),
                 include_str!("../../../shaders/emission.wgsl"),
                 include_str!("../../../shaders/sphere.wgsl"),
