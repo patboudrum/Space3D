@@ -3,6 +3,7 @@
 //! immediate), has a worker thread denoise snapshots of it while it goes on, and shows the
 //! picture through an egui texture. The denoising settings apply live.
 
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use egui::{ColorImage, Context, TextureHandle, TextureId, TextureOptions};
@@ -11,9 +12,11 @@ use space3d_pathtracer::{
     PtScene, Render, RenderOptions, srgb8,
 };
 use space3d_ui::{
-    DenoiseMode, RenderCommand, RenderFilter, RenderSettings, RenderStatus, Shell, ViewportView,
+    AoParams, DenoiseMode, RenderCommand, RenderFilter, RenderSettings, RenderStatus, RenderView,
+    Shell, ViewportView,
 };
 
+use crate::path_passes::PassState;
 use crate::path_scene::{self, SceneData};
 
 /// Time one frame spends drawing samples (one tile-sample is the granularity).
@@ -30,6 +33,17 @@ enum Shown {
     Raw(u64),
     /// The denoised picture of a snapshot with this many samples.
     Frame(u32),
+    /// A data pass (never the image).
+    Pass(RenderView),
+}
+
+/// What the preview shows besides the render itself.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Display {
+    /// The picture or a pass.
+    pub view: RenderView,
+    /// Radius and strength of the occlusion pass.
+    pub ao: AoParams,
 }
 
 /// Whether the denoised picture of `backend` at `samples` is shown, rather than the raw one.
@@ -43,6 +57,9 @@ fn frame_wanted(settings: &RenderSettings, backend: Backend, samples: u32) -> bo
 
 struct Job {
     render: Render,
+    scene: Arc<PtScene>,
+    camera: PtCamera,
+    passes: PassState,
     size: [u32; 2],
     total: u32,
     running: bool,
@@ -56,7 +73,7 @@ struct Job {
 
 /// The path-traced render of the application: at most one at a time.
 pub struct PathRender {
-    tracer: PathTracer,
+    tracer: Arc<PathTracer>,
     /// OIDN if it can be loaded (loaded once, on the first render that wants it).
     auto: Option<Denoiser>,
     job: Option<Job>,
@@ -68,7 +85,7 @@ impl PathRender {
     /// Compiles the tracer on the application's device.
     pub fn new(device: &wgpu::Device, queue: &wgpu::Queue) -> Self {
         Self {
-            tracer: PathTracer::new(device, queue),
+            tracer: Arc::new(PathTracer::new(device, queue)),
             auto: None,
             job: None,
             texture: None,
@@ -85,6 +102,17 @@ impl PathRender {
     pub fn texture(&self) -> Option<(TextureId, [u32; 2])> {
         let size = self.job.as_ref()?.size;
         Some((self.texture.as_ref()?.id(), size))
+    }
+
+    /// The picture of a pass once it is drawn (tests read it; the preview shows it).
+    #[cfg(test)]
+    pub fn pass_picture(&self, view: RenderView) -> Option<&[u8]> {
+        self.job.as_ref()?.passes.picture(view)
+    }
+
+    /// Whether passes are being drawn.
+    pub fn passes_busy(&self) -> bool {
+        self.job.as_ref().is_some_and(|j| j.passes.busy())
     }
 
     /// Starts rendering `scene` (the render in progress, if any, is dropped).
@@ -110,6 +138,9 @@ impl PathRender {
                 self.status.total = options.samples;
                 self.job = Some(Job {
                     render,
+                    scene: Arc::new(scene.clone()),
+                    camera: *camera,
+                    passes: PassState::Idle,
                     size: options.size,
                     total: options.samples,
                     running: true,
@@ -170,7 +201,7 @@ impl PathRender {
 
     /// Advances the render by one frame's worth and refreshes the texture. Returns whether
     /// another frame is needed soon.
-    pub fn tick(&mut self, ctx: &Context, settings: &RenderSettings) -> bool {
+    pub fn tick(&mut self, ctx: &Context, settings: &RenderSettings, display: &Display) -> bool {
         let Some(mode) = self.job.as_ref().map(|j| j.mode) else {
             return false;
         };
@@ -199,11 +230,26 @@ impl PathRender {
                 None => {}
             }
         }
-        let want = Self::choose(job, settings);
-        let pending = job.denoiser.as_ref().is_some_and(|d| d.busy());
+        let wanted = display.view != RenderView::Image;
+        let spawn = (
+            &self.tracer,
+            &job.scene,
+            job.camera,
+            job.size,
+            TILE,
+            display.ao,
+        );
+        if let Some(message) = job.passes.advance(wanted, spawn) {
+            failure = Some(message);
+        }
+        let want = match display.view {
+            view if job.passes.ready() && view != RenderView::Image => Shown::Pass(view),
+            _ => Self::choose(job, settings),
+        };
+        let pending = job.denoiser.as_ref().is_some_and(|d| d.busy()) || job.passes.busy();
         let due = match want {
             Shown::Raw(_) => !job.running || job.shown_at.elapsed() >= RAW_REFRESH,
-            Shown::Frame(_) => true,
+            Shown::Frame(_) | Shown::Pass(_) => true,
         };
         let mut upload = None;
         if job.shown != Some(want) && (due || job.shown.is_none()) {
@@ -257,6 +303,7 @@ impl PathRender {
     /// The 8-bit picture for `shown` (`None` when the GPU read fails: logged, the old stays).
     fn picture(job: &Job, shown: Shown) -> Option<Vec<u8>> {
         match shown {
+            Shown::Pass(view) => job.passes.picture(view).map(<[u8]>::to_vec),
             Shown::Frame(_) => job.frame.as_ref().map(|f| srgb8(&f.image.pixels)),
             Shown::Raw(_) => job
                 .render
@@ -291,7 +338,11 @@ pub fn wire(
         Some(RenderCommand::Cancel) => render.cancel(),
         None => {}
     }
-    let again = render.tick(ctx, &shell.render_settings());
+    let display = Display {
+        view: shell.render_view(),
+        ao: shell.ao(),
+    };
+    let again = render.tick(ctx, &shell.render_settings(), &display);
     shell.set_render_status(render.status().clone());
     shell.set_render_texture(render.texture());
     again

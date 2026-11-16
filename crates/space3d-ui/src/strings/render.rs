@@ -2,6 +2,7 @@
 
 use space3d_i18n::{t, t_args};
 
+use crate::render_panel::RenderView;
 use crate::render_settings::DenoiseMode;
 
 /// A fixed text of the render panels in the current language.
@@ -19,6 +20,8 @@ pub enum RenderText {
     Empty,
     Idle,
     Raw,
+    View,
+    ViewHint,
 }
 
 /// The text for `text`.
@@ -36,6 +39,8 @@ pub fn render(text: RenderText) -> String {
         RenderText::Empty => "render-empty",
         RenderText::Idle => "render-idle",
         RenderText::Raw => "render-shown-raw",
+        RenderText::View => "render-view",
+        RenderText::ViewHint => "render-view-hint",
     })
 }
 
@@ -46,6 +51,18 @@ pub fn denoise_mode(mode: DenoiseMode) -> String {
         DenoiseMode::Auto => "render-denoise-auto",
         DenoiseMode::Oidn => "render-denoise-oidn",
         DenoiseMode::ATrous => "render-denoise-atrous",
+    })
+}
+
+/// Name of a preview view in the list.
+pub fn render_view(view: RenderView) -> String {
+    t(match view {
+        RenderView::Image => "render-view-image",
+        RenderView::Depth => "render-view-depth",
+        RenderView::Normal => "render-view-normal",
+        RenderView::Emission => "render-view-emission",
+        RenderView::Id => "render-view-id",
+        RenderView::Ao => "render-view-ao",
     })
 }
 

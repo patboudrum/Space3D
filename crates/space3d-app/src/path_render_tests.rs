@@ -3,10 +3,11 @@
 
 use std::time::{Duration, Instant};
 
-use space3d_pathtracer::{PtCamera, PtScene};
-use space3d_ui::{DenoiseMode, RenderFilter, RenderSettings};
+use space3d_pathtracer::{PtCamera, PtPlanet, PtScene};
+use space3d_ui::{DenoiseMode, RenderFilter, RenderSettings, RenderView};
 
-use crate::path_render::PathRender;
+use crate::path_passes::id_color;
+use crate::path_render::{Display, PathRender};
 
 fn device() -> Option<(wgpu::Device, wgpu::Queue)> {
     let mut descriptor = wgpu::InstanceDescriptor::new_without_display_handle();
@@ -49,8 +50,17 @@ fn scene() -> (PtScene, PtCamera) {
 
 /// Ticks until the render needs nothing more (or the time is up).
 fn settle(render: &mut PathRender, ctx: &egui::Context, settings: &RenderSettings) {
+    settle_with(render, ctx, settings, &Display::default());
+}
+
+fn settle_with(
+    render: &mut PathRender,
+    ctx: &egui::Context,
+    settings: &RenderSettings,
+    display: &Display,
+) {
     let end = Instant::now() + Duration::from_secs(60);
-    while render.tick(ctx, settings) {
+    while render.tick(ctx, settings, display) {
         assert!(Instant::now() < end, "the render never settled");
         std::thread::sleep(Duration::from_millis(2));
     }
@@ -121,7 +131,7 @@ fn cancelling_keeps_the_samples_drawn_so_far() {
     };
     let end = Instant::now() + Duration::from_secs(60);
     while render.status().samples < 2 {
-        render.tick(&ctx, &s);
+        render.tick(&ctx, &s, &Display::default());
         assert!(Instant::now() < end, "no sample drawn");
     }
     render.cancel();
@@ -141,6 +151,52 @@ fn an_image_the_gpu_cannot_hold_is_reported_not_started() {
     let (scene, camera) = scene();
     render.start(&scene, &camera, &s);
     assert!(render.status().error.is_some() && !render.status().running);
-    assert!(!render.tick(&egui::Context::default(), &s));
+    assert!(!render.tick(&egui::Context::default(), &s, &Display::default()));
     assert!(render.texture().is_none());
+}
+
+#[test]
+fn a_pass_view_draws_the_passes_of_the_render_without_blocking() {
+    let Some(gpu) = device() else { return };
+    let mut render = PathRender::new(&gpu.0, &gpu.1);
+    let s = settings(2, DenoiseMode::Off);
+    let (mut scene, camera) = scene();
+    scene.planets.push(PtPlanet {
+        planet: space3d_core::PlanetParams::new(space3d_core::PlanetKind::Gas, 1),
+        world: glam::DMat4::IDENTITY,
+        id: 5,
+    });
+    render.start(&scene, &camera, &s);
+    let ctx = egui::Context::default();
+    let mut display = Display::default();
+    settle(&mut render, &ctx, &s);
+    assert!(
+        render.pass_picture(RenderView::Id).is_none(),
+        "nothing drawn unasked"
+    );
+    for view in [RenderView::Depth, RenderView::Id, RenderView::Ao] {
+        display.view = view;
+        let end = Instant::now() + Duration::from_secs(60);
+        while render.tick(&ctx, &s, &display) {
+            assert!(Instant::now() < end, "the passes never came");
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        assert!(render.status().error.is_none(), "{:?}", render.status());
+        let picture = render.pass_picture(view).expect("the pass is drawn");
+        assert_eq!(picture.len(), 32 * 24 * 4);
+        if view == RenderView::Id {
+            let centre = (12 * 32 + 16) * 4;
+            let colour = id_color(5);
+            assert_eq!(
+                &picture[centre..centre + 3],
+                &colour,
+                "the planet's node colour"
+            );
+            assert_eq!(&picture[0..3], &[0, 0, 0], "the sky is nothing");
+        }
+    }
+    // Back to the image: the passes stay for the next switch.
+    display.view = RenderView::Image;
+    settle_with(&mut render, &ctx, &s, &display);
+    assert!(render.pass_picture(RenderView::Depth).is_some());
 }

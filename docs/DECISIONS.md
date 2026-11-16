@@ -2054,3 +2054,18 @@ L'AO du viewport (ADR-0044) est une estimation en espace écran (profondeur seul
 ### Conséquences
 - **Vérifié** (`llvmpipe`) : 6 tests. **Mutations** attrapées : FOV du traceur + 3 % (4 échecs), identifiants décalés (5), rayon d'AO du traceur 0,3 au lieu de 1 (1), émission 0,10 → 0,12 (1), lissage dans le test à ombrage égal (1).
 - **Non couvert** : GPU réel (RADV), Windows ; instances / villes / planètes / anneaux (le viewport et le traceur n'ont pas la même géométrie pour une planète : sphère impostor contre maillage ou ellipsoïde analytique) ; caméra à rapport d'image ≠ 1,6.
+
+## ADR-0102 — Passes du traceur dans l'aperçu du poste Rendu (fin de P7.5)
+### Décision
+- **Un sélecteur « Afficher » au-dessus de l'aperçu** : Image / Profondeur / Normale / Émission / ID / Occlusion (`RenderView`, état du panneau, **non persisté** : une vue de passe n'a de sens que pour le rendu en cours). Le shell l'expose (`render_view`, `set_render_view`), l'appli le lit à chaque image (`Display { view, ao }`).
+- **Passes à la demande, sur un thread** (`app/path_passes.rs`) : la première vue autre que l'image lance `PassJob` (passes + AO d'un coup, `Arc<PathTracer>` partagé, scène et caméra **du rendu** gardées dans le job, pas celles de la vue 3D courante). L'interface ne bloque pas ; changer de vue ensuite est instantané. Un nouveau rendu abandonne le calcul en cours (le thread finit seul, son résultat est ignoré).
+- **Identifiant = numéro de nœud + 1** : déjà celui de `object_id` du viewport, utilisé par `path_scene::build` pour objets et corps. Couleur d'ID par pas de teinte « nombre d'or » (stable, voisins distincts), 0 = noir.
+- **Conversions** (données, pas des images) : profondeur proche = clair / loin = sombre (min–max des pixels touchés), normale `n·½+½`, émission en sRGB écrêtée, AO en gris direct.
+- **Rayon d'AO** : celui du réglage d'AO du viewport ; en automatique, part (`AoParams::reach`) de la **profondeur médiane** vue (le traceur ignore la distance d'orbite). 8 rayons par pixel (aperçu).
+
+### Hors périmètre
+- Export des passes en fichiers (P8.8) ; annulation d'un calcul de passes en cours ; passes en haute qualité (plus de rayons d'AO, débruitage) ; survol d'un pixel pour lire le nœud.
+
+### Conséquences
+- **Vérifié** : tests unitaires des conversions (5), test `llvmpipe` d'intégration (rien calculé sans demande, profondeur / ID / AO calculés puis conservés, couleur d'ID d'une planète au centre, ciel noir) ; app réelle sur RADV (X11) : profondeur et ID d'un cube, `docs/screenshots/p7.5-passe-*.png`.
+- **Non couvert** : Windows ; clic réel sur le sélecteur (la vue vient du crochet de dev `SPACE3D_DEV_RENDER=depth|normal|emission|id|ao`) ; normale, émission et AO dans l'appli réelle (seuls profondeur et ID capturés) ; villes / champs (absents du rendu).

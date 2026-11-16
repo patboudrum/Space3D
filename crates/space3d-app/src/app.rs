@@ -67,11 +67,26 @@ pub struct App {
     /// Dev hook `SPACE3D_DEV_RENDER`: open the Render workspace, start a render, and take the
     /// screenshot (`SPACE3D_SCREENSHOT`) once it is over.
     dev_render: bool,
+    /// What the dev render's preview shows (`SPACE3D_DEV_RENDER=depth|normal|emission|id|ao`).
+    dev_view: space3d_ui::RenderView,
     /// Log file shown in the log panel (`None` if logging to stderr only).
     log_path: Option<std::path::PathBuf>,
     frames: u64,
     /// First fatal error, reported by `main` after the event loop ends.
     pub error: Option<anyhow::Error>,
+}
+
+/// The preview view a dev hook value asks for (anything else = the image).
+fn dev_view(value: Option<&str>) -> space3d_ui::RenderView {
+    use space3d_ui::RenderView;
+    match value {
+        Some("depth") => RenderView::Depth,
+        Some("normal") => RenderView::Normal,
+        Some("emission") => RenderView::Emission,
+        Some("id") => RenderView::Id,
+        Some("ao") => RenderView::Ao,
+        _ => RenderView::Image,
+    }
 }
 
 impl App {
@@ -89,6 +104,7 @@ impl App {
             autosave: Autosave::new(),
             dev_export: image_export::DevExport::from_env(),
             dev_render: std::env::var_os("SPACE3D_DEV_RENDER").is_some(),
+            dev_view: dev_view(std::env::var("SPACE3D_DEV_RENDER").ok().as_deref()),
             log_path,
             frames: 0,
             error: None,
@@ -181,7 +197,10 @@ impl App {
         if self.dev_render {
             match self.frames {
                 3 => shell.set_active(Workspace::Render),
-                6 => shell.request_render(),
+                6 => {
+                    shell.set_render_view(self.dev_view);
+                    shell.request_render();
+                }
                 _ => {}
             }
         }
@@ -236,7 +255,9 @@ impl App {
             &mut textures_delta,
             self.screenshot.as_mut().map_or_else(Vec::new, |s| {
                 // A dev render is photographed when it is over, not before.
-                if self.dev_render && (self.frames < 8 || run.path.status().running) {
+                if self.dev_render
+                    && (self.frames < 8 || run.path.status().running || run.path.passes_busy())
+                {
                     Vec::new()
                 } else {
                     s.capture_request(self.frames)

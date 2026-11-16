@@ -30,6 +30,36 @@ pub enum RenderFilter {
     ATrous,
 }
 
+/// What the preview shows: the picture or one of the tracer's data passes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum RenderView {
+    /// The path-traced picture.
+    #[default]
+    Image,
+    /// Distance along the camera's axis.
+    Depth,
+    /// Surface normal in world space.
+    Normal,
+    /// Light the surfaces emit.
+    Emission,
+    /// Scene node seen at each pixel (node number + 1), one colour each.
+    Id,
+    /// Traced ambient occlusion.
+    Ao,
+}
+
+impl RenderView {
+    /// Every view, in the order of the list.
+    pub const ALL: [RenderView; 6] = [
+        Self::Image,
+        Self::Depth,
+        Self::Normal,
+        Self::Emission,
+        Self::Id,
+        Self::Ao,
+    ];
+}
+
 /// What the application tells the panels about the render.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct RenderStatus {
@@ -51,6 +81,7 @@ pub struct RenderPanel {
     pub(crate) command: Option<RenderCommand>,
     pub(crate) status: RenderStatus,
     pub(crate) texture: Option<(TextureId, [u32; 2])>,
+    pub(crate) view: RenderView,
 }
 
 impl RenderPanel {
@@ -137,8 +168,15 @@ impl RenderPanel {
         }
     }
 
-    /// The picture, fitted to the panel.
-    pub(crate) fn show_preview(&self, ui: &mut Ui) {
+    /// The picture, fitted to the panel, under the choice of what to show.
+    pub(crate) fn show_preview(&mut self, ui: &mut Ui) {
+        ui.horizontal(|ui| {
+            ui.label(strings::render(RenderText::View))
+                .on_hover_text(strings::render(RenderText::ViewHint));
+            for view in RenderView::ALL {
+                ui.selectable_value(&mut self.view, view, strings::render_view(view));
+            }
+        });
         let Some((texture, [w, h])) = self.texture else {
             ui.vertical_centered(|ui| {
                 ui.add_space((ui.available_height() * 0.4).max(0.0));

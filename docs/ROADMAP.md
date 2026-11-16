@@ -122,12 +122,13 @@ Phases marquées *(ajoutée)* : détail non précisé dans le prompt initial, à
   - [x] *(suite P7.4)* Débruitage progressif : `Render::snapshot`, `ProgressiveDenoiser` (thread de travail, dernier instantané gagnant, annulation, cadence 2 / 4 / 8 / 16…). *(ADR-0098 ; `denoise/progressive.rs`, `tests/denoise_progressive.rs`)*
   - [x] *(suite P7.4)* Bascule et réglages du débruitage dans l'interface : poste Rendu (taille, échantillons, Désactivé / Auto / OIDN / à-trous), **à-trous limité aux premiers échantillons** (réglable), appliqués en direct. *(ADR-0099 ; `path_scene.rs`, `path_render.rs`, `ui/render_panel.rs` ; premier branchement du traceur dans l'appli : villes / champs d'astéroïdes absents)*
   - [ ] *(à placer en P7.7)* Tracé sur un thread dédié (aujourd'hui sur celui de l'interface, ≤ 10 ms par image), villes et champs d'astéroïdes dans le rendu, enregistrer l'image rendue, choix du dispositif OIDN.
-- [x] **P7.5** Passes (depth/normal/ID/emission). DoD : cohérentes avec le temps réel. *(côté bibliothèque ; branchement dans l'appli reporté, voir plus bas)*
+- [x] **P7.5** Passes (depth/normal/ID/emission). DoD : cohérentes avec le temps réel. *(bibliothèque + aperçu dans l'appli ; export en fichiers : P8.8)*
   - [x] Profondeur, normale, émission. *(ADR-0068 ; `PathTracer::passes` → `Passes`, `shaders/pathtrace_pass.wgsl`, `tests/passes.rs`)*
   - [x] Passe d'ID (identifiant par triangle de l'instance du monde, par instance et par corps). *(ADR-0069 ; `PtObject::id` / `PtPlanet::id` / `PtStar::id`, `Passes::id`, tampon `tri_ids` (liaison 11), lumières passées en uniforme, `tests/ids.rs`)*
   - [x] AO du traceur : rayons à direction pondérée par le cosinus, rayon de scène, intensité, fond blanc, moyennée. *(ADR-0100 ; `ao.rs` (`AoOptions`, `PathTracer::ambient_occlusion`), `shaders/pathtrace_ao.wgsl`, `tests/ao.rs`)*
   - [x] Comparaison viewport / traceur : mêmes scène et caméra, ID / profondeur / normale / émission / AO comparés pixel à pixel. *(ADR-0101 ; `tests/viewport_match.rs`, dev-dépendance `space3d-render` ; **écart connu** : le viewport ombre les maillages à facettes, le traceur lisse à 30° comme l'image)*
-  - [ ] *(à placer)* Branchement dans l'application : numéro de nœud + 1 comme identifiant (comme `object_id` du viewport), export des passes du traceur (P7.7 / P8.8).
+  - [x] Branchement dans l'application : sélecteur Image / Profondeur / Normale / Émission / ID (nœud + 1) / Occlusion dans l'aperçu du poste Rendu, passes calculées à la demande sur un thread à partir de la scène et de la caméra du rendu. *(ADR-0102 ; `app/path_passes.rs`, `RenderView` dans `ui/render_panel.rs`)*
+  - [ ] *(à placer en P8.8)* Export des passes du traceur en fichiers (EXR / PNG) et dans le compositeur.
 - [ ] **P7.6** Repli CPU (rayon) / GPU faible. DoD : image CPU ≈ image GPU (test de cohérence).
 - [ ] **P7.7** Rendu en arrière-plan, annulation, progression. DoD : UI jamais gelée.
 

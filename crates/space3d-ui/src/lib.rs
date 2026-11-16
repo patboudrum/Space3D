@@ -16,7 +16,7 @@ mod viewport;
 mod workspace;
 
 pub use layout::{LAYOUT_FORMAT_VERSION, LayoutError, Layouts};
-pub use render_panel::{RenderCommand, RenderFilter, RenderStatus};
+pub use render_panel::{RenderCommand, RenderFilter, RenderStatus, RenderView};
 pub use render_settings::{
     ATROUS_SAMPLES, DenoiseMode, RENDER_SAMPLES, RENDER_SIZES, RenderSettings,
 };

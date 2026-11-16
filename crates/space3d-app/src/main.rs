@@ -9,6 +9,7 @@ mod gpu;
 mod image_export;
 mod layout_store;
 mod logging;
+mod path_passes;
 mod path_render;
 #[cfg(test)]
 mod path_render_tests;

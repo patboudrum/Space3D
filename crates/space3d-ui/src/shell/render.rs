@@ -2,7 +2,7 @@
 //! them back. The work (scene, tracing, denoising) is the application's.
 
 use super::Shell;
-use crate::render_panel::{RenderCommand, RenderStatus};
+use crate::render_panel::{RenderCommand, RenderStatus, RenderView};
 use crate::render_settings::RenderSettings;
 use crate::viewport::ViewportView;
 
@@ -16,6 +16,16 @@ impl Shell {
     /// The start / cancel the user asked for, if any (call once per frame).
     pub fn take_render_command(&mut self) -> Option<RenderCommand> {
         self.render.command.take()
+    }
+
+    /// What the preview shows (the picture or a data pass).
+    pub fn render_view(&self) -> RenderView {
+        self.render.view
+    }
+
+    /// Shows `view` in the preview (for shortcuts and the dev hook).
+    pub fn set_render_view(&mut self, view: RenderView) {
+        self.render.view = view;
     }
 
     /// Asks for a render as the Start button does (for shortcuts and the dev hook).
