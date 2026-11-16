@@ -2,7 +2,7 @@
 
 use egui::epaint::CubicBezierShape;
 use egui::{Color32, Pos2, Rect, RichText, Slider, Stroke, Ui, Vec2};
-use space3d_compositor::{BlendMode, Graph, NodeId, NodeKind};
+use space3d_compositor::{BlendMode, Graph, NodeId, NodeKind, SOURCE_NAMES};
 
 use crate::strings::{self, CompositeText};
 use crate::theme;
@@ -17,7 +17,7 @@ pub(super) const SNAP: f32 = 14.0;
 /// Height of the controls inside a node.
 fn body_height(kind: &NodeKind) -> f32 {
     match kind {
-        NodeKind::Source { .. } => 22.0,
+        NodeKind::Source { .. } => 26.0,
         NodeKind::Exposure { .. } | NodeKind::Saturation { .. } => 26.0,
         NodeKind::Mix { .. } => 54.0,
         NodeKind::Output => 0.0,
@@ -116,8 +116,23 @@ pub(super) fn dot(painter: &egui::Painter, at: Pos2, filled: bool, lit: bool) {
 pub(super) fn edit(ui: &mut Ui, id: NodeId, kind: &mut NodeKind) {
     match kind {
         NodeKind::Source { name } => {
-            let label = format!("{}: {name}", strings::composite(CompositeText::SourceName));
-            ui.label(RichText::new(label).color(theme::TEXT_DIM));
+            ui.horizontal(|ui| {
+                ui.label(
+                    RichText::new(strings::composite(CompositeText::SourceName))
+                        .color(theme::TEXT_DIM),
+                );
+                egui::ComboBox::from_id_salt(("composite-source", id.0))
+                    .selected_text(strings::composite_source(name))
+                    .show_ui(ui, |ui| {
+                        for known in SOURCE_NAMES {
+                            ui.selectable_value(
+                                name,
+                                known.to_owned(),
+                                strings::composite_source(known),
+                            );
+                        }
+                    });
+            });
         }
         NodeKind::Exposure { stops } => {
             ui.horizontal(|ui| {

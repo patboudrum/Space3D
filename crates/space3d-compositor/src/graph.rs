@@ -222,6 +222,23 @@ impl Graph {
         order
     }
 
+    /// The names of the sources the output reads, each once, in evaluation order. Sources the
+    /// output does not reach are not evaluated and so not listed.
+    pub fn source_names(&self) -> Vec<&str> {
+        let Some(output) = self.output() else {
+            return Vec::new();
+        };
+        let mut names: Vec<&str> = Vec::new();
+        for id in self.order_for(output) {
+            if let Some(NodeKind::Source { name }) = self.node(id).map(|n| &n.kind)
+                && !names.contains(&name.as_str())
+            {
+                names.push(name);
+            }
+        }
+        names
+    }
+
     /// The text of the graph file.
     pub fn to_json(&self) -> String {
         serde_json::to_string_pretty(&GraphFile {

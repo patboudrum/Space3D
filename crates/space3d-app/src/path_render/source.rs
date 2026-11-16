@@ -11,7 +11,7 @@ pub struct SourcePicture {
 }
 
 /// The linear value of an 8-bit sRGB component.
-fn srgb_to_linear(byte: u8) -> f32 {
+pub(crate) fn srgb_to_linear(byte: u8) -> f32 {
     let c = f32::from(byte) / 255.0;
     if c <= 0.04045 {
         c / 12.92
@@ -31,6 +31,29 @@ impl PathRender {
             Shown::Frame(samples) => (1, u64::from(samples)),
         };
         Some(job.serial << 40 | kind << 39 | count)
+    }
+
+    /// The tracer's pass a compositing source is named after, once it is drawn.
+    pub fn source_pass(&self, name: &str) -> Option<SourcePicture> {
+        self.job.as_ref()?.passes.source(name)
+    }
+
+    /// Why the passes cannot come, if they cannot: the render runs on the processor (which has
+    /// none), or drawing them failed.
+    pub fn passes_unavailable(&self) -> Option<&'static str> {
+        let job = self.job.as_ref()?;
+        if job.tracer.is_none() {
+            Some("the passes need a render on the graphics card")
+        } else if job.passes.failed() {
+            Some("the passes could not be drawn")
+        } else {
+            None
+        }
+    }
+
+    /// Whether the passes are drawn (they come once per render).
+    pub fn passes_ready(&self) -> bool {
+        self.job.as_ref().is_some_and(|j| j.passes.ready())
     }
 
     /// The picture of the render (the denoised one when it is on show, else the raw one),

@@ -2,6 +2,19 @@
 
 use serde::{Deserialize, Serialize};
 
+/// Name of the source that reads the render's picture.
+pub const IMAGE_SOURCE: &str = "image";
+
+/// Names of the sources a render supplies: its picture, then the tracer's data passes
+/// (depth in world units with alpha 0 where nothing is seen, normal in `-1..=1`, emission in
+/// linear light, node identifier as one colour each, ambient occlusion as visibility).
+pub const SOURCE_NAMES: [&str; 6] = ["image", "depth", "normal", "emission", "id", "ao"];
+
+/// Whether a source `name` is one of the tracer's passes rather than the render's picture.
+pub fn is_pass_source(name: &str) -> bool {
+    name != IMAGE_SOURCE && SOURCE_NAMES.contains(&name)
+}
+
 /// How [`NodeKind::Mix`] combines its two inputs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum BlendMode {

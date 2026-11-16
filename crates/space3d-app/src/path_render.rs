@@ -24,6 +24,9 @@ mod source;
 mod wire;
 
 pub use source::SourcePicture;
+pub(crate) use source::srgb_to_linear;
+#[cfg(test)]
+pub(crate) use wire::passes_wanted;
 pub use wire::wire;
 
 /// Side of a tile in pixels: small enough for a quick cancel on a slow GPU.
@@ -47,6 +50,8 @@ pub struct Display {
     pub view: RenderView,
     /// Radius and strength of the occlusion pass.
     pub ao: AoParams,
+    /// Whether the compositor reads passes: they are drawn even while the picture is shown.
+    pub passes: bool,
 }
 
 /// Whether the denoised picture of `backend` at `samples` is shown, rather than the raw one.
@@ -270,7 +275,7 @@ impl PathRender {
                 None => {}
             }
         }
-        let wanted = display.view != RenderView::Image;
+        let wanted = display.view != RenderView::Image || display.passes;
         if let Some(tracer) = &job.tracer {
             let spawn = (tracer, &job.scene, job.camera, job.size, TILE, display.ao);
             if let Some(message) = job.passes.advance(wanted, spawn) {

@@ -13,5 +13,5 @@ mod readback;
 pub use error::{CompositeError, GraphError};
 pub use gpu::{Compositor, SourceImage};
 pub use graph::{GRAPH_FORMAT_VERSION, Graph, Node, NodeId};
-pub use kind::{BlendMode, NodeKind};
+pub use kind::{BlendMode, IMAGE_SOURCE, NodeKind, SOURCE_NAMES, is_pass_source};
 pub use readback::Evaluated;

@@ -2175,3 +2175,15 @@ L'AO du viewport (ADR-0044) est une estimation en espace écran (profondeur seul
 - **Vérifié (Linux)** : tests `llvmpipe` du thread (le dernier de trois tâches est répondu ; un graphe sans sortie échoue sans tuer le thread ; la destruction rejoint le thread), de l'application (la tâche part sans attendre, l'image arrive plus tard, rien n'est réévalué sans changement, l'ancienne image reste pendant une nouvelle évaluation, réponse périmée ignorée). **2 mutations** attrapées (test de réponse périmée retiré ; identifiant qui n'avance pas). Appli réelle RADV (X11) : `docs/screenshots/p8.1d-evaluation-hors-thread.png`.
 - **Non vérifié** : Windows / CI ; Wayland ; fluidité réelle de l'interface pendant une évaluation lourde (grande image, graphe long) ; la coalescence n'est pas couverte par un test déterministe (dépend du timing : le test vérifie seulement que la dernière tâche est répondue).
 
+
+## ADR-0110 — Passes du traceur comme sources du graphe de compositing (P8.1e)
+### Décision
+- **Le nom du nœud « Source » désigne ce qu'il lit** : `image` (le rendu, débruité si affiché), `depth`, `normal`, `emission`, `id`, `ao` (`SOURCE_NAMES` dans `space3d-compositor`). Aucun changement de format de graphe : le champ `name` existait déjà, le fichier de projet reste en version 21. Le nœud propose la liste (FR/EN) ; un nom inconnu (fichier édité à la main) reste lisible et donne l'erreur « source manquante » à l'évaluation.
+- **Valeurs flottantes linéaires** (`PassImages::source`), pas les images 8 bits d'aperçu : profondeur = distance monde dans les trois canaux avec **alpha 0 là où rien n'est vu** (et distance 0) ; normale = le vecteur (`-1..=1`, non recadré) ; émission = lumière linéaire ; occlusion = visibilité ; ID = la couleur de l'aperçu, en lumière linéaire. Un masque exact par numéro de nœud viendra avec P8.5 (il lui faudra le numéro, pas une couleur).
+- **Calcul à la demande** : les passes ne sont dessinées que si l'aperçu les montre **ou** si le graphe affiché (espace Composition visible) a une source-passe atteinte par la sortie (`Graph::source_names`, `passes_wanted`). Elles sont calculées une fois par rendu, sur le thread existant (`path-passes`) ; l'évaluation attend leur arrivée (clé d'évaluation = révision du graphe + image + passes prêtes), l'ancienne image reste affichée et « Évaluation… » s'allume.
+- **Rendu sur processeur** : pas de passes (le traceur CPU n'en produit pas) ; un graphe qui en lit une affiche l'erreur « the passes need a render on the graphics card » (même chose si leur calcul échoue), sans rien attendre.
+
+### Conséquences
+- Toutes les sources d'une évaluation ont la taille du rendu : pas de refus de tailles différentes.
+- La copie flottante des passes double leur mémoire (5 × 16 octets par pixel) tant que le rendu existe ; acceptable aux tailles d'aperçu, à revoir pour le 8K (P8.8).
+- Le message d'erreur des passes indisponibles n'est pas encore traduit (comme les autres erreurs d'évaluation).

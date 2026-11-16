@@ -49,6 +49,19 @@ pub fn composite_node(kind: &NodeKind) -> String {
     })
 }
 
+/// Name of a compositing source in the list (an unknown name is shown as it is).
+pub fn composite_source(name: &str) -> String {
+    match name {
+        "image" => t("composite-source-image"),
+        "depth" => t("composite-source-depth"),
+        "normal" => t("composite-source-normal"),
+        "emission" => t("composite-source-emission"),
+        "id" => t("composite-source-id"),
+        "ao" => t("composite-source-ao"),
+        other => other.to_owned(),
+    }
+}
+
 /// Name of a blend mode in the list.
 pub fn blend_mode(mode: BlendMode) -> String {
     t(match mode {

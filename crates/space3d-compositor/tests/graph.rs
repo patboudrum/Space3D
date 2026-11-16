@@ -182,3 +182,38 @@ fn a_node_can_be_moved_without_changing_what_the_graph_computes() {
         Err(GraphError::NoNode(NodeId(99)))
     );
 }
+
+#[test]
+fn the_sources_an_output_reads_are_listed_once_and_the_others_are_ignored() {
+    use space3d_compositor::{IMAGE_SOURCE, SOURCE_NAMES, is_pass_source};
+    let mut g = Graph::empty();
+    assert!(g.source_names().is_empty(), "no output, nothing is read");
+    let (a, b, c, unused) = (
+        source(&mut g, "depth"),
+        source(&mut g, "image"),
+        source(&mut g, "depth"),
+        source(&mut g, "ao"),
+    );
+    let m1 = g.add(NodeKind::Mix {
+        mode: BlendMode::Add,
+        factor: 1.0,
+    });
+    let m2 = g.add(NodeKind::Mix {
+        mode: BlendMode::Add,
+        factor: 1.0,
+    });
+    let o = g.add(NodeKind::Output);
+    for (to, slot, from) in [(m1, 0, a), (m1, 1, b), (m2, 0, m1), (m2, 1, c), (o, 0, m2)] {
+        g.connect(to, slot, from).unwrap();
+    }
+    let _ = unused;
+    let mut names = g.source_names();
+    names.sort_unstable();
+    assert_eq!(names, ["depth", "image"]);
+    assert!(is_pass_source("depth") && !is_pass_source(IMAGE_SOURCE) && !is_pass_source("x"));
+    assert!(
+        SOURCE_NAMES
+            .iter()
+            .all(|n| *n == IMAGE_SOURCE || is_pass_source(n))
+    );
+}

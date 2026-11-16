@@ -18,10 +18,8 @@ pub struct Job {
     pub id: u64,
     /// The graph, as it was when the job was made.
     pub graph: Graph,
-    /// Name the graph's source nodes read the picture under.
-    pub name: &'static str,
-    /// The render's picture.
-    pub source: SourcePicture,
+    /// The pictures the graph's source nodes read, by name (the render's, the tracer's passes).
+    pub sources: Vec<(String, SourcePicture)>,
 }
 
 /// What an evaluation produced.
@@ -126,13 +124,17 @@ impl Drop for Worker {
 }
 
 fn evaluate(compositor: &Compositor, job: &Job) -> Outcome {
-    let image = SourceImage {
-        name: job.name,
-        size: job.source.size,
-        rgba: &job.source.rgba,
-    };
+    let images: Vec<SourceImage> = job
+        .sources
+        .iter()
+        .map(|(name, picture)| SourceImage {
+            name,
+            size: picture.size,
+            rgba: &picture.rgba,
+        })
+        .collect();
     match compositor
-        .evaluate(&job.graph, &[image])
+        .evaluate(&job.graph, &images)
         .and_then(|done| Ok((done.size(), done.read_srgb8()?)))
     {
         Ok((size, bytes)) => Outcome::Picture(size, bytes),
@@ -153,12 +155,14 @@ mod tests {
         Job {
             id,
             graph,
-            name: "image",
-            // A mid-grey pixel pair with some colour: (0.5, 0.2, 0.1).
-            source: SourcePicture {
-                size: [2, 1],
-                rgba: [0.5, 0.2, 0.1, 1.0].repeat(2),
-            },
+            // A pixel pair with some colour: (0.5, 0.2, 0.1).
+            sources: vec![(
+                "image".into(),
+                SourcePicture {
+                    size: [2, 1],
+                    rgba: [0.5, 0.2, 0.1, 1.0].repeat(2),
+                },
+            )],
         }
     }
 

@@ -2,7 +2,7 @@
 //! worker thread) and shows the result in the compositing preview.
 
 use egui::{ColorImage, Context, TextureHandle, TextureOptions};
-use space3d_compositor::Graph;
+use space3d_compositor::{Graph, IMAGE_SOURCE, is_pass_source};
 use space3d_ui::{Shell, Workspace};
 
 use crate::path_render::PathRender;
@@ -10,8 +10,8 @@ use worker::{Job, Outcome, Poll, Reply, Worker};
 
 mod worker;
 
-/// Name of the source node that reads the render's picture.
-const IMAGE: &str = "image";
+#[cfg(test)]
+mod passes_tests;
 
 /// Sends the graph to the worker when it or the picture changed (and only while the compositing
 /// workspace is on screen), and shows the newest result that comes back.
@@ -21,8 +21,9 @@ pub struct Composite {
     /// Started when the compositing workspace first has something to evaluate.
     worker: Option<Worker>,
     texture: Option<TextureHandle>,
-    /// The graph revision and the picture stamp the last job was made from.
-    shown: Option<(u64, Option<u64>)>,
+    /// The graph revision, the picture stamp and whether the passes were there, as the last job
+    /// was made from them.
+    shown: Option<(u64, Option<u64>, bool)>,
     /// Identifier of the newest job (or of the newest "nothing to show"): older replies are stale.
     latest: u64,
     /// Whether the job `latest` is still being evaluated.
@@ -55,20 +56,46 @@ impl Composite {
             return false;
         }
         let mut changed = self.collect(shell, ctx);
-        let key = (shell.composite_revision(), render.source_stamp());
+        let names: Vec<String> = shell
+            .composite_graph()
+            .source_names()
+            .into_iter()
+            .map(str::to_owned)
+            .collect();
+        let wants_passes = names.iter().any(|n| is_pass_source(n));
+        let passes = wants_passes && render.passes_ready();
+        let key = (shell.composite_revision(), render.source_stamp(), passes);
         if self.shown == Some(key) {
             return changed;
         }
         self.shown = Some(key);
         // Whatever is in flight is about something else now.
         self.latest += 1;
-        let Some(source) = render.source_picture() else {
+        if key.1.is_none() {
             self.texture = None;
             self.busy = false;
             shell.set_composite_texture(None);
             self.report(shell, None);
             return true;
-        };
+        }
+        if wants_passes && !passes {
+            // The passes are being drawn (the render tick brings them): the last picture stays
+            // on show; the key changes when they are there, which starts the evaluation.
+            self.busy = render.passes_unavailable().is_none();
+            let why = render.passes_unavailable().map(str::to_owned);
+            self.report(shell, why);
+            return true;
+        }
+        let mut sources = Vec::with_capacity(names.len());
+        for name in &names {
+            let picture = if name == IMAGE_SOURCE {
+                render.source_picture()
+            } else {
+                render.source_pass(name)
+            };
+            // An unknown name is left out: the evaluation reports it as a missing source.
+            sources.extend(picture.map(|p| (name.clone(), p)));
+        }
         if self.worker.is_none() {
             match Worker::spawn(&self.device, &self.queue, ctx) {
                 Ok(worker) => self.worker = Some(worker),
@@ -83,8 +110,7 @@ impl Composite {
         let job = Job {
             id: self.latest,
             graph: shell.composite_graph().clone(),
-            name: IMAGE,
-            source,
+            sources,
         };
         if self.worker.as_ref().is_some_and(|w| w.send(job)) {
             self.busy = true;
@@ -163,6 +189,9 @@ pub struct DevHook {
     file: Option<std::ffi::OsString>,
     /// Frame at which the workspace was opened.
     opened: Option<u64>,
+    /// Last frame at which an evaluation was awaited: the picture needs a few more frames to
+    /// reach the screen.
+    busy_at: u64,
 }
 
 impl DevHook {
@@ -171,6 +200,7 @@ impl DevHook {
         Self {
             file: std::env::var_os("SPACE3D_DEV_COMPOSITE"),
             opened: None,
+            busy_at: 0,
         }
     }
 
@@ -196,9 +226,16 @@ impl DevHook {
         self.opened = Some(frame);
     }
 
-    /// Whether the screenshot must wait for the workspace to be opened and drawn.
-    pub fn pending(&self, frame: u64) -> bool {
-        self.file.is_some() && self.opened.is_none_or(|at| frame < at + 6)
+    /// Whether the screenshot must wait for the workspace to be opened and drawn (`busy`:
+    /// an evaluation is awaited).
+    pub fn pending(&mut self, frame: u64, busy: bool) -> bool {
+        if busy {
+            self.busy_at = frame;
+        }
+        self.file.is_some()
+            && self
+                .opened
+                .is_none_or(|at| frame < at + 6 || frame < self.busy_at + 4)
     }
 }
 

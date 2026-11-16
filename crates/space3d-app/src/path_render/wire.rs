@@ -41,9 +41,21 @@ pub fn wire(
     let display = Display {
         view: shell.render_view(),
         ao: shell.ao(),
+        passes: passes_wanted(shell),
     };
     let again = render.tick(ctx, &shell.render_settings(), &display);
     shell.set_render_status(render.status().clone());
     shell.set_render_texture(render.texture());
     again
+}
+
+/// Whether the compositing graph on show reads the tracer's passes (they are then drawn
+/// whatever the render preview shows).
+pub fn passes_wanted(shell: &Shell) -> bool {
+    shell.composite_visible()
+        && shell
+            .composite_graph()
+            .source_names()
+            .into_iter()
+            .any(space3d_compositor::is_pass_source)
 }

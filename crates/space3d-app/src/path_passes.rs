@@ -9,11 +9,15 @@ use std::thread;
 use space3d_pathtracer::{AoOptions, Passes, PathTracer, PtCamera, PtScene, RenderOptions, srgb8};
 use space3d_ui::{AoParams, RenderView};
 
+use crate::path_render::{SourcePicture, srgb_to_linear};
+
 /// Rays per pixel of the occlusion pass: a preview, so few.
 const AO_SAMPLES: u32 = 8;
 
-/// The five passes as RGBA8 pictures of the render's size.
+/// The five passes as RGBA8 pictures of the render's size, and as linear values for the
+/// compositor.
 pub struct PassImages {
+    linear: LinearPasses,
     depth: Vec<u8>,
     normal: Vec<u8>,
     emission: Vec<u8>,
@@ -21,7 +25,34 @@ pub struct PassImages {
     ao: Vec<u8>,
 }
 
+/// The passes as the compositor reads them: linear RGBA floats, row by row from the top.
+struct LinearPasses {
+    size: [u32; 2],
+    depth: Vec<f32>,
+    normal: Vec<f32>,
+    emission: Vec<f32>,
+    id: Vec<f32>,
+    ao: Vec<f32>,
+}
+
 impl PassImages {
+    /// The pass a compositing source is named after (see `SOURCE_NAMES`), as a picture.
+    pub fn source(&self, name: &str) -> Option<SourcePicture> {
+        let l = &self.linear;
+        let rgba = match name {
+            "depth" => &l.depth,
+            "normal" => &l.normal,
+            "emission" => &l.emission,
+            "id" => &l.id,
+            "ao" => &l.ao,
+            _ => return None,
+        };
+        Some(SourcePicture {
+            size: l.size,
+            rgba: rgba.clone(),
+        })
+    }
+
     /// The picture of `view` (`None` for the image itself, which is not a pass).
     pub fn picture(&self, view: RenderView) -> Option<&[u8]> {
         match view {
@@ -91,6 +122,19 @@ impl PassState {
     /// Whether the passes are being drawn.
     pub fn busy(&self) -> bool {
         matches!(self, Self::Busy(_))
+    }
+
+    /// Whether the passes could not be drawn.
+    pub fn failed(&self) -> bool {
+        matches!(self, Self::Failed)
+    }
+
+    /// The pass a compositing source is named after, once the passes are drawn.
+    pub fn source(&self, name: &str) -> Option<SourcePicture> {
+        match self {
+            Self::Ready(images) => images.source(name),
+            _ => None,
+        }
     }
 
     /// Whether the passes are drawn.
@@ -230,11 +274,46 @@ pub fn images(passes: &Passes, occlusion: &[f32]) -> PassImages {
     let id = rgba(&mut |i| id_color(passes.id[i]));
     let ao = rgba(&mut |i| gray(occlusion[i]));
     PassImages {
+        linear: linear(passes, occlusion),
         depth,
         normal,
         emission,
         id,
         ao,
+    }
+}
+
+/// The passes as linear RGBA. Depth is the distance in every colour channel, with an alpha of
+/// 0 where nothing is seen (and a distance of 0 there); normals are the vectors themselves;
+/// an identifier is the colour it has in the preview, in linear light.
+fn linear(passes: &Passes, occlusion: &[f32]) -> LinearPasses {
+    let gray = |v: f32| [v, v, v, 1.0];
+    let each = |f: &dyn Fn(usize) -> [f32; 4]| -> Vec<f32> {
+        (0..passes.depth.len()).flat_map(f).collect()
+    };
+    LinearPasses {
+        size: passes.size,
+        depth: each(&|i| {
+            let d = passes.depth[i];
+            if d.is_finite() {
+                [d, d, d, 1.0]
+            } else {
+                [0.0; 4]
+            }
+        }),
+        normal: each(&|i| {
+            let [x, y, z] = passes.normal[i];
+            [x, y, z, 1.0]
+        }),
+        emission: each(&|i| {
+            let [r, g, b] = passes.emission[i];
+            [r, g, b, 1.0]
+        }),
+        id: each(&|i| {
+            let [r, g, b] = id_color(passes.id[i]).map(srgb_to_linear);
+            [r, g, b, 1.0]
+        }),
+        ao: each(&|i| gray(occlusion[i])),
     }
 }
 
@@ -316,6 +395,32 @@ mod tests {
         assert_ne!(&id[0..3], &id[4..7]);
         assert_eq!(&id[8..11], &[0, 0, 0]);
         assert_ne!(id_color(1), id_color(2));
+    }
+
+    #[test]
+    fn the_compositor_reads_the_passes_as_linear_values() {
+        let im = images(&passes(), &[1.0, 0.5, 0.0, 0.25]);
+        let depth = im.source("depth").unwrap();
+        assert_eq!(depth.size, [2, 2]);
+        assert_eq!(depth.rgba.len(), 16);
+        assert_eq!(&depth.rgba[4..8], &[3.0, 3.0, 3.0, 1.0]);
+        assert_eq!(&depth.rgba[8..12], &[0.0; 4], "nothing seen: no coverage");
+        let normal = im.source("normal").unwrap();
+        assert_eq!(
+            &normal.rgba[12..16],
+            &[0.0, -1.0, 0.0, 1.0],
+            "not mapped to 0..1"
+        );
+        assert_eq!(
+            &im.source("emission").unwrap().rgba[4..8],
+            &[2.0, 0.5, 0.0, 1.0]
+        );
+        assert_eq!(&im.source("ao").unwrap().rgba[4..8], &[0.5, 0.5, 0.5, 1.0]);
+        let id = im.source("id").unwrap().rgba;
+        assert_eq!(&id[0..4], &id[12..16]);
+        assert_ne!(&id[0..4], &id[4..8]);
+        assert_eq!(&id[8..11], &[0.0; 3]);
+        assert!(im.source("image").is_none() && im.source("nope").is_none());
     }
 
     #[test]

@@ -213,3 +213,27 @@ fn the_menu_offers_an_output_only_when_the_graph_has_none() {
     graph.remove(output).unwrap();
     assert!(addable(&graph).contains(&NodeKind::Output));
 }
+
+/// Row of the open list (counted from the button, whose own row is 0) that holds the depth.
+const ROW: f32 = 2.0;
+
+#[test]
+fn a_source_node_chooses_what_it_reads_from_a_list() {
+    let mut rig = Rig::new();
+    let source = rig.ids()[0];
+    let name = |rig: &Rig| match &rig.panel.graph.node(source).unwrap().kind {
+        NodeKind::Source { name } => name.clone(),
+        other => panic!("not a source: {other:?}"),
+    };
+    assert_eq!(name(&rig), "image");
+    // The list sits in the body of the node, right of the label.
+    let rect = rig.rect(source);
+    let combo = rect.min + Vec2::new(rect.width() * 0.6, HEADER_H + 14.0);
+    rig.click(combo);
+    assert!(egui::Popup::is_any_open(&rig.ctx), "the list is open");
+    // Its entries come one under the other, in the order of `SOURCE_NAMES`: row 1 is the image, row 2 the depth.
+    rig.click(combo + Vec2::new(0.0, 20.0 * ROW));
+    assert_eq!(name(&rig), "depth", "row {ROW}");
+    assert_eq!(rig.panel.revision, 1, "one undoable step");
+    assert!(!egui::Popup::is_any_open(&rig.ctx), "the list closed");
+}
