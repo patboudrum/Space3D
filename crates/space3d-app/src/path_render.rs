@@ -23,6 +23,7 @@ mod launch;
 mod source;
 mod wire;
 
+pub use source::SourcePicture;
 pub use wire::wire;
 
 /// Side of a tile in pixels: small enough for a quick cancel on a slow GPU.

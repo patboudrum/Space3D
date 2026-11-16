@@ -291,7 +291,8 @@ impl App {
             &mut textures_delta,
             self.screenshot.as_mut().map_or_else(Vec::new, |s| {
                 // A dev render is photographed when it is over, not before.
-                let composite_pending = self.dev_composite.pending(self.frames);
+                let composite_pending =
+                    self.dev_composite.pending(self.frames) || run.composite.busy();
                 if self.dev_render
                     && (self.frames < 8
                         || run.path.status().running

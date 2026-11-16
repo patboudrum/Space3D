@@ -1,70 +1,133 @@
-//! The compositor in the application: evaluates the shell's graph on the render's picture and
-//! shows the result in the compositing preview.
+//! The compositor in the application: evaluates the shell's graph on the render's picture (on a
+//! worker thread) and shows the result in the compositing preview.
 
 use egui::{ColorImage, Context, TextureHandle, TextureOptions};
-use space3d_compositor::{Compositor, Graph, SourceImage};
+use space3d_compositor::Graph;
 use space3d_ui::{Shell, Workspace};
 
 use crate::path_render::PathRender;
+use worker::{Job, Outcome, Poll, Reply, Worker};
+
+mod worker;
 
 /// Name of the source node that reads the render's picture.
 const IMAGE: &str = "image";
 
-/// Evaluates the graph when it or the picture changed, and only while the compositing workspace
-/// is on screen.
+/// Sends the graph to the worker when it or the picture changed (and only while the compositing
+/// workspace is on screen), and shows the newest result that comes back.
 pub struct Composite {
     device: wgpu::Device,
     queue: wgpu::Queue,
-    /// Built when the compositing workspace is first shown, so that a GPU that cannot run it
-    /// costs nothing elsewhere.
-    compositor: Option<Compositor>,
+    /// Started when the compositing workspace first has something to evaluate.
+    worker: Option<Worker>,
     texture: Option<TextureHandle>,
-    /// The graph revision and the picture stamp the texture shows.
+    /// The graph revision and the picture stamp the last job was made from.
     shown: Option<(u64, Option<u64>)>,
+    /// Identifier of the newest job (or of the newest "nothing to show"): older replies are stale.
+    latest: u64,
+    /// Whether the job `latest` is still being evaluated.
+    busy: bool,
 }
 
 impl Composite {
-    /// A compositor on the application's device (its pipelines are built on first use).
+    /// A compositor on the application's device (its thread starts on first use).
     pub fn new(device: &wgpu::Device, queue: &wgpu::Queue) -> Self {
         Self {
             device: device.clone(),
             queue: queue.clone(),
-            compositor: None,
+            worker: None,
             texture: None,
             shown: None,
+            latest: 0,
+            busy: false,
         }
     }
 
-    /// Brings the preview up to date. Returns whether a picture was just made.
+    /// Whether a result is awaited.
+    pub fn busy(&self) -> bool {
+        self.busy
+    }
+
+    /// Brings the preview up to date without waiting: collects what the worker finished and hands
+    /// it the work that changed. Returns whether the preview changed.
     pub fn wire(&mut self, shell: &mut Shell, render: &PathRender, ctx: &Context) -> bool {
         if !shell.composite_visible() {
             return false;
         }
+        let mut changed = self.collect(shell, ctx);
         let key = (shell.composite_revision(), render.source_stamp());
         if self.shown == Some(key) {
-            return false;
+            return changed;
         }
         self.shown = Some(key);
+        // Whatever is in flight is about something else now.
+        self.latest += 1;
         let Some(source) = render.source_picture() else {
             self.texture = None;
+            self.busy = false;
             shell.set_composite_texture(None);
-            shell.set_composite_error(None);
-            return false;
+            self.report(shell, None);
+            return true;
         };
-        let image = SourceImage {
+        if self.worker.is_none() {
+            match Worker::spawn(&self.device, &self.queue, ctx) {
+                Ok(worker) => self.worker = Some(worker),
+                Err(err) => {
+                    tracing::error!("cannot start the compositing thread: {err}");
+                    self.busy = false;
+                    self.report(shell, Some(err));
+                    return true;
+                }
+            }
+        }
+        let job = Job {
+            id: self.latest,
+            graph: shell.composite_graph().clone(),
             name: IMAGE,
-            size: source.size,
-            rgba: &source.rgba,
+            source,
         };
-        let (device, queue) = (&self.device, &self.queue);
-        let compositor = self
-            .compositor
-            .get_or_insert_with(|| Compositor::new(device, queue));
-        let result = compositor
-            .evaluate(shell.composite_graph(), &[image])
-            .and_then(|evaluated| Ok((evaluated.size(), evaluated.read_srgb8()?)));
-        match result {
-            Ok((size, bytes)) => {
+        if self.worker.as_ref().is_some_and(|w| w.send(job)) {
+            self.busy = true;
+            shell.set_composite_busy(true);
+        } else {
+            self.lost_worker(shell);
+            changed = true;
+        }
+        changed
+    }
+
+    /// Takes in every reply the worker has ready. Returns whether the preview changed.
+    fn collect(&mut self, shell: &mut Shell, ctx: &Context) -> bool {
+        let mut changed = false;
+        while let Some(poll) = self.worker.as_ref().map(Worker::poll) {
+            match poll {
+                Poll::Empty => break,
+                Poll::Reply(reply) => changed |= self.apply(reply, shell, ctx),
+                Poll::Stopped => {
+                    self.lost_worker(shell);
+                    return true;
+                }
+            }
+        }
+        changed
+    }
+
+    /// The thread is gone: say so and start a new one at the next change.
+    fn lost_worker(&mut self, shell: &mut Shell) {
+        tracing::error!("the compositing thread stopped");
+        self.worker = None;
+        self.busy = false;
+        self.report(shell, Some("the compositing thread stopped".to_owned()));
+    }
+
+    /// Shows the result of a job unless a newer one was started since.
+    fn apply(&mut self, reply: Reply, shell: &mut Shell, ctx: &Context) -> bool {
+        if reply.id != self.latest {
+            return false;
+        }
+        self.busy = false;
+        match reply.outcome {
+            Outcome::Picture(size, bytes) => {
                 let picture = ColorImage::from_rgba_unmultiplied(size.map(|s| s as usize), &bytes);
                 match &mut self.texture {
                     Some(texture) => texture.set(picture, TextureOptions::LINEAR),
@@ -74,14 +137,22 @@ impl Composite {
                     }
                 }
                 shell.set_composite_texture(self.texture.as_ref().map(|t| (t.id(), size)));
-                shell.set_composite_error(None);
+                self.report(shell, None);
             }
-            Err(err) => {
+            Outcome::Failed(err) => {
                 tracing::error!("compositing failed: {err}");
-                shell.set_composite_error(Some(err.to_string()));
+                // The last good picture stays on show next to the message.
+                self.report(shell, Some(err));
             }
         }
         true
+    }
+
+    /// Tells the panel the state of the evaluation: why it failed (if it did), and whether a
+    /// result is still awaited.
+    fn report(&self, shell: &mut Shell, error: Option<String>) {
+        shell.set_composite_error(error);
+        shell.set_composite_busy(self.busy);
     }
 }
 
@@ -170,6 +241,25 @@ mod tests {
         );
     }
 
+    /// Calls `wire` until the evaluation in flight has landed.
+    fn wire_until_idle(
+        composite: &mut Composite,
+        shell: &mut Shell,
+        render: &PathRender,
+        ctx: &Context,
+    ) {
+        let end = std::time::Instant::now() + std::time::Duration::from_secs(30);
+        composite.wire(shell, render, ctx);
+        while composite.busy() {
+            assert!(
+                std::time::Instant::now() < end,
+                "the evaluation never ended"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(2));
+            composite.wire(shell, render, ctx);
+        }
+    }
+
     #[test]
     fn the_preview_is_made_only_when_visible_and_only_when_something_changed() {
         let Some((mut render, ctx, s)) = started(4, DenoiseMode::Off) else {
@@ -182,20 +272,71 @@ mod tests {
         // Not on screen: nothing is evaluated.
         shell.set_active(Workspace::Model);
         assert!(!composite.wire(&mut shell, &render, &ctx));
-        assert!(shell.composite_texture().is_none());
-        // On screen: one evaluation, a picture of the render's size.
+        assert!(!composite.busy() && shell.composite_texture().is_none());
+        // On screen: the job leaves at once, the picture comes later, without the caller waiting.
         shell.set_active(Workspace::Composite);
-        assert!(composite.wire(&mut shell, &render, &ctx));
+        assert!(!composite.wire(&mut shell, &render, &ctx));
+        assert!(composite.busy() && shell.composite_busy());
+        assert!(shell.composite_texture().is_none(), "not there yet");
+        wire_until_idle(&mut composite, &mut shell, &render, &ctx);
         assert_eq!(shell.composite_texture().map(|t| t.1), Some([32, 24]));
         assert_eq!(shell.composite_error(), None);
+        assert!(!shell.composite_busy());
         // Nothing changed: nothing is evaluated again.
         assert!(!composite.wire(&mut shell, &render, &ctx));
+        assert!(!composite.busy());
+        // A new graph is evaluated, and the old picture stays on show meanwhile.
+        shell.set_composite_graph(Graph::default());
+        assert!(!composite.wire(&mut shell, &render, &ctx));
+        assert!(composite.busy() && shell.composite_texture().is_some());
+        assert_eq!(
+            composite.latest, 2,
+            "each change makes the previous job stale"
+        );
+        wire_until_idle(&mut composite, &mut shell, &render, &ctx);
         // A new render brings a new stamp, and with it a new evaluation.
         let before = render.source_stamp();
         let (scene, camera) = crate::path_render_tests::scene();
         render.start(&scene, &camera, &s);
         settle(&mut render, &ctx, &s);
         assert_ne!(render.source_stamp(), before);
-        assert!(composite.wire(&mut shell, &render, &ctx));
+        composite.wire(&mut shell, &render, &ctx);
+        assert!(composite.busy());
+        wire_until_idle(&mut composite, &mut shell, &render, &ctx);
+        assert!(shell.composite_texture().is_some());
+    }
+
+    #[test]
+    fn a_reply_to_an_older_job_is_not_shown() {
+        let (device, queue) =
+            crate::path_render_tests::device().map_or((None, None), |(d, q)| (Some(d), Some(q)));
+        let (Some(device), Some(queue)) = (device, queue) else {
+            return;
+        };
+        let ctx = Context::default();
+        let mut composite = Composite::new(&device, &queue);
+        let mut shell = shell();
+        composite.latest = 7;
+        composite.busy = true;
+        let stale = Reply {
+            id: 6,
+            outcome: Outcome::Picture([1, 1], vec![255; 4]),
+        };
+        assert!(!composite.apply(stale, &mut shell, &ctx));
+        assert!(composite.busy() && shell.composite_texture().is_none());
+        let failed = Reply {
+            id: 7,
+            outcome: Outcome::Failed("boom".into()),
+        };
+        assert!(composite.apply(failed, &mut shell, &ctx));
+        assert_eq!(shell.composite_error(), Some("boom"));
+        assert!(!composite.busy() && !shell.composite_busy());
+        let fresh = Reply {
+            id: 7,
+            outcome: Outcome::Picture([1, 1], vec![255; 4]),
+        };
+        assert!(composite.apply(fresh, &mut shell, &ctx));
+        assert_eq!(shell.composite_texture().map(|t| t.1), Some([1, 1]));
+        assert_eq!(shell.composite_error(), None);
     }
 }

@@ -19,6 +19,8 @@ pub struct CompositePanel {
     pub(crate) revision: u64,
     pub(crate) texture: Option<(TextureId, [u32; 2])>,
     pub(crate) error: Option<String>,
+    /// Whether the application is still evaluating the graph.
+    pub(crate) busy: bool,
     pub(crate) canvas: CanvasState,
 }
 
@@ -33,6 +35,16 @@ impl CompositePanel {
 
     /// The composited picture, fitted to the panel.
     pub(crate) fn show_preview(&mut self, ui: &mut Ui) {
+        if self.busy {
+            // A corner note: the picture on show is the previous one, until the new one lands.
+            ui.painter().text(
+                ui.max_rect().left_top() + Vec2::new(8.0, 6.0),
+                egui::Align2::LEFT_TOP,
+                strings::composite(CompositeText::Busy),
+                egui::FontId::proportional(13.0),
+                theme::TEXT_DIM,
+            );
+        }
         let Some((texture, [w, h])) = self.texture else {
             ui.vertical_centered(|ui| {
                 ui.add_space((ui.available_height() * 0.4).max(0.0));

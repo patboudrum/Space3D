@@ -140,7 +140,8 @@ Phases marquées *(ajoutée)* : détail non précisé dans le prompt initial, à
 - [x] **P8.1** Moteur de graphe de compositing + aperçu live. DoD : graphe sérialisable, évaluation GPU. *(ADR-0106 ; `compositor/` (`Graph`, `NodeKind` : image / exposition / saturation / mélange / sortie, `Compositor`), `shaders/composite.wgsl`, panneaux « Graphe de nœuds » + « Aperçu du compositing » ; **éditeur de graphe à canvas et graphe dans le projet : P8.1b**)*
   - [x] **P8.1b** Éditeur de graphe à canvas (ajouter / relier / supprimer des nœuds à la souris). *(ADR-0107 ; `composite_canvas.rs`, panneau « Graphe de nœuds » sous l'aperçu)*
   - [x] **P8.1c** Graphe enregistré dans le projet (version de projet 21) ; annuler / rétablir les modifications du graphe. *(ADR-0108 ; `SetCompositing`, `Scene::compositing`)*
-  - [ ] **P8.1d** Évaluation hors du thread de l'interface ; passes du traceur (profondeur, ID…) comme sources du graphe.
+  - [x] **P8.1d** Évaluation hors du thread de l'interface. *(ADR-0109 ; `app/composite/worker.rs`, le plus récent gagne, note « Évaluation… »)*
+  - [ ] **P8.1e** Passes du traceur (profondeur, normale, émission, ID, occlusion) comme sources du graphe. *(coupée de P8.1d, cf. ADR-0109)*
 - [ ] **P8.2** Glare/bloom/streaks directionnels. DoD : traînées orange type Berkey.
 - [ ] **P8.3** Colorimétrie (courbes, LUT, split-toning). DoD : éditeur de courbes.
 - [ ] **P8.4** DOF, brouillard de profondeur, vignette, aberration chromatique, grain, sharpen. DoD : nœuds testés vs images de référence.

@@ -7,6 +7,7 @@ use space3d_i18n::t;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CompositeText {
     Empty,
+    Busy,
     Reset,
     ResetHint,
     Stops,
@@ -23,6 +24,7 @@ pub enum CompositeText {
 pub fn composite(text: CompositeText) -> String {
     t(match text {
         CompositeText::Empty => "composite-empty",
+        CompositeText::Busy => "composite-busy",
         CompositeText::Reset => "composite-reset",
         CompositeText::ResetHint => "composite-reset-hint",
         CompositeText::Stops => "composite-stops",

@@ -730,6 +730,7 @@ render-limit-layers = Simplifié par le processeur : vernis, coque, damier et mo
 panel-composite-preview = Aperçu du compositing
 hint-composite-preview = Image composée, en direct.
 composite-empty = Rien à composer : lancez d'abord un rendu (espace Rendu).
+composite-busy = Évaluation…
 composite-reset = Rétablir le graphe
 composite-reset-hint = Remplace le graphe par le graphe de départ (image → exposition → saturation → sortie).
 composite-stops = Diaphragmes

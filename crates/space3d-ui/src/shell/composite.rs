@@ -48,6 +48,16 @@ impl Shell {
         self.composite.error = error;
     }
 
+    /// Tells the panel whether a result is still awaited (it says so over the picture).
+    pub fn set_composite_busy(&mut self, busy: bool) {
+        self.composite.busy = busy;
+    }
+
+    /// Whether the application is still evaluating the graph.
+    pub fn composite_busy(&self) -> bool {
+        self.composite.busy
+    }
+
     /// Stores the graph in the project once an edit is over: one undo step per gesture (a slider
     /// being dragged, a node being moved) rather than one per frame. `pointer_down` holds the
     /// commit back while the mouse button is still pressed.

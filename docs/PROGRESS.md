@@ -2,6 +2,14 @@
 
 Une session neuve doit pouvoir reprendre avec `CLAUDE.md` + ce fichier. Ajouter une entrée après chaque phase.
 
+## P8.1d — Évaluation du graphe hors du thread de l'interface (2026-11-16) — branche `step-8-compositor`
+- **Fait** : l'évaluation du graphe de compositing (passes GPU + relecture) tourne sur un thread `compositor` (`app/composite/worker.rs`) ; l'interface sonde sans attendre. Le plus récent gagne (les tâches en retard sont abandonnées), une réponse périmée est ignorée, l'ancienne image reste affichée avec la note « Évaluation… » (FR/EN), erreur affichée à côté de la dernière bonne image, thread mort signalé et relancé. ADR-0109. **P8.1d a été coupée en deux** : les **passes du traceur comme sources** forment la nouvelle ligne **P8.1e** (même item de feuille de route, rien d'autre changé).
+- **Vérifié (Linux)** : tests `llvmpipe` : thread (2), application (3 dont réponse périmée) ; 2 mutations attrapées ; appli réelle RADV (X11) : rendu de dev puis espace Composition, aperçu évalué sur le thread (`docs/screenshots/p8.1d-evaluation-hors-thread.png`). `./scripts/check.sh` OK (fmt, clippy, tests, build, deny).
+- **Non vérifié** : Windows/CI ; Wayland ; fluidité réelle de l'interface pendant une évaluation lourde ; coalescence des tâches sous charge (dépend du timing, pas de test déterministe) ; l'indicateur « Évaluation… » n'a pas été vu à l'écran (évaluation trop courte sur ce rendu).
+- **Problèmes connus** : la conversion de l'image du rendu en flottants (`source_picture`) reste sur le thread de l'interface ; une seule source (`image`) ; mêmes limites que P8.1c pour le reste.
+- **Suite** : **P8.1e** (passes comme sources) ou **P8.2** (glare / bloom / traînées). Attendre le « go ».
+- **Reprendre** : `cd /data/Devel/PROJETS_VIBE/Space3D && git switch step-8-compositor && ./scripts/check.sh && cargo test -p space3d-app composite`.
+
 ## P8.1c — Graphe dans le projet, annuler / rétablir (2026-11-16) — branche `step-8-compositor`
 - **Fait** : le graphe de compositing est enregistré dans le projet (format **21**, champ `scene.compositing`, JSON opaque côté cœur : pas de `wgpu` dans `space3d-core`) et ses modifications s'annulent / se rétablissent (`SetCompositing`, une étape par geste : la commande part quand le bouton de la souris est relâché). Ouverture / nouveau projet / annuler / rétablir resynchronisent le graphe ; un graphe illisible est remplacé par celui de départ avec un message. ADR-0108. **P8.1c a été coupée en deux** : l'évaluation hors thread et les passes du traceur comme sources forment la nouvelle ligne **P8.1d** (même item de feuille de route, rien d'autre changé).
 - **Vérifié (Linux)** : tests cœur (commande 2, format 2) et shell (6), 2 mutations attrapées ; appli réelle RADV (X11) : projet avec graphe « saturation 0 » ouvert → aperçu gris (`docs/screenshots/p8.1c-graphe-du-projet.png`). `./scripts/check.sh` OK (fmt, clippy, tests, build, deny).

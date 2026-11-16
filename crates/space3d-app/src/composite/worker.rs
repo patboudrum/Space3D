@@ -1,0 +1,236 @@
+//! The thread that evaluates compositing graphs: the interface hands it a graph and a picture
+//! and keeps drawing; the result (an 8-bit sRGB picture) comes back through a channel.
+//!
+//! Only the newest job counts: while the worker is busy, jobs pile up and all but the last are
+//! dropped, so dragging a slider never builds a backlog.
+
+use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
+use std::thread::{self, JoinHandle};
+
+use egui::Context;
+use space3d_compositor::{Compositor, Graph, SourceImage};
+
+use crate::path_render::SourcePicture;
+
+/// One evaluation to run.
+pub struct Job {
+    /// Tells the reply apart from those of older jobs.
+    pub id: u64,
+    /// The graph, as it was when the job was made.
+    pub graph: Graph,
+    /// Name the graph's source nodes read the picture under.
+    pub name: &'static str,
+    /// The render's picture.
+    pub source: SourcePicture,
+}
+
+/// What an evaluation produced.
+pub enum Outcome {
+    /// The composited picture: size and RGBA8 (sRGB, straight alpha).
+    Picture([u32; 2], Vec<u8>),
+    /// The graph could not be evaluated (or the picture read back).
+    Failed(String),
+}
+
+/// The answer to a [`Job`].
+pub struct Reply {
+    /// The `id` of the job.
+    pub id: u64,
+    /// Its result.
+    pub outcome: Outcome,
+}
+
+/// What [`Worker::poll`] found.
+pub enum Poll {
+    /// Nothing yet.
+    Empty,
+    /// A result.
+    Reply(Reply),
+    /// The thread is gone (it panicked, for instance on a lost device).
+    Stopped,
+}
+
+/// A running evaluation thread.
+pub struct Worker {
+    /// `None` once dropped: closing the channel ends the thread.
+    jobs: Option<Sender<Job>>,
+    replies: Receiver<Reply>,
+    thread: Option<JoinHandle<()>>,
+}
+
+impl Worker {
+    /// Starts the thread on this device. `ctx` is asked to repaint whenever a result is ready.
+    pub fn spawn(
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        ctx: &Context,
+    ) -> Result<Self, String> {
+        let (jobs, job_rx) = mpsc::channel::<Job>();
+        let (reply_tx, replies) = mpsc::channel();
+        let (device, queue, ctx) = (device.clone(), queue.clone(), ctx.clone());
+        let thread = thread::Builder::new()
+            .name("compositor".into())
+            .spawn(move || {
+                // Built here, on first use: a GPU that cannot run it costs nothing elsewhere.
+                let mut compositor: Option<Compositor> = None;
+                while let Ok(mut job) = job_rx.recv() {
+                    while let Ok(newer) = job_rx.try_recv() {
+                        job = newer;
+                    }
+                    let compositor =
+                        compositor.get_or_insert_with(|| Compositor::new(&device, &queue));
+                    let reply = Reply {
+                        id: job.id,
+                        outcome: evaluate(compositor, &job),
+                    };
+                    if reply_tx.send(reply).is_err() {
+                        return; // nobody is listening any more
+                    }
+                    ctx.request_repaint();
+                }
+            })
+            .map_err(|e| e.to_string())?;
+        Ok(Self {
+            jobs: Some(jobs),
+            replies,
+            thread: Some(thread),
+        })
+    }
+
+    /// Queues a job. Returns whether the thread is still there to take it.
+    pub fn send(&self, job: Job) -> bool {
+        self.jobs
+            .as_ref()
+            .is_some_and(|jobs| jobs.send(job).is_ok())
+    }
+
+    /// The next result, if there is one. Never waits.
+    pub fn poll(&self) -> Poll {
+        match self.replies.try_recv() {
+            Ok(reply) => Poll::Reply(reply),
+            Err(TryRecvError::Empty) => Poll::Empty,
+            Err(TryRecvError::Disconnected) => Poll::Stopped,
+        }
+    }
+}
+
+impl Drop for Worker {
+    fn drop(&mut self) {
+        // The thread leaves its loop once the channel is closed; an evaluation in flight ends
+        // first (it is short).
+        self.jobs = None;
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
+fn evaluate(compositor: &Compositor, job: &Job) -> Outcome {
+    let image = SourceImage {
+        name: job.name,
+        size: job.source.size,
+        rgba: &job.source.rgba,
+    };
+    match compositor
+        .evaluate(&job.graph, &[image])
+        .and_then(|done| Ok((done.size(), done.read_srgb8()?)))
+    {
+        Ok((size, bytes)) => Outcome::Picture(size, bytes),
+        Err(err) => Outcome::Failed(err.to_string()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::{Duration, Instant};
+
+    use space3d_compositor::NodeKind;
+
+    use super::*;
+    use crate::path_render_tests::device;
+
+    fn job(id: u64, graph: Graph) -> Job {
+        Job {
+            id,
+            graph,
+            name: "image",
+            // A mid-grey pixel pair with some colour: (0.5, 0.2, 0.1).
+            source: SourcePicture {
+                size: [2, 1],
+                rgba: [0.5, 0.2, 0.1, 1.0].repeat(2),
+            },
+        }
+    }
+
+    /// The graph `image → saturation(amount) → output`.
+    fn grey(amount: f32) -> Graph {
+        let mut graph = Graph::default();
+        let saturation = graph
+            .nodes()
+            .iter()
+            .find(|n| matches!(n.kind, NodeKind::Saturation { .. }))
+            .map(|n| n.id)
+            .unwrap();
+        graph
+            .set_kind(saturation, NodeKind::Saturation { amount })
+            .unwrap();
+        graph
+    }
+
+    fn wait_for(worker: &Worker, id: u64) -> Reply {
+        let end = Instant::now() + Duration::from_secs(30);
+        loop {
+            match worker.poll() {
+                Poll::Reply(reply) if reply.id == id => return reply,
+                Poll::Reply(_) | Poll::Empty => {}
+                Poll::Stopped => panic!("the worker stopped"),
+            }
+            assert!(Instant::now() < end, "no reply for job {id}");
+            thread::sleep(Duration::from_millis(2));
+        }
+    }
+
+    #[test]
+    fn the_newest_job_wins_and_a_bad_graph_does_not_stop_the_worker() {
+        let Some((device, queue)) = device() else {
+            return;
+        };
+        let worker = Worker::spawn(&device, &queue, &Context::default()).unwrap();
+        // Three jobs at once: whatever is skipped, the last one is answered.
+        for id in 1..=3 {
+            let amount = if id == 3 { 0.0 } else { 1.0 };
+            assert!(worker.send(job(id, grey(amount))));
+        }
+        let Outcome::Picture(size, bytes) = wait_for(&worker, 3).outcome else {
+            panic!("the evaluation failed");
+        };
+        assert_eq!(size, [2, 1]);
+        // Saturation 0: the pixel is grey (its three channels agree).
+        assert!(bytes[0] == bytes[1] && bytes[1] == bytes[2], "{bytes:?}");
+        // A graph without an output fails…
+        let mut empty = Graph::default();
+        let output = empty.output().unwrap();
+        empty.remove(output).unwrap();
+        assert!(worker.send(job(4, empty)));
+        let Outcome::Failed(why) = wait_for(&worker, 4).outcome else {
+            panic!("an empty graph cannot be evaluated");
+        };
+        assert!(!why.is_empty());
+        // …and the worker is still there for the next job.
+        assert!(worker.send(job(5, grey(1.0))));
+        let Outcome::Picture(_, bytes) = wait_for(&worker, 5).outcome else {
+            panic!("the worker did not recover");
+        };
+        assert!(bytes[0] > bytes[1], "colour kept at full saturation");
+    }
+
+    #[test]
+    fn dropping_the_worker_ends_its_thread() {
+        let Some((device, queue)) = device() else {
+            return;
+        };
+        let worker = Worker::spawn(&device, &queue, &Context::default()).unwrap();
+        assert!(worker.send(job(1, grey(1.0))));
+        drop(worker); // joins: the test hangs if the thread never leaves its loop
+    }
+}

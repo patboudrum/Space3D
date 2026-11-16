@@ -730,6 +730,7 @@ render-limit-layers = Simplified by the processor: clear coat, hull, checker and
 panel-composite-preview = Compositing preview
 hint-composite-preview = The composited picture, live.
 composite-empty = Nothing to composite: start a render first (Render workspace).
+composite-busy = Evaluating…
 composite-reset = Reset graph
 composite-reset-hint = Replaces the graph with the starting one (image → exposure → saturation → output).
 composite-stops = Stops
