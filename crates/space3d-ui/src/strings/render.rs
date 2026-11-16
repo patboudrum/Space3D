@@ -2,8 +2,8 @@
 
 use space3d_i18n::{t, t_args};
 
-use crate::render_panel::RenderView;
-use crate::render_settings::DenoiseMode;
+use crate::render_panel::{RenderLimit, RenderView};
+use crate::render_settings::{DenoiseMode, RenderDevice};
 
 /// A fixed text of the render panels in the current language.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -22,6 +22,10 @@ pub enum RenderText {
     Raw,
     View,
     ViewHint,
+    Device,
+    DeviceHint,
+    Preparing,
+    OnCpu,
 }
 
 /// The text for `text`.
@@ -41,6 +45,10 @@ pub fn render(text: RenderText) -> String {
         RenderText::Raw => "render-shown-raw",
         RenderText::View => "render-view",
         RenderText::ViewHint => "render-view-hint",
+        RenderText::Device => "render-device",
+        RenderText::DeviceHint => "render-device-hint",
+        RenderText::Preparing => "render-preparing",
+        RenderText::OnCpu => "render-on-cpu",
     })
 }
 
@@ -51,6 +59,27 @@ pub fn denoise_mode(mode: DenoiseMode) -> String {
         DenoiseMode::Auto => "render-denoise-auto",
         DenoiseMode::Oidn => "render-denoise-oidn",
         DenoiseMode::ATrous => "render-denoise-atrous",
+    })
+}
+
+/// Name of a tracing device in the list.
+pub fn render_device(device: RenderDevice) -> String {
+    t(match device {
+        RenderDevice::Auto => "render-device-auto",
+        RenderDevice::Gpu => "render-device-gpu",
+        RenderDevice::Cpu => "render-device-cpu",
+    })
+}
+
+/// Warning about something the processor's tracer does not draw.
+pub fn render_limit(limit: RenderLimit) -> String {
+    t(match limit {
+        RenderLimit::Planets => "render-limit-planets",
+        RenderLimit::Stars => "render-limit-stars",
+        RenderLimit::Fog => "render-limit-fog",
+        RenderLimit::Volumes => "render-limit-volumes",
+        RenderLimit::Nebula => "render-limit-nebula",
+        RenderLimit::SurfaceLayers => "render-limit-layers",
     })
 }
 

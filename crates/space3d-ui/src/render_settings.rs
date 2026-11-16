@@ -32,6 +32,32 @@ impl DenoiseMode {
     pub const ALL: [DenoiseMode; 4] = [Self::Off, Self::Auto, Self::Oidn, Self::ATrous];
 }
 
+/// Where the picture is traced.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum RenderDevice {
+    /// The GPU when it can run the tracer, else the processor.
+    #[default]
+    Auto,
+    /// The GPU (the render fails where it cannot run the tracer).
+    Gpu,
+    /// The processor: slower and without planets, stars, fog, volumes, nebula or surface layers.
+    Cpu,
+}
+
+impl RenderDevice {
+    /// Every choice, in the order of the list.
+    pub const ALL: [RenderDevice; 3] = [Self::Auto, Self::Gpu, Self::Cpu];
+
+    /// Whether the render runs on the processor, given whether the GPU can run the tracer.
+    pub fn uses_cpu(self, gpu_capable: bool) -> bool {
+        match self {
+            Self::Auto => !gpu_capable,
+            Self::Gpu => false,
+            Self::Cpu => true,
+        }
+    }
+}
+
 /// What the render panel edits.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -40,6 +66,8 @@ pub struct RenderSettings {
     pub size: [u32; 2],
     /// Samples per pixel to draw.
     pub samples: u32,
+    /// Where it is traced.
+    pub device: RenderDevice,
     /// The denoising filter.
     pub denoise: DenoiseMode,
     /// The built-in filter helps the first samples and then gets in the way of the picture's
@@ -53,6 +81,7 @@ impl Default for RenderSettings {
         Self {
             size: RENDER_SIZES[1],
             samples: 64,
+            device: RenderDevice::Auto,
             denoise: DenoiseMode::default(),
             atrous_samples: 4,
         }
@@ -88,6 +117,7 @@ mod tests {
         let s = RenderSettings {
             size: [0, 100_000],
             samples: 0,
+            device: RenderDevice::Auto,
             denoise: DenoiseMode::Off,
             atrous_samples: 100_000,
         }
@@ -95,6 +125,14 @@ mod tests {
         assert_eq!(s.size, [16, 8192]);
         assert_eq!(s.samples, 1);
         assert_eq!(s.atrous_samples, 256);
+    }
+
+    #[test]
+    fn the_processor_is_used_when_asked_or_when_the_gpu_cannot() {
+        use RenderDevice::*;
+        assert!(!Auto.uses_cpu(true) && Auto.uses_cpu(false));
+        assert!(!Gpu.uses_cpu(true) && !Gpu.uses_cpu(false));
+        assert!(Cpu.uses_cpu(true) && Cpu.uses_cpu(false));
     }
 
     #[test]

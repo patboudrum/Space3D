@@ -1,9 +1,14 @@
 //! Application handler: window lifecycle, event routing and the egui frame loop.
 
-use std::{num::NonZeroU32, sync::Arc, time::Instant};
+use std::{
+    num::NonZeroU32,
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 use egui::ViewportId;
 use egui_wgpu::winit::Painter;
+use space3d_platform::GpuCapabilities;
 use space3d_ui::{Shell, Workspace};
 use winit::{
     application::ApplicationHandler,
@@ -147,7 +152,11 @@ impl App {
             painter,
             egui_state,
             shell,
-            path: path_render::PathRender::new(&render_state.device, &render_state.queue),
+            path: path_render::PathRender::new(
+                &render_state.device,
+                &render_state.queue,
+                GpuCapabilities::detect(&render_state.adapter).supports_gpu_path_tracing(),
+            ),
             viewport: ViewportBridge::new(render_state),
             saved_layouts,
             saved_settings,
@@ -198,6 +207,9 @@ impl App {
             match self.frames {
                 3 => shell.set_active(Workspace::Render),
                 6 => {
+                    if std::env::var("SPACE3D_DEV_RENDER_DEVICE").is_ok_and(|v| v == "cpu") {
+                        shell.set_render_device(space3d_ui::RenderDevice::Cpu);
+                    }
                     shell.set_render_view(self.dev_view);
                     shell.request_render();
                 }
@@ -205,7 +217,8 @@ impl App {
             }
         }
         if path_render::wire(shell, &mut run.path, &run.viewport.view(), &self.ctx) {
-            self.ctx.request_repaint(); // the render goes on, or its picture just changed
+            // The render goes on in its own thread, or its picture just changed: look again soon.
+            self.ctx.request_repaint_after(Duration::from_millis(33));
         }
         // Render the 3D view before egui paints, so this frame already shows the fresh image.
         if let Some(frame) = shell.take_viewport_frame() {

@@ -33,14 +33,21 @@ fn camera() -> PtCamera {
     )
 }
 
-/// Waits until the worker has stopped, polling like an interface would; returns the slowest
-/// poll.
+/// Waits until the worker has stopped, polling its state; returns the slowest poll.
 fn wait(job: &BackgroundRender, limit: Duration) -> Duration {
+    wait_taking(job, limit, false)
+}
+
+/// Same, and takes the pictures and snapshots as they come, like an interface would.
+fn wait_taking(job: &BackgroundRender, limit: Duration, take: bool) -> Duration {
     let start = Instant::now();
     let mut slowest = Duration::ZERO;
     while !job.state().phase.finished() {
         let t = Instant::now();
-        let _ = (job.state(), job.take_raw(), job.take_snapshot());
+        let _ = job.state();
+        if take {
+            let _ = (job.take_raw(), job.take_snapshot());
+        }
         slowest = slowest.max(t.elapsed());
         assert!(start.elapsed() < limit, "the render did not finish");
         std::thread::sleep(Duration::from_millis(2));
@@ -56,7 +63,13 @@ fn cpu_job(samples: u32, size: [u32; 2], publish: Publish) -> BackgroundRender {
         ..RenderOptions::default()
     };
     BackgroundRender::spawn(
-        move || Ok(Engine::Cpu(CpuRender::begin(&scene(), &camera(), &options)?)),
+        move || {
+            Ok(Engine::Cpu(CpuRender::begin(
+                &scene(),
+                &camera(),
+                &options,
+            )?))
+        },
         publish,
     )
     .expect("spawn")
@@ -71,12 +84,17 @@ fn a_render_runs_to_its_end_and_publishes_the_picture_and_a_snapshot() {
     assert_eq!(state.phase, Phase::Done);
     assert_eq!((state.samples, state.progress), (8, 1.0));
     assert!(state.triangles > 0);
-    let picture = job.take_raw().expect("the last picture is always published");
+    let picture = job
+        .take_raw()
+        .expect("the last picture is always published");
     assert_eq!((picture.samples, picture.rgba.len()), (8, 64 * 48 * 4));
     assert!(picture.rgba.iter().any(|&b| b > 0), "a black picture");
     let snapshot = job.take_snapshot().expect("a snapshot of the end");
     assert_eq!((snapshot.samples, snapshot.size), (8, [64, 48]));
-    assert!(job.take_raw().is_none() && job.take_snapshot().is_none(), "taken once");
+    assert!(
+        job.take_raw().is_none() && job.take_snapshot().is_none(),
+        "taken once"
+    );
 }
 
 #[test]
@@ -99,14 +117,20 @@ fn a_cancel_stops_the_render_and_keeps_the_picture_so_far() {
     let asked = Instant::now();
     job.cancel();
     wait(&job, Duration::from_secs(10));
-    assert!(asked.elapsed() < Duration::from_secs(5), "the cancel is slow");
+    assert!(
+        asked.elapsed() < Duration::from_secs(5),
+        "the cancel is slow"
+    );
     let state = job.state();
     assert_eq!(state.phase, Phase::Cancelled);
     assert!(state.samples >= 3 && state.samples < 100_000);
     assert!(state.progress < 1.0);
     let picture = job.take_raw().expect("the picture so far stays");
     assert_eq!(picture.samples, state.samples);
-    assert_eq!(job.take_snapshot().expect("denoised one last time").samples, state.samples);
+    assert_eq!(
+        job.take_snapshot().expect("denoised one last time").samples,
+        state.samples
+    );
 }
 
 #[test]
@@ -118,8 +142,11 @@ fn the_caller_is_never_made_to_wait() {
     };
     let job = cpu_job(24, [160, 120], publish);
     job.set_snapshots(true);
-    let slowest = wait(&job, Duration::from_secs(120));
-    assert!(slowest < Duration::from_millis(50), "a poll took {slowest:?}");
+    let slowest = wait_taking(&job, Duration::from_secs(120), true);
+    assert!(
+        slowest < Duration::from_millis(50),
+        "a poll took {slowest:?}"
+    );
 }
 
 #[test]
@@ -176,11 +203,41 @@ fn the_gpu_render_on_a_thread_equals_the_synchronous_one() {
     let expected = sync.read_srgb8().expect("read");
     let on_thread = tracer.clone();
     let job = BackgroundRender::spawn(
-        move || Ok(Engine::Gpu(on_thread.begin(&scene(), &camera(), &options)?)),
+        move || {
+            Ok(Engine::Gpu(on_thread.begin(
+                &scene(),
+                &camera(),
+                &options,
+            )?))
+        },
         Publish::default(),
     )
     .expect("spawn");
     wait(&job, Duration::from_secs(120));
     assert_eq!(job.state().phase, Phase::Done);
     assert_eq!(job.take_raw().expect("picture").rgba, expected);
+}
+
+#[test]
+fn a_denoiser_started_after_the_end_still_gets_a_snapshot() {
+    let job = cpu_job(3, [32, 24], Publish::default());
+    wait(&job, Duration::from_secs(60));
+    assert!(job.take_snapshot().is_none());
+    job.set_snapshots(true);
+    job.snapshot_now();
+    let start = Instant::now();
+    let snapshot = loop {
+        if let Some(s) = job.take_snapshot() {
+            break s;
+        }
+        assert!(start.elapsed() < Duration::from_secs(5), "no snapshot");
+        std::thread::sleep(Duration::from_millis(5));
+    };
+    assert_eq!(snapshot.samples, 3);
+    let dropped = Instant::now();
+    drop(job);
+    assert!(
+        dropped.elapsed() < Duration::from_secs(2),
+        "the idle worker is slow to leave"
+    );
 }

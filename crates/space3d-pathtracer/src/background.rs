@@ -7,6 +7,8 @@
 //! calls waits for a GPU job or a BVH build: the shared lock is only held to swap small values.
 //! [`BackgroundRender::cancel`] takes effect after the step in flight (one tile-sample); the
 //! picture drawn so far is published a last time, so it stays on screen and can be denoised.
+//! The worker then waits, still holding the render, to make a snapshot for a denoiser that is
+//! started later; dropping the handle ends it.
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -134,6 +136,8 @@ struct Out {
 
 struct Shared {
     cancel: AtomicBool,
+    /// The handle is gone: the worker leaves even when it is idle.
+    quit: AtomicBool,
     /// Snapshots are made (a denoiser is listening).
     snapshots: AtomicBool,
     /// Make one at the next step, cadence or not (a new denoiser started).
@@ -166,6 +170,7 @@ impl BackgroundRender {
     ) -> std::io::Result<Self> {
         let shared = Arc::new(Shared {
             cancel: AtomicBool::new(false),
+            quit: AtomicBool::new(false),
             snapshots: AtomicBool::new(false),
             snapshot_now: AtomicBool::new(false),
             out: Mutex::new(Out {
@@ -221,7 +226,8 @@ impl BackgroundRender {
         self.shared.snapshots.store(wanted, Ordering::Relaxed);
     }
 
-    /// Asks for a snapshot at the next step, whatever the cadence (a new denoiser needs one).
+    /// Asks for a snapshot at the next step (or at once, when the render is over), whatever the
+    /// cadence: a new denoiser needs one.
     pub fn snapshot_now(&self) {
         self.shared.snapshot_now.store(true, Ordering::Relaxed);
     }
@@ -230,17 +236,15 @@ impl BackgroundRender {
 impl Drop for BackgroundRender {
     fn drop(&mut self) {
         self.cancel();
+        self.shared.quit.store(true, Ordering::Relaxed);
         if let Some(worker) = self.worker.take() {
+            worker.thread().unpark();
             let _ = worker.join();
         }
     }
 }
 
-fn work(
-    shared: &Shared,
-    prepare: impl FnOnce() -> Result<Engine, PtError>,
-    publish: Publish,
-) {
+fn work(shared: &Shared, prepare: impl FnOnce() -> Result<Engine, PtError>, publish: Publish) {
     let mut engine = match prepare() {
         Ok(engine) => engine,
         Err(err) => return shared.set_phase(Phase::Failed(err.to_string())),
@@ -266,13 +270,18 @@ fn work(
         }
         let end = done || cancelled;
         let samples = engine.samples_done();
-        shared.lock().state.samples = samples;
-        let fresh = samples > 0 && last_snapshot != Some(samples);
-        let snapshot_due = shared.snapshots.load(Ordering::Relaxed)
-            && fresh
-            && (end
-                || shared.snapshot_now.swap(false, Ordering::Relaxed)
-                || publish.cadence.due(samples, last_snapshot));
+        {
+            let mut out = shared.lock();
+            out.state.samples = samples;
+            if done {
+                out.state.progress = 1.0;
+            }
+        }
+        let fresh = last_snapshot != Some(samples);
+        let wanted = shared.snapshots.load(Ordering::Relaxed) && samples > 0;
+        let forced = wanted && shared.snapshot_now.swap(false, Ordering::Relaxed);
+        let snapshot_due =
+            forced || (wanted && fresh && (end || publish.cadence.due(samples, last_snapshot)));
         // The reads and the conversions happen outside the lock.
         let snapshot = if snapshot_due {
             match engine.snapshot() {
@@ -298,12 +307,24 @@ fn work(
         if snapshot.is_some() {
             out.snapshot = snapshot;
         }
-        if done {
-            out.state.progress = 1.0;
-        }
         if end {
             out.state.phase = if done { Phase::Done } else { Phase::Cancelled };
-            return;
+            drop(out);
+            return idle(shared, &engine);
         }
+    }
+}
+
+/// After the end: makes the snapshots a denoiser started later asks for, until the handle drops.
+fn idle(shared: &Shared, engine: &Engine) {
+    while !shared.quit.load(Ordering::Relaxed) {
+        let wanted = shared.snapshots.load(Ordering::Relaxed) && engine.samples_done() > 0;
+        if wanted && shared.snapshot_now.swap(false, Ordering::Relaxed) {
+            match engine.snapshot() {
+                Ok(snapshot) => shared.lock().snapshot = Some(snapshot),
+                Err(err) => return shared.set_phase(Phase::Failed(err.to_string())),
+            }
+        }
+        std::thread::park_timeout(Duration::from_millis(50));
     }
 }

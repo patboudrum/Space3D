@@ -28,6 +28,8 @@ pub const AXIS_Z: Color32 = Color32::from_rgb(0x4f, 0x8c, 0xff);
 pub const GIZMO_ACTIVE: Color32 = Color32::from_rgb(0xff, 0xd8, 0x4d);
 /// Error messages.
 pub const ERROR: Color32 = Color32::from_rgb(0xff, 0x6b, 0x6b);
+/// Something to know, not a failure.
+pub const WARNING: Color32 = Color32::from_rgb(0xf2, 0xb1, 0x4a);
 
 /// Applies the Space3D visual style to an egui context.
 pub fn apply_theme(ctx: &egui::Context) {

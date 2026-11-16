@@ -31,9 +31,7 @@ mod upload;
 mod volumes;
 
 pub use ao::AoOptions;
-pub use background::{
-    BackgroundRender, BackgroundState, Engine, Phase, Picture, Publish,
-};
+pub use background::{BackgroundRender, BackgroundState, Engine, Phase, Picture, Publish};
 pub use bodies::{MAX_BODIES, PtPlanet, PtStar, STAR_REFERENCE_DISTANCE};
 pub use bvh::{Bvh, Hit, Node, Tri, triangles};
 pub use cpu::{CpuLimit, CpuRender, limits as cpu_limits};

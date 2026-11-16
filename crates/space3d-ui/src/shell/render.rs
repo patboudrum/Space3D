@@ -23,6 +23,11 @@ impl Shell {
         self.render.view
     }
 
+    /// Chooses where the next render is traced (for the dev hook).
+    pub fn set_render_device(&mut self, device: crate::RenderDevice) {
+        self.settings.render.device = device;
+    }
+
     /// Shows `view` in the preview (for shortcuts and the dev hook).
     pub fn set_render_view(&mut self, view: RenderView) {
         self.render.view = view;

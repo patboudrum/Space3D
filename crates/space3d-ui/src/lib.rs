@@ -16,9 +16,9 @@ mod viewport;
 mod workspace;
 
 pub use layout::{LAYOUT_FORMAT_VERSION, LayoutError, Layouts};
-pub use render_panel::{RenderCommand, RenderFilter, RenderStatus, RenderView};
+pub use render_panel::{RenderCommand, RenderFilter, RenderLimit, RenderStatus, RenderView};
 pub use render_settings::{
-    ATROUS_SAMPLES, DenoiseMode, RENDER_SAMPLES, RENDER_SIZES, RenderSettings,
+    ATROUS_SAMPLES, DenoiseMode, RENDER_SAMPLES, RENDER_SIZES, RenderDevice, RenderSettings,
 };
 pub use scene_objects::{SceneCity, SceneField, SceneLight, SceneObject, SceneVolume};
 pub use settings::{AUTOSAVE_MINUTES, SETTINGS_FORMAT_VERSION, Settings, SettingsError};

@@ -7,7 +7,7 @@ use egui::{
 };
 
 use crate::render_settings::{
-    ATROUS_SAMPLES, DenoiseMode, RENDER_SAMPLES, RENDER_SIZES, RenderSettings,
+    ATROUS_SAMPLES, DenoiseMode, RENDER_SAMPLES, RENDER_SIZES, RenderDevice, RenderSettings,
 };
 use crate::strings::{self, RenderText};
 use crate::theme;
@@ -28,6 +28,36 @@ pub enum RenderFilter {
     Oidn,
     /// The built-in à-trous filter.
     ATrous,
+}
+
+/// Something the processor's tracer leaves out of the scene.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RenderLimit {
+    /// Planets and their rings.
+    Planets,
+    /// Stars.
+    Stars,
+    /// The fog.
+    Fog,
+    /// Local volumes.
+    Volumes,
+    /// The world's nebula.
+    Nebula,
+    /// Clear coat, hull layers, checker and emission patterns.
+    SurfaceLayers,
+}
+
+impl RenderLimit {
+    /// Every limit.
+    #[cfg(test)]
+    pub(crate) const ALL: [RenderLimit; 6] = [
+        Self::Planets,
+        Self::Stars,
+        Self::Fog,
+        Self::Volumes,
+        Self::Nebula,
+        Self::SurfaceLayers,
+    ];
 }
 
 /// What the preview shows: the picture or one of the tracer's data passes.
@@ -65,6 +95,14 @@ impl RenderView {
 pub struct RenderStatus {
     /// A render is in progress.
     pub running: bool,
+    /// The scene's structures are being built (no sample yet).
+    pub preparing: bool,
+    /// Share of the work done, `0..=1` (finer than the samples: one tile-sample at a time).
+    pub progress: f32,
+    /// The render is traced by the processor.
+    pub on_cpu: bool,
+    /// What the processor's tracer leaves out of this scene.
+    pub limits: Vec<RenderLimit>,
     /// Complete samples per pixel drawn so far.
     pub samples: u32,
     /// Samples per pixel the render will draw.
@@ -108,6 +146,23 @@ impl RenderPanel {
                 ui.add(DragValue::new(&mut settings.samples).range(RENDER_SAMPLES));
             });
         });
+        ui.add_enabled_ui(!running, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(strings::render(RenderText::Device))
+                    .on_hover_text(strings::render(RenderText::DeviceHint));
+                ComboBox::from_id_salt("render-device")
+                    .selected_text(strings::render_device(settings.device))
+                    .show_ui(ui, |ui| {
+                        for device in RenderDevice::ALL {
+                            ui.selectable_value(
+                                &mut settings.device,
+                                device,
+                                strings::render_device(device),
+                            );
+                        }
+                    });
+            });
+        });
         ui.horizontal(|ui| {
             ui.label(strings::render(RenderText::Denoise))
                 .on_hover_text(strings::render(RenderText::DenoiseHint));
@@ -149,12 +204,25 @@ impl RenderPanel {
         ui.add_space(8.0);
         if let Some(error) = &s.error {
             ui.label(RichText::new(strings::render_failed(error)).color(theme::ERROR));
+        } else if s.preparing {
+            ui.add(
+                ProgressBar::new(0.0)
+                    .animate(true)
+                    .text(strings::render(RenderText::Preparing)),
+            );
         } else if s.total == 0 {
             ui.label(RichText::new(strings::render(RenderText::Idle)).color(theme::TEXT_DIM));
         } else {
-            let share = (s.samples as f32 / s.total as f32).clamp(0.0, 1.0);
+            let share = s.progress.clamp(0.0, 1.0);
             let text = strings::render_progress(s.samples, s.total, (share * 100.0) as u32);
             ui.add(ProgressBar::new(share).text(text));
+            if s.on_cpu {
+                ui.label(RichText::new(strings::render(RenderText::OnCpu)).color(theme::TEXT_DIM));
+            }
+            for limit in &s.limits {
+                let warning = strings::render_limit(*limit);
+                ui.label(RichText::new(warning).color(theme::WARNING));
+            }
             let shown = match &s.filter {
                 Some((RenderFilter::Oidn, device)) => {
                     strings::render_shown("OIDN", device.as_deref())
@@ -235,6 +303,20 @@ mod tests {
                 samples: 8,
                 total: 8,
                 filter: Some((RenderFilter::Oidn, Some("CPU".into()))),
+                ..RenderStatus::default()
+            },
+            RenderStatus {
+                preparing: true,
+                running: true,
+                total: 8,
+                ..RenderStatus::default()
+            },
+            RenderStatus {
+                running: true,
+                on_cpu: true,
+                progress: 0.4,
+                total: 8,
+                limits: RenderLimit::ALL.to_vec(),
                 ..RenderStatus::default()
             },
             RenderStatus {

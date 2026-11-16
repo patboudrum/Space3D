@@ -103,6 +103,7 @@ mod tests {
                 atrous_samples: 8,
                 samples: 200,
                 size: [1280, 720],
+                device: crate::RenderDevice::Cpu,
             },
             ..Settings::default()
         };
