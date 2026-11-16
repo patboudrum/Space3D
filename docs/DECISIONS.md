@@ -2145,3 +2145,19 @@ L'AO du viewport (ADR-0044) est une estimation en espace écran (profondeur seul
 ### Conséquences
 - **Vérifié (Linux)** : 8 tests `composite_canvas` avec une **souris simulée** (événements egui réels sur plusieurs images : lier, lien refusé, délier, déplacer, croix, panoramique + double-clic, ajout à un point d'écran quel que soit le panoramique, menu de la Sortie) + 1 test du graphe (`set_position`). **5 mutations** attrapées (début de glisser du lien ignoré, déplacement doublé, croix sans effet, boucle ignorée sans avertissement, déplacement qui relance l'évaluation).
 - **Non vérifié** : Windows / CI ; Wayland ; **vraie souris** (les événements sont simulés, pas ceux d'un pilote : seuil de glissement et double-clic réels) ; menu contextuel (clic droit) et menu « + Ajouter » ouverts à la main (seule la logique d'ajout est testée) ; graphes de plus de ~30 nœuds (dessin de tous les nœuds à chaque image, sans culling).
+
+
+## ADR-0108 — Graphe de compositing dans le projet, annuler / rétablir (P8.1c)
+### Décision
+- **Le cœur garde le graphe opaque** : `Scene::compositing()` est un `Option<serde_json::Value>` (le fichier de graphe de `space3d-compositor`, version comprise). `space3d-core` ne dépend donc ni de `wgpu` ni du compositeur (il resterait sinon lié à la pile GPU) ; il vérifie seulement que c'est un objet JSON. C'est `Graph::from_json` (côté interface) qui valide pour de bon, au chargement et à chaque annuler / rétablir. Un graphe illisible est remplacé par le graphe de départ et signalé dans la barre d'état ; le projet n'est pas refusé pour autant.
+- **Format de projet 21** : champ `scene.compositing`, absent tant que le graphe est celui de départ. Les fichiers 20 sont valides tels quels (migration vide `v20_to_v21`).
+- **Commande `SetCompositing`** (une étape d'annulation, clé `scene.set_compositing`, textes FR/EN). Le graphe est édité sur une **copie de travail** (`CompositePanel::graph`) à chaque image pour garder l'aperçu vivant ; `CompositePanel::committed` est celui du projet. À la fin de chaque image, si les deux diffèrent **et que le bouton de la souris est relâché**, une commande est lancée : un geste (glisser un curseur, déplacer un nœud, relier) = une étape, pas une par image. Déplacer un nœud est donc aussi une étape annulable et salit le projet.
+- **Synchronisation inverse** (`Shell::sync_composite`) après annuler, rétablir, ouverture et nouveau projet : la copie de travail devient le graphe du projet ; la révision n'avance (donc l'évaluation ne se relance) que si le graphe a réellement changé.
+
+### Reporté (→ P8.1d)
+- Évaluation hors du thread de l'interface ; passes du traceur (profondeur, ID, …) comme sources du graphe. Découpés de P8.1c pour tenir la taille d'une phase.
+
+### Conséquences
+- **Vérifié (Linux)** : 2 tests de commande, 2 tests de format (aller-retour, absence, fichier 20, graphe qui n'est pas un objet), 6 tests du shell (un geste = une étape, annuler / rétablir, aller-retour par fichier, projet neuf, graphe illisible). **2 mutations** attrapées (commit pendant que le bouton est enfoncé ; pas de synchronisation après annuler). Appli réelle RADV (X11) : un projet contenant un graphe « exposition +1,5, saturation 0 » s'ouvre et l'aperçu est en gris (`docs/screenshots/p8.1c-graphe-du-projet.png`).
+- **Non vérifié** : Windows / CI ; Wayland ; **vraie souris** (relâchement détecté par `pointer.any_down()`, testé en appelant `commit_composite(bool)` directement) ; enregistrer depuis l'appli puis rouvrir (couvert par le test d'aller-retour, pas fait à la main) ; Ctrl+Z pendant qu'un curseur est tenu (la modification en cours est perdue).
+

@@ -160,6 +160,7 @@ impl Shell {
         self.files.path = path;
         self.files.dirty = false;
         self.edit_error = None;
+        self.sync_composite();
     }
 
     pub(super) fn begin(&mut self, action: Guarded) {

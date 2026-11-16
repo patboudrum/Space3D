@@ -8,6 +8,7 @@ mod ao_command;
 mod boolean;
 mod command;
 mod commands;
+mod compositing_command;
 mod emission_map;
 mod fog_command;
 mod generated;
@@ -38,6 +39,7 @@ pub use command::{Command, DEFAULT_MAX_DEPTH, History};
 pub use commands::{
     AddNode, RemoveNode, RenameNode, ReparentNode, SetMesh, SetModifiers, SetTransform,
 };
+pub use compositing_command::SetCompositing;
 pub use emission_map::{
     ASPECT_RANGE, CELL_SIZE_RANGE, EmissionMap, EmissionPattern, FILL_RANGE, MAX_EMISSION_SEED,
 };

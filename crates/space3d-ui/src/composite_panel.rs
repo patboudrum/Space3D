@@ -13,6 +13,8 @@ use crate::theme;
 #[derive(Debug, Default)]
 pub struct CompositePanel {
     pub(crate) graph: Graph,
+    /// The graph the project holds (the one the last undo step left).
+    pub(crate) committed: Graph,
     /// Grows with every edit of the graph.
     pub(crate) revision: u64,
     pub(crate) texture: Option<(TextureId, [u32; 2])>,

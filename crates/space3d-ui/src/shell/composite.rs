@@ -1,8 +1,10 @@
 //! The compositing graph in the shell: the application evaluates it and shows the picture.
 
 use space3d_compositor::Graph;
+use space3d_core::SetCompositing;
 
 use super::Shell;
+use crate::strings;
 
 impl Shell {
     /// The graph the panel edits.
@@ -44,5 +46,43 @@ impl Shell {
     /// Tells the panel why the graph could not be evaluated (`None` = it could).
     pub fn set_composite_error(&mut self, error: Option<String>) {
         self.composite.error = error;
+    }
+
+    /// Stores the graph in the project once an edit is over: one undo step per gesture (a slider
+    /// being dragged, a node being moved) rather than one per frame. `pointer_down` holds the
+    /// commit back while the mouse button is still pressed.
+    pub(super) fn commit_composite(&mut self, pointer_down: bool) {
+        if pointer_down || self.composite.graph == self.composite.committed {
+            return;
+        }
+        let graph = self.composite.graph.clone();
+        let document = serde_json::from_str(&graph.to_json()).ok();
+        // Whatever happens, this graph is not tried again until it changes.
+        self.composite.committed = graph;
+        let result = self
+            .history
+            .execute(&mut self.scene, SetCompositing::new(document));
+        if result.is_ok() {
+            self.files.mark_dirty();
+        }
+        self.finish_edit(result);
+    }
+
+    /// Makes the graph the one the project holds (after an undo, a redo or a load). A stored
+    /// graph that cannot be read is replaced by the starting one, and the user is told.
+    pub(super) fn sync_composite(&mut self) {
+        let graph = match self.scene.compositing() {
+            None => Graph::default(),
+            Some(document) => Graph::from_json(&document.to_string()).unwrap_or_else(|err| {
+                tracing::error!("compositing graph of the project: {err}");
+                self.edit_error = Some(strings::edit_failed(&err));
+                Graph::default()
+            }),
+        };
+        if graph != self.composite.graph {
+            self.composite.graph = graph.clone();
+            self.composite.revision += 1;
+        }
+        self.composite.committed = graph;
     }
 }

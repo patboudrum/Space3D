@@ -33,7 +33,7 @@ use crate::shared_mesh::SharedMesh;
 /// Value of the `format` field of every project file.
 pub const PROJECT_FORMAT: &str = "space3d-project";
 /// Version written by this build.
-pub const PROJECT_VERSION: u32 = 20;
+pub const PROJECT_VERSION: u32 = 21;
 /// Oldest version this build can still read (older ones are rejected, see [`ProjectError::TooOld`]).
 pub const MIN_SUPPORTED_VERSION: u32 = 1;
 
@@ -117,6 +117,10 @@ struct SceneDoc {
     /// Post-processing (format version 19).
     #[serde(default)]
     post: PostDoc,
+    /// The compositing graph, absent while it is the starting one (format version 21). The scene
+    /// keeps it opaque: `space3d-compositor` validates it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    compositing: Option<Value>,
 }
 
 fn is_zero(n: &u32) -> bool {
@@ -275,6 +279,7 @@ pub fn scene_to_json(scene: &Scene) -> Result<String, ProjectError> {
             shadows: ShadowDoc::from_shadows(&scene.shadows),
             ao: AoDoc::from_ao(&scene.ao),
             post: PostDoc::from_post(&scene.post),
+            compositing: scene.compositing.clone(),
         },
     };
     let mut text =
@@ -353,6 +358,11 @@ fn build_scene(data: SceneDoc) -> Result<Scene, ProjectError> {
     scene.shadows = data.shadows.to_shadows()?;
     scene.ao = data.ao.to_ao()?;
     scene.post = data.post.to_post()?;
+    if let Some(graph) = data.compositing {
+        crate::compositing_command::check(&graph)
+            .map_err(|e| ProjectError::Invalid(e.to_string()))?;
+        scene.compositing = Some(graph);
+    }
     for n in data.nodes {
         let numbers = [&n.translation[..], &n.rotation[..], &n.scale[..]].concat();
         if numbers.iter().any(|v| !v.is_finite()) {

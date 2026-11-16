@@ -230,3 +230,23 @@ fn failing_or_missing_migration_is_an_error() {
     let err = migrate(&mut d, 2, 1, &[]).unwrap_err();
     assert!(matches!(err, ProjectError::Migration { from: 1, .. }));
 }
+
+#[test]
+fn the_compositing_graph_round_trips_and_is_absent_when_unset() {
+    let mut scene = sample();
+    assert!(doc(&scene)["scene"].get("compositing").is_none());
+    let graph = json!({"version": 1, "nodes": [{"id": 0, "extra": [1.5, "é"]}]});
+    scene.compositing = Some(graph.clone());
+    assert_eq!(doc(&scene)["scene"]["compositing"], graph);
+    let loaded = scene_from_json(&scene_to_json(&scene).unwrap()).unwrap();
+    assert_eq!(loaded.compositing(), Some(&graph));
+    assert_eq!(loaded, scene);
+}
+
+#[test]
+fn a_version_20_file_loads_without_a_graph_and_a_bad_graph_is_rejected() {
+    let old = parse_with(|d| d["version"] = json!(20)).unwrap();
+    assert_eq!(old.compositing(), None);
+    let err = parse_with(|d| d["scene"]["compositing"] = json!("nope")).unwrap_err();
+    assert!(matches!(err, ProjectError::Invalid(_)), "{err:?}");
+}

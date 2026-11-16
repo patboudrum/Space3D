@@ -595,6 +595,7 @@ shadow-reset = Réinitialiser les ombres
 # Ambient occlusion (P6.2)
 cmd-scene-set-ao = Modifier l'occlusion ambiante
 cmd-scene-set-post = Modifier le post-traitement
+cmd-scene-set-compositing = Modifier le graphe de compositing
 ao-title = Occlusion ambiante
 ao-hint = Assombrit les creux et les contacts où les surfaces se rejoignent, comme si le ciel y était caché. Calculée à partir de la profondeur de la vue.
 ao-enabled = Occlusion ambiante

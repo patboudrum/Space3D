@@ -151,6 +151,7 @@ impl Shell {
             self.apply(request);
         }
         let ctx = root.ctx().clone();
+        self.commit_composite(ctx.input(|i| i.pointer.any_down()));
         self.show_dialogs(&ctx);
         self.settings_window(&ctx);
         self.recovery_dialog(&ctx);
@@ -394,6 +395,8 @@ impl TabViewer for PanelViewer<'_> {
 }
 
 mod composite;
+#[cfg(test)]
+mod composite_tests;
 mod edit;
 mod exchange;
 mod file_menu;

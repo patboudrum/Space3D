@@ -20,6 +20,7 @@ impl Shell {
         self.clear_previews();
         let result = self.history.undo(&mut self.scene);
         self.finish_history_step(result);
+        self.sync_composite();
     }
 
     /// Redoes the last undone edit (no-op if there is none).
@@ -27,6 +28,7 @@ impl Shell {
         self.clear_previews();
         let result = self.history.redo(&mut self.scene);
         self.finish_history_step(result);
+        self.sync_composite();
     }
 
     /// Like [`Shell::finish_edit`] for undo / redo, which only dirty the project if they did something.
@@ -294,7 +296,7 @@ impl Shell {
     }
 
     /// Reports a failed edit (log + status bar) and drops a selection that no longer exists.
-    fn finish_edit(&mut self, result: Result<(), SceneError>) {
+    pub(super) fn finish_edit(&mut self, result: Result<(), SceneError>) {
         self.notice = None;
         match result {
             Ok(()) => self.edit_error = None,

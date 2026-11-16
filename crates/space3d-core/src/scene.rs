@@ -286,6 +286,9 @@ pub enum SceneError {
     /// The post-processing parameters are out of range (message from the check).
     #[error("invalid post-processing: {0}")]
     InvalidPost(String),
+    /// The compositing graph is not a usable document (message from the check).
+    #[error("invalid compositing graph: {0}")]
+    InvalidCompositing(String),
     /// The material does not exist (any more).
     #[error("material {0} not found")]
     MaterialNotFound(u32),
@@ -332,6 +335,8 @@ pub struct Scene {
     pub(crate) ao: AoParams,
     /// The post-processing (see `post_command.rs`).
     pub(crate) post: PostParams,
+    /// The compositing graph as an opaque JSON document (see `compositing_command.rs`).
+    pub(crate) compositing: Option<serde_json::Value>,
 }
 
 impl Scene {

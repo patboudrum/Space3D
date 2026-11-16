@@ -2,6 +2,14 @@
 
 Une session neuve doit pouvoir reprendre avec `CLAUDE.md` + ce fichier. Ajouter une entrée après chaque phase.
 
+## P8.1c — Graphe dans le projet, annuler / rétablir (2026-11-16) — branche `step-8-compositor`
+- **Fait** : le graphe de compositing est enregistré dans le projet (format **21**, champ `scene.compositing`, JSON opaque côté cœur : pas de `wgpu` dans `space3d-core`) et ses modifications s'annulent / se rétablissent (`SetCompositing`, une étape par geste : la commande part quand le bouton de la souris est relâché). Ouverture / nouveau projet / annuler / rétablir resynchronisent le graphe ; un graphe illisible est remplacé par celui de départ avec un message. ADR-0108. **P8.1c a été coupée en deux** : l'évaluation hors thread et les passes du traceur comme sources forment la nouvelle ligne **P8.1d** (même item de feuille de route, rien d'autre changé).
+- **Vérifié (Linux)** : tests cœur (commande 2, format 2) et shell (6), 2 mutations attrapées ; appli réelle RADV (X11) : projet avec graphe « saturation 0 » ouvert → aperçu gris (`docs/screenshots/p8.1c-graphe-du-projet.png`). `./scripts/check.sh` OK (fmt, clippy, tests, build, deny).
+- **Non vérifié** : Windows/CI ; Wayland ; vraie souris (glisser un curseur puis relâcher) ; enregistrer puis rouvrir à la main depuis l'appli.
+- **Problèmes connus** : déplacer un nœud est une étape d'annulation et salit le projet ; Ctrl+Z pendant qu'un curseur est tenu perd la modification en cours ; l'évaluation reste sur le thread de l'interface ; une seule source (`image`).
+- **Suite** : **P8.1d** (évaluation hors thread, passes comme sources) ou **P8.2** (glare / bloom / traînées). Attendre le « go ».
+- **Reprendre** : `cd /data/Devel/PROJETS_VIBE/Space3D && git switch step-8-compositor && ./scripts/check.sh && cargo test -p space3d-ui composite_tests && cargo test -p space3d-core compositing`.
+
 ## P8.1b — Éditeur de graphe à canvas (2026-11-16) — branche `step-8-compositor`
 - **Fait** : le panneau « Graphe de nœuds » est un vrai éditeur (`ui/composite_canvas.rs` + `composite_canvas/nodes.rs`, sans nouvelle dépendance) : nœuds avec leurs réglages dedans, liens en courbes, **déplacer** (titre), **relier** (port de sortie → port d'entrée), **délier** (clic sur l'entrée), **supprimer** (croix / Suppr), **ajouter** (clic droit ou « + Ajouter »), panoramique (glisser le fond, double-clic = origine). Un lien qui ferait une boucle est refusé avec un avertissement FR/EN. `Graph::set_position` ajouté. Le panneau passe **sous** l'aperçu (pleine largeur). ADR-0107.
 - **Vérifié (Linux)** : 8 tests d'éditeur à **souris simulée** + 1 test du graphe ; 5 mutations attrapées ; appli réelle RADV (X11, config vierge) : graphe de départ dessiné, liens, curseurs, croix (`docs/screenshots/p8.1b-editeur-noeuds.png`). `./scripts/check.sh` OK (fmt, clippy, tests, build, deny).
