@@ -122,11 +122,11 @@ Phases marquées *(ajoutée)* : détail non précisé dans le prompt initial, à
   - [x] *(suite P7.4)* Débruitage progressif : `Render::snapshot`, `ProgressiveDenoiser` (thread de travail, dernier instantané gagnant, annulation, cadence 2 / 4 / 8 / 16…). *(ADR-0098 ; `denoise/progressive.rs`, `tests/denoise_progressive.rs`)*
   - [x] *(suite P7.4)* Bascule et réglages du débruitage dans l'interface : poste Rendu (taille, échantillons, Désactivé / Auto / OIDN / à-trous), **à-trous limité aux premiers échantillons** (réglable), appliqués en direct. *(ADR-0099 ; `path_scene.rs`, `path_render.rs`, `ui/render_panel.rs` ; premier branchement du traceur dans l'appli : villes / champs d'astéroïdes absents)*
   - [ ] *(à placer en P7.7)* Tracé sur un thread dédié (aujourd'hui sur celui de l'interface, ≤ 10 ms par image), villes et champs d'astéroïdes dans le rendu, enregistrer l'image rendue, choix du dispositif OIDN.
-- [ ] **P7.5** Passes (depth/normal/ID/emission). DoD : cohérentes avec le temps réel.
+- [x] **P7.5** Passes (depth/normal/ID/emission). DoD : cohérentes avec le temps réel. *(côté bibliothèque ; branchement dans l'appli reporté, voir plus bas)*
   - [x] Profondeur, normale, émission. *(ADR-0068 ; `PathTracer::passes` → `Passes`, `shaders/pathtrace_pass.wgsl`, `tests/passes.rs`)*
   - [x] Passe d'ID (identifiant par triangle de l'instance du monde, par instance et par corps). *(ADR-0069 ; `PtObject::id` / `PtPlanet::id` / `PtStar::id`, `Passes::id`, tampon `tri_ids` (liaison 11), lumières passées en uniforme, `tests/ids.rs`)*
   - [x] AO du traceur : rayons à direction pondérée par le cosinus, rayon de scène, intensité, fond blanc, moyennée. *(ADR-0100 ; `ao.rs` (`AoOptions`, `PathTracer::ambient_occlusion`), `shaders/pathtrace_ao.wgsl`, `tests/ao.rs`)*
-  - [ ] Comparaison viewport / traceur (pixel à pixel : nécessite les deux rendus dans un même test, donc dans `space3d-app` ou un test d'intégration).
+  - [x] Comparaison viewport / traceur : mêmes scène et caméra, ID / profondeur / normale / émission / AO comparés pixel à pixel. *(ADR-0101 ; `tests/viewport_match.rs`, dev-dépendance `space3d-render` ; **écart connu** : le viewport ombre les maillages à facettes, le traceur lisse à 30° comme l'image)*
   - [ ] *(à placer)* Branchement dans l'application : numéro de nœud + 1 comme identifiant (comme `object_id` du viewport), export des passes du traceur (P7.7 / P8.8).
 - [ ] **P7.6** Repli CPU (rayon) / GPU faible. DoD : image CPU ≈ image GPU (test de cohérence).
 - [ ] **P7.7** Rendu en arrière-plan, annulation, progression. DoD : UI jamais gelée.

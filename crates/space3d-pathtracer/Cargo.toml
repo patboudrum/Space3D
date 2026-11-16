@@ -22,3 +22,4 @@ tracing.workspace = true
 [dev-dependencies]
 pollster.workspace = true
 png.workspace = true
+space3d-render = { path = "../space3d-render" }

@@ -2040,3 +2040,17 @@ L'AO du viewport (ADR-0044) est une estimation en espace écran (profondeur seul
 ### Conséquences
 - **Vérifié** (`tests/ao.rs`, 5 tests `llvmpipe`, valeurs analytiques) : sol + mur infini à 0,5 : visibilité = 1 − segment circulaire du disque (0,503 à rayon 100, 0,805 à rayon 1, ± 0,025), **exactement 1** si le mur est au-delà du rayon, intensité 2 = carré de l'intensité 1 ; sphère de rayon 1 à 2 au-dessus du point : 0,75 (= 1 − (R/h)²), exactement 1 si le rayon n'atteint pas la sphère ; sol nu et ciel : 1 partout ; pièce fermée vue de l'intérieur (milieu d'un mur) : < 0,02 à rayon 100, **exactement 1 à rayon 0,01** (aucune facette ne s'ombre) ; tuiles de 7 px = tuile de 256 px bit à bit, et l'image n'est pas constante. **Mutations** : rayon ignoré (3 tests échouent), tirage uniforme (1), pas de décalage d'origine (2).
 - **Non couvert** : GPU réel (RADV), Windows ; maillages lissés / instances / villes (même `trace` que l'image) ; comparaison numérique avec le viewport.
+
+## ADR-0101 — Comparaison des passes viewport / traceur (fin de P7.5)
+### Décision
+- **Un test d'intégration qui fait tourner les deux** (`crates/space3d-pathtracer/tests/viewport_match.rs`) : même dispositif GPU, même scène (dalle, bloc émissif tourné, boule grossière 16 × 8, identifiants 3 / 7 / 9), même caméra (`PtCamera` déduite de `Camera::eye` / `basis_f64`), passes du viewport par `begin_export` (1 échantillon) et du traceur par `passes` / `ambient_occlusion`. `space3d-render` devient **dev-dépendance** du traceur (aucun cycle : le rendu ne dépend pas du traceur ; la bibliothèque ne dépend toujours pas du rendu).
+- **Comparaison là où les deux voient le même objet** : les silhouettes n'ont pas les mêmes règles (rastériseur / rayon au centre du pixel), donc l'ID est comparé en part de pixels différents (< 0,5 %), les autres passes sur les pixels d'accord.
+- **Seuils** (mesurés sur `llvmpipe`, marge d'un facteur ≥ 2) : ID 0 pixel sur 16 000 ; profondeur : écart relatif max 2,6·10⁻⁴ (le code 16 bits logarithmique fait des pas de 4·10⁻⁴), seuil 10⁻³ ; normale : cosinus moyen 0,99999 et pire 0,99998 à ombrage égal ; émission : ± 2 sur 8 bits après sRGB ; AO : écart moyen 0,035 et corrélation 0,87 (seuils 0,08 / 0,75) : ce n'est **pas** la même formule (ADR-0100), on vérifie qu'ils assombrissent les mêmes endroits.
+- **Écart révélé, non corrigé** : `FlatMesh::normals` est à facettes, le viewport ombre donc **tous les maillages à plat**, alors que l'appli trace avec `smooth_angle = 30°` (ADR-0052). Sur un maillage courbe grossier la normale du traceur s'écarte de celle du viewport (cosinus min. 0,974 sur la boule 16 × 8) ; dalle et cube : identiques. L'ADR-0068 disait « comme le viewport » : vrai à `smooth_angle = 0`, plus avec le réglage de l'appli. Le traceur garde le lissage (la passe suit l'image) ; un test fixe les deux comportements.
+
+### Hors périmètre
+- Image finale (beauty) viewport contre traceur (les deux ne sont pas censés être égaux : GI, ombres, brume) ; branchement dans l'appli.
+
+### Conséquences
+- **Vérifié** (`llvmpipe`) : 6 tests. **Mutations** attrapées : FOV du traceur + 3 % (4 échecs), identifiants décalés (5), rayon d'AO du traceur 0,3 au lieu de 1 (1), émission 0,10 → 0,12 (1), lissage dans le test à ombrage égal (1).
+- **Non couvert** : GPU réel (RADV), Windows ; instances / villes / planètes / anneaux (le viewport et le traceur n'ont pas la même géométrie pour une planète : sphère impostor contre maillage ou ellipsoïde analytique) ; caméra à rapport d'image ≠ 1,6.
