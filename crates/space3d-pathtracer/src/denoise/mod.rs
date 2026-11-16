@@ -6,6 +6,7 @@
 //! the filter, so a missing library degrades the quality, never the render.
 
 mod atrous;
+mod guides;
 mod oidn;
 
 use std::sync::Arc;
@@ -13,6 +14,7 @@ use std::sync::Arc;
 use crate::readback::Features;
 
 pub use atrous::ATrousParams;
+pub use guides::GuideParams;
 
 /// Why an image could not be denoised.
 #[derive(Debug, thiserror::Error)]
@@ -102,8 +104,9 @@ pub struct Denoiser {
     oidn: Option<Arc<oidn::Oidn>>,
     /// Which OIDN device to use (ignored by the built-in filter).
     pub device: DevicePolicy,
-    /// Clean the albedo and normal guides before the main filter (OIDN's `cleanAux`); the
-    /// built-in filter ignores it. On by default: the guides are averages of a few samples.
+    /// Clean the albedo and normal guides before the main filter (OIDN's `cleanAux`; for the
+    /// built-in filter, [`ATrousParams::guides`]). On by default: the guides are averages of a
+    /// few samples.
     pub prefilter: bool,
     /// Settings of the built-in filter (also used as the fallback).
     pub atrous: ATrousParams,
@@ -189,7 +192,7 @@ impl Denoiser {
             }
         }
         Ok(Denoised {
-            pixels: atrous::filter(input, &self.atrous),
+            pixels: atrous::filter(input, &self.atrous, self.prefilter),
             backend: Backend::ATrous,
             device: None,
         })

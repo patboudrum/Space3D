@@ -220,3 +220,43 @@ fn guides_that_follow_the_mirror_help_the_denoiser() {
     assert!(a < n * 0.6, "denoising should still help: {a} vs {n}");
     assert!(a < b * 0.9, "following the mirror should help: {a} vs {b}");
 }
+
+#[test]
+fn cleaned_guides_help_the_builtin_filter_on_a_reflection() {
+    let Some(gpu) = device() else { return };
+    let checkered = PtMaterial {
+        checker: true,
+        uv_scale: 3.0,
+        ..red()
+    };
+    let (scene, camera) = scene(mirror(0.0), checkered);
+    let (reference, _) = render(&gpu, &scene, &camera, 512, 99);
+    let (noisy, features) = render(&gpu, &scene, &camera, 4, 3);
+    let run = |prefilter: bool| {
+        let input = DenoiseInput {
+            size: [W, H],
+            color: &noisy,
+            features: &features,
+        };
+        let d = Denoiser::atrous().with_prefilter(prefilter);
+        d.run(&input).unwrap().pixels
+    };
+    let (cleaned, raw) = (run(true), run(false));
+    dump("dm_atrous_cleaned", &cleaned, W);
+    dump("dm_atrous_raw", &raw, W);
+    let (cx, cy) = project(&camera, DVec3::new(0.0, -BALL.y, 0.0));
+    let region = (cx - 9, cy - 9, cx + 9, cy + 9);
+    let whole = (0, 0, W, H);
+    let error = |image: &[[f32; 4]], r| rmse(image, &reference, r);
+    let (a, b) = (error(&cleaned, region), error(&raw, region));
+    let (whole_a, whole_b) = (error(&cleaned, whole), error(&raw, whole));
+    eprintln!(
+        "reflection: noisy {:.4}, cleaned {a:.4}, raw {b:.4}; whole image: cleaned {whole_a:.4}, raw {whole_b:.4}",
+        error(&noisy, region)
+    );
+    assert!(a < b * 0.9, "cleaning the guides should help: {a} vs {b}");
+    assert!(
+        whole_a <= whole_b * 1.02,
+        "and not hurt: {whole_a} vs {whole_b}"
+    );
+}

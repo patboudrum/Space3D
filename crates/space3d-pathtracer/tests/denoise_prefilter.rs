@@ -95,7 +95,7 @@ fn clean_guides_are_trusted_once_prefiltered() {
 }
 
 #[test]
-fn the_prefilter_is_on_by_default_and_the_builtin_filter_ignores_it() {
+fn the_prefilter_is_on_by_default_and_steers_the_builtin_filter_too() {
     assert!(Denoiser::atrous().prefilter);
     let (_, noisy, features) = image(0.25);
     let input = DenoiseInput {
@@ -108,5 +108,6 @@ fn the_prefilter_is_on_by_default_and_the_builtin_filter_ignores_it() {
         .with_prefilter(false)
         .run(&input)
         .unwrap();
-    assert_eq!(a.pixels, b.pixels);
+    // The built-in filter cleans the guides itself (see `denoise_guides.rs`).
+    assert_ne!(a.pixels, b.pixels);
 }

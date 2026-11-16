@@ -1964,3 +1964,20 @@ L'à-trous juge un voisin d'après le bruit local, estimé sur 3 × 3 pixels voi
 - **Gain modeste sur un vrai rendu à 4 échantillons** (soleil de 3 de large, 96 × 64, contre 512 échantillons) : erreur 0,0345 (bruité) → 0,0325 (estimation voisine) → 0,0318 (variance enregistrée) ; mieux sur la boule (0,0460 → 0,0430), un peu moins bien sur le sol en pénombre (0,0249 → 0,0277) où l'estimation voisine, trop prudente, lisse plus. Essayés sans gain : lissage 5 × 5 / 7 × 7, mélange 25 / 50 % avec l'estimation voisine (0,0316–0,0318).
 - **Non vérifié** : GPU réel ; Windows/CI ; décor réel complexe ; effet sur OIDN (qui n'a pas d'entrée de variance).
 - **Limites** : la variance est celle de la luminance (un bruit de couleur pur n'y est pas) ; une luciole fait exploser la variance de son pixel (le filtre y lisse fort, voulu) ; à 2–3 échantillons l'estimation reste très imprécise.
+
+## ADR-0097 — Guides nettoyés pour l'à-trous (suite de P7.4, complète ADR-0053 et ADR-0094)
+- **Date** : 2026-11-15
+- **Statut** : Accepté (aucune dépendance ajoutée ; shader et format de projet inchangés)
+
+### Contexte
+L'à-trous juge chaque voisin par l'écart d'albedo et de normale, et divise la radiance par l'albedo. Ces guides sont des moyennes de quelques échantillons : bruités sur les silhouettes, les reflets, le brouillard, la profondeur de champ. Le bruit des guides fait refuser des voisins qu'il faudrait mélanger, et (pire) la division par un albedo bruité rend l'éclairage de chaque pixel faux d'un facteur différent. OIDN a son préfiltre depuis ADR-0094 ; l'à-trous n'en avait pas.
+
+### Décision
+- **`denoise/guides.rs`** (nouveau) : filtre bilatéral conjoint sur (albedo, normale), B3-spline 5 × 5, **2 passes** à pas doublé (portée ±6). Le poids d'un voisin chute avec l'écart du couple : `exp(-(Δalbedo²/σa² + Δnormale²/σn²))`, σa = 0,45, σn = 0,7 (`GuideParams`) ; un vrai bord, très supérieur au bruit, reste net. Valeurs non finies comptées pour 0.
+- **L'albedo nettoyé sert aussi à diviser / remultiplier** la radiance (essai avec seulement les poids nettoyés : pire que sans, 0,0716 contre 0,0369 : c'était la division par l'albedo bruité).
+- **Commande** : `Denoiser::prefilter` (déjà là pour OIDN, vrai par défaut) pilote aussi l'à-trous ; `ATrousParams::guides: Option<GuideParams>` règle ou coupe le nettoyage. Sans préfiltre ou avec `guides: None` : l'ancien chemin, bit à bit.
+
+### Conséquences
+- **Vérifié (Linux, `llvmpipe`)** : `tests/denoise_guides.rs` (5 tests) et `guides.rs` (3 tests unitaires) : guides très bruités (±0,25) : erreur 0,0369 → 0,0133 ; guides propres inchangés (0,0061) ; bord conservé. Vrai rendu (boule à damier dans un miroir, 4 échantillons, `tests/denoise_mirror.rs`) : réflexion 0,0178 → 0,0149, image entière 0,0136 → 0,0132. **Mutations** attrapées : pas de nettoyage, sans arrêt aux bords.
+- **Réglage** : σ plus larges (0,6 / 0,9) nettoient plus sur le synthétique (0,0116) mais dégradent la réflexion réelle (0,0152) ; 0,3 / 0,5 : 0,0235 et 0,0147. Retenu : le milieu.
+- **Limites** : un détail plus fin que ±6 pixels et de faible contraste d'albedo peut être adouci ; coût : 2 passes de 25 taps sur 2 guides (négligeable devant les passes de l'à-trous) ; non vérifié : GPU réel, Windows/CI, décor complexe.

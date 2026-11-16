@@ -8,6 +8,7 @@
 //! the 3 x 3 neighbours; the passes smooth it along with the colour).
 
 use super::DenoiseInput;
+use super::guides::{self, GuideParams};
 
 /// Settings of the filter.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -24,6 +25,9 @@ pub struct ATrousParams {
     /// it ([`crate::Features::variance`]); otherwise, or when false, estimate it from the 3 x 3
     /// neighbours.
     pub sample_variance: bool,
+    /// Clean the albedo and normal guides first (see `guides.rs`), when the caller asks for the
+    /// prefilter ([`crate::Denoiser::prefilter`]); `None` compares the guides as they come.
+    pub guides: Option<GuideParams>,
 }
 
 impl Default for ATrousParams {
@@ -34,6 +38,7 @@ impl Default for ATrousParams {
             sigma_normal: 0.25,
             sigma_albedo: 0.15,
             sample_variance: true,
+            guides: Some(GuideParams::default()),
         }
     }
 }
@@ -53,7 +58,11 @@ fn dist2(a: [f32; 3], b: [f32; 3]) -> f32 {
 }
 
 /// Runs `work(first_row, rows)` on bands of rows, one thread each, filling `out`.
-fn par_rows<T: Send>(out: &mut [T], width: usize, work: impl Fn(usize, &mut [T]) + Sync) {
+pub(super) fn par_rows<T: Send>(
+    out: &mut [T],
+    width: usize,
+    work: impl Fn(usize, &mut [T]) + Sync,
+) {
     let threads = std::thread::available_parallelism().map_or(1, usize::from);
     let rows = out.len() / width.max(1);
     let band = rows.div_ceil(threads).max(1);
@@ -114,11 +123,12 @@ fn pass(
     light: &[[f32; 3]],
     var: &[f32],
     input: &DenoiseInput,
+    guides: (&[[f32; 3]], &[[f32; 3]]),
     step: usize,
     p: &ATrousParams,
 ) -> (Vec<[f32; 3]>, Vec<f32>) {
     let (w, h) = (input.size[0] as usize, input.size[1] as usize);
-    let (albedo, normal) = (&input.features.albedo, &input.features.normal);
+    let (albedo, normal) = guides;
     // The variance a tap is judged against is itself smoothed (3 x 3) to be less noisy.
     let smooth = box_mean(var, w, h, 1);
     let inv_n = 1.0 / (p.sigma_normal * p.sigma_normal);
@@ -165,11 +175,28 @@ fn pass(
 }
 
 /// Denoises `input` with the à-trous filter. The sizes were checked by the caller.
-pub(crate) fn filter(input: &DenoiseInput, p: &ATrousParams) -> Vec<[f32; 4]> {
+///
+/// With `prefilter`, the guides are cleaned first ([`ATrousParams::guides`]).
+pub(crate) fn filter(input: &DenoiseInput, p: &ATrousParams, prefilter: bool) -> Vec<[f32; 4]> {
     let (w, h) = (input.size[0] as usize, input.size[1] as usize);
     // Not finite or negative samples (a firefly gone wrong) must not spread.
     let clean = |v: f32| if v.is_finite() { v.max(0.0) } else { 0.0 };
-    let base = |i: usize| input.features.albedo[i].map(|a| a.max(MIN_ALBEDO));
+    // The guides the filter divides by and compares: cleaned when asked. The albedo that divides
+    // must be the one that compares: a noisy one would make the lighting of each pixel (and so
+    // its blend with a neighbour) wrong by a different factor.
+    let (albedo, normal) = match p.guides.filter(|_| prefilter) {
+        Some(g) => guides::clean(input.features, [w, h], &g),
+        None => (input.features.albedo.clone(), input.features.normal.clone()),
+    };
+    let base = |i: usize| {
+        albedo[i].map(|a| {
+            if a.is_finite() {
+                a.max(MIN_ALBEDO)
+            } else {
+                1.0
+            }
+        })
+    };
     let mut light: Vec<[f32; 3]> = (0..w * h)
         .map(|i| {
             let (c, a) = (input.color[i], base(i));
@@ -193,7 +220,7 @@ pub(crate) fn filter(input: &DenoiseInput, p: &ATrousParams) -> Vec<[f32; 4]> {
         _ => local_variance(&light, w, h),
     };
     for k in 0..p.passes {
-        (light, var) = pass(&light, &var, input, 1 << k, p);
+        (light, var) = pass(&light, &var, input, (&albedo, &normal), 1 << k, p);
     }
     (0..w * h)
         .map(|i| {

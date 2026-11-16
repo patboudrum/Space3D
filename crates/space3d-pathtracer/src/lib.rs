@@ -28,7 +28,8 @@ mod volumes;
 pub use bodies::{MAX_BODIES, PtPlanet, PtStar, STAR_REFERENCE_DISTANCE};
 pub use bvh::{Bvh, Hit, Node, Tri, triangles};
 pub use denoise::{
-    ATrousParams, Backend, DenoiseError, DenoiseInput, Denoised, Denoiser, DeviceInfo, DevicePolicy,
+    ATrousParams, Backend, DenoiseError, DenoiseInput, Denoised, Denoiser, DeviceInfo,
+    DevicePolicy, GuideParams,
 };
 pub use material::{PtEmissionMap, PtHull, PtMaterial};
 pub use passes::Passes;

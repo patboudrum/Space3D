@@ -2,6 +2,14 @@
 
 Une session neuve doit pouvoir reprendre avec `CLAUDE.md` + ce fichier. Ajouter une entrée après chaque phase.
 
+## P7.4 (suite) — Préfiltre des guides pour l'à-trous (2026-11-15) — branche `step-7-pathtracer`
+- **Fait** : `denoise/guides.rs` (nouveau) : albedo et normale nettoyés par un bilatéral conjoint 5 × 5, 2 passes (`GuideParams` : σ 0,45 / 0,7), avant les passes de l'à-trous ; **l'albedo nettoyé sert aussi à diviser / remultiplier la radiance** (sinon pire que sans). `Denoiser::prefilter` pilote maintenant aussi l'à-trous ; `ATrousParams::guides: Option<GuideParams>`. ADR-0097.
+- **Vérifié (Linux, `llvmpipe`)** : `tests/denoise_guides.rs` (5) + 3 tests unitaires : guides bruités 0,0369 → 0,0133, guides propres inchangés, bord net. Vrai rendu (miroir à damier, 4 échantillons) : réflexion 0,0178 → 0,0149, image entière 0,0136 → 0,0132. **Mutations** attrapées : pas de nettoyage, sans arrêt aux bords. `./scripts/check.sh` OK (fmt, clippy, tests, build, deny ; aucune dépendance ajoutée).
+- **Non vérifié** : GPU réel ; Windows/CI ; décor réel complexe (vaisseau, ville) ; réglage des σ fait sur deux scènes seulement.
+- **Problèmes connus** : gain réel modeste (−16 % sur la réflexion) car le bruit des guides d'un vrai rendu est bien plus faible que celui du test synthétique ; test `denoise_prefilter` renommé (l'à-trous ne l'ignore plus). Reste de la suite P7.4 : progressif / bascule en P7.7.
+- **Suite** : **P7.6** — repli CPU (rayon) / GPU faible. Attendre le « go ».
+- **Reprendre** : `cd /data/Devel/PROJETS_VIBE/Space3D && git switch step-7-pathtracer && ./scripts/check.sh && cargo test -p space3d-pathtracer --test denoise_guides --test denoise_mirror -- --nocapture`.
+
 ## P7.4 (suite) — Variance par échantillon pour l'à-trous (2026-11-15) — branche `step-7-pathtracer`
 - **Fait** : `shaders/pathtrace.wgsl` somme le carré de la luminance de chaque échantillon dans l'emplacement libre `accum[i+1].w` ; `Features::variance` (variance de la moyenne, non biaisée, `None` sous 2 échantillons) ; `atrous.rs` : variance démodulée par l'albedo, lissée 3 × 3, au lieu de l'estimation sur les voisins (`ATrousParams::sample_variance`, `ATrousParams` désormais exporté). ADR-0096.
 - **Vérifié (Linux, `llvmpipe`)** : `tests/denoise_variance.rs` (5 tests) : variance enregistrée = 0,96–0,98 × l'écart réel entre 12 rendus ; bord d'éclairage : erreur 0,0067 → 0,0020 ; sans variance = ancien chemin bit à bit. **Mutations** attrapées : `/ n` pour `/ (n-1)`, variance ignorée. `./scripts/check.sh` OK (fmt, clippy, tests, build, deny ; aucune dépendance ajoutée).
