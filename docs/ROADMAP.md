@@ -129,7 +129,9 @@ Phases marquées *(ajoutée)* : détail non précisé dans le prompt initial, à
   - [x] Comparaison viewport / traceur : mêmes scène et caméra, ID / profondeur / normale / émission / AO comparés pixel à pixel. *(ADR-0101 ; `tests/viewport_match.rs`, dev-dépendance `space3d-render` ; **écart connu** : le viewport ombre les maillages à facettes, le traceur lisse à 30° comme l'image)*
   - [x] Branchement dans l'application : sélecteur Image / Profondeur / Normale / Émission / ID (nœud + 1) / Occlusion dans l'aperçu du poste Rendu, passes calculées à la demande sur un thread à partir de la scène et de la caméra du rendu. *(ADR-0102 ; `app/path_passes.rs`, `RenderView` dans `ui/render_panel.rs`)*
   - [ ] *(à placer en P8.8)* Export des passes du traceur en fichiers (EXR / PNG) et dans le compositeur.
-- [ ] **P7.6** Repli CPU (rayon) / GPU faible. DoD : image CPU ≈ image GPU (test de cohérence).
+- [x] **P7.6** Repli CPU (rayon) / GPU faible. DoD : image CPU ≈ image GPU (test de cohérence). *(ADR-0103 ; `cpu/` (`CpuRender`, `cpu_limits`), seuil des tampons de stockage de `supports_gpu_path_tracing` corrigé (8) ; `tests/cpu.rs` ; **branchement dans l'appli : P7.7**)*
+  - [ ] *(à placer en P7.7)* Choisir GPU / CPU au démarrage selon `supports_gpu_path_tracing`, afficher `cpu_limits` à l'utilisateur.
+  - [ ] *(suite P7.6, si besoin)* Planètes / étoiles / brume / nébuleuse / vernis et coque dans le traceur CPU ; échantillonnage explicite des émissifs et du ciel.
 - [ ] **P7.7** Rendu en arrière-plan, annulation, progression. DoD : UI jamais gelée.
 
 ## Step 8 — Compositeur (`step-8-compositor`)

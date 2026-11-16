@@ -4,11 +4,14 @@
 //! [`PtCamera`]; [`PathTracer::begin`] builds the BVH and returns a [`Render`] that draws one
 //! sample of one tile per step (short GPU jobs, progressive, cancellable between steps);
 //! [`PathTracer::passes`] draws the data passes (depth, normal, emission, ID) instead of the light and
-//! [`PathTracer::ambient_occlusion`] the traced occlusion pass.
+//! [`PathTracer::ambient_occlusion`] the traced occlusion pass. [`CpuRender`] is the same render on
+//! the CPU (rayon), for machines whose GPU cannot run the compute tracer.
 
 mod ao;
+mod background;
 mod bodies;
 mod bvh;
+mod cpu;
 mod denoise;
 mod emitters;
 mod env;
@@ -28,8 +31,12 @@ mod upload;
 mod volumes;
 
 pub use ao::AoOptions;
+pub use background::{
+    BackgroundRender, BackgroundState, Engine, Phase, Picture, Publish,
+};
 pub use bodies::{MAX_BODIES, PtPlanet, PtStar, STAR_REFERENCE_DISTANCE};
 pub use bvh::{Bvh, Hit, Node, Tri, triangles};
+pub use cpu::{CpuLimit, CpuRender, limits as cpu_limits};
 pub use denoise::{
     ATrousParams, Backend, Cadence, DenoiseError, DenoiseInput, Denoised, Denoiser, DeviceInfo,
     DevicePolicy, Frame, GuideParams, ProgressiveDenoiser,

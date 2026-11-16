@@ -380,7 +380,7 @@ impl Ctx<'_> {
     }
 }
 
-fn hits_box(n: &Node, o: [f32; 3], inv: [f32; 3], t_max: f32) -> bool {
+pub(crate) fn hits_box(n: &Node, o: [f32; 3], inv: [f32; 3], t_max: f32) -> bool {
     let (mut t0, mut t1) = (0.0f32, t_max);
     for k in 0..3 {
         let a = (n.min[k] - o[k]) * inv[k];
@@ -392,7 +392,7 @@ fn hits_box(n: &Node, o: [f32; 3], inv: [f32; 3], t_max: f32) -> bool {
 }
 
 /// Möller–Trumbore, both sides; the distance in units of `d`.
-fn hit_triangle(t: &Tri, o: [f32; 3], d: [f32; 3]) -> Option<f32> {
+pub(crate) fn hit_triangle(t: &Tri, o: [f32; 3], d: [f32; 3]) -> Option<f32> {
     let v = |a: [f32; 3]| glam::Vec3::from(a);
     let (e1, e2, d) = (v(t.e1), v(t.e2), v(d));
     let p = d.cross(e2);

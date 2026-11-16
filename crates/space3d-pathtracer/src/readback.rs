@@ -110,7 +110,7 @@ pub struct Snapshot {
     pub features: Features,
 }
 
-fn linear_from_raw(raw: &[f32]) -> Vec<[f32; 4]> {
+pub(crate) fn linear_from_raw(raw: &[f32]) -> Vec<[f32; 4]> {
     raw.as_chunks::<12>()
         .0
         .iter()
@@ -121,7 +121,7 @@ fn linear_from_raw(raw: &[f32]) -> Vec<[f32; 4]> {
         .collect()
 }
 
-fn features_from_raw(raw: &[f32], samples: u32) -> Features {
+pub(crate) fn features_from_raw(raw: &[f32], samples: u32) -> Features {
     let mut features = Features {
         albedo: Vec::with_capacity(raw.len() / 12),
         normal: Vec::with_capacity(raw.len() / 12),

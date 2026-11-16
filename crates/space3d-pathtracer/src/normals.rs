@@ -104,8 +104,7 @@ pub(crate) fn encode(n: DVec3) -> u32 {
     (q(x) | q(y) << 16).max(1)
 }
 
-/// The unit vector [`encode`] packed (the shader's `oct_decode`, for the tests).
-#[cfg(test)]
+/// The unit vector [`encode`] packed (the shader's `oct_decode`; the CPU tracer's too).
 pub(crate) fn decode(code: u32) -> DVec3 {
     let f = |v: u32| f64::from(v) / 65535.0 * 2.0 - 1.0;
     let (x, y) = (f(code & 0xffff), f(code >> 16));

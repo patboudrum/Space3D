@@ -108,9 +108,16 @@ impl GpuCapabilities {
         }
     }
 
-    /// Whether the GPU path tracer can run (compute + enough storage buffers for BVH and scene).
+    /// Storage buffers the path tracer's shader binds at once (BVH nodes, triangles, materials,
+    /// accumulation, sky table, emitters, instances, triangle ids): a device must offer this many.
+    pub const PATH_TRACER_STORAGE_BUFFERS: u32 = 8;
+
+    /// Whether the GPU path tracer can run (compute, the storage buffers its shader binds and the
+    /// 8 x 8 workgroup). When it cannot, `space3d_pathtracer::CpuRender` is the fallback.
     pub fn supports_gpu_path_tracing(&self) -> bool {
-        self.compute && self.max_storage_buffers >= 6 && self.max_workgroup_invocations >= 64
+        self.compute
+            && self.max_storage_buffers >= Self::PATH_TRACER_STORAGE_BUFFERS
+            && self.max_workgroup_invocations >= 64
     }
 
     /// Logs every capability on one `tracing` event per topic.
@@ -190,6 +197,25 @@ mod tests {
         );
         assert!(!caps.is_software && caps.timestamp_query && caps.hdr_target);
         assert!(!caps.supports_gpu_path_tracing());
+    }
+
+    #[test]
+    fn too_few_storage_buffers_disable_gpu_path_tracing() {
+        // The shader binds eight: a device that offers seven cannot compile it.
+        for (buffers, expected) in [(7, false), (8, true)] {
+            let limits = Limits {
+                max_storage_buffers_per_shader_stage: buffers,
+                ..Limits::default()
+            };
+            let caps = GpuCapabilities::from_parts(
+                &info(DeviceType::IntegratedGpu),
+                Features::empty(),
+                &limits,
+                DownlevelFlags::all(),
+                FormatSupport::default(),
+            );
+            assert_eq!(caps.supports_gpu_path_tracing(), expected, "{buffers}");
+        }
     }
 
     #[test]
