@@ -2020,3 +2020,23 @@ Le traceur et son débruitage n'existaient qu'en bibliothèque : aucun écran ne
 ### Conséquences
 - **Vérifié (Linux, `llvmpipe`)** : `app/path_render_tests.rs` (5 tests : rendu jusqu'au bout, limite de l'à-trous appliquée en direct, bascule Désactivé → à-trous → Désactivé après la fin, annulation, taille invalide) ; 2 unitaires de la règle d'affichage ; `path_scene` (3) ; `render_panel` (dessin dans tous les états, bornes) ; `settings` (aller-retour, bornes, défauts). **Mutations** attrapées : limite de l'à-trous ignorée (2 tests), changement de mode en direct ignoré.
 - **Limites** : pas de bascule OIDN **sur GPU** dans l'interface (`DevicePolicy::Auto`) ; pas de barre de progression pour le filtre ; changer la taille après un rendu ne redimensionne que le prochain ; tracé sur le thread de l'interface (une tuile lente = une image lente) ; pas de sauvegarde de l'image rendue ; villes et champs d'astéroïdes absents du rendu ; la caméra est celle de la vue 3D (rapport d'image du rendu ≠ celui de la vue : seul l'angle vertical est conservé).
+
+## ADR-0100 — Occlusion ambiante tracée (suite de P7.5)
+- **Date** : 2026-11-16
+- **Statut** : Accepté (aucune dépendance ajoutée ; format de projet inchangé)
+
+### Contexte
+L'AO du viewport (ADR-0044) est une estimation en espace écran (profondeur seule) : elle ne voit ni ce qui est hors champ, ni derrière un objet, ni plus fin qu'un pixel. Le traceur peut la mesurer pour de bon. Il restait aussi à fixer les conventions pour que les deux passes soient interchangeables dans le compositeur.
+
+### Décision
+- **Un rayon par échantillon** (`shaders/pathtrace_ao.wgsl`, `ao_main`, même disposition de liaisons, un troisième pipeline) : rayon caméra par un point **décalé** du pixel (arêtes anti-crénelées, passe moyennée comme beauty / émission du viewport), puis un rayon de **direction pondérée par le cosinus** (Malley) dans l'hémisphère, de longueur `radius`, test « un bloqueur quelconque » (`any_hit`). Visibilité = part des rayons libres ; fond = 1 (blanc, comme le viewport). Un anneau bloque à proportion de sa densité (le tirage normal de `trace`).
+- **Normale géométrique (à facettes)**, pas la normale lissée : l'AO du viewport la lit dans la profondeur, donc elle est plate aussi ; la normale lissée enverrait des rayons sous les facettes d'un maillage grossier et l'assombrirait. Corps : normale analytique de la sphère / de l'ellipsoïde ; anneau : normale du plan.
+- **API** : `PathTracer::ambient_occlusion(scene, camera, options, &AoOptions) -> Vec<f32>` (`0..=1`, ligne par ligne). `options.samples` = nombre de rayons par pixel. `AoOptions { radius, intensity }` : rayon en unités de scène (plancher 10⁻⁶), **intensité appliquée à la moyenne** (`visibilité^intensité`, côté CPU : même sens que le viewport). Le rayon passe par un `vec4` de plus dans les paramètres (`ao`, `PARAMS_SIZE` 75 `vec4`). Même graine par (pixel, échantillon, seed) : le découpage en tuiles ne change pas un pixel.
+- **Pas la même formule que le viewport** : celui-ci est un estimateur de type Alchemy avec biais et gain ; le traceur mesure la visibilité. Les deux sont « 1 = ouvert, 0 = fermé, rayon en unités de scène », mais les valeurs ne sont pas égales pixel à pixel (comparaison : reste de P7.5).
+
+### Hors périmètre
+- Comparaison viewport / traceur ; branchement dans l'application et export (P7.7 / P8.8) ; AO sur la lumière indirecte (c'est de l'occlusion, pas de l'illumination globale) ; débruitage de la passe (à peu d'échantillons elle est tachetée).
+
+### Conséquences
+- **Vérifié** (`tests/ao.rs`, 5 tests `llvmpipe`, valeurs analytiques) : sol + mur infini à 0,5 : visibilité = 1 − segment circulaire du disque (0,503 à rayon 100, 0,805 à rayon 1, ± 0,025), **exactement 1** si le mur est au-delà du rayon, intensité 2 = carré de l'intensité 1 ; sphère de rayon 1 à 2 au-dessus du point : 0,75 (= 1 − (R/h)²), exactement 1 si le rayon n'atteint pas la sphère ; sol nu et ciel : 1 partout ; pièce fermée vue de l'intérieur (milieu d'un mur) : < 0,02 à rayon 100, **exactement 1 à rayon 0,01** (aucune facette ne s'ombre) ; tuiles de 7 px = tuile de 256 px bit à bit, et l'image n'est pas constante. **Mutations** : rayon ignoré (3 tests échouent), tirage uniforme (1), pas de décalage d'origine (2).
+- **Non couvert** : GPU réel (RADV), Windows ; maillages lissés / instances / villes (même `trace` que l'image) ; comparaison numérique avec le viewport.

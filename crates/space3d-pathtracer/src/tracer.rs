@@ -250,6 +250,7 @@ impl PathTracer {
             accum,
             base,
             options: *options,
+            ao: [0.0; 4],
             light_count: lamps.flat_count,
             lamp_count: lamps.tree_count,
             emitter_count: emissive.count,
@@ -281,6 +282,8 @@ pub struct Render {
     /// constant.
     base: Vec<u8>,
     pub(crate) options: RenderOptions,
+    /// The occlusion pass's parameters (`x` = radius); zero for the other passes.
+    pub(crate) ao: [f32; 4],
     light_count: u32,
     /// Lamps in the tree (beyond the flat array).
     lamp_count: u32,
@@ -369,6 +372,7 @@ impl Render {
         ] {
             params.extend(v.to_le_bytes());
         }
+        params.extend(bytes(&self.ao));
         self.queue.write_buffer(&self.params, 0, &params);
         let mut encoder = self
             .device

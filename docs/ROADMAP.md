@@ -125,7 +125,8 @@ Phases marquées *(ajoutée)* : détail non précisé dans le prompt initial, à
 - [ ] **P7.5** Passes (depth/normal/ID/emission). DoD : cohérentes avec le temps réel.
   - [x] Profondeur, normale, émission. *(ADR-0068 ; `PathTracer::passes` → `Passes`, `shaders/pathtrace_pass.wgsl`, `tests/passes.rs`)*
   - [x] Passe d'ID (identifiant par triangle de l'instance du monde, par instance et par corps). *(ADR-0069 ; `PtObject::id` / `PtPlanet::id` / `PtStar::id`, `Passes::id`, tampon `tri_ids` (liaison 11), lumières passées en uniforme, `tests/ids.rs`)*
-  - [ ] AO du traceur ; comparaison viewport / traceur (pixel à pixel : nécessite les deux rendus dans un même test, donc dans `space3d-app` ou un test d'intégration).
+  - [x] AO du traceur : rayons à direction pondérée par le cosinus, rayon de scène, intensité, fond blanc, moyennée. *(ADR-0100 ; `ao.rs` (`AoOptions`, `PathTracer::ambient_occlusion`), `shaders/pathtrace_ao.wgsl`, `tests/ao.rs`)*
+  - [ ] Comparaison viewport / traceur (pixel à pixel : nécessite les deux rendus dans un même test, donc dans `space3d-app` ou un test d'intégration).
   - [ ] *(à placer)* Branchement dans l'application : numéro de nœud + 1 comme identifiant (comme `object_id` du viewport), export des passes du traceur (P7.7 / P8.8).
 - [ ] **P7.6** Repli CPU (rayon) / GPU faible. DoD : image CPU ≈ image GPU (test de cohérence).
 - [ ] **P7.7** Rendu en arrière-plan, annulation, progression. DoD : UI jamais gelée.

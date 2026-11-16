@@ -67,6 +67,7 @@ struct Params {
     image: vec4<u32>,   // width, height, sample index, seed
     limits: vec4<u32>,  // x = bounces, y = light count, z = node count
     extra: vec4<u32>,   // x = glowing triangles, y / z = sky sampling cells (0 = none), w = lamps in the lamp tree
+    ao: vec4<f32>,      // x = radius of the ambient occlusion pass (see pathtrace_ao.wgsl)
 }
 
 @group(0) @binding(0) var<uniform> p: Params;

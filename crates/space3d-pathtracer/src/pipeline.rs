@@ -4,9 +4,9 @@ use wgpu::{
     BindGroupLayoutEntry, BindingType, BufferBindingType, ComputePipeline, Device, ShaderStages,
 };
 
-/// Bytes of the uniform block: 74 `vec4` (see `Params` in `pathtrace.wgsl`): the camera, sky,
-/// fog and the volumes' 57, then the tile and the limits.
-pub(crate) const PARAMS_SIZE: u64 = (17 + 57) * 16;
+/// Bytes of the uniform block: 75 `vec4` (see `Params` in `pathtrace.wgsl`): the camera, sky,
+/// fog and the volumes' 57, then the tile, the limits and the occlusion pass's radius.
+pub(crate) const PARAMS_SIZE: u64 = (18 + 57) * 16;
 
 fn buffer(binding: u32, ty: BufferBindingType) -> BindGroupLayoutEntry {
     BindGroupLayoutEntry {
@@ -21,12 +21,13 @@ fn buffer(binding: u32, ty: BufferBindingType) -> BindGroupLayoutEntry {
     }
 }
 
-/// The two compute pipelines, which share one bind group layout: the progressive tracer
-/// (`main`) and the data passes (`pass_main`).
+/// The compute pipelines, which share one bind group layout: the progressive tracer (`main`),
+/// the data passes (`pass_main`) and the ambient occlusion pass (`ao_main`).
 #[derive(Clone)]
 pub(crate) struct Pipelines {
     pub tracer: ComputePipeline,
     pub passes: ComputePipeline,
+    pub ao: ComputePipeline,
 }
 
 /// Compiles the tracer. Bindings: 0 parameters, 1 nodes, 2 triangles, 3 materials, 4 lights,
@@ -54,6 +55,7 @@ pub(crate) fn create(device: &Device) -> Pipelines {
         include_str!("../../../shaders/pathtrace_volumes.wgsl"),
         include_str!("../../../shaders/pathtrace.wgsl"),
         include_str!("../../../shaders/pathtrace_pass.wgsl"),
+        include_str!("../../../shaders/pathtrace_ao.wgsl"),
     ]
     .join("\n");
     let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
@@ -101,5 +103,6 @@ pub(crate) fn create(device: &Device) -> Pipelines {
     Pipelines {
         tracer: make("main"),
         passes: make("pass_main"),
+        ao: make("ao_main"),
     }
 }

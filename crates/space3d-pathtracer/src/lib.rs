@@ -3,8 +3,10 @@
 //! No UI toolkit here. The application converts its scene into a [`PtScene`] and a
 //! [`PtCamera`]; [`PathTracer::begin`] builds the BVH and returns a [`Render`] that draws one
 //! sample of one tile per step (short GPU jobs, progressive, cancellable between steps);
-//! [`PathTracer::passes`] draws the data passes (depth, normal, emission) instead of the light.
+//! [`PathTracer::passes`] draws the data passes (depth, normal, emission, ID) instead of the light and
+//! [`PathTracer::ambient_occlusion`] the traced occlusion pass.
 
+mod ao;
 mod bodies;
 mod bvh;
 mod denoise;
@@ -25,6 +27,7 @@ mod tracer;
 mod upload;
 mod volumes;
 
+pub use ao::AoOptions;
 pub use bodies::{MAX_BODIES, PtPlanet, PtStar, STAR_REFERENCE_DISTANCE};
 pub use bvh::{Bvh, Hit, Node, Tri, triangles};
 pub use denoise::{
