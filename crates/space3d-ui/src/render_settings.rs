@@ -58,6 +58,23 @@ impl RenderDevice {
     }
 }
 
+/// Which device runs Intel OIDN.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum OidnDevice {
+    /// The first graphics card OIDN can drive, else the processor.
+    #[default]
+    Auto,
+    /// The processor.
+    Cpu,
+    /// A graphics card only (the built-in filter when there is none).
+    Gpu,
+}
+
+impl OidnDevice {
+    /// Every choice, in the order of the list.
+    pub const ALL: [OidnDevice; 3] = [Self::Auto, Self::Cpu, Self::Gpu];
+}
+
 /// What the render panel edits.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -70,6 +87,8 @@ pub struct RenderSettings {
     pub device: RenderDevice,
     /// The denoising filter.
     pub denoise: DenoiseMode,
+    /// The device Intel OIDN runs on (applied live, like the filter).
+    pub oidn_device: OidnDevice,
     /// The built-in filter helps the first samples and then gets in the way of the picture's
     /// own detail: past this many samples per pixel the raw image is shown instead (OIDN is not
     /// concerned).
@@ -83,6 +102,7 @@ impl Default for RenderSettings {
             samples: 64,
             device: RenderDevice::Auto,
             denoise: DenoiseMode::default(),
+            oidn_device: OidnDevice::default(),
             atrous_samples: 4,
         }
     }
@@ -120,6 +140,7 @@ mod tests {
             device: RenderDevice::Auto,
             denoise: DenoiseMode::Off,
             atrous_samples: 100_000,
+            ..RenderSettings::default()
         }
         .clamped();
         assert_eq!(s.size, [16, 8192]);

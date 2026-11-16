@@ -74,6 +74,8 @@ pub struct App {
     dev_render: bool,
     /// What the dev render's preview shows (`SPACE3D_DEV_RENDER=depth|normal|emission|id|ao`).
     dev_view: space3d_ui::RenderView,
+    /// Frames the dev render has counted (it does not count while a city is being built).
+    dev_frames: u32,
     /// Log file shown in the log panel (`None` if logging to stderr only).
     log_path: Option<std::path::PathBuf>,
     frames: u64,
@@ -110,6 +112,7 @@ impl App {
             dev_export: image_export::DevExport::from_env(),
             dev_render: std::env::var_os("SPACE3D_DEV_RENDER").is_some(),
             dev_view: dev_view(std::env::var("SPACE3D_DEV_RENDER").ok().as_deref()),
+            dev_frames: 0,
             log_path,
             frames: 0,
             error: None,
@@ -203,12 +206,20 @@ impl App {
             event_loop.exit(); // the dev export (`SPACE3D_EXPORT_IMAGE`) is over
             return;
         }
-        if self.dev_render {
-            match self.frames {
-                3 => shell.set_active(Workspace::Render),
-                6 => {
-                    if std::env::var("SPACE3D_DEV_RENDER_DEVICE").is_ok_and(|v| v == "cpu") {
-                        shell.set_render_device(space3d_ui::RenderDevice::Cpu);
+        // The dev render waits for the cities and fields to be built, so that the viewport has
+        // framed them before the Render workspace takes over.
+        if self.dev_render && self.frames >= 3 && !run.viewport.city_busy() {
+            self.dev_frames += 1;
+            match self.dev_frames {
+                // The 3D view must be on screen for a while: that is where cities are built
+                // and framed.
+                1 => shell.set_active(Workspace::Scene),
+                6 => shell.set_active(Workspace::Render),
+                9 => {
+                    match std::env::var("SPACE3D_DEV_RENDER_DEVICE").as_deref() {
+                        Ok("cpu") => shell.set_render_device(space3d_ui::RenderDevice::Cpu),
+                        Ok("gpu") => shell.set_render_device(space3d_ui::RenderDevice::Gpu),
+                        _ => {}
                     }
                     shell.set_render_view(self.dev_view);
                     shell.request_render();

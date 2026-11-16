@@ -18,6 +18,14 @@ impl Shell {
         self.render.command.take()
     }
 
+    /// The file the user asked to save the picture in (relative names go to the projects folder,
+    /// `.png` is added), if any (call once per frame). Report the outcome with
+    /// [`Shell::image_exported`] / [`Shell::image_failed`].
+    pub fn take_render_save(&mut self) -> Option<std::path::PathBuf> {
+        let text = self.render.save.take()?;
+        self.image_path(&text)
+    }
+
     /// What the preview shows (the picture or a data pass).
     pub fn render_view(&self) -> RenderView {
         self.render.view

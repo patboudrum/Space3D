@@ -1,6 +1,5 @@
-//! The scene as the path tracer takes it: meshes, planets, stars, lamps, haze, the sky and the
-//! camera of the viewport. Cities and asteroid fields (instanced layers of the viewport) are not
-//! carried over yet.
+//! The scene as the path tracer takes it: meshes, cities and asteroid fields, planets, stars,
+//! lamps, haze, the sky and the camera of the viewport.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -10,20 +9,24 @@ use space3d_pathtracer::{
     PtScene, PtStar, PtVolume,
 };
 use space3d_ui::{
-    EmissionPattern, FogParams, Material, MaterialId, SceneLight, SceneObject, SceneVolume,
-    ViewportView, WorldParams,
+    EmissionPattern, FogParams, Material, MaterialId, SceneCity, SceneField, SceneLight,
+    SceneObject, SceneVolume, ViewportView, WorldParams,
 };
 
+use crate::path_layers::{city_objects, field_objects};
 use crate::viewport::object_id;
 
-/// Everything the viewport shows that the tracer draws too.
-pub struct SceneData<'a> {
-    pub objects: &'a [SceneObject],
-    pub materials: &'a [(MaterialId, Material)],
-    pub lights: &'a [SceneLight],
-    pub volumes: &'a [SceneVolume],
-    pub world: &'a WorldParams,
-    pub fog: &'a FogParams,
+/// Everything the viewport shows that the tracer draws too. Owned, so that the scene can be
+/// built on a worker thread (a city takes a while to generate).
+pub struct SceneData {
+    pub objects: Vec<SceneObject>,
+    pub cities: Vec<SceneCity>,
+    pub fields: Vec<SceneField>,
+    pub materials: Vec<(MaterialId, Material)>,
+    pub lights: Vec<SceneLight>,
+    pub volumes: Vec<SceneVolume>,
+    pub world: WorldParams,
+    pub fog: FogParams,
 }
 
 /// The tracer's scene for `data`.
@@ -60,12 +63,12 @@ pub fn build(data: &SceneData) -> PtScene {
                 noise: v.volume.noise,
             })
             .collect(),
-        world: Some(*data.world),
-        fog: *data.fog,
+        world: Some(data.world),
+        fog: data.fog,
         smooth_angle: DEFAULT_SMOOTH_ANGLE,
         ..PtScene::default()
     };
-    for object in data.objects {
+    for object in &data.objects {
         let id = object_id(object.node);
         if let Some(planet) = object.planet {
             scene.planets.push(PtPlanet {
@@ -94,6 +97,12 @@ pub fn build(data: &SceneData) -> PtScene {
             });
             scene.objects.push(placed);
         }
+    }
+    for city in &data.cities {
+        scene.objects.extend(city_objects(city, &index_of));
+    }
+    for field in &data.fields {
+        scene.objects.extend(field_objects(field, &index_of));
     }
     scene
 }
@@ -176,14 +185,15 @@ mod tests {
     #[test]
     fn an_empty_scene_has_nothing_to_trace() {
         let world = WorldParams::default();
-        let fog = FogParams::default();
         let scene = build(&SceneData {
-            objects: &[],
-            materials: &[],
-            lights: &[],
-            volumes: &[],
-            world: &world,
-            fog: &fog,
+            objects: Vec::new(),
+            cities: Vec::new(),
+            fields: Vec::new(),
+            materials: Vec::new(),
+            lights: Vec::new(),
+            volumes: Vec::new(),
+            world,
+            fog: FogParams::default(),
         });
         assert!(scene.objects.is_empty() && scene.planets.is_empty() && scene.stars.is_empty());
         assert_eq!(scene.world, Some(world));

@@ -3,7 +3,7 @@
 use space3d_i18n::{t, t_args};
 
 use crate::render_panel::{RenderLimit, RenderView};
-use crate::render_settings::{DenoiseMode, RenderDevice};
+use crate::render_settings::{DenoiseMode, OidnDevice, RenderDevice};
 
 /// A fixed text of the render panels in the current language.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -26,6 +26,11 @@ pub enum RenderText {
     DeviceHint,
     Preparing,
     OnCpu,
+    OidnDevice,
+    OidnDeviceHint,
+    Save,
+    SaveHint,
+    SavePath,
 }
 
 /// The text for `text`.
@@ -49,6 +54,11 @@ pub fn render(text: RenderText) -> String {
         RenderText::DeviceHint => "render-device-hint",
         RenderText::Preparing => "render-preparing",
         RenderText::OnCpu => "render-on-cpu",
+        RenderText::OidnDevice => "render-oidn-device",
+        RenderText::OidnDeviceHint => "render-oidn-device-hint",
+        RenderText::Save => "render-save",
+        RenderText::SaveHint => "render-save-hint",
+        RenderText::SavePath => "render-save-path",
     })
 }
 
@@ -68,6 +78,15 @@ pub fn render_device(device: RenderDevice) -> String {
         RenderDevice::Auto => "render-device-auto",
         RenderDevice::Gpu => "render-device-gpu",
         RenderDevice::Cpu => "render-device-cpu",
+    })
+}
+
+/// Name of an OIDN device in the list.
+pub fn oidn_device(device: OidnDevice) -> String {
+    t(match device {
+        OidnDevice::Auto => "render-oidn-device-auto",
+        OidnDevice::Cpu => "render-oidn-device-cpu",
+        OidnDevice::Gpu => "render-oidn-device-gpu",
     })
 }
 

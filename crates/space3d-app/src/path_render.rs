@@ -8,17 +8,21 @@ use std::sync::Arc;
 
 use egui::{ColorImage, Context, TextureHandle, TextureId, TextureOptions};
 use space3d_pathtracer::{
-    Backend, BackgroundRender, BackgroundState, Cadence, CpuLimit, CpuRender, Denoiser, Engine,
-    Frame, PathTracer, Phase, Picture, ProgressiveDenoiser, PtCamera, PtScene, Publish,
-    RenderOptions, cpu_limits, srgb8,
+    Backend, BackgroundRender, BackgroundState, Cadence, CpuLimit, Denoiser, DevicePolicy, Frame,
+    PathTracer, Phase, Picture, ProgressiveDenoiser, PtCamera, PtScene, cpu_limits, srgb8,
 };
 use space3d_ui::{
-    AoParams, DenoiseMode, RenderCommand, RenderFilter, RenderLimit, RenderSettings, RenderStatus,
-    RenderView, Shell, ViewportView,
+    AoParams, DenoiseMode, OidnDevice, RenderFilter, RenderLimit, RenderSettings, RenderStatus,
+    RenderView,
 };
 
+use crate::path_build::Building;
 use crate::path_passes::PassState;
-use crate::path_scene::{self, SceneData};
+
+mod launch;
+mod wire;
+
+pub use wire::wire;
 
 /// Side of a tile in pixels: small enough for a quick cancel on a slow GPU.
 const TILE: u32 = 128;
@@ -80,6 +84,7 @@ struct Job {
     limits: Vec<RenderLimit>,
     state: BackgroundState,
     mode: DenoiseMode,
+    oidn_device: OidnDevice,
     denoiser: Option<ProgressiveDenoiser>,
     frame: Option<Frame>,
     /// A snapshot was asked of the worker for the current denoiser and has not come yet.
@@ -101,6 +106,8 @@ pub struct PathRender {
     /// OIDN if it can be loaded (loaded once, on the first render that wants it).
     auto: Option<Denoiser>,
     job: Option<Job>,
+    /// The scene of a render that is still being converted (no job yet).
+    building: Option<Building>,
     texture: Option<TextureHandle>,
     status: RenderStatus,
 }
@@ -116,6 +123,7 @@ impl PathRender {
             tracer: None,
             auto: None,
             job: None,
+            building: None,
             texture: None,
             status: RenderStatus::default(),
         }
@@ -144,6 +152,18 @@ impl PathRender {
         Some(&self.job.as_ref()?.raw.as_ref()?.rgba)
     }
 
+    /// Triangles the tracer was given (instances counted whole), once the scene is prepared.
+    #[cfg(test)]
+    pub fn triangles(&self) -> usize {
+        self.job.as_ref().map_or(0, |j| j.state.triangles)
+    }
+
+    /// The OIDN device the denoiser runs on.
+    #[cfg(test)]
+    pub fn oidn_device(&self) -> Option<OidnDevice> {
+        Some(self.job.as_ref()?.oidn_device)
+    }
+
     /// Whether passes are being drawn.
     pub fn passes_busy(&self) -> bool {
         self.job.as_ref().is_some_and(|j| j.passes.busy())
@@ -157,102 +177,24 @@ impl PathRender {
             .clone()
     }
 
-    /// Starts rendering `scene` (the render in progress, if any, is dropped: its worker stops
-    /// after the step in flight). Nothing here waits for the scene to be prepared.
-    pub fn start(&mut self, scene: &PtScene, camera: &PtCamera, settings: &RenderSettings) {
-        self.job = None;
-        self.status = RenderStatus::default();
-        let on_cpu = settings.device.uses_cpu(self.gpu_capable);
-        if !on_cpu && !self.gpu_capable {
-            let message = "this graphics card cannot run the path tracer (choose the processor)";
-            tracing::error!("cannot start the render: {message}");
-            self.status.error = Some(message.into());
-            return;
-        }
-        let options = RenderOptions {
-            size: settings.size,
-            samples: settings.samples,
-            tile: TILE,
-            ..RenderOptions::default()
-        };
-        let tracer = (!on_cpu).then(|| self.gpu_tracer());
-        let scene = Arc::new(scene.clone());
-        let camera = *camera;
-        let prepare = {
-            let (tracer, scene) = (tracer.clone(), scene.clone());
-            move || match tracer {
-                Some(tracer) => tracer.begin(&scene, &camera, &options).map(Engine::Gpu),
-                None => CpuRender::begin(&scene, &camera, &options).map(Engine::Cpu),
-            }
-        };
-        let worker = match BackgroundRender::spawn(prepare, Publish::default()) {
-            Ok(worker) => worker,
-            Err(err) => {
-                tracing::error!("cannot start the render thread: {err}");
-                self.status.error = Some(err.to_string());
-                return;
-            }
-        };
-        tracing::info!(
-            "path-traced render on the {}: {} x {}, {} samples",
-            if on_cpu { "processor" } else { "GPU" },
-            options.size[0],
-            options.size[1],
-            options.samples
-        );
-        let limits = if on_cpu {
-            limits_of(&scene)
-        } else {
-            Vec::new()
-        };
-        self.status.running = true;
-        self.status.preparing = true;
-        self.status.on_cpu = on_cpu;
-        self.status.limits = limits.clone();
-        self.status.total = options.samples;
-        self.job = Some(Job {
-            worker,
-            scene,
-            camera,
-            tracer,
-            passes: PassState::Idle,
-            size: options.size,
-            total: options.samples,
-            on_cpu,
-            limits,
-            state: BackgroundState {
-                phase: Phase::Preparing,
-                progress: 0.0,
-                samples: 0,
-                triangles: 0,
-            },
-            mode: DenoiseMode::Off,
-            denoiser: None,
-            frame: None,
-            awaiting: false,
-            raw: None,
-            raws: 0,
-            shown: None,
-        });
-        self.set_mode(settings.denoise);
-    }
-
-    /// Stops drawing samples after the step in flight; the picture so far stays (and is
-    /// denoised one last time).
-    pub fn cancel(&mut self) {
-        if let Some(job) = &self.job {
-            job.worker.cancel();
-        }
-    }
-
     /// The denoiser `mode` asks for (`None` = show the raw samples).
-    fn denoiser_for(&mut self, mode: DenoiseMode) -> Option<Denoiser> {
+    fn denoiser_for(&mut self, mode: DenoiseMode, device: OidnDevice) -> Option<Denoiser> {
+        let policy = match device {
+            OidnDevice::Auto => DevicePolicy::Auto,
+            OidnDevice::Cpu => DevicePolicy::Cpu,
+            OidnDevice::Gpu => DevicePolicy::Gpu,
+        };
         match mode {
             DenoiseMode::Off => None,
             DenoiseMode::ATrous => Some(Denoiser::atrous()),
-            DenoiseMode::Auto => Some(self.auto.get_or_insert_with(Denoiser::auto).clone()),
+            DenoiseMode::Auto => Some(
+                self.auto
+                    .get_or_insert_with(Denoiser::auto)
+                    .clone()
+                    .with_device(policy),
+            ),
             DenoiseMode::Oidn => match Denoiser::oidn() {
-                Ok(denoiser) => Some(denoiser),
+                Ok(denoiser) => Some(denoiser.with_device(policy)),
                 Err(err) => {
                     tracing::warn!("{err}");
                     self.status.error = Some(err.to_string());
@@ -262,15 +204,17 @@ impl PathRender {
         }
     }
 
-    /// Switches the render to the denoising `mode` (a new worker; nothing is shown from the old).
-    fn set_mode(&mut self, mode: DenoiseMode) {
-        let denoiser = self.denoiser_for(mode).and_then(|d| {
+    /// Switches the render to the denoising `mode` on `device` (a new worker; nothing is shown
+    /// from the old).
+    fn set_mode(&mut self, mode: DenoiseMode, device: OidnDevice) {
+        let denoiser = self.denoiser_for(mode, device).and_then(|d| {
             ProgressiveDenoiser::new(d, Cadence::default())
                 .inspect_err(|e| tracing::error!("cannot start the denoising thread: {e}"))
                 .ok()
         });
         if let Some(job) = &mut self.job {
             job.mode = mode;
+            job.oidn_device = device;
             job.worker.set_snapshots(denoiser.is_some());
             if denoiser.is_some() {
                 job.worker.snapshot_now();
@@ -285,12 +229,13 @@ impl PathRender {
     /// Collects what the workers have published and refreshes the texture. Never waits. Returns
     /// whether another look is needed soon.
     pub fn tick(&mut self, ctx: &Context, settings: &RenderSettings, display: &Display) -> bool {
-        let Some(mode) = self.job.as_ref().map(|j| j.mode) else {
-            return false;
+        self.poll_building();
+        let Some((mode, device)) = self.job.as_ref().map(|j| (j.mode, j.oidn_device)) else {
+            return self.building.is_some();
         };
-        if mode != settings.denoise {
+        if (mode, device) != (settings.denoise, settings.oidn_device) {
             self.status.error = None;
-            self.set_mode(settings.denoise);
+            self.set_mode(settings.denoise, settings.oidn_device);
         }
         let Some(job) = self.job.as_mut() else {
             return false;
@@ -392,40 +337,6 @@ impl PathRender {
             Shown::Raw(_) => job.raw.as_ref().map(|p| p.rgba.clone()),
         }
     }
-}
-
-/// Connects the render panels to the renderer: starts or cancels what they asked for, draws a
-/// slice of the render and tells the panels how it goes. Returns whether to draw another frame.
-pub fn wire(
-    shell: &mut Shell,
-    render: &mut PathRender,
-    view: &ViewportView,
-    ctx: &Context,
-) -> bool {
-    match shell.take_render_command() {
-        Some(RenderCommand::Start) => {
-            let settings = shell.render_settings();
-            let scene = path_scene::build(&SceneData {
-                objects: &shell.scene_objects(),
-                materials: &shell.materials(),
-                lights: &shell.scene_lights(),
-                volumes: &shell.scene_volumes(),
-                world: &shell.world(),
-                fog: &shell.fog(),
-            });
-            render.start(&scene, &path_scene::camera(view), &settings);
-        }
-        Some(RenderCommand::Cancel) => render.cancel(),
-        None => {}
-    }
-    let display = Display {
-        view: shell.render_view(),
-        ao: shell.ao(),
-    };
-    let again = render.tick(ctx, &shell.render_settings(), &display);
-    shell.set_render_status(render.status().clone());
-    shell.set_render_texture(render.texture());
-    again
 }
 
 #[cfg(test)]

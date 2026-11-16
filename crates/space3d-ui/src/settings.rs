@@ -104,6 +104,7 @@ mod tests {
                 samples: 200,
                 size: [1280, 720],
                 device: crate::RenderDevice::Cpu,
+                oidn_device: crate::OidnDevice::Gpu,
             },
             ..Settings::default()
         };

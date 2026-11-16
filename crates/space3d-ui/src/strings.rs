@@ -45,8 +45,8 @@ pub use planet::{
 };
 pub use post::{PostText, post};
 pub use render::{
-    RenderText, denoise_mode, render, render_atrous_name, render_device, render_failed,
-    render_limit, render_progress, render_shown, render_view,
+    RenderText, denoise_mode, oidn_device, render, render_atrous_name, render_device,
+    render_failed, render_limit, render_progress, render_shown, render_view,
 };
 pub use shadows::{ShadowText, shadows};
 pub use star::{StarText, star, star_kind_name};

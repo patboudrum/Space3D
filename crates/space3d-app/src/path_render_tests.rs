@@ -34,6 +34,7 @@ fn settings(samples: u32, denoise: DenoiseMode) -> RenderSettings {
         device: RenderDevice::Gpu,
         denoise,
         atrous_samples: 1000,
+        ..RenderSettings::default()
     }
 }
 
@@ -294,4 +295,138 @@ fn cancelling_a_render_on_the_processor_keeps_its_picture() {
     let status = render.status();
     assert!(!status.running && status.progress < 1.0);
     assert!(status.samples >= 2 && render.texture().is_some());
+}
+
+fn empty_data() -> crate::path_scene::SceneData {
+    crate::path_scene::SceneData {
+        objects: Vec::new(),
+        cities: Vec::new(),
+        fields: Vec::new(),
+        materials: Vec::new(),
+        lights: Vec::new(),
+        volumes: Vec::new(),
+        world: space3d_ui::WorldParams::default(),
+        fog: space3d_ui::FogParams::default(),
+    }
+}
+
+/// Renders `data` from far above and returns the triangles the tracer was given.
+fn triangles_of(data: crate::path_scene::SceneData) -> Option<usize> {
+    let gpu = device()?;
+    let mut render = PathRender::new(&gpu.0, &gpu.1, true);
+    let s = settings(1, DenoiseMode::Off);
+    let camera = PtCamera::look_at(
+        glam::DVec3::new(0.0, 600.0, 900.0),
+        glam::DVec3::ZERO,
+        glam::DVec3::Y,
+        0.8,
+    );
+    render.start_scene(data, camera, &s);
+    assert!(render.status().running && render.status().preparing);
+    let ctx = egui::Context::default();
+    settle(&mut render, &ctx, &s);
+    let status = render.status();
+    assert!(!status.running && status.error.is_none(), "{status:?}");
+    Some(render.triangles())
+}
+
+#[test]
+fn cities_and_asteroid_fields_are_part_of_the_render() {
+    use space3d_gen::{ParamValue, Recipe};
+    let Some(empty) = triangles_of(empty_data()) else {
+        return;
+    };
+    let mut scene = space3d_core::Scene::new();
+    let mut city = Recipe::new(space3d_gen::CITY_ID, 1).unwrap();
+    city.params.set("blocks", ParamValue::Int(2));
+    let mut field = Recipe::new(space3d_gen::ASTEROIDS_ID, 1).unwrap();
+    field.params.set("count", ParamValue::Int(30));
+    let mut data = empty_data();
+    data.cities.push(space3d_ui::SceneCity {
+        node: scene.allocate_id(),
+        recipe: city,
+        world: glam::DMat4::IDENTITY,
+        material: None,
+        surfaces: Vec::new(),
+    });
+    let with_city = triangles_of(data).unwrap();
+    assert!(with_city > empty + 100, "{with_city} vs {empty}");
+    let mut data = empty_data();
+    data.fields.push(space3d_ui::SceneField {
+        node: scene.allocate_id(),
+        recipe: field,
+        world: glam::DMat4::IDENTITY,
+        material: None,
+    });
+    let with_field = triangles_of(data).unwrap();
+    assert!(with_field > empty + 30 * 80, "{with_field} vs {empty}");
+}
+
+#[test]
+fn cancelling_while_the_scene_is_built_stops_the_render() {
+    let Some(gpu) = device() else {
+        return;
+    };
+    let mut render = PathRender::new(&gpu.0, &gpu.1, true);
+    let s = settings(1, DenoiseMode::Off);
+    let (_, camera) = scene();
+    render.start_scene(empty_data(), camera, &s);
+    render.cancel();
+    assert!(!render.status().running && !render.status().preparing);
+    let ctx = egui::Context::default();
+    assert!(
+        !render.tick(&ctx, &s, &Display::default()),
+        "nothing left to wait for"
+    );
+    assert!(render.texture().is_none());
+}
+
+#[test]
+fn the_picture_on_show_is_saved_as_a_png() {
+    let Some((mut render, ctx, s)) = started(2, DenoiseMode::Off) else {
+        return;
+    };
+    let path = std::env::temp_dir().join(format!("space3d-render-{}.png", std::process::id()));
+    assert!(
+        render.save(&path).is_err(),
+        "nothing to save before the first picture"
+    );
+    settle(&mut render, &ctx, &s);
+    assert_eq!(render.save(&path).unwrap(), [32, 24]);
+    let mut reader =
+        png::Decoder::new(std::io::BufReader::new(std::fs::File::open(&path).unwrap()))
+            .read_info()
+            .unwrap();
+    let mut back = vec![0; reader.output_buffer_size().unwrap()];
+    let info = reader.next_frame(&mut back).unwrap();
+    assert_eq!((info.width, info.height), (32, 24));
+    assert_eq!(&back[..info.buffer_size()], render.raw_picture().unwrap());
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn the_oidn_device_applies_live_and_a_missing_gpu_falls_back_to_the_filter() {
+    let Some((mut render, ctx, mut s)) = started(4, DenoiseMode::Oidn) else {
+        return;
+    };
+    s.oidn_device = space3d_ui::OidnDevice::Cpu;
+    settle(&mut render, &ctx, &s);
+    if render.status().error.is_some() {
+        return; // OIDN is not installed here
+    }
+    assert_eq!(render.oidn_device(), Some(s.oidn_device));
+    let (filter, device) = render.status().filter.clone().expect("a filtered picture");
+    assert_eq!(filter, RenderFilter::Oidn);
+    let devices = space3d_pathtracer::Denoiser::oidn().unwrap().devices();
+    let cpu = devices.iter().find(|d| !d.gpu).map(|d| d.name.clone());
+    assert_eq!(device, cpu, "the processor was asked for");
+    // Only a graphics card: that card when OIDN can drive one, else the built-in filter.
+    s.oidn_device = space3d_ui::OidnDevice::Gpu;
+    settle(&mut render, &ctx, &s);
+    assert_eq!(render.oidn_device(), Some(s.oidn_device));
+    let shown = render.status().filter.clone();
+    match devices.iter().find(|d| d.gpu) {
+        Some(gpu) => assert_eq!(shown, Some((RenderFilter::Oidn, Some(gpu.name.clone())))),
+        None => assert_eq!(shown.map(|f| f.0), Some(RenderFilter::ATrous)),
+    }
 }

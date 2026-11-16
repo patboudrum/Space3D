@@ -122,7 +122,7 @@ Phases marquées *(ajoutée)* : détail non précisé dans le prompt initial, à
   - [x] *(suite P7.4)* Débruitage progressif : `Render::snapshot`, `ProgressiveDenoiser` (thread de travail, dernier instantané gagnant, annulation, cadence 2 / 4 / 8 / 16…). *(ADR-0098 ; `denoise/progressive.rs`, `tests/denoise_progressive.rs`)*
   - [x] *(suite P7.4)* Bascule et réglages du débruitage dans l'interface : poste Rendu (taille, échantillons, Désactivé / Auto / OIDN / à-trous), **à-trous limité aux premiers échantillons** (réglable), appliqués en direct. *(ADR-0099 ; `path_scene.rs`, `path_render.rs`, `ui/render_panel.rs` ; premier branchement du traceur dans l'appli : villes / champs d'astéroïdes absents)*
   - [x] *(P7.7)* Tracé sur un thread dédié. *(ADR-0104 ; `background.rs`, `path_render.rs`)*
-  - [ ] *(à placer en P7.8)* Villes et champs d'astéroïdes dans le rendu, enregistrer l'image rendue (PNG), choix du dispositif OIDN.
+  - [x] *(P7.8)* Villes et champs d'astéroïdes dans le rendu, enregistrer l'image rendue (PNG), choix du dispositif OIDN. *(ADR-0105 ; `path_layers.rs`, `path_build.rs`, `path_save.rs`)*
 - [x] **P7.5** Passes (depth/normal/ID/emission). DoD : cohérentes avec le temps réel. *(bibliothèque + aperçu dans l'appli ; export en fichiers : P8.8)*
   - [x] Profondeur, normale, émission. *(ADR-0068 ; `PathTracer::passes` → `Passes`, `shaders/pathtrace_pass.wgsl`, `tests/passes.rs`)*
   - [x] Passe d'ID (identifiant par triangle de l'instance du monde, par instance et par corps). *(ADR-0069 ; `PtObject::id` / `PtPlanet::id` / `PtStar::id`, `Passes::id`, tampon `tri_ids` (liaison 11), lumières passées en uniforme, `tests/ids.rs`)*
@@ -133,7 +133,8 @@ Phases marquées *(ajoutée)* : détail non précisé dans le prompt initial, à
 - [x] **P7.6** Repli CPU (rayon) / GPU faible. DoD : image CPU ≈ image GPU (test de cohérence). *(ADR-0103 ; `cpu/` (`CpuRender`, `cpu_limits`), seuil des tampons de stockage de `supports_gpu_path_tracing` corrigé (8) ; `tests/cpu.rs` ; **branchement dans l'appli : P7.7**)*
   - [x] *(P7.7)* Choisir GPU / CPU (Auto / Carte graphique / Processeur) selon `supports_gpu_path_tracing`, afficher `cpu_limits` à l'utilisateur. *(ADR-0104)*
   - [ ] *(suite P7.6, si besoin)* Planètes / étoiles / brume / nébuleuse / vernis et coque dans le traceur CPU ; échantillonnage explicite des émissifs et du ciel.
-- [x] **P7.7** Rendu en arrière-plan, annulation, progression. DoD : UI jamais gelée. *(ADR-0104 ; `BackgroundRender` (thread dédié : préparation de la scène, pas, lectures), progression fine, annulation, choix GPU / CPU + avertissement ; **reste** : villes / champs, enregistrer l'image, dispositif OIDN → P7.8)*
+- [x] **P7.7** Rendu en arrière-plan, annulation, progression. DoD : UI jamais gelée. *(ADR-0104 ; `BackgroundRender` (thread dédié : préparation de la scène, pas, lectures), progression fine, annulation, choix GPU / CPU + avertissement ; le reste → P7.8)*
+- [x] **P7.8** Fin du Step 7 : villes / champs d'astéroïdes dans le rendu, enregistrer l'image (PNG), dispositif OIDN, scène convertie hors du thread de l'interface. DoD : une ville et un champ se rendent comme dans le viewport. *(ADR-0105)* — **Step 7 terminé**
 
 ## Step 8 — Compositeur (`step-8-compositor`)
 - [ ] **P8.1** Moteur de graphe de compositing + aperçu live. DoD : graphe sérialisable, évaluation GPU.

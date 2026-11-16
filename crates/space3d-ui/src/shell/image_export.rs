@@ -144,7 +144,7 @@ impl Shell {
     }
 
     /// The path to write: relative paths go to the projects folder, `.png` is added.
-    fn image_path(&self, text: &str) -> Option<PathBuf> {
+    pub(super) fn image_path(&self, text: &str) -> Option<PathBuf> {
         let text = text.trim();
         if text.is_empty() {
             return None;

@@ -3,14 +3,19 @@
 //! report requests ([`RenderCommand`]) and show what they are told ([`RenderStatus`]).
 
 use egui::{
-    Align, Button, ComboBox, DragValue, Layout, ProgressBar, RichText, TextureId, Ui, Vec2,
+    Align, Button, ComboBox, DragValue, Layout, ProgressBar, RichText, TextEdit, TextureId, Ui,
+    Vec2,
 };
 
 use crate::render_settings::{
-    ATROUS_SAMPLES, DenoiseMode, RENDER_SAMPLES, RENDER_SIZES, RenderDevice, RenderSettings,
+    ATROUS_SAMPLES, DenoiseMode, OidnDevice, RENDER_SAMPLES, RENDER_SIZES, RenderDevice,
+    RenderSettings,
 };
 use crate::strings::{self, RenderText};
 use crate::theme;
+
+/// File name proposed for the saved picture.
+const DEFAULT_SAVE_NAME: &str = "render.png";
 
 /// What the user asked for in the settings panel.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -120,6 +125,10 @@ pub struct RenderPanel {
     pub(crate) status: RenderStatus,
     pub(crate) texture: Option<(TextureId, [u32; 2])>,
     pub(crate) view: RenderView,
+    /// The file name typed for saving the picture.
+    pub(crate) save_text: String,
+    /// The name to save the picture under, asked by the button (taken by the shell).
+    pub(crate) save: Option<String>,
 }
 
 impl RenderPanel {
@@ -177,6 +186,24 @@ impl RenderPanel {
                         );
                     }
                 });
+        });
+        let oidn = matches!(settings.denoise, DenoiseMode::Auto | DenoiseMode::Oidn);
+        ui.add_enabled_ui(oidn, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(strings::render(RenderText::OidnDevice))
+                    .on_hover_text(strings::render(RenderText::OidnDeviceHint));
+                ComboBox::from_id_salt("render-oidn-device")
+                    .selected_text(strings::oidn_device(settings.oidn_device))
+                    .show_ui(ui, |ui| {
+                        for device in OidnDevice::ALL {
+                            ui.selectable_value(
+                                &mut settings.oidn_device,
+                                device,
+                                strings::oidn_device(device),
+                            );
+                        }
+                    });
+            });
         });
         let filtered = matches!(settings.denoise, DenoiseMode::Auto | DenoiseMode::ATrous);
         ui.add_enabled_ui(filtered, |ui| {
@@ -245,6 +272,22 @@ impl RenderPanel {
                 ui.selectable_value(&mut self.view, view, strings::render_view(view));
             }
         });
+        if self.texture.is_some() {
+            ui.horizontal(|ui| {
+                if self.save_text.is_empty() {
+                    self.save_text = DEFAULT_SAVE_NAME.into();
+                }
+                ui.label(strings::render(RenderText::SavePath));
+                ui.add(TextEdit::singleline(&mut self.save_text).desired_width(180.0));
+                let button = ui.button(strings::render(RenderText::Save));
+                if button
+                    .on_hover_text(strings::render(RenderText::SaveHint))
+                    .clicked()
+                {
+                    self.save = Some(self.save_text.clone());
+                }
+            });
+        }
         let Some((texture, [w, h])) = self.texture else {
             ui.vertical_centered(|ui| {
                 ui.add_space((ui.available_height() * 0.4).max(0.0));
