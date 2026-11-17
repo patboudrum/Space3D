@@ -70,7 +70,7 @@ impl Run<'_> {
             unreachable!("only split-tone nodes come here");
         };
         let [s, h] = [shadows, highlights].map(neutral_gain);
-        let values = [s[0], s[1], s[2], balance, h[0], h[1], h[2], strength];
+        let values = params([s[0], s[1], s[2], balance, h[0], h[1], h[2], strength]);
         let pipeline = self.compositor.grade.split_tone.clone();
         self.pass(&pipeline, values, &[from])
     }

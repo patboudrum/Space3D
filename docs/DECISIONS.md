@@ -2279,3 +2279,16 @@ L'AO du viewport (ADR-0044) est une estimation en espace écran (profondeur seul
 - Un shader d'identifiant avait un défaut d'arrondi (`u32(x + 0.5)` arrondit au pair au-dessus de 2²³) : trouvé par un test (identifiants jusqu'à 2²⁴ − 1), corrigé (conversion exacte).
 - Le masque est calculé par pixel sur l'image de rendu : pas de masque « par groupe » (une ville est un seul identifiant, comme dans la fenêtre 3D) ; pas de sélection de plusieurs objets dans un nœud (mélanger plusieurs masques en Addition).
 - La luminance du masque est lue en valeurs linéaires (un dégradé gris linéaire est un masque linéaire).
+
+## ADR-0117 — Nœud « Dégradé » : rampe linéaire ou radiale, en couleur ou en masque (P8.5b)
+### Décision
+- **Nœud générateur `Gradient { shape, angle, center, length, start, end, mask, invert }`, 0 entrée.** `Linear` : `t = 0,5 + (p − centre)·direction / longueur` (le centre est le milieu de la rampe) ; `Radial` : `t = |p − centre| / longueur` (le centre est l'origine). `t` est borné à `0..=1` (les couleurs sont tenues au-delà), puis inversé si `invert`. Pixel `p` pris au centre du pixel.
+- **Unités indépendantes de la résolution** : `center` = part de la taille de l'image depuis le coin haut-gauche ; `length` = part de la **largeur** (bornée à `MIN_GRADIENT_LENGTH..=MAX_GRADIENT_LENGTH`, 0,001..=4 : une rampe nulle ne divise pas par zéro) ; `angle` en degrés, antihoraire à l'écran, 0° = de gauche à droite, 90° = de bas en haut (même convention que la lueur).
+- **Couleur** : interpolation en **lumière linéaire** (les couleurs de départ / d'arrivée sont linéaires, HDR permis, alpha 1). **Masque** : image grise `t` (noir au début, blanc à la fin), couleurs ignorées — à brancher sur la 3ᵉ entrée du Mélange (sa luminance multiplie le facteur, ADR-0116) ; `invert` sert surtout au masque.
+- **Taille** : un générateur n'a pas d'image dont lire la taille. `common_size` la prend sur les nœuds Source du graphe ; **si le graphe n'en lit aucun mais contient un dégradé**, sur la première image fournie par l'appelant (l'image du rendu, toujours fournie par l'appli) ; sans dégradé, `NoSource` comme avant.
+- **Paramètres GPU élargis** : le tampon uniforme passe de 8 à 16 flottants (`PARAMS`, 64 octets) pour tous les passes (les shaders existants lisent leurs 2 premiers `vec4`, inchangés) ; le dégradé a besoin de 14 valeurs (forme, drapeaux, longueur, centre, direction, deux couleurs).
+- **Code** : `shaders/gradient.wgsl`, `gradient.rs` (forme, bornes), `run/gradient.rs` (pipeline + passe), éditeur `composite_canvas/gradient.rs` (forme, angle pour le linéaire seulement, centre, longueur, deux couleurs sauf en mode masque, cases « Masque » / « Inverser »). Formats de graphe (1) et de projet (21) inchangés (variante ajoutée).
+
+### Conséquences
+- Le dégradé n'a pas de réglage de douceur (rampe linéaire en `t` ; une courbe se fait avec un nœud Courbes en aval) ni de points de couleur multiples (deux couleurs) ni de répétition / miroir.
+- Un graphe « dégradé → sortie » prend la taille de l'image de rendu : sans rendu, rien à afficher (comme le reste du graphe).

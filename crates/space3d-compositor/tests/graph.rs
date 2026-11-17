@@ -1,6 +1,8 @@
 //! The graph as data: edits, ordering, and the file format.
 
-use space3d_compositor::{BlendMode, GlareMode, Graph, GraphError, NodeId, NodeKind};
+use space3d_compositor::{
+    BlendMode, GlareMode, GradientShape, Graph, GraphError, NodeId, NodeKind,
+};
 
 fn source(graph: &mut Graph, name: &str) -> NodeId {
     graph.add(NodeKind::Source { name: name.into() })
@@ -311,4 +313,30 @@ fn grading_nodes_have_one_input_and_keep_their_curves_through_the_file() {
     let back = Graph::from_json(&g.to_json()).unwrap();
     assert_eq!(back, g);
     assert_eq!(back.node(curves).unwrap().kind, bent);
+}
+
+#[test]
+fn a_gradient_takes_no_image_and_survives_its_file() {
+    let mut g = Graph::empty();
+    let kind = NodeKind::Gradient {
+        shape: GradientShape::Radial,
+        angle: 33.0,
+        center: [0.25, 0.75],
+        length: 0.6,
+        start: [0.1, 0.2, 0.3],
+        end: [4.0, 2.0, 1.0],
+        mask: true,
+        invert: true,
+    };
+    assert_eq!(kind.input_count(), 0);
+    assert_eq!(NodeKind::gradient().input_count(), 0);
+    let gradient = g.add(kind);
+    assert!(g.node(gradient).unwrap().inputs.is_empty());
+    let output = g.add(NodeKind::Output);
+    g.connect(output, 0, gradient).unwrap();
+    assert!(g.source_names().is_empty(), "a gradient reads no source");
+    let back = Graph::from_json(&g.to_json()).unwrap();
+    assert_eq!(back, g);
+    // Nothing can be plugged into it.
+    assert!(g.connect(gradient, 0, output).is_err());
 }

@@ -21,6 +21,7 @@ fn body_height(kind: &NodeKind) -> f32 {
         NodeKind::Exposure { .. } | NodeKind::Saturation { .. } => 26.0,
         NodeKind::Mix { .. } => super::mask::MIX_BODY_HEIGHT,
         NodeKind::IdMask { .. } => super::mask::BODY_HEIGHT,
+        NodeKind::Gradient { .. } => super::gradient::body_height(kind),
         NodeKind::Glare { mode, .. } => super::glare::body_height(*mode),
         NodeKind::Curves { .. } => super::curves::BODY_HEIGHT,
         NodeKind::SplitTone { .. } => super::split_tone::BODY_HEIGHT,
@@ -97,6 +98,7 @@ pub(super) fn addable(graph: &Graph) -> Vec<NodeKind> {
         NodeKind::depth_of_field(),
         NodeKind::depth_fog(),
         NodeKind::id_mask(1),
+        NodeKind::gradient(),
     ];
     if graph.output().is_none() {
         kinds.push(NodeKind::Output);
@@ -171,6 +173,7 @@ pub(super) fn edit(ui: &mut Ui, id: NodeId, kind: &mut NodeKind, objects: &[(u32
         }
         NodeKind::Mix { .. } => super::mask::edit_mix(ui, id, kind),
         NodeKind::IdMask { .. } => super::mask::edit_id_mask(ui, id, kind, objects),
+        NodeKind::Gradient { .. } => super::gradient::edit(ui, id, kind),
         NodeKind::Glare { .. } => super::glare::edit(ui, id, kind),
         NodeKind::Curves { .. } => super::curves::edit(ui, id, kind),
         NodeKind::SplitTone { .. } => super::split_tone::edit(ui, kind),

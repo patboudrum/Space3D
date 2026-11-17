@@ -4,15 +4,18 @@ use std::collections::HashMap;
 
 use wgpu::{BindGroupEntry, BindingResource, BufferUsages, ComputePipeline, Texture};
 
-use crate::gpu::{Compositor, TILE};
+use crate::gpu::{Compositor, PARAMS, TILE};
 use crate::graph::NodeId;
 
 mod depth;
 mod glare;
 mod grade;
+mod gradient;
 mod lens;
 mod lut;
 mod mask;
+
+pub(crate) use gradient::pipeline as gradient_pipeline;
 
 /// The state of one evaluation.
 pub(crate) struct Run<'a> {
@@ -87,7 +90,7 @@ impl<'a> Run<'a> {
     pub(crate) fn pass(
         &mut self,
         pipeline: &ComputePipeline,
-        params: [f32; 8],
+        params: [f32; PARAMS],
         inputs: &[Option<NodeId>],
     ) -> Texture {
         // A one-input node reads its input through both slots.
@@ -111,7 +114,7 @@ impl<'a> Run<'a> {
     pub(crate) fn dispatch(
         &mut self,
         pipeline: &ComputePipeline,
-        params: [f32; 8],
+        params: [f32; PARAMS],
         src_a: &Texture,
         src_b: &Texture,
     ) -> Texture {
@@ -124,7 +127,7 @@ impl<'a> Run<'a> {
     pub(crate) fn dispatch_with(
         &mut self,
         pipeline: &ComputePipeline,
-        params: [f32; 8],
+        params: [f32; PARAMS],
         src_a: &Texture,
         src_b: &Texture,
         table: Option<&Texture>,
@@ -137,7 +140,7 @@ impl<'a> Run<'a> {
         let device = &self.compositor.device;
         let uniform = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("composite_params"),
-            size: 32,
+            size: (PARAMS * 4) as u64,
             usage: BufferUsages::UNIFORM,
             mapped_at_creation: true,
         });

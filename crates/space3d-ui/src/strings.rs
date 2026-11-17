@@ -26,6 +26,7 @@ mod world;
 pub use ao::{AoText, ao};
 pub use composite::{
     CompositeText, blend_mode, composite, composite_node, composite_source, glare_mode,
+    gradient_shape,
 };
 pub use fog::{FogText, fog};
 pub use generators::{

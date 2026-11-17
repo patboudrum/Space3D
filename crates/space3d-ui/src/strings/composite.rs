@@ -1,6 +1,6 @@
 //! Texts of the compositing panels.
 
-use space3d_compositor::{BlendMode, GlareMode, NodeKind};
+use space3d_compositor::{BlendMode, GlareMode, GradientShape, NodeKind};
 use space3d_i18n::t;
 
 /// A fixed text of the compositing panels in the current language.
@@ -50,6 +50,13 @@ pub enum CompositeText {
     MaskInvert,
     MaskHint,
     MaskHintLong,
+    GradientShape,
+    GradientCenter,
+    GradientLength,
+    GradientStart,
+    GradientEnd,
+    GradientMask,
+    GradientMaskHint,
     MixHint,
     MixHintLong,
     Add,
@@ -104,6 +111,13 @@ pub fn composite(text: CompositeText) -> String {
         CompositeText::MaskInvert => "composite-mask-invert",
         CompositeText::MaskHint => "composite-mask-hint",
         CompositeText::MaskHintLong => "composite-mask-hint-long",
+        CompositeText::GradientShape => "composite-gradient-shape",
+        CompositeText::GradientCenter => "composite-gradient-center",
+        CompositeText::GradientLength => "composite-gradient-length",
+        CompositeText::GradientStart => "composite-gradient-start",
+        CompositeText::GradientEnd => "composite-gradient-end",
+        CompositeText::GradientMask => "composite-gradient-mask",
+        CompositeText::GradientMaskHint => "composite-gradient-mask-hint",
         CompositeText::MixHint => "composite-mix-hint",
         CompositeText::MixHintLong => "composite-mix-hint-long",
         CompositeText::Add => "composite-add",
@@ -130,6 +144,7 @@ pub fn composite_node(kind: &NodeKind) -> String {
         NodeKind::DepthOfField { .. } => "composite-node-dof",
         NodeKind::DepthFog { .. } => "composite-node-depth-fog",
         NodeKind::IdMask { .. } => "composite-node-mask",
+        NodeKind::Gradient { .. } => "composite-node-gradient",
         NodeKind::Output => "composite-node-output",
     })
 }
@@ -168,5 +183,13 @@ pub fn glare_mode(mode: GlareMode) -> String {
     t(match mode {
         GlareMode::Bloom => "composite-glare-bloom",
         GlareMode::Streaks => "composite-glare-streaks",
+    })
+}
+
+/// Name of a gradient shape in the list.
+pub fn gradient_shape(shape: GradientShape) -> String {
+    t(match shape {
+        GradientShape::Linear => "composite-gradient-linear",
+        GradientShape::Radial => "composite-gradient-radial",
     })
 }

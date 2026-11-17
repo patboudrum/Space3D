@@ -296,5 +296,6 @@ fn the_depth_nodes_can_be_added_have_two_ports_and_a_box_that_fits_their_setting
 }
 
 mod curve_editor;
+mod gradient_editor;
 mod lut_editor;
 mod mask_editor;

@@ -28,9 +28,12 @@ pub struct SourceImage<'a> {
     pub rgba: &'a [f32],
 }
 
+/// How many floats the uniform buffer of a pass holds (four `vec4`s).
+pub(crate) const PARAMS: usize = 16;
+
 /// Uniform values from the first few parameters of a pass, the rest zero.
-pub(crate) fn params<const N: usize>(values: [f32; N]) -> [f32; 8] {
-    let mut all = [0.0; 8];
+pub(crate) fn params<const N: usize>(values: [f32; N]) -> [f32; PARAMS] {
+    let mut all = [0.0; PARAMS];
     all[..N].copy_from_slice(&values);
     all
 }
@@ -50,6 +53,7 @@ pub struct Compositor {
     /// The layout of the passes that also read a 3D table (binding 4).
     pub(crate) lut_layout: wgpu::BindGroupLayout,
     pub(crate) lut: ComputePipeline,
+    pub(crate) gradient: ComputePipeline,
 }
 
 /// The colour grading passes (see `shaders/grade.wgsl`).
@@ -204,6 +208,7 @@ impl Compositor {
             layout,
             lut_layout,
             lut,
+            gradient: crate::run::gradient_pipeline(device, &pipeline_layout),
             exposure: make(&module, "exposure"),
             saturation: make(&module, "saturation"),
             mask,
@@ -262,6 +267,7 @@ impl Compositor {
                     let [_, _, c] = [0, 1, 2].map(|slot| node.inputs.get(slot).copied().flatten());
                     run.mask(&node.kind, [a, b, c])
                 }
+                NodeKind::Gradient { .. } => run.gradient(&node.kind),
                 NodeKind::Glare { .. } => run.glare(&node.kind, a),
                 NodeKind::Curves { .. } => run.curves(&node.kind, a),
                 NodeKind::SplitTone { .. } => run.split_tone(&node.kind, a),
@@ -296,8 +302,11 @@ impl Compositor {
     ) -> Result<[u32; 2], CompositeError> {
         let limit = self.device.limits().max_texture_dimension_2d;
         let mut size: Option<[u32; 2]> = None;
+        let mut generated = false;
         for id in order {
-            let Some(NodeKind::Source { name }) = graph.node(*id).map(|n| &n.kind) else {
+            let kind = graph.node(*id).map(|n| &n.kind);
+            generated |= matches!(kind, Some(NodeKind::Gradient { .. }));
+            let Some(NodeKind::Source { name }) = kind else {
                 continue;
             };
             let image = sources
@@ -314,6 +323,17 @@ impl Compositor {
                     return Err(CompositeError::SizeMismatch(other, image.size));
                 }
                 _ => size = Some(image.size),
+            }
+        }
+        if size.is_none() && generated {
+            // A graph that only generates images (a gradient) takes the size of the first image
+            // the caller supplies: the render's.
+            if let Some(image) = sources.first() {
+                let [w, h] = image.size;
+                if w == 0 || h == 0 || w > limit || h > limit {
+                    return Err(CompositeError::BadImage(image.name.to_owned(), w, h));
+                }
+                size = Some(image.size);
             }
         }
         size.ok_or(CompositeError::NoSource)

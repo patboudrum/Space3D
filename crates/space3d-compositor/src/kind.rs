@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::curve::Curve;
+use crate::gradient::GradientShape;
 
 /// Name of the source that reads the render's picture.
 pub const IMAGE_SOURCE: &str = "image";
@@ -131,6 +132,29 @@ pub enum NodeKind {
         /// that show the object. 0 = hard, aliased edge.
         softness: f32,
         /// Swaps white and black.
+        invert: bool,
+    },
+    /// An image made of a ramp between two colours (or, as a mask, from black to white). It
+    /// reads no image; its size is the graph's.
+    Gradient {
+        /// Straight or from a centre.
+        shape: GradientShape,
+        /// Direction in which a linear ramp grows, in degrees, counter-clockwise from the right
+        /// (0 = from left to right, 90 = from bottom to top). Unused by a radial one.
+        angle: f32,
+        /// Middle of the ramp (linear) or its origin (radial), as a share of the image size
+        /// from the top-left corner.
+        center: [f32; 2],
+        /// Length of a linear ramp, or radius of a radial one, as a share of the image width
+        /// (clamped to `MIN_GRADIENT_LENGTH..=MAX_GRADIENT_LENGTH`).
+        length: f32,
+        /// Linear colour where the ramp starts.
+        start: [f32; 3],
+        /// Linear colour where the ramp ends.
+        end: [f32; 3],
+        /// A grey mask (black at the start, white at the end) instead of the colours.
+        mask: bool,
+        /// Swaps the start and the end.
         invert: bool,
     },
     /// Light spilling from the bright parts, added to the image.
@@ -339,10 +363,24 @@ impl NodeKind {
         }
     }
 
+    /// A left-to-right gradient from black to orange across the middle of the image.
+    pub fn gradient() -> Self {
+        Self::Gradient {
+            shape: GradientShape::Linear,
+            angle: 0.0,
+            center: [0.5, 0.5],
+            length: 1.0,
+            start: [0.0, 0.0, 0.0],
+            end: [1.0, 0.45, 0.12],
+            mask: false,
+            invert: false,
+        }
+    }
+
     /// How many images the node takes.
     pub fn input_count(&self) -> usize {
         match self {
-            Self::Source { .. } => 0,
+            Self::Source { .. } | Self::Gradient { .. } => 0,
             Self::Exposure { .. }
             | Self::Saturation { .. }
             | Self::Glare { .. }

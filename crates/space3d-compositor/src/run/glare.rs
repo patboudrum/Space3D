@@ -53,7 +53,7 @@ impl Run<'_> {
         };
         self.recycle(bright);
         let add_pass = self.compositor.glare.add.clone();
-        let add = [intensity, 0.0, 0.0, 0.0, tint[0], tint[1], tint[2], 0.0];
+        let add = params([intensity, 0.0, 0.0, 0.0, tint[0], tint[1], tint[2]]);
         let out = self.dispatch(&add_pass, add, &image, &glow);
         self.recycle(glow);
         self.release(from);

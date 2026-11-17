@@ -6,6 +6,7 @@
 mod curve;
 mod error;
 mod gpu;
+mod gradient;
 mod graph;
 mod half;
 mod kind;
@@ -17,6 +18,7 @@ mod run;
 pub use curve::{CURVE_SAMPLES, Curve, MIN_POINT_GAP};
 pub use error::{CompositeError, GraphError};
 pub use gpu::{Compositor, SourceImage};
+pub use gradient::{GradientShape, MAX_GRADIENT_LENGTH, MIN_GRADIENT_LENGTH};
 pub use graph::{GRAPH_FORMAT_VERSION, Graph, Node, NodeId};
 pub use kind::{
     BlendMode, GlareMode, IMAGE_SOURCE, MAX_DOF_RADIUS, MAX_GLARE_DIRECTIONS, MAX_MASK_SOFTNESS,
