@@ -4,7 +4,7 @@
 use glam::DVec3;
 use space3d_mesh::{
     FaceId, HalfEdgeId, HalfEdgeMesh, MeshError, RegionMode, bevel_edges, extrude_faces,
-    inset_faces, primitives,
+    inset_faces, primitives, region_border,
 };
 
 fn cube() -> HalfEdgeMesh {
@@ -290,4 +290,54 @@ fn operators_chain_and_are_deterministic() {
     let (first, second) = (run(), run());
     assert_eq!(first, second);
     assert_closed_sphere_like(&first.mesh);
+}
+
+#[test]
+fn region_border_lists_only_the_outline_of_the_selection() {
+    let c = cube();
+    let (top, front, bottom) = (
+        face_facing(&c, DVec3::Y),
+        face_facing(&c, DVec3::Z),
+        face_facing(&c, DVec3::NEG_Y),
+    );
+    assert_eq!(region_border(&c, &[top]).len(), 4, "one face: its 4 edges");
+    // Two faces sharing an edge: 8 edges minus the shared one, seen from both sides.
+    let two = region_border(&c, &[top, front]);
+    assert_eq!(two.len(), 6);
+    for &h in &two {
+        let twin = c.twin(h).expect("closed mesh");
+        assert!(
+            ![top, front].contains(&c.face_of(twin)),
+            "a border edge faces an unselected face"
+        );
+    }
+    assert_eq!(region_border(&c, &[top, bottom]).len(), 8, "apart: 4 + 4");
+    let all: Vec<FaceId> = c.faces().collect();
+    assert!(
+        region_border(&c, &all).is_empty(),
+        "closed region: no border"
+    );
+    assert!(region_border(&c, &[]).is_empty());
+    assert_eq!(
+        region_border(&c, &[top, FaceId::from_index(99)]).len(),
+        4,
+        "faces that do not exist are ignored"
+    );
+}
+
+#[test]
+fn bevelling_the_border_of_two_faces_keeps_their_shared_edge() {
+    let c = cube();
+    let (top, front) = (face_facing(&c, DVec3::Y), face_facing(&c, DVec3::Z));
+    let border = region_border(&c, &[top, front]);
+    let result = bevel_edges(&c, &border, 0.2).unwrap();
+    assert_closed_sphere_like(&result.mesh);
+    // The shared edge (0,1,1)-(…) still joins the top and the front face: they stay adjacent.
+    let shared = result
+        .mesh
+        .face_halfedges(top)
+        .into_iter()
+        .filter_map(|h| result.mesh.twin(h))
+        .any(|t| result.mesh.face_of(t) == front);
+    assert!(shared, "the inner edge was not bevelled");
 }

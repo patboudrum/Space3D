@@ -3,7 +3,7 @@
 
 use egui::{Key, PointerButton, Rect, Ui};
 use glam::DMat4;
-use space3d_core::Transform;
+use space3d_core::{Transform, faces_centroid};
 
 use super::{SelectMode, ViewportContext, ViewportPanel, gizmo};
 use crate::outliner::EditRequest;
@@ -28,22 +28,20 @@ impl ViewportPanel {
             None => DMat4::IDENTITY,
         };
         let object_world = parent_world * local.matrix();
-        if self.mode == SelectMode::Face
-            && let Some(face) = ctx.face
-        {
-            // Face gizmo: pivot at the face centre, frame = the node's own axes. While dragging,
-            // the gizmo follows the previewed face.
+        if self.mode == SelectMode::Face && !ctx.faces.is_empty() {
+            // Face gizmo: pivot at the centre of the selected faces, frame = the node's own axes.
+            // While dragging, the gizmo follows the previewed faces.
             let frame = match (&self.drag, self.last_preview) {
-                (Some(d), Some(t)) if d.face == Some(face) => t,
-                (Some(d), None) if d.face == Some(face) => d.start,
-                _ => Transform::from_translation(node.face_centroid(face)?),
+                (Some(d), Some(t)) if d.faces => t,
+                (Some(d), None) if d.faces => d.start,
+                _ => Transform::from_translation(faces_centroid(ctx.scene, id, ctx.faces)?),
             };
             return Some(gizmo::Target {
                 id,
                 local: frame,
                 world: object_world * frame.matrix(),
                 parent_world: object_world,
-                face: Some(face),
+                faces: true,
             });
         }
         Some(gizmo::Target {
@@ -51,7 +49,7 @@ impl ViewportPanel {
             local,
             world: object_world,
             parent_world,
-            face: None,
+            faces: false,
         })
     }
 
@@ -91,30 +89,32 @@ impl ViewportPanel {
             let uniform = ui.input(|i| i.modifiers.shift);
             if let Some(transform) = gizmo::update(&drag, view.ray(pos, rect), uniform) {
                 self.last_preview = Some(transform);
-                out.push(match drag.face {
-                    Some(face) => EditRequest::PreviewFace {
+                out.push(if drag.faces {
+                    EditRequest::PreviewFace {
                         node: drag.node,
-                        face,
+                        faces: ctx.faces.to_vec(),
                         delta: face_delta(&drag, transform),
-                    },
-                    None => EditRequest::Preview(drag.node, transform),
+                    }
+                } else {
+                    EditRequest::Preview(drag.node, transform)
                 });
             }
         }
         if response.drag_stopped() {
             self.drag = None;
             match self.last_preview.take() {
-                Some(to) if to != drag.start => out.push(match drag.face {
-                    Some(face) => EditRequest::CommitFace {
+                Some(to) if to != drag.start => out.push(if drag.faces {
+                    EditRequest::CommitFace {
                         node: drag.node,
-                        face,
+                        faces: ctx.faces.to_vec(),
                         delta: face_delta(&drag, to),
-                    },
-                    None => EditRequest::Commit {
+                    }
+                } else {
+                    EditRequest::Commit {
                         node: drag.node,
                         from: drag.start,
                         to,
-                    },
+                    }
                 }),
                 _ => out.push(EditRequest::CancelPreview),
             }

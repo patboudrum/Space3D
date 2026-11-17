@@ -171,7 +171,7 @@ fn edit_face_runs_each_operator_on_the_selected_face() {
     ];
     for (op, expected) in faces {
         let edit = edit_face(&scene, id, top, op, 0.2).unwrap();
-        assert_eq!(edit.face, top, "{op:?}");
+        assert_eq!(edit.faces, [top], "{op:?}");
         assert!(edit.mesh.is_closed(), "{op:?}");
         edit.mesh.validate().unwrap();
         assert!(edit.mesh.face_count() >= expected, "{op:?}");
@@ -273,4 +273,112 @@ fn transform_face_moves_only_that_faces_vertices() {
         transform_face(&scene, id, 999, DMat4::IDENTITY),
         Err(SceneError::MeshEdit(_))
     ));
+}
+
+/// Face of the cube looking along `dir`.
+fn cube_face(dir: DVec3) -> u32 {
+    let cube = PrimitiveKind::Cube.mesh();
+    cube.faces()
+        .find(|&f| cube.face_normal(f).dot(dir) > 0.99)
+        .unwrap()
+        .index() as u32
+}
+
+#[test]
+fn edit_faces_works_on_a_selection_in_region_or_individual_mode() {
+    use space3d_core::{MeshOp, edit_faces};
+    let (scene, _, id) = scene_with_cube();
+    let (top, front) = (cube_face(DVec3::Y), cube_face(DVec3::Z));
+    let run = |op, mode| edit_faces(&scene, id, &[top, front], op, 0.3, mode).unwrap();
+
+    // Region: one bent region, 6 walls along its outline. Individual: 4 walls per face.
+    let region = run(MeshOp::Extrude, RegionMode::Region);
+    let each = run(MeshOp::Extrude, RegionMode::Individual);
+    assert_eq!(region.mesh.face_count(), 6 + 6);
+    assert_eq!(each.mesh.face_count(), 6 + 8);
+    assert_eq!(region.faces, [top, front], "the moved faces stay selected");
+    for edit in [&region, &each] {
+        edit.mesh.validate().unwrap();
+        assert!(edit.mesh.is_closed());
+    }
+    assert_ne!(region.mesh, each.mesh);
+
+    // Inset: the inner faces stay selected in both modes.
+    let inset = run(MeshOp::Inset, RegionMode::Individual);
+    assert_eq!(inset.faces, [top, front]);
+    inset.mesh.validate().unwrap();
+
+    // Bevel: along the outline of the selection only; the selection is kept.
+    let bevel = run(MeshOp::Bevel, RegionMode::Region);
+    assert_eq!(bevel.faces, [top, front]);
+    bevel.mesh.validate().unwrap();
+    assert!(bevel.mesh.signed_volume() < 8.0);
+    assert!(scene.node(id).unwrap().edited.is_none(), "scene untouched");
+}
+
+#[test]
+fn edit_faces_refuses_empty_unknown_and_unsupported_selections() {
+    use space3d_core::{MeshOp, edit_faces};
+    let (scene, _, id) = scene_with_cube();
+    let top = cube_face(DVec3::Y);
+    for faces in [vec![], vec![top, 99]] {
+        for op in [MeshOp::Extrude, MeshOp::Inset, MeshOp::Bevel] {
+            let r = edit_faces(&scene, id, &faces, op, 0.2, RegionMode::Region);
+            assert!(
+                matches!(r, Err(SceneError::MeshEdit(_))),
+                "{faces:?} {op:?}"
+            );
+        }
+    }
+    // A face listed twice counts once.
+    for op in [MeshOp::Extrude, MeshOp::Inset, MeshOp::Bevel] {
+        let once = edit_faces(&scene, id, &[top], op, 0.2, RegionMode::Region).unwrap();
+        let twice = edit_faces(&scene, id, &[top, top], op, 0.2, RegionMode::Region).unwrap();
+        assert_eq!(once.faces, twice.faces, "{op:?}");
+        assert!(*once.mesh == *twice.mesh, "{op:?}");
+    }
+    // Every face: no outline to bevel.
+    let all: Vec<u32> = (0..6).collect();
+    assert!(edit_faces(&scene, id, &all, MeshOp::Bevel, 0.1, RegionMode::Region).is_err());
+}
+
+#[test]
+fn transform_faces_moves_the_shared_vertices_once() {
+    use glam::DMat4;
+    use space3d_core::{faces_centroid, transform_faces};
+    let (scene, _, id) = scene_with_cube();
+    let cube = PrimitiveKind::Cube.mesh();
+    let (top, front) = (cube_face(DVec3::Y), cube_face(DVec3::Z));
+    let up = DMat4::from_translation(DVec3::Y);
+    let moved = transform_faces(&scene, id, &[top, front], up).unwrap();
+    moved.validate().unwrap();
+    let in_selection = |v| {
+        [top, front].iter().any(|&f| {
+            cube.face_vertices(space3d_mesh::FaceId::from_index(f as usize))
+                .contains(&v)
+        })
+    };
+    for v in cube.vertices() {
+        let expected = cube.position(v)
+            + if in_selection(v) {
+                DVec3::Y
+            } else {
+                DVec3::ZERO
+            };
+        assert_eq!(moved.position(v), expected, "a shared vertex moves once");
+    }
+    // Listing a face twice changes nothing; so does the order.
+    let twice = transform_faces(&scene, id, &[front, top, front], up).unwrap();
+    assert_eq!(twice.positions(), moved.positions());
+    assert!(transform_faces(&scene, id, &[], up).is_err());
+    assert!(transform_faces(&scene, id, &[top, 99], up).is_err());
+
+    // The pivot is the average of the distinct vertices: the middle of the cube for two opposite
+    // faces, and the middle of one face alone.
+    let c = faces_centroid(&scene, id, &[top, cube_face(DVec3::NEG_Y)]).unwrap();
+    assert!(c.length() < 1e-12, "{c:?}");
+    let c = faces_centroid(&scene, id, &[top]).unwrap();
+    assert!((c - DVec3::Y).length() < 1e-12);
+    assert!(faces_centroid(&scene, id, &[]).is_none());
+    assert!(faces_centroid(&scene, id, &[99]).is_none());
 }

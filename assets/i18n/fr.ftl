@@ -25,7 +25,7 @@ hint-log = Le journal est écrit dans : { $path }
 hint-log-none = Aucun fichier de journal (dossier inaccessible) : les messages vont sur la sortie d'erreur.
 
 reset-layout = Réinitialiser la disposition
-viewport-hint = Orbite : clic milieu / Alt+clic · Déplacement : Maj+clic milieu · Zoom : molette · Sélection : clic · Outils : W / E / R · Objet/Face : 1 / 2 · Origine : Début
+viewport-hint = Orbite : clic milieu / Alt+clic · Déplacement : Maj+clic milieu · Zoom : molette · Sélection : clic (Maj+clic en mode Face : ajouter / retirer une face) · Outils : W / E / R · Objet/Face : 1 / 2 · Origine : Début
 
 dock-close-tab = Fermer l'onglet
 dock-eject-tab = Détacher l'onglet dans une nouvelle fenêtre
@@ -51,9 +51,13 @@ viewport-face-info = { $name } · face { $face }
 op-extrude = Extruder
 op-inset = Insérer
 op-bevel = Biseauter
-op-extrude-hint = Pousse la face le long de sa normale (valeur négative : vers l'intérieur)
-op-inset-hint = Rétrécit la face dans son contour et ajoute un anneau de faces
-op-bevel-hint = Chanfreine les arêtes de la face (largeur mesurée dans les faces voisines)
+op-extrude-hint = Pousse les faces sélectionnées le long de leur normale (valeur négative : vers l'intérieur)
+op-inset-hint = Rétrécit les faces dans leur contour et ajoute un anneau de faces
+op-bevel-hint = Chanfreine le contour de la sélection (les arêtes d'une face seule) ; largeur mesurée dans les faces voisines
+op-mode-region = Région
+op-mode-individual = Individuel
+op-mode-hint = Faces qui se touchent : bougent ensemble en une région (arêtes intérieures conservées) ou chacune de son côté. Clic pour changer.
+viewport-faces-info = { $name } · { $count } faces
 delete = Supprimer
 rename = Renommer
 move-to-root = Placer à la racine

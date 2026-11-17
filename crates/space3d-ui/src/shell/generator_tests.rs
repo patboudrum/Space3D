@@ -91,7 +91,10 @@ fn rerolling_is_one_undo_step_that_restores_the_previous_variation() {
         recipe: first.reroll().unwrap(),
     });
     assert_eq!(recipe(&shell, id), first.reroll().unwrap());
-    assert_eq!(shell.face, None, "the old face index means nothing now");
+    assert!(
+        shell.faces.is_empty(),
+        "the old face index means nothing now"
+    );
     assert_ne!(
         shell
             .scene()

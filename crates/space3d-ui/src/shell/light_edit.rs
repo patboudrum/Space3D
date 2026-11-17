@@ -25,7 +25,7 @@ impl Shell {
                 let result = self.history.execute(scene, command);
                 if result.is_ok() {
                     self.selection = Some(id);
-                    self.face = None;
+                    self.faces.clear();
                 }
                 result
             }
@@ -41,7 +41,7 @@ impl Shell {
                 let result = self.history.execute(scene, command);
                 if result.is_ok() {
                     self.selection = Some(id);
-                    self.face = None;
+                    self.faces.clear();
                 }
                 result
             }

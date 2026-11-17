@@ -62,8 +62,8 @@ pub struct DrawObject {
     pub world: DMat4,
     /// Draw the selection outline and tint.
     pub selected: bool,
-    /// Face (index in the source mesh) to highlight, if any.
-    pub face: Option<u32>,
+    /// Faces (indices in the source mesh) to highlight; empty = none.
+    pub faces: Arc<[u32]>,
     /// Palette index of the object's material (0 = the built-in default, `i` = the `i`-th of
     /// [`ViewportRenderer::set_materials`](crate::ViewportRenderer::set_materials), counted from 1).
     pub material: u32,
@@ -87,7 +87,7 @@ impl DrawObject {
             mesh,
             world,
             selected: false,
-            face: None,
+            faces: Arc::from([]),
             material: 0,
             face_materials: None,
             planet: None,
@@ -110,14 +110,31 @@ pub fn vertex_bytes(mesh: &FlatMesh) -> Vec<u8> {
     out
 }
 
+/// The bit set of `faces` as the shader reads it from the face table: the number of words, then
+/// the words (face `f` is bit `f % 32` of word `f / 32`). Empty for no faces.
+pub fn highlight_words(faces: &[u32]) -> Vec<u32> {
+    let Some(&max) = faces.iter().max() else {
+        return Vec::new();
+    };
+    let count = max as usize / 32 + 1;
+    let mut words = vec![0u32; count + 1];
+    words[0] = count as u32;
+    for &f in faces {
+        words[1 + f as usize / 32] |= 1 << (f % 32);
+    }
+    words
+}
+
 /// Per-object uniforms: camera-relative model matrix, normal matrix (inverse transpose of the
-/// linear part, one column per `vec4`), `(selected, face, open, 0)` and the integers
-/// `(material, face table offset, face table length, id)`.
+/// linear part, one column per `vec4`), `(selected, highlight, open, altitude)` and the integers
+/// `(material, face table offset, face table length, id)`. `highlight` is the offset, in the face
+/// table, of the bit set of the highlighted faces (see [`highlight_words`]), `None` for no highlight.
 pub fn object_bytes(
     object: &DrawObject,
     eye: DVec3,
     open_surface: bool,
     face_table: (u32, u32),
+    highlight: Option<u32>,
 ) -> Vec<u8> {
     // A star stays round whatever its node's scale: its radius is the first column's length.
     let world = if object.star.is_some() {
@@ -138,7 +155,7 @@ pub fn object_bytes(
     }
     f.extend([
         if object.selected { 1.0 } else { 0.0 },
-        object.face.map_or(-1.0, |face| face as f32),
+        highlight.map_or(-1.0, |offset| offset as f32),
         if open_surface { 1.0 } else { 0.0 },
         eye_altitude(&world, eye),
     ]);
@@ -278,27 +295,44 @@ mod tests {
     fn object_block_has_the_declared_size_and_is_camera_relative() {
         let object = DrawObject {
             selected: true,
-            face: Some(4),
+            faces: Arc::from([4]),
             material: 7,
             ..DrawObject::new(
                 0,
                 DMat4::from_translation(DVec3::new(1.0e9 + 3.0, 0.0, 0.0)),
             )
         };
-        let bytes = object_bytes(&object, DVec3::new(1.0e9, 0.0, 0.0), false, (5, 9));
+        let bytes = object_bytes(
+            &object,
+            DVec3::new(1.0e9, 0.0, 0.0),
+            false,
+            (5, 9),
+            Some(11),
+        );
         assert_eq!(bytes.len() as u64, OBJECT_SIZE);
         let word = |i: usize| u32::from_le_bytes(bytes[i * 4..i * 4 + 4].try_into().unwrap());
         assert_eq!([word(32), word(33), word(34)], [7, 5, 9], "material slots");
         let float = |i: usize| f32::from_le_bytes(bytes[i * 4..i * 4 + 4].try_into().unwrap());
         assert_eq!(float(12), 3.0, "translation is relative to the eye");
         assert_eq!(float(28), 1.0, "selected flag");
-        assert_eq!(float(29), 4.0, "highlighted face");
+        assert_eq!(float(29), 11.0, "offset of the highlighted faces");
+    }
+
+    #[test]
+    fn highlight_words_form_a_bit_set_over_several_words() {
+        assert!(highlight_words(&[]).is_empty());
+        assert_eq!(highlight_words(&[0]), [1, 1]);
+        // Faces 0 and 31 share the first word, 32 starts the second, 70 is in the third.
+        assert_eq!(
+            highlight_words(&[70, 0, 32, 31, 31]),
+            [3, 1 | (1 << 31), 1, 1 << 6]
+        );
     }
 
     #[test]
     fn normal_matrix_stays_perpendicular_under_non_uniform_scale() {
         let object = DrawObject::new(0, DMat4::from_scale(DVec3::new(4.0, 1.0, 1.0)));
-        let bytes = object_bytes(&object, DVec3::ZERO, false, (0, 0));
+        let bytes = object_bytes(&object, DVec3::ZERO, false, (0, 0), None);
         let float = |i: usize| f32::from_le_bytes(bytes[i * 4..i * 4 + 4].try_into().unwrap());
         assert_eq!(float(16), 0.25, "x normal shrinks when x stretches");
     }

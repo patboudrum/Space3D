@@ -117,7 +117,7 @@ pub fn renderer_with_cube(device: &wgpu::Device, queue: &wgpu::Queue) -> Viewpor
 pub fn cube_at(y: f64, selected: bool, face: Option<u32>) -> DrawObject {
     DrawObject {
         selected,
-        face,
+        faces: face.into_iter().collect(),
         ..DrawObject::new(CUBE, DMat4::from_translation(DVec3::new(0.0, y, 0.0)))
     }
 }

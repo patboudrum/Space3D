@@ -52,7 +52,7 @@ fn a_scatter_is_one_undo_step_that_keeps_the_face_selection() {
     assert!(shell.edit_error.is_none());
     assert!(face_count(&shell, id) > before);
     assert_eq!(shell.history.undo_len(), steps + 1);
-    assert_eq!(shell.face, Some(2), "original face indices did not move");
+    assert_eq!(shell.faces, [2], "original face indices did not move");
 
     shell.undo();
     assert_eq!(face_count(&shell, id), before);

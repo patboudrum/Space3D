@@ -1,7 +1,7 @@
 //! The extrude / inset / bevel buttons shown over the viewport while a face is selected.
 
 use egui::{Align, DragValue, Layout, Rect, Ui, UiBuilder, Vec2};
-use space3d_core::MeshOp;
+use space3d_core::{MeshOp, RegionMode};
 
 use super::{SelectMode, ViewportContext, ViewportPanel};
 use crate::outliner::EditRequest;
@@ -13,6 +13,8 @@ pub(super) struct ToolAmounts {
     extrude: f64,
     inset: f64,
     bevel: f64,
+    /// Whether faces that touch work as one region or each on its own.
+    mode: RegionMode,
 }
 
 impl Default for ToolAmounts {
@@ -21,6 +23,7 @@ impl Default for ToolAmounts {
             extrude: 0.5,
             inset: 0.2,
             bevel: 0.1,
+            mode: RegionMode::Region,
         }
     }
 }
@@ -35,8 +38,11 @@ impl ViewportPanel {
         out: &mut Vec<EditRequest>,
     ) {
         #[cfg(test)]
-        self.tool_rects.clear();
-        let (Some(node), Some(face)) = (ctx.selection, ctx.face) else {
+        {
+            self.tool_rects.clear();
+            self.mode_rect = None;
+        }
+        let (Some(node), false) = (ctx.selection, ctx.faces.is_empty()) else {
             return;
         };
         if self.mode != SelectMode::Face {
@@ -45,6 +51,7 @@ impl ViewportPanel {
         let builder = UiBuilder::new()
             .max_rect(rect.shrink(8.0).translate(Vec2::new(0.0, 34.0)))
             .layout(Layout::right_to_left(Align::TOP));
+        let mode = self.amounts.mode;
         ui.scope_builder(builder, |ui| {
             let mut tool =
                 |ui: &mut Ui, op: MeshOp, amount: &mut f64, label: String, hint: String| {
@@ -62,9 +69,10 @@ impl ViewportPanel {
                     if response.clicked() {
                         out.push(EditRequest::MeshOp {
                             node,
-                            face,
+                            faces: ctx.faces.to_vec(),
                             op,
                             amount: *amount,
+                            mode,
                         });
                     }
                     ui.add_space(8.0);
@@ -91,6 +99,25 @@ impl ViewportPanel {
                 strings::op_extrude(),
                 strings::op_extrude_hint(),
             );
+            if ctx.faces.len() > 1 {
+                // Region or individual: only matters when several faces are selected.
+                let label = match a.mode {
+                    RegionMode::Region => strings::op_mode_region(),
+                    RegionMode::Individual => strings::op_mode_individual(),
+                };
+                let response = ui.button(label).on_hover_text(strings::op_mode_hint());
+                self.overlay_rects.push(response.rect);
+                #[cfg(test)]
+                {
+                    self.mode_rect = Some(response.rect);
+                }
+                if response.clicked() {
+                    a.mode = match a.mode {
+                        RegionMode::Region => RegionMode::Individual,
+                        RegionMode::Individual => RegionMode::Region,
+                    };
+                }
+            }
         });
     }
 }

@@ -1,37 +1,99 @@
-//! Mesh operators applied to a scene node's selected face.
+//! Mesh operators applied to a scene node's selected faces.
 //!
-//! The editor selects one face at a time; this turns "extrude / inset / bevel the selected face"
-//! into a new [`SharedMesh`] that a [`SetMesh`](crate::SetMesh) command can install.
+//! This turns "extrude / inset / bevel the selected faces" into a new [`SharedMesh`] that a [`SetMesh`](crate::SetMesh) command can install.
 
-use glam::DMat4;
+use std::collections::BTreeSet;
+
+use glam::{DMat4, DVec3};
 use space3d_gen::{ScatterParams, scatter};
-use space3d_mesh::{FaceId, RegionMode, bevel_edges, extrude_faces, inset_faces};
+use space3d_mesh::{
+    FaceId, HalfEdgeMesh, RegionMode, bevel_edges, extrude_faces, inset_faces, region_border,
+};
 
 use crate::scene::{NodeId, Scene, SceneError};
 use crate::shared_mesh::SharedMesh;
 
-/// An operator that edits the selected face.
+/// An operator that edits the selected faces.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum MeshOp {
     /// Push the face out (or in, if negative) along its normal, with walls.
     Extrude,
     /// Shrink the face inside its border, with a ring of quads around it.
     Inset,
-    /// Chamfer every edge of the face.
+    /// Chamfer the outline of the selection (every edge of a single face).
     Bevel,
 }
 
-/// Result of [`edit_face`].
+/// Result of [`edit_faces`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct MeshEdit {
     /// The edited mesh, ready for [`SetMesh`](crate::SetMesh).
     pub mesh: SharedMesh,
-    /// Face to keep selected (the moved, inner or shrunk face).
-    pub face: u32,
+    /// Faces to keep selected (the moved, inner or shrunk faces).
+    pub faces: Vec<u32>,
 }
 
-/// Applies `op` with the given `amount` (distance, thickness or width, in local units) to `face`
-/// of mesh node `node`. The scene is not modified.
+/// The mesh of base-mesh node `node` and the selection as mesh faces, checked.
+fn selected_faces<'a>(
+    scene: &'a Scene,
+    node: NodeId,
+    faces: &[u32],
+) -> Result<(&'a HalfEdgeMesh, Vec<FaceId>), SceneError> {
+    let mesh = scene
+        .node(node)
+        .ok_or(SceneError::NotFound(node))?
+        .base_mesh()
+        .ok_or(SceneError::NotAMesh(node))?;
+    if faces.is_empty() {
+        return Err(SceneError::MeshEdit("no face is selected".into()));
+    }
+    if faces.iter().any(|&f| f as usize >= mesh.face_count()) {
+        return Err(SceneError::MeshEdit(
+            "a selected face does not exist".into(),
+        ));
+    }
+    // A face listed twice counts once.
+    let mut seen = BTreeSet::new();
+    let ids = faces
+        .iter()
+        .filter(|&&f| seen.insert(f))
+        .map(|&f| FaceId::from_index(f as usize))
+        .collect();
+    Ok((mesh, ids))
+}
+
+/// Applies `op` with the given `amount` (distance, thickness or width, in local units) to the
+/// `faces` of mesh node `node`. With [`RegionMode::Region`] faces that share an edge move together
+/// (extrude, inset); with [`RegionMode::Individual`] each one on its own. The bevel works along the
+/// outline of the selection in both modes. A face listed twice counts once. The scene is not
+/// modified.
+pub fn edit_faces(
+    scene: &Scene,
+    node: NodeId,
+    faces: &[u32],
+    op: MeshOp,
+    amount: f64,
+    mode: RegionMode,
+) -> Result<MeshEdit, SceneError> {
+    let (mesh, ids) = selected_faces(scene, node, faces)?;
+    let result = match op {
+        MeshOp::Extrude => extrude_faces(mesh, &ids, amount, mode),
+        MeshOp::Inset => inset_faces(mesh, &ids, amount, mode),
+        MeshOp::Bevel => bevel_edges(mesh, &region_border(mesh, &ids), amount),
+    }
+    .map_err(|e| SceneError::MeshEdit(e.to_string()))?;
+    // Extrude and inset report the moved / inner faces; the bevel shrinks the faces in place.
+    let kept = match op {
+        MeshOp::Bevel => ids.iter().map(|f| f.index() as u32).collect(),
+        _ => result.faces.iter().map(|f| f.index() as u32).collect(),
+    };
+    Ok(MeshEdit {
+        mesh: SharedMesh::new(result.mesh),
+        faces: kept,
+    })
+}
+
+/// [`edit_faces`] on a single face.
 pub fn edit_face(
     scene: &Scene,
     node: NodeId,
@@ -39,54 +101,47 @@ pub fn edit_face(
     op: MeshOp,
     amount: f64,
 ) -> Result<MeshEdit, SceneError> {
-    let mesh = scene
-        .node(node)
-        .ok_or(SceneError::NotFound(node))?
-        .base_mesh()
-        .ok_or(SceneError::NotAMesh(node))?;
-    let face = FaceId::from_index(face as usize);
-    if face.index() >= mesh.face_count() {
-        return Err(SceneError::MeshEdit(
-            "the selected face does not exist".into(),
-        ));
-    }
-    let result = match op {
-        MeshOp::Extrude => extrude_faces(mesh, &[face], amount, RegionMode::Region),
-        MeshOp::Inset => inset_faces(mesh, &[face], amount, RegionMode::Individual),
-        MeshOp::Bevel => bevel_edges(mesh, &mesh.face_halfedges(face), amount),
-    }
-    .map_err(|e| SceneError::MeshEdit(e.to_string()))?;
-    // Extrude and inset keep the face index and bevel shrinks the face in place.
-    Ok(MeshEdit {
-        mesh: SharedMesh::new(result.mesh),
-        face: face.index() as u32,
-    })
+    edit_faces(scene, node, &[face], op, amount, RegionMode::Individual)
 }
 
-/// The mesh of node `node` with the vertices of `face` moved by `delta` (a transform in the
+/// The mesh of node `node` with the vertices of `faces` moved by `delta` (a transform in the
 /// node's local space). Neighbouring faces follow because they share those vertices. The scene is
 /// not modified: the result is either shown as a live preview or installed with `SetMesh`.
+pub fn transform_faces(
+    scene: &Scene,
+    node: NodeId,
+    faces: &[u32],
+    delta: DMat4,
+) -> Result<SharedMesh, SceneError> {
+    let (mesh, ids) = selected_faces(scene, node, faces)?;
+    let moved = mesh
+        .with_moved_vertices(&unique_vertices(mesh, &ids), |p| delta.transform_point3(p))
+        .map_err(|e| SceneError::MeshEdit(e.to_string()))?;
+    Ok(SharedMesh::new(moved))
+}
+
+/// [`transform_faces`] on a single face.
 pub fn transform_face(
     scene: &Scene,
     node: NodeId,
     face: u32,
     delta: DMat4,
 ) -> Result<SharedMesh, SceneError> {
-    let mesh = scene
-        .node(node)
-        .ok_or(SceneError::NotFound(node))?
-        .base_mesh()
-        .ok_or(SceneError::NotAMesh(node))?;
-    let face = FaceId::from_index(face as usize);
-    if face.index() >= mesh.face_count() {
-        return Err(SceneError::MeshEdit(
-            "the selected face does not exist".into(),
-        ));
-    }
-    let moved = mesh
-        .with_moved_vertices(&mesh.face_vertices(face), |p| delta.transform_point3(p))
-        .map_err(|e| SceneError::MeshEdit(e.to_string()))?;
-    Ok(SharedMesh::new(moved))
+    transform_faces(scene, node, &[face], delta)
+}
+
+/// The vertices of `faces`, each once, in index order (a vertex shared by two faces moves once).
+fn unique_vertices(mesh: &HalfEdgeMesh, faces: &[FaceId]) -> Vec<space3d_mesh::VertexId> {
+    let set: BTreeSet<_> = faces.iter().flat_map(|&f| mesh.face_vertices(f)).collect();
+    set.into_iter().collect()
+}
+
+/// Average of the vertices of `faces` (each counted once): the pivot of a gizmo that moves them.
+/// `None` when the node has no base mesh, the selection is empty or a face does not exist.
+pub fn faces_centroid(scene: &Scene, node: NodeId, faces: &[u32]) -> Option<DVec3> {
+    let (mesh, ids) = selected_faces(scene, node, faces).ok()?;
+    let vertices = unique_vertices(mesh, &ids);
+    Some(vertices.iter().map(|&v| mesh.position(v)).sum::<DVec3>() / vertices.len() as f64)
 }
 
 /// Result of [`scatter_greebles`].

@@ -14,7 +14,7 @@ impl Shell {
         let mut objects = scene_objects::collect(
             &self.scene,
             self.selection,
-            self.face,
+            &self.faces,
             self.preview,
             &self.face_preview,
         );

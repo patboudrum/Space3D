@@ -7,7 +7,7 @@ use crate::instances::Draw;
 use std::collections::HashMap;
 
 use crate::halo_light::Halo;
-use crate::mesh::{DrawObject, MeshKey, OBJECT_SIZE, object_bytes, set_halo};
+use crate::mesh::{DrawObject, MeshKey, OBJECT_SIZE, highlight_words, object_bytes, set_halo};
 use crate::pipelines::Pipelines;
 use crate::viewport::PLANET_MESH;
 
@@ -71,7 +71,13 @@ pub(crate) fn blocks(
         let offset = u32::try_from(face_table.len()).expect("face table fits u32");
         face_table.extend_from_slice(faces);
         let len = u32::try_from(faces.len()).expect("face table fits u32");
-        let mut bytes = object_bytes(object, eye, open, (offset, len));
+        let words = highlight_words(&object.faces);
+        let highlight = (!words.is_empty()).then(|| {
+            let at = u32::try_from(face_table.len()).expect("face table fits u32");
+            face_table.extend_from_slice(&words);
+            at
+        });
+        let mut bytes = object_bytes(object, eye, open, (offset, len), highlight);
         set_halo(&mut bytes, &halos.get(i).copied().unwrap_or_default());
         block[i * stride..i * stride + bytes.len()].copy_from_slice(&bytes);
     };

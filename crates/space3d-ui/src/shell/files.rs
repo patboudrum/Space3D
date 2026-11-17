@@ -152,7 +152,7 @@ impl Shell {
 
     pub(super) fn install(&mut self, scene: Scene, path: Option<PathBuf>) {
         self.selection = scene.children(None).first().copied();
-        self.face = None;
+        self.faces.clear();
         self.preview = None;
         self.face_preview = None;
         self.scene = scene;

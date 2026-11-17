@@ -16,7 +16,7 @@ struct Harness {
     scene: Scene,
     cube: NodeId,
     selection: Option<NodeId>,
-    face: Option<u32>,
+    faces: Vec<u32>,
 }
 
 impl Harness {
@@ -36,7 +36,7 @@ impl Harness {
             scene,
             cube,
             selection: None,
-            face: None,
+            faces: Vec::new(),
         }
     }
 
@@ -56,7 +56,7 @@ impl Harness {
         let context = ViewportContext {
             scene: &self.scene,
             selection: self.selection,
-            face: self.face,
+            faces: &self.faces,
             preview: None,
             view: Some(test_view()),
         };
@@ -197,7 +197,7 @@ fn face_mode_selects_the_face_under_the_pointer() {
 fn leaving_face_mode_drops_the_face_but_keeps_the_object() {
     let mut h = Harness::new();
     h.selection = Some(h.cube);
-    h.face = Some(3);
+    h.faces = vec![3];
     h.hover();
     h.frame(vec![key(Key::Num2)], Modifiers::NONE);
     let (_, requests) = h.frame(vec![key(Key::Num1)], Modifiers::NONE);
@@ -323,7 +323,7 @@ fn alt_drag_orbits_instead_of_using_the_gizmo() {
 fn face_tools_appear_only_with_a_face_in_face_mode_and_request_operators() {
     let mut h = Harness::new();
     h.selection = Some(h.cube);
-    h.face = Some(2);
+    h.faces = vec![2];
     h.frame(
         vec![Event::PointerMoved(pos2(300.0, 250.0))],
         Modifiers::NONE,
@@ -346,15 +346,16 @@ fn face_tools_appear_only_with_a_face_in_face_mode_and_request_operators() {
             requests,
             vec![EditRequest::MeshOp {
                 node: h.cube,
-                face: 2,
+                faces: vec![2],
                 op,
-                amount
+                amount,
+                mode: space3d_core::RegionMode::Region,
             }],
             "{op:?} must not also select anything"
         );
     }
 
-    h.face = None;
+    h.faces.clear();
     h.frame(vec![], Modifiers::NONE);
     assert!(h.panel.tool_rects.is_empty(), "no face: no face tools");
 }
@@ -372,7 +373,7 @@ fn front_face() -> u32 {
 fn face_harness() -> Harness {
     let mut h = Harness::new();
     h.selection = Some(h.cube);
-    h.face = Some(front_face());
+    h.faces = vec![front_face()];
     h.hover();
     h.frame(vec![key(Key::Num2)], Modifiers::NONE);
     h
@@ -403,14 +404,14 @@ fn in_face_mode_the_gizmo_moves_the_face_not_the_object() {
         ..,
         EditRequest::CommitFace {
             node,
-            face: f,
+            faces: f,
             delta,
         },
     ] = requests.as_slice()
     else {
         panic!("the drag must end with one face commit: {requests:?}");
     };
-    assert_eq!((*node, *f), (h.cube, face));
+    assert_eq!((*node, f.as_slice()), (h.cube, [face].as_slice()));
     let shift = delta.w_axis.truncate();
     assert!(shift.x > 0.5, "moved right: {shift:?}");
     assert!(shift.y.abs() < 1e-6 && shift.z.abs() < 1e-6, "{shift:?}");
@@ -492,3 +493,5 @@ fn face_mode_without_a_face_still_moves_the_object() {
         "{requests:?}"
     );
 }
+
+mod multi;

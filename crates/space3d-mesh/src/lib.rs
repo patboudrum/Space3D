@@ -23,6 +23,6 @@ pub use modifiers::{
 };
 pub use ops::{
     BooleanOp, MAX_BOOLEAN_TRIANGLES, OpResult, RegionMode, bevel_edges, boolean, extrude_faces,
-    inset_faces,
+    inset_faces, region_border,
 };
 pub use uv::triplanar_uv;

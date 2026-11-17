@@ -129,6 +129,14 @@ pub fn face_info(name: &str, face: u32) -> String {
     )
 }
 
+/// Viewport overlay naming the node whose several faces are selected.
+pub fn faces_info(name: &str, count: usize) -> String {
+    t_args(
+        "viewport-faces-info",
+        &[("name", name), ("count", &count.to_string())],
+    )
+}
+
 /// Tooltip of the workspace switch shortcut.
 pub fn workspace_shortcut_hint(index: usize) -> String {
     format!("Ctrl+{}", index + 1)
@@ -186,6 +194,12 @@ texts! {
     op_inset => "op-inset";
     /// Face tool: bevel the edges of the selected face.
     op_bevel => "op-bevel";
+    /// Face tools: faces that touch move together.
+    op_mode_region => "op-mode-region";
+    /// Face tools: each face on its own.
+    op_mode_individual => "op-mode-individual";
+    /// Tooltip of the region / individual switch.
+    op_mode_hint => "op-mode-hint";
     /// Tooltip of the extrude button.
     op_extrude_hint => "op-extrude-hint";
     /// Tooltip of the inset button.

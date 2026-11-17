@@ -33,8 +33,8 @@ pub struct Shell {
     scene: Scene,
     history: History,
     selection: Option<NodeId>,
-    /// Face of the selected mesh highlighted in face mode.
-    face: Option<u32>,
+    /// Faces of the selected mesh highlighted in face mode; the last one is the active face.
+    faces: Vec<u32>,
     /// Gizmo drag in progress: shown live, committed to the history on release.
     preview: Preview,
     /// Face drag in progress: the node's mesh with the face moved, shown instead of its real mesh.
@@ -90,7 +90,7 @@ impl Shell {
             scene,
             history: History::default(),
             selection,
-            face: None,
+            faces: Vec::new(),
             preview: None,
             face_preview: None,
             material_preview: None,
@@ -311,7 +311,7 @@ impl Shell {
                         composite: &mut self.composite,
                         scene: &self.scene,
                         selection: self.selection,
-                        face: self.face,
+                        faces: &self.faces,
                         preview: self.preview,
                         view: self.view,
                         log_path: self.log_path.as_deref(),
@@ -332,7 +332,7 @@ struct PanelViewer<'a> {
     composite: &'a mut CompositePanel,
     scene: &'a Scene,
     selection: Option<NodeId>,
-    face: Option<u32>,
+    faces: &'a [u32],
     preview: Preview,
     view: Option<ViewportView>,
     log_path: Option<&'a std::path::Path>,
@@ -359,7 +359,7 @@ impl TabViewer for PanelViewer<'_> {
             let context = ViewportContext {
                 scene: self.scene,
                 selection: self.selection,
-                face: self.face,
+                faces: self.faces,
                 preview: self.preview,
                 view: self.view,
             };
@@ -372,8 +372,12 @@ impl TabViewer for PanelViewer<'_> {
             return;
         }
         if *tab == Panel::Properties {
-            self.properties
-                .show(ui, self.scene, (self.selection, self.face), self.requests);
+            self.properties.show(
+                ui,
+                self.scene,
+                (self.selection, self.faces.last().copied()),
+                self.requests,
+            );
             return;
         }
         match tab {
@@ -414,6 +418,8 @@ mod session;
 
 #[cfg(test)]
 mod boolean_tests;
+#[cfg(test)]
+mod face_selection_tests;
 #[cfg(test)]
 mod generator_tests;
 #[cfg(test)]

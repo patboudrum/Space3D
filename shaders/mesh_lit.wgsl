@@ -8,7 +8,7 @@ struct Object {
     nrm0: vec4<f32>,    // normal matrix columns
     nrm1: vec4<f32>,
     nrm2: vec4<f32>,
-    params: vec4<f32>,  // x = selected (0/1), y = highlighted face (-1 = none), z = open surface (0/1), w = eye altitude above the node's sphere / ellipsoid, in its unit space
+    params: vec4<f32>,  // x = selected (0/1), y = offset in `face_materials` of the highlighted faces' bit set (-1 = none: word count, then the words), z = open surface (0/1), w = eye altitude above the node's sphere / ellipsoid, in its unit space
     slots: vec4<u32>,   // x = material index, y = offset in `face_materials`, z = its length
     planet0: vec4<f32>, // x = planet kind (0 = not a planet), yzw = seed offset
     planet1: vec4<f32>, // x = scale, y = relief, z = coverage, w = polar caps
@@ -118,6 +118,15 @@ fn vs_instanced(in: VsIn, inst: InstIn) -> VsOut {
     o.uv = in.uv;
     o.rel = rel;
     return o;
+}
+
+fn face_highlighted(face: u32) -> bool {
+    if obj.params.y < 0.0 {
+        return false;
+    }
+    let at = u32(obj.params.y);
+    let word = face >> 5u;
+    return word < face_materials[at] && ((face_materials[at + 1u + word] >> (face & 31u)) & 1u) == 1u;
 }
 
 fn material_of_face(face: u32) -> Material {
@@ -413,7 +422,7 @@ fn fs_main(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f
         emitted = emitted * e.mask;
     }
     var rgb = shade_pbr(n, surface, in.rel) + emission_soft(emitted);
-    if i32(in.face) == i32(obj.params.y) {
+    if face_highlighted(in.face) {
         rgb = mix(rgb, vec3<f32>(1.0, 0.55, 0.12), 0.75);
     }
     return vec4<f32>(rgb, 1.0);

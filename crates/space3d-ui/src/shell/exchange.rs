@@ -24,7 +24,7 @@ impl Shell {
         if result.is_ok() {
             self.files.mark_dirty();
             self.selection = first;
-            self.face = None;
+            self.faces.clear();
             self.clear_previews();
         }
         self.finish_import(result.map(|()| strings::import_done(&summary, path)));

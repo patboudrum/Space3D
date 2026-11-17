@@ -27,9 +27,9 @@ pub struct SceneObject {
     pub world: DMat4,
     /// Whether the node is selected.
     pub selected: bool,
-    /// Face of `mesh` to highlight (only set on the selected node): the one showing the selected
-    /// base face.
-    pub face: Option<u32>,
+    /// Faces of `mesh` to highlight (only set on the selected node): the ones showing the selected
+    /// base faces.
+    pub faces: Arc<[u32]>,
     /// Material of the whole object.
     pub material: Option<MaterialId>,
     /// Material override of each face of `mesh`, for objects that paint faces differently.
@@ -249,7 +249,7 @@ pub(crate) fn world_with_preview(scene: &Scene, id: NodeId, preview: Preview) ->
 pub(crate) fn collect(
     scene: &Scene,
     selection: Option<NodeId>,
-    face: Option<u32>,
+    faces: &[u32],
     preview: Preview,
     mesh_preview: &MeshPreview,
 ) -> Vec<SceneObject> {
@@ -259,20 +259,23 @@ pub(crate) fn collect(
         .filter_map(|(id, _)| {
             let node = scene.node(id)?;
             let selected = selection == Some(id);
-            // The base face the editor selected, as the face of the drawn mesh that shows it.
-            let (mesh, face, face_materials) = match mesh_preview {
+            // The base faces the editor selected, as the faces of the drawn mesh that show them.
+            let (mesh, shown, face_materials) = match mesh_preview {
                 Some((previewed, base)) if *previewed == id => {
                     // A dragged face: the stack is re-run on the moved base mesh.
                     match evaluate_modifiers(base, &node.modifiers) {
                         Some(evaluated) => {
-                            let face = face.and_then(|f| evaluated.display_face(f));
+                            let shown: Arc<[u32]> = faces
+                                .iter()
+                                .filter_map(|&f| evaluated.display_face(f))
+                                .collect();
                             let count = evaluated.mesh.face_count();
                             let painted = display_face_materials(node, Some(&evaluated), count);
-                            (evaluated.mesh, face, painted)
+                            (evaluated.mesh, shown, painted)
                         }
                         None => {
                             let painted = display_face_materials(node, None, base.face_count());
-                            (base.clone(), face, painted)
+                            (base.clone(), faces.iter().copied().collect(), painted)
                         }
                     }
                 }
@@ -280,7 +283,11 @@ pub(crate) fn collect(
                     let mesh = node.shared_mesh()?.clone();
                     let painted =
                         display_face_materials(node, node.evaluated.as_ref(), mesh.face_count());
-                    (mesh, face.and_then(|f| node.display_face(f)), painted)
+                    (
+                        mesh,
+                        faces.iter().filter_map(|&f| node.display_face(f)).collect(),
+                        painted,
+                    )
                 }
             };
             Some(SceneObject {
@@ -290,7 +297,7 @@ pub(crate) fn collect(
                 face_materials,
                 world: world_with_preview(scene, id, preview)?,
                 selected,
-                face: face.filter(|_| selected),
+                faces: if selected { shown } else { Arc::from([]) },
                 planet: node.planet,
                 star: node.star,
             })
@@ -323,20 +330,21 @@ mod tests {
         let mut scene = Scene::new();
         let group = add(&mut scene, NodeKind::Group, 10.0, None);
         let child = add(&mut scene, cube, 1.0, Some(group));
-        let objects = collect(&scene, Some(child), Some(3), None, &None);
+        let objects = collect(&scene, Some(child), &[3], None, &None);
         assert_eq!(objects.len(), 1);
         assert_eq!(objects[0].node, child);
-        assert!(objects[0].selected && objects[0].face == Some(3));
+        assert!(objects[0].selected && *objects[0].faces == [3]);
         assert_eq!(objects[0].world.w_axis.x, 11.0);
 
         let moved = Transform::from_translation(DVec3::new(20.0, 0.0, 0.0));
-        let objects = collect(&scene, None, Some(3), Some((group, moved)), &None);
+        let objects = collect(&scene, None, &[3], Some((group, moved)), &None);
         assert_eq!(
             objects[0].world.w_axis.x, 21.0,
             "child follows the previewed parent"
         );
         assert_eq!(
-            objects[0].face, None,
+            *objects[0].faces,
+            [] as [u32; 0],
             "face highlight only on the selected node"
         );
         assert_eq!(

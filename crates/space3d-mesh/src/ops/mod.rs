@@ -65,6 +65,30 @@ fn face_set(mesh: &HalfEdgeMesh, faces: &[FaceId]) -> Result<Vec<bool>, MeshErro
     Ok(set)
 }
 
+/// Half-edges around the outside of a face selection: those of a selected face whose neighbour
+/// across the edge is not selected (or does not exist). Edges between two selected faces are not
+/// listed, so a region is bevelled along its outline only. Out-of-range faces are ignored.
+pub fn region_border(mesh: &HalfEdgeMesh, faces: &[FaceId]) -> Vec<HalfEdgeId> {
+    let mut selected = vec![false; mesh.face_count()];
+    for f in faces {
+        if let Some(slot) = selected.get_mut(f.index()) {
+            *slot = true;
+        }
+    }
+    let mut out = Vec::new();
+    for f in mesh.faces().filter(|f| selected[f.index()]) {
+        for h in mesh.face_halfedges(f) {
+            if mesh
+                .twin(h)
+                .is_none_or(|t| !selected[mesh.face_of(t).index()])
+            {
+                out.push(h);
+            }
+        }
+    }
+    out
+}
+
 fn check_amount(value: f64, name: &'static str) -> Result<(), MeshError> {
     if !value.is_finite() {
         return Err(MeshError::InvalidParameter {

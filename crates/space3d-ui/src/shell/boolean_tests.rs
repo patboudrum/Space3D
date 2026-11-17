@@ -48,7 +48,7 @@ fn a_boolean_is_one_undo_step_and_keeps_the_result_selected() {
         Some(a),
         "the deleted tool is not selected"
     );
-    assert_eq!(shell.face, None);
+    assert!(shell.faces.is_empty());
     assert_eq!(shell.scene_objects().len(), objects - 1);
     let volume = |shell: &Shell| {
         shell

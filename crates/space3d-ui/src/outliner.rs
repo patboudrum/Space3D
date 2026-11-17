@@ -98,8 +98,11 @@ pub(crate) enum EditRequest {
     Rename(NodeId, String),
     /// Move a node to the top level.
     MoveToRoot(NodeId),
-    /// Select a face of a mesh node (and that node).
+    /// Select a face of a mesh node (and that node), replacing the selected faces.
     SelectFace(NodeId, u32),
+    /// Add a face to the selected faces, or remove it if it is already selected (Shift+click).
+    /// On another node, it replaces the selection like [`EditRequest::SelectFace`].
+    ToggleFace(NodeId, u32),
     /// Show `Transform` on a node while a gizmo is dragged (nothing is recorded).
     Preview(NodeId, Transform),
     /// The drag ended: record one undo-able transform change.
@@ -111,12 +114,12 @@ pub(crate) enum EditRequest {
         /// Transform when it ended.
         to: Transform,
     },
-    /// Show a face of a mesh node moved by `delta` (node-local space) while a gizmo is dragged.
+    /// Show faces of a mesh node moved by `delta` (node-local space) while a gizmo is dragged.
     PreviewFace {
         /// The edited node.
         node: NodeId,
-        /// Moved face (its vertices move; neighbours follow).
-        face: u32,
+        /// Moved faces (their vertices move; neighbours follow).
+        faces: Vec<u32>,
         /// Transform applied to the face's vertices.
         delta: DMat4,
     },
@@ -124,8 +127,8 @@ pub(crate) enum EditRequest {
     CommitFace {
         /// The edited node.
         node: NodeId,
-        /// Moved face.
-        face: u32,
+        /// Moved faces.
+        faces: Vec<u32>,
         /// Transform applied to the face's vertices.
         delta: DMat4,
     },
@@ -147,14 +150,16 @@ pub(crate) enum EditRequest {
         /// Which boolean.
         op: BooleanOp,
     },
-    /// Run a mesh operator on a face of a mesh node (one undo-able step).
+    /// Run a mesh operator on faces of a mesh node (one undo-able step).
     MeshOp {
         /// The edited node.
         node: NodeId,
-        /// Face of its mesh the operator works on.
-        face: u32,
+        /// Faces of its mesh the operator works on.
+        faces: Vec<u32>,
         /// Which operator.
         op: MeshOp,
+        /// Whether faces that touch work as one region or each on its own.
+        mode: space3d_core::RegionMode,
         /// Distance, thickness or width, in the node's local units.
         amount: f64,
     },

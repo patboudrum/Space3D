@@ -4,7 +4,8 @@ use glam::DVec3;
 use space3d_core::{
     AddNode, AssignMaterial, BooleanNodes, NodeKind, RemoveMaterial, RemoveNode, RenameNode,
     ReparentNode, SceneError, SetGenerated, SetMaterial, SetMesh, SetModifiers, SetPlanet, SetStar,
-    SetTransform, SetWorld, Transform, edit_face, generate_mesh, scatter_greebles, transform_face,
+    SetTransform, SetWorld, Transform, edit_faces, generate_mesh, scatter_greebles,
+    transform_faces,
 };
 
 use space3d_core::{PlanetParams, PrimitiveKind, Recipe, StarParams};
@@ -45,20 +46,33 @@ impl Shell {
         let result = match request {
             EditRequest::Select(selection) => {
                 self.selection = selection;
-                self.face = None;
+                self.faces.clear();
                 return;
             }
             EditRequest::SelectFace(node, face) => {
                 self.selection = Some(node);
-                self.face = Some(face);
+                self.faces = vec![face];
+                return;
+            }
+            EditRequest::ToggleFace(node, face) => {
+                if self.selection != Some(node) {
+                    self.faces.clear();
+                }
+                self.selection = Some(node);
+                match self.faces.iter().position(|&f| f == face) {
+                    Some(at) => {
+                        self.faces.remove(at);
+                    }
+                    None => self.faces.push(face),
+                }
                 return;
             }
             EditRequest::Preview(node, transform) => {
                 self.preview = Some((node, transform));
                 return;
             }
-            EditRequest::PreviewFace { node, face, delta } => {
-                match transform_face(scene, node, face, delta) {
+            EditRequest::PreviewFace { node, faces, delta } => {
+                match transform_faces(scene, node, &faces, delta) {
                     Ok(mesh) => self.face_preview = Some((node, mesh)),
                     Err(err) => {
                         tracing::error!("face preview failed: {err}");
@@ -108,7 +122,7 @@ impl Shell {
                 let result = self.history.execute(scene, command);
                 if result.is_ok() {
                     self.selection = Some(id);
-                    self.face = None;
+                    self.faces.clear();
                 }
                 result
             }
@@ -126,7 +140,7 @@ impl Shell {
                 let result = self.history.execute(scene, command);
                 if result.is_ok() {
                     self.selection = Some(id);
-                    self.face = None;
+                    self.faces.clear();
                 }
                 result
             }
@@ -170,9 +184,9 @@ impl Shell {
                 self.material_preview = None;
                 self.history.execute(scene, RemoveMaterial::new(id))
             }
-            EditRequest::CommitFace { node, face, delta } => {
+            EditRequest::CommitFace { node, faces, delta } => {
                 self.face_preview = None;
-                match transform_face(scene, node, face, delta) {
+                match transform_faces(scene, node, &faces, delta) {
                     Ok(mesh) => self.history.execute(scene, SetMesh::new(node, mesh)),
                     Err(err) => Err(err),
                 }
@@ -192,20 +206,21 @@ impl Shell {
                 if result.is_ok() {
                     // The face indices of the result are unrelated to the old ones.
                     self.selection = Some(target);
-                    self.face = None;
+                    self.faces.clear();
                 }
                 result
             }
             EditRequest::MeshOp {
                 node,
-                face,
+                faces,
                 op,
                 amount,
-            } => match edit_face(scene, node, face, op, amount) {
+                mode,
+            } => match edit_faces(scene, node, &faces, op, amount, mode) {
                 Ok(edit) => {
                     let result = self.history.execute(scene, SetMesh::new(node, edit.mesh));
                     if result.is_ok() {
-                        self.face = Some(edit.face);
+                        self.faces = edit.faces;
                     }
                     result
                 }
@@ -228,7 +243,7 @@ impl Shell {
                 let result = self.history.execute(scene, command);
                 if result.is_ok() {
                     self.selection = Some(id);
-                    self.face = None;
+                    self.faces.clear();
                 }
                 result
             }
@@ -252,7 +267,7 @@ impl Shell {
                 });
                 if result.is_ok() {
                     self.selection = Some(id);
-                    self.face = None;
+                    self.faces.clear();
                 }
                 result
             }
@@ -264,7 +279,7 @@ impl Shell {
                 });
                 if result.is_ok() {
                     // The faces of the new mesh are unrelated to the selected one.
-                    self.face = None;
+                    self.faces.clear();
                 }
                 result
             }
@@ -309,7 +324,7 @@ impl Shell {
             self.selection = None;
         }
         if self.selection.is_none() {
-            self.face = None;
+            self.faces.clear();
         }
     }
 

@@ -114,6 +114,75 @@ fn selection_draws_an_outline_and_a_highlighted_face() {
 }
 
 #[test]
+fn several_faces_can_be_highlighted_at_once() {
+    let Some((device, queue)) = device() else {
+        return;
+    };
+    let mut renderer = renderer_with_cube(&device, &queue);
+    let orange = |renderer: &mut ViewportRenderer, faces: &[u32]| {
+        let object = DrawObject {
+            faces: faces.iter().copied().collect(),
+            ..cube_at(1.0, true, None)
+        };
+        renderer.render(&Camera::default(), &[object]);
+        count_orange(&read_rgba(
+            &device,
+            &queue,
+            renderer.color_texture().expect("target"),
+        ))
+    };
+    let outline = orange(&mut renderer, &[]);
+    let one = orange(&mut renderer, &[2]);
+    let all = orange(&mut renderer, &[0, 1, 2, 3, 4, 5]);
+    assert!(one > outline + 100, "one face: {one} vs {outline}");
+    assert!(all > one + 100, "every face: {all} vs {one}");
+    // Faces that do not exist (past the end of the bit set, or of the mesh) change nothing.
+    assert_eq!(orange(&mut renderer, &[2, 6, 31, 5000]), one);
+}
+
+#[test]
+fn highlighted_faces_are_told_apart_across_the_words_of_the_bit_set() {
+    let Some((device, queue)) = device() else {
+        return;
+    };
+    // A sphere of 16 segments: faces come 16 per ring, so blocks of 16 are rings, spread over
+    // several 32-bit words of the bit set.
+    let mut renderer = renderer_with_cube(&device, &queue);
+    let sphere = space3d_mesh::primitives::uv_sphere(1.0, 16, 12).unwrap();
+    let count = sphere.face_count() as u32;
+    assert!(count > 128);
+    renderer.upload_mesh(7, &sphere.flat_mesh());
+    let mut shoot = |object: Option<(bool, Vec<u32>)>| {
+        let objects: Vec<DrawObject> = object
+            .map(|(selected, faces)| DrawObject {
+                selected,
+                faces: faces.into(),
+                ..DrawObject::new(7, DMat4::from_translation(DVec3::new(0.0, 1.0, 0.0)))
+            })
+            .into_iter()
+            .collect();
+        renderer.render(&Camera::default(), &objects);
+        read_rgba(&device, &queue, renderer.color_texture().expect("target"))
+    };
+    let coverage = changed_pixels(&shoot(Some((false, vec![]))), &shoot(None));
+    let outline = shoot(Some((true, vec![])));
+    let (even, odd): (Vec<u32>, Vec<u32>) = (0..count).partition(|f| (f / 16) % 2 == 0);
+    let a = changed_pixels(&outline, &shoot(Some((true, even))));
+    let b = changed_pixels(&outline, &shoot(Some((true, odd))));
+    // Each pixel belongs to one face: the two halves tint disjoint pixels that together cover
+    // the whole object, and neither is empty.
+    let (coverage, total) = (coverage as f64, (a + b) as f64);
+    assert!(
+        a as f64 > 0.15 * coverage && b as f64 > 0.15 * coverage,
+        "{a} {b} of {coverage}"
+    );
+    assert!(
+        (total - coverage).abs() < 0.04 * coverage,
+        "{a} + {b} vs {coverage}"
+    );
+}
+
+#[test]
 fn many_objects_grow_the_per_object_buffer() {
     let Some((device, queue)) = device() else {
         return;

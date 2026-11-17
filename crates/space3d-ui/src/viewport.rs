@@ -54,7 +54,8 @@ pub(crate) enum SelectMode {
 pub(crate) struct ViewportContext<'a> {
     pub scene: &'a Scene,
     pub selection: Option<NodeId>,
-    pub face: Option<u32>,
+    /// Selected faces of the selected mesh; the last one is the active face.
+    pub faces: &'a [u32],
     pub preview: Preview,
     /// Camera of the last rendered frame (`None` before the first render).
     pub view: Option<ViewportView>,
@@ -69,6 +70,9 @@ pub(crate) struct ViewportPanel {
     /// Where the face-tool buttons were drawn last frame (tests click them).
     #[cfg(test)]
     tool_rects: Vec<(space3d_core::MeshOp, Rect)>,
+    /// Where the region / individual switch was drawn last frame (tests click it).
+    #[cfg(test)]
+    mode_rect: Option<Rect>,
     texture: Option<TextureId>,
     frame: Option<ViewportFrame>,
     mode: SelectMode,
@@ -198,8 +202,8 @@ impl ViewportPanel {
     }
 
     fn set_mode(&mut self, mode: SelectMode, ctx: &ViewportContext, out: &mut Vec<EditRequest>) {
-        if mode == SelectMode::Object && self.mode == SelectMode::Face && ctx.face.is_some() {
-            out.push(EditRequest::Select(ctx.selection)); // leaving face mode drops the face
+        if mode == SelectMode::Object && self.mode == SelectMode::Face && !ctx.faces.is_empty() {
+            out.push(EditRequest::Select(ctx.selection)); // leaving face mode drops the faces
         }
         self.mode = mode;
     }
@@ -232,7 +236,13 @@ impl ViewportPanel {
         }
         match pick(ctx.scene, view.ray(pos, rect)) {
             Some(hit) if self.mode == SelectMode::Face => {
-                out.push(EditRequest::SelectFace(hit.node, hit.face.index() as u32));
+                let face = hit.face.index() as u32;
+                // Shift+click adds a face to the selection (or removes it).
+                out.push(if response.ctx.input(|i| i.modifiers.shift) {
+                    EditRequest::ToggleFace(hit.node, face)
+                } else {
+                    EditRequest::SelectFace(hit.node, face)
+                });
             }
             Some(hit) => out.push(EditRequest::Select(Some(hit.node))),
             None => out.push(EditRequest::Select(None)),
@@ -302,11 +312,15 @@ impl ViewportPanel {
             Align2::LEFT_BOTTOM,
             rect.left_bottom() + Vec2::new(10.0, -10.0),
         );
-        if let (Some(id), Some(face)) = (ctx.selection, ctx.face)
+        if let (Some(id), Some(&face)) = (ctx.selection, ctx.faces.last())
             && let Some(node) = ctx.scene.node(id)
         {
+            let text = match ctx.faces.len() {
+                1 => strings::face_info(&node.name, face),
+                n => strings::faces_info(&node.name, n),
+            };
             label(
-                strings::face_info(&node.name, face),
+                text,
                 Align2::LEFT_TOP,
                 rect.left_top() + Vec2::new(10.0, 10.0),
             );

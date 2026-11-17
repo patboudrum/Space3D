@@ -25,7 +25,7 @@ hint-log = The log is written to: { $path }
 hint-log-none = No log file (folder not accessible): messages go to standard error.
 
 reset-layout = Reset layout
-viewport-hint = Orbit: middle click / Alt+click · Pan: Shift+middle click · Zoom: wheel · Select: click · Tools: W / E / R · Object/Face: 1 / 2 · Origin: Home
+viewport-hint = Orbit: middle click / Alt+click · Pan: Shift+middle click · Zoom: wheel · Select: click (Shift+click in Face mode: add / remove a face) · Tools: W / E / R · Object/Face: 1 / 2 · Origin: Home
 
 dock-close-tab = Close tab
 dock-eject-tab = Move tab to a new window
@@ -51,9 +51,13 @@ viewport-face-info = { $name } · face { $face }
 op-extrude = Extrude
 op-inset = Inset
 op-bevel = Bevel
-op-extrude-hint = Pushes the face along its normal (negative: inwards)
-op-inset-hint = Shrinks the face inside its border and adds a ring of faces
-op-bevel-hint = Chamfers the edges of the face (width measured inside the neighbouring faces)
+op-extrude-hint = Pushes the selected faces along their normal (negative: inwards)
+op-inset-hint = Shrinks the faces inside their border and adds a ring of faces
+op-bevel-hint = Chamfers the outline of the selection (the edges of a single face); width measured inside the neighbouring faces
+op-mode-region = Region
+op-mode-individual = Individual
+op-mode-hint = Faces that touch: move together as one region (inner edges kept) or each on its own. Click to switch.
+viewport-faces-info = { $name } · { $count } faces
 delete = Delete
 rename = Rename
 move-to-root = Move to top level

@@ -1,7 +1,7 @@
 //! Shell-level tests: edits go through commands and Ctrl+Z / Ctrl+Y drive undo / redo.
 
 use egui::{Event, Key, Modifiers, RawInput};
-use space3d_core::{NodeKind, PrimitiveKind};
+use space3d_core::{NodeKind, PrimitiveKind, RegionMode};
 
 use super::*;
 
@@ -205,11 +205,11 @@ fn face_selection_follows_the_node_and_dies_with_it() {
     let (_, mut shell) = shell();
     let id = shell.selection().unwrap();
     shell.apply(EditRequest::SelectFace(id, 2));
-    assert_eq!(shell.scene_objects()[0].face, Some(2));
+    assert_eq!(*shell.scene_objects()[0].faces, [2]);
     shell.apply(EditRequest::Select(Some(id)));
     assert_eq!(
-        shell.scene_objects()[0].face,
-        None,
+        *shell.scene_objects()[0].faces,
+        [] as [u32; 0],
         "plain selection drops the face"
     );
     shell.apply(EditRequest::SelectFace(id, 2));
@@ -217,8 +217,8 @@ fn face_selection_follows_the_node_and_dies_with_it() {
     assert!(shell.selection().is_none());
     shell.undo();
     assert_eq!(
-        shell.scene_objects()[0].face,
-        None,
+        *shell.scene_objects()[0].faces,
+        [] as [u32; 0],
         "no stale face after undo"
     );
 }
@@ -243,9 +243,10 @@ fn a_mesh_operator_is_one_undo_step_and_gets_a_new_gpu_identity() {
 
     shell.apply(EditRequest::MeshOp {
         node: id,
-        face: top,
+        faces: vec![top],
         op: MeshOp::Extrude,
         amount: 0.5,
+        mode: RegionMode::Region,
     });
     assert!(shell.edit_error.is_none());
     assert!(shell.has_unsaved_changes());
@@ -256,7 +257,7 @@ fn a_mesh_operator_is_one_undo_step_and_gets_a_new_gpu_identity() {
         "a new mesh needs new GPU buffers"
     );
     assert_eq!(after.mesh.face_count(), 10);
-    assert_eq!(after.face, Some(top), "the moved face stays selected");
+    assert_eq!(*after.faces, [top], "the moved face stays selected");
 
     shell.undo();
     let undone = shell.scene_objects()[0].clone();
@@ -277,9 +278,10 @@ fn a_refused_mesh_operator_reports_and_changes_nothing() {
     let before = shell.scene_objects();
     shell.apply(EditRequest::MeshOp {
         node: id,
-        face: top_face(),
+        faces: vec![top_face()],
         op: MeshOp::Inset,
         amount: 50.0,
+        mode: RegionMode::Region,
     });
     assert!(shell.edit_error.is_some(), "the user is told why");
     assert_eq!(shell.scene_objects(), before);
@@ -299,7 +301,7 @@ fn a_face_drag_previews_live_and_commits_a_single_undo_step() {
 
     shell.apply(EditRequest::PreviewFace {
         node: id,
-        face: top,
+        faces: vec![top],
         delta: up,
     });
     let live = shell.scene_objects()[0].clone();
@@ -308,7 +310,7 @@ fn a_face_drag_previews_live_and_commits_a_single_undo_step() {
         (hi.y - 1.5).abs() < 1e-12,
         "the viewport shows the moved face"
     );
-    assert_eq!(live.face, Some(top));
+    assert_eq!(*live.faces, [top]);
     assert!(
         shell.scene().node(id).unwrap().edited.is_none(),
         "scene untouched"
@@ -319,20 +321,20 @@ fn a_face_drag_previews_live_and_commits_a_single_undo_step() {
 
     shell.apply(EditRequest::PreviewFace {
         node: id,
-        face: top,
+        faces: vec![top],
         delta: up,
     });
     shell.apply(EditRequest::CommitFace {
         node: id,
-        face: top,
+        faces: vec![top],
         delta: up,
     });
     let moved = shell.scene_objects()[0].clone();
     assert_eq!(moved.mesh.bounds().unwrap().1.y, 1.5);
     assert!(shell.has_unsaved_changes());
     assert_eq!(
-        shell.scene_objects()[0].face,
-        Some(top),
+        *shell.scene_objects()[0].faces,
+        [top],
         "the face stays selected"
     );
     shell.undo();
@@ -348,7 +350,7 @@ fn a_non_finite_face_move_is_refused_without_trace() {
     let before = shell.scene_objects();
     shell.apply(EditRequest::CommitFace {
         node: id,
-        face: top_face(),
+        faces: vec![top_face()],
         delta: glam::DMat4::from_translation(glam::DVec3::splat(f64::NAN)),
     });
     assert!(shell.edit_error.is_some());
@@ -412,23 +414,23 @@ fn the_selected_face_is_highlighted_on_the_original_and_the_gizmo_edits_the_base
         modifiers: array_of(3),
     });
     shell.apply(EditRequest::SelectFace(id, top));
-    assert_eq!(shell.scene_objects()[0].face, Some(top), "first instance");
+    assert_eq!(*shell.scene_objects()[0].faces, [top], "first instance");
 
     // Dragging the face up by one: the live preview shows the stack on the moved base mesh.
     let up = glam::DMat4::from_translation(glam::DVec3::Y);
     shell.apply(EditRequest::PreviewFace {
         node: id,
-        face: top,
+        faces: vec![top],
         delta: up,
     });
     let live = shell.scene_objects()[0].clone();
     assert_eq!(live.mesh.face_count(), 18);
-    assert_eq!(live.face, Some(top));
+    assert_eq!(*live.faces, [top]);
     assert_eq!(live.mesh.bounds().unwrap().1.y, 2.0);
 
     shell.apply(EditRequest::CommitFace {
         node: id,
-        face: top,
+        faces: vec![top],
         delta: up,
     });
     let node = shell.scene().node(id).unwrap();
