@@ -151,7 +151,7 @@ Phases marquées *(ajoutée)* : détail non précisé dans le prompt initial, à
 - [x] **P8.5** Masques depuis passes ID + modes de fusion + dégradés. DoD : masque par objet.
   - [x] **P8.5** *(masques et fusion)* Nœud « Masque d'ID » (objet choisi par nom, bords doux, inverser), 3ᵉ entrée « masque » du Mélange, 6 modes de fusion de plus. *(ADR-0116 ; `shaders/mask.wgsl`, `space3d-compositor/src/{mask_pipeline.rs,run/mask.rs}`, `composite_canvas/mask.rs` ; la source « ID » porte désormais l'identifiant exact)*
   - [x] **P8.5b** Nœud « Dégradé » (linéaire / radial, en couleur ou en masque). *(ADR-0117 ; `shaders/gradient.wgsl`, `space3d-compositor/src/{gradient.rs,run/gradient.rs}`, `composite_canvas/gradient.rs` ; tests contre des formules sur le processeur)*
-- [ ] **P8.6** Filtre picturalisant (stylize). DoD : rendu « peinture ».
+- [x] **P8.6** Filtre picturalisant (stylize). DoD : rendu « peinture ». *(ADR-0118 ; nœud « Peinture » = Kuwahara généralisé à 8 secteurs, `shaders/paint.wgsl`, `space3d-compositor/src/run/paint.rs`, `composite_canvas/paint.rs` ; tests contre une référence sur processeur)*
 - [ ] **P8.7** Looks presets (Retro Berkey, Cinematic hard-surface, Sunset megacity). DoD : applicables en un clic.
 - [ ] **P8.8** Export EXR 16/32 + PNG/JPEG. DoD : EXR relu sans perte ; 8K.
 

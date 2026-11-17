@@ -340,3 +340,24 @@ fn a_gradient_takes_no_image_and_survives_its_file() {
     // Nothing can be plugged into it.
     assert!(g.connect(gradient, 0, output).is_err());
 }
+
+#[test]
+fn a_painting_takes_one_image_and_survives_its_file() {
+    let mut g = Graph::empty();
+    let kind = NodeKind::Paint {
+        radius: 7.5,
+        flatness: 3.0,
+        strength: 0.4,
+    };
+    assert_eq!(kind.input_count(), 1);
+    assert_eq!(NodeKind::paint().input_count(), 1);
+    let source = g.add(NodeKind::Source {
+        name: "image".into(),
+    });
+    let paint = g.add(kind);
+    let output = g.add(NodeKind::Output);
+    g.connect(paint, 0, source).unwrap();
+    g.connect(output, 0, paint).unwrap();
+    let back = Graph::from_json(&g.to_json()).unwrap();
+    assert_eq!(back, g);
+}

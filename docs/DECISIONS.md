@@ -2292,3 +2292,18 @@ L'AO du viewport (ADR-0044) est une estimation en espace écran (profondeur seul
 ### Conséquences
 - Le dégradé n'a pas de réglage de douceur (rampe linéaire en `t` ; une courbe se fait avec un nœud Courbes en aval) ni de points de couleur multiples (deux couleurs) ni de répétition / miroir.
 - Un graphe « dégradé → sortie » prend la taille de l'image de rendu : sans rendu, rien à afficher (comme le reste du graphe).
+
+
+## ADR-0118 — Nœud « Peinture » : filtre de Kuwahara généralisé (P8.6)
+### Décision
+- **Nœud `Paint { radius, flatness, strength }`, 1 entrée.** Le filtre de Kuwahara généralisé (Kyprianidis et al.) donne l'aspect « huile / gouache » : des aplats de couleur aux bords nets, là où un flou mélange les deux côtés d'un bord. Un seul passage de calcul (`shaders/paint.wgsl`), sans texture intermédiaire.
+- **Principe** : le disque de rayon `radius` (pixels, borné à `MAX_PAINT_RADIUS` = 12) autour du pixel est coupé en **8 secteurs** qui se recouvrent : un voisin pèse sur les deux secteurs entre lesquels tombe sa direction (interpolation linéaire de l'angle, la somme des poids vaut 1), le pixel lui-même sur les 8 à parts égales ; chaque voisin est pondéré par une gaussienne de la distance (σ = rayon / 2, disque coupé à `radius`). Chaque secteur a une **couleur moyenne** et une **variance**. Résultat = moyenne des secteurs pondérés par `variance^(−flatness / 2)` : le secteur le plus calme domine, donc un pixel près d'un bord prend la couleur de **son** côté. `flatness` 0 = flou gaussien simple ; borné à `MAX_PAINT_FLATNESS` = 16. `strength` mélange avec l'original (0 = inchangé). Alpha de l'image gardé.
+- **HDR** : les moyennes sont faites sur la **lumière linéaire** (l'énergie d'un aplat lumineux est conservée) ; la **variance** est celle de la luminance **compressée** `l / (1 + l)`, pour qu'un point à 1 000 ne décide pas seul de quel secteur est « calme ». Un plancher de variance (10⁻⁴) rend toutes les zones plates équivalentes et évite 0 / 0 ; les poids sont calculés **relativement au secteur le plus calme** (`exp(−f/2 · ln(v / v_min))`, toujours ≤ 1) : aucun dépassement de capacité même à 16.
+- **Bords de l'image** : lecture bornée (le bord se répète). **Rayon, flatness, force** bornés côté Rust (valeurs absurdes → bornes ; négatif → 0).
+- **Éditeur** (`composite_canvas/paint.rs`) : trois curseurs « Rayon », « Aplats », « Force », info-bulles longues. `kind.rs` était à la limite des 400 lignes : les **modes de fusion et les fonctions d'identifiant** en sont sortis (`mask.rs`, ré-exportés par `lib.rs` : l'API publique ne change pas).
+- Formats de graphe (1) et de projet (21) inchangés (variante ajoutée).
+
+### Conséquences
+- **Les petits détails très lumineux disparaissent** (étoiles de 1–2 pixels : leur pixel pèse 1/8 par secteur) : c'est ce que fait une peinture, mais cela veut dire que la **lueur** va après la peinture, pas avant (dit dans l'info-bulle du rayon).
+- Coût : (2·rayon + 1)² lectures par pixel (~625 à 12 px), correct en 1080p ; **à mesurer en 4K/8K** (P8.8). Rayon en **pixels** (pas indépendant de la résolution, comme le flou de profondeur).
+- Les secteurs sont isotropes : pas de **coups de pinceau orientés** (version anisotrope avec tenseur de structure) ni de texture de toile / papier : à ajouter si le rendu « peinture » doit aller plus loin (P8.7 pourra les combiner avec la netteté et le grain).

@@ -54,6 +54,7 @@ pub struct Compositor {
     pub(crate) lut_layout: wgpu::BindGroupLayout,
     pub(crate) lut: ComputePipeline,
     pub(crate) gradient: ComputePipeline,
+    pub(crate) paint: ComputePipeline,
 }
 
 /// The colour grading passes (see `shaders/grade.wgsl`).
@@ -209,6 +210,7 @@ impl Compositor {
             lut_layout,
             lut,
             gradient: crate::run::gradient_pipeline(device, &pipeline_layout),
+            paint: crate::run::paint_pipeline(device, &pipeline_layout),
             exposure: make(&module, "exposure"),
             saturation: make(&module, "saturation"),
             mask,
@@ -268,6 +270,7 @@ impl Compositor {
                     run.mask(&node.kind, [a, b, c])
                 }
                 NodeKind::Gradient { .. } => run.gradient(&node.kind),
+                NodeKind::Paint { .. } => run.paint(&node.kind, a),
                 NodeKind::Glare { .. } => run.glare(&node.kind, a),
                 NodeKind::Curves { .. } => run.curves(&node.kind, a),
                 NodeKind::SplitTone { .. } => run.split_tone(&node.kind, a),

@@ -821,4 +821,8 @@ composite-gradient-length = Length
 composite-gradient-start = Start
 composite-gradient-end = End
 composite-gradient-mask = Mask
+composite-node-paint = Paint
+composite-paint-flatness = Flatness
+composite-paint-hint = Size of a brush stroke, in pixels (0 = image unchanged). A large value wipes out small details, stars included: put the glare after the painting.
+composite-paint-flatness-hint = 0 = a plain blur; higher, each area takes the colour of its own side of an edge (crisp flat patches) instead of blending with the other.
 composite-gradient-mask-hint = Black at the start, white at the end, no colours: plug it into a Mix's third input. Length and centre are shares of the image's width / size; the angle runs left to right at 0° and bottom to top at 90°.

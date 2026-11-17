@@ -14,8 +14,10 @@ mod gradient;
 mod lens;
 mod lut;
 mod mask;
+mod paint;
 
 pub(crate) use gradient::pipeline as gradient_pipeline;
+pub(crate) use paint::pipeline as paint_pipeline;
 
 /// The state of one evaluation.
 pub(crate) struct Run<'a> {

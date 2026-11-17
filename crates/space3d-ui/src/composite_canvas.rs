@@ -313,6 +313,7 @@ mod lens;
 mod lut;
 mod mask;
 mod nodes;
+mod paint;
 mod split_tone;
 #[cfg(test)]
 mod tests;

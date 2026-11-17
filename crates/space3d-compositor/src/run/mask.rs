@@ -5,7 +5,8 @@ use wgpu::Texture;
 use super::Run;
 use crate::gpu::params;
 use crate::graph::NodeId;
-use crate::kind::{BlendMode, MAX_MASK_SOFTNESS, NodeKind};
+use crate::kind::NodeKind;
+use crate::mask::{BlendMode, MAX_MASK_SOFTNESS};
 
 impl Run<'_> {
     /// The result of the mix or identifier mask `kind` on `inputs` (a mix reads the base, the

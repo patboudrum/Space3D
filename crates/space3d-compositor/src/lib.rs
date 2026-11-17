@@ -11,7 +11,9 @@ mod graph;
 mod half;
 mod kind;
 mod lut;
+mod mask;
 mod mask_pipeline;
+mod paint;
 mod readback;
 mod run;
 
@@ -21,8 +23,10 @@ pub use gpu::{Compositor, SourceImage};
 pub use gradient::{GradientShape, MAX_GRADIENT_LENGTH, MIN_GRADIENT_LENGTH};
 pub use graph::{GRAPH_FORMAT_VERSION, Graph, Node, NodeId};
 pub use kind::{
-    BlendMode, GlareMode, IMAGE_SOURCE, MAX_DOF_RADIUS, MAX_GLARE_DIRECTIONS, MAX_MASK_SOFTNESS,
-    MAX_SHARPEN_RADIUS, NodeKind, SOURCE_NAMES, decode_id, encode_id, is_pass_source,
+    GlareMode, IMAGE_SOURCE, MAX_DOF_RADIUS, MAX_GLARE_DIRECTIONS, MAX_SHARPEN_RADIUS, NodeKind,
+    SOURCE_NAMES, is_pass_source,
 };
 pub use lut::{Lut3d, LutError, MAX_LUT_FILE_BYTES, MAX_LUT_SIZE, MIN_LUT_SIZE};
+pub use mask::{BlendMode, MAX_MASK_SOFTNESS, decode_id, encode_id};
+pub use paint::{MAX_PAINT_FLATNESS, MAX_PAINT_RADIUS};
 pub use readback::Evaluated;

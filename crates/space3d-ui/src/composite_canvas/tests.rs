@@ -299,3 +299,4 @@ mod curve_editor;
 mod gradient_editor;
 mod lut_editor;
 mod mask_editor;
+mod paint_editor;

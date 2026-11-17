@@ -57,6 +57,9 @@ pub enum CompositeText {
     GradientEnd,
     GradientMask,
     GradientMaskHint,
+    PaintFlatness,
+    PaintHint,
+    PaintFlatnessHint,
     MixHint,
     MixHintLong,
     Add,
@@ -118,6 +121,9 @@ pub fn composite(text: CompositeText) -> String {
         CompositeText::GradientEnd => "composite-gradient-end",
         CompositeText::GradientMask => "composite-gradient-mask",
         CompositeText::GradientMaskHint => "composite-gradient-mask-hint",
+        CompositeText::PaintFlatness => "composite-paint-flatness",
+        CompositeText::PaintHint => "composite-paint-hint",
+        CompositeText::PaintFlatnessHint => "composite-paint-flatness-hint",
         CompositeText::MixHint => "composite-mix-hint",
         CompositeText::MixHintLong => "composite-mix-hint-long",
         CompositeText::Add => "composite-add",
@@ -145,6 +151,7 @@ pub fn composite_node(kind: &NodeKind) -> String {
         NodeKind::DepthFog { .. } => "composite-node-depth-fog",
         NodeKind::IdMask { .. } => "composite-node-mask",
         NodeKind::Gradient { .. } => "composite-node-gradient",
+        NodeKind::Paint { .. } => "composite-node-paint",
         NodeKind::Output => "composite-node-output",
     })
 }

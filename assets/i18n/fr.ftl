@@ -821,4 +821,8 @@ composite-gradient-length = Longueur
 composite-gradient-start = Début
 composite-gradient-end = Fin
 composite-gradient-mask = Masque
+composite-node-paint = Peinture
+composite-paint-flatness = Aplats
+composite-paint-hint = Taille d'une touche de pinceau, en pixels (0 = image inchangée). Une grande valeur fait disparaître les petits détails, étoiles comprises : placer la lueur après la peinture.
+composite-paint-flatness-hint = 0 = simple flou ; plus haut, chaque zone prend la couleur de son côté du bord (aplats nets) au lieu de se mélanger avec l'autre.
 composite-gradient-mask-hint = Noir au début, blanc à la fin, sans couleurs : à brancher sur la 3ᵉ entrée d'un Mélange. Longueur et centre sont des parts de la largeur / de la taille de l'image ; l'angle va de gauche à droite à 0° et de bas en haut à 90°.
