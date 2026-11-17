@@ -25,7 +25,7 @@ hint-log = Le journal est écrit dans : { $path }
 hint-log-none = Aucun fichier de journal (dossier inaccessible) : les messages vont sur la sortie d'erreur.
 
 reset-layout = Réinitialiser la disposition
-viewport-hint = Orbite : clic milieu / Alt+clic · Déplacement : Maj+clic milieu · Zoom : molette · Sélection : clic (Maj+clic en mode Face / Arête / Sommet : ajouter / retirer) · Outils : W / E / R · Objet/Face/Arête/Sommet : 1 / 2 / 3 / 4 · Origine : Début
+viewport-hint = Orbite : clic milieu / Alt+clic · Déplacement : Maj+clic milieu · Zoom : molette · Sélection : clic (Maj+clic en mode Face / Arête / Sommet : ajouter / retirer) · Outils : W / E / R · Biseau / Insertion / Extrusion : B / I / Maj+E · Objet/Face/Arête/Sommet : 1 / 2 / 3 / 4 · Origine : Début
 
 dock-close-tab = Fermer l'onglet
 dock-eject-tab = Détacher l'onglet dans une nouvelle fenêtre
@@ -67,6 +67,7 @@ op-segments-hint = Nombre de segments du biseau (1 = chanfrein plat)
 op-profile-prefix = Profil{ " " }
 op-profile-hint = Forme du biseau : 0 = chanfrein droit, 1 = arrondi
 op-bevel-edges-hint = Chanfreine les arêtes sélectionnées ; largeur mesurée dans les faces voisines (une arête de bord elle-même est refusée)
+op-modal = { $op } : { $amount } · bouger la souris, clic / Entrée : appliquer, Échap : annuler
 op-bevel-vertices-hint = Remplace chaque sommet sélectionné par une petite face ; distance mesurée le long des arêtes
 delete = Supprimer
 rename = Renommer

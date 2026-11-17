@@ -17,6 +17,7 @@ mod face_tools;
 mod gizmo;
 mod gizmo_drive;
 mod light_markers;
+mod modal;
 mod view;
 mod volume_outlines;
 
@@ -74,6 +75,8 @@ pub(crate) struct ViewportContext<'a> {
 #[derive(Debug, Default)]
 pub(crate) struct ViewportPanel {
     amounts: face_tools::ToolAmounts,
+    /// The operator started from the keyboard that is waiting for its value.
+    modal: Option<modal::Modal>,
     /// Buttons drawn over the viewport last frame: a press there never starts a gizmo drag.
     overlay_rects: Vec<Rect>,
     /// Where the face-tool buttons were drawn last frame (tests click them).
@@ -120,8 +123,14 @@ impl ViewportPanel {
         let ppp = ui.ctx().pixels_per_point();
         self.paint_background(ui, rect);
 
-        self.handle_keys(ui, &response, ctx, out);
-        let target = self.gizmo_target(ctx);
+        // While an operator waits for its value the pointer sets it: no gizmo, no picking.
+        let busy = self.modal.is_some();
+        if busy {
+            self.run_modal(ui, &response, rect, ctx, out);
+        } else {
+            self.handle_keys(ui, &response, rect, ctx, out);
+        }
+        let target = if busy { None } else { self.gizmo_target(ctx) };
         let alt = ui.input(|i| i.modifiers.alt);
         let pointer = ui.input(|i| i.pointer.latest_pos());
         let hovered_axis = match (&self.drag, &target, ctx.view, pointer) {
@@ -159,7 +168,9 @@ impl ViewportPanel {
         if hovered_axis.is_some() || self.drag.is_some() {
             ui.set_cursor_icon(egui::CursorIcon::Grab);
         }
-        self.pick_on_click(&response, rect, ctx, hovered_axis, alt, out);
+        if !busy {
+            self.pick_on_click(&response, rect, ctx, hovered_axis, alt, out);
+        }
         self.toolbar(ui, rect, ctx, out);
         self.face_tools(ui, rect, ctx, out);
         self.overlay_texts(ui, rect, ctx);
@@ -187,10 +198,15 @@ impl ViewportPanel {
         &mut self,
         ui: &Ui,
         response: &egui::Response,
+        rect: Rect,
         ctx: &ViewportContext,
         out: &mut Vec<EditRequest>,
     ) {
         if !response.hovered() || ui.ctx().egui_wants_keyboard_input() {
+            return;
+        }
+        self.start_modal_on_key(ui, rect, ctx);
+        if self.modal.is_some() {
             return;
         }
         let pressed = |key| ui.input_mut(|i| i.consume_key(Modifiers::NONE, key));

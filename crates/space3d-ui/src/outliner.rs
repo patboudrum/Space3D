@@ -211,6 +211,9 @@ pub(crate) enum EditRequest {
         /// Segments and profile of the bevel (ignored by the other operators).
         shape: space3d_core::BevelShape,
     },
+    /// Show what the mesh operator, bevel of edges or bevel of vertices wrapped here would give,
+    /// without recording anything, while its value is dragged (any other request is ignored).
+    PreviewOp(Box<EditRequest>),
     /// Scatter kitbash parts on faces (or on the whole object) of a mesh node (one undo-able step).
     Scatter {
         /// The edited node.

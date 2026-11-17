@@ -84,6 +84,10 @@ impl Shell {
                 }
                 return;
             }
+            EditRequest::PreviewOp(op) => {
+                self.preview_op(*op);
+                return;
+            }
             EditRequest::CancelPreview => {
                 self.clear_previews();
                 return;
@@ -232,6 +236,7 @@ impl Shell {
                 shape,
             } => match edit_faces_shaped(scene, node, &faces, op, amount, mode, shape) {
                 Ok(edit) => {
+                    self.face_preview = None;
                     let result = self.history.execute(scene, SetMesh::new(node, edit.mesh));
                     if result.is_ok() {
                         self.faces = edit.faces;

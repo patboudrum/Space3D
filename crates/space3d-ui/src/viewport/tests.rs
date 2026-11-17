@@ -501,3 +501,4 @@ fn face_mode_without_a_face_still_moves_the_object() {
 
 mod elements;
 mod multi;
+mod operators;

@@ -54,6 +54,17 @@ fn select_edges(h: &mut Harness, edges: &[(DVec3, DVec3)]) {
     }
 }
 
+/// Edge mode with the bottom edge of the front face selected.
+pub(super) fn select_front_bottom_edge() -> Harness {
+    let mut h = in_mode(Key::Num3);
+    select_edges(
+        &mut h,
+        &[(DVec3::new(-1.0, -1.0, 1.0), DVec3::new(1.0, -1.0, 1.0))],
+    );
+    h.frame(vec![], Modifiers::NONE);
+    h
+}
+
 #[test]
 fn edge_mode_picks_the_edge_of_the_hit_face_nearest_to_the_click() {
     let mut h = in_mode(Key::Num3);

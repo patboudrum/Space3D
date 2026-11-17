@@ -2394,3 +2394,14 @@ L'AO du viewport (ADR-0044) est une estimation en espace écran (profondeur seul
 ### Conséquences
 - Une sélection de faces aux matériaux différents affiche celui de la face active dans la liste (pas d'état « mixte »).
 - Formats de projet inchangés.
+
+## ADR-0126 — Valeurs des opérateurs au glisser avec aperçu, raccourcis B / I / Maj+E (extra E2.3e, issu de P2.3)
+### Décision
+- **Aperçu** : `EditRequest::PreviewOp(Box<EditRequest>)` enveloppe une requête `MeshOp`, `BevelEdges` ou `BevelVertices` ; le shell (`shell/op_preview.rs`) calcule le résultat sur une copie et le met dans `face_preview` (le maillage montré à la place de celui du nœud, comme pour le glisser d'un gizmo). Rien n'est enregistré ; un calcul qui échoue (largeur trop grande en plein glisser) efface l'aperçu sans message d'erreur (log `debug`). Toute autre requête enveloppée est ignorée. Appliquer (`MeshOp`, `BevelEdges`, `BevelVertices`) vide l'aperçu.
+- **Champs** : tant qu'un champ (montant, segments, profil) est glissé, l'aperçu de l'opérateur suit ; au relâchement l'aperçu disparaît (la valeur reste, le bouton applique). Le champ de segments / profil prévisualise le biseau.
+- **Raccourcis modaux** (`viewport/modal.rs`) : **B** biseau, **I** insertion, **Maj+E** extrusion (E seul reste l'outil Rotation). Le pointeur règle la valeur à l'horizontale (100 points = 1 unité, arrondie au centième, point de départ = dernière valeur utilisée), aperçu à chaque changement, **clic ou Entrée** applique (et mémorise la valeur), **Échap** annule. Pendant le mode : ni gizmo, ni sélection au clic, ni autres raccourcis. Disponible seulement avec une sélection adaptée (faces : les trois ; arêtes / sommets : biseau).
+- La construction de la requête est partagée (`face_tools::op_request`) entre boutons, aperçu de champ et mode modal.
+### Conséquences
+- La surbrillance des faces et la table de matériaux par face de l'aperçu utilisent les indices de l'ancien maillage : approximatifs pendant l'aperçu seulement.
+- Pas encore de touches pour le nombre de segments pendant le mode modal (molette, chiffres) ni de pas magnétique (Ctrl) ; raccourcis non configurables (P9.4).
+- Formats de projet inchangés.

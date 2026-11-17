@@ -1,6 +1,6 @@
 //! The extrude / inset / bevel buttons shown over the viewport while a face is selected.
 
-use egui::{Align, DragValue, Layout, Rect, Ui, UiBuilder, Vec2};
+use egui::{Align, DragValue, Layout, Rect, Response, Ui, UiBuilder, Vec2};
 use space3d_core::{BevelShape, MAX_BEVEL_SEGMENTS, MeshOp, RegionMode};
 
 use super::{SelectMode, ViewportContext, ViewportPanel};
@@ -31,6 +31,81 @@ impl Default for ToolAmounts {
     }
 }
 
+impl ToolAmounts {
+    /// The amount kept for `op`.
+    pub(super) fn get(&self, op: MeshOp) -> f64 {
+        match op {
+            MeshOp::Extrude => self.extrude,
+            MeshOp::Inset => self.inset,
+            MeshOp::Bevel => self.bevel,
+        }
+    }
+
+    /// Keeps `amount` as the one of `op`.
+    pub(super) fn set(&mut self, op: MeshOp, amount: f64) {
+        match op {
+            MeshOp::Extrude => self.extrude = amount,
+            MeshOp::Inset => self.inset = amount,
+            MeshOp::Bevel => self.bevel = amount,
+        }
+    }
+}
+
+/// The request that runs `op` by `amount` on what is selected in `select` mode: the faces (any
+/// operator) or the edges / vertices (bevel only). `None` when nothing fitting is selected.
+pub(super) fn op_request(
+    select: SelectMode,
+    ctx: &ViewportContext,
+    op: MeshOp,
+    amount: f64,
+    a: &ToolAmounts,
+) -> Option<EditRequest> {
+    let node = ctx.selection?;
+    match select {
+        SelectMode::Face if !ctx.faces.is_empty() => Some(EditRequest::MeshOp {
+            node,
+            faces: ctx.faces.to_vec(),
+            op,
+            amount,
+            mode: a.mode,
+            shape: a.shape,
+        }),
+        SelectMode::Edge if op == MeshOp::Bevel => {
+            let edges = ctx.elements.of(ctx.selection)?.edges.clone();
+            (!edges.is_empty()).then_some(EditRequest::BevelEdges {
+                node,
+                edges,
+                amount,
+                shape: a.shape,
+            })
+        }
+        SelectMode::Vertex if op == MeshOp::Bevel => {
+            let vertices = ctx.elements.of(ctx.selection)?.vertices.clone();
+            (!vertices.is_empty()).then_some(EditRequest::BevelVertices {
+                node,
+                vertices,
+                amount,
+                shape: a.shape,
+            })
+        }
+        _ => None,
+    }
+}
+
+/// While one of `fields` is being dragged, previews `request`; when the drag ends, drops the
+/// preview (the button applies the value).
+fn track_drag(
+    out: &mut Vec<EditRequest>,
+    fields: &[&Response],
+    request: impl FnOnce() -> Option<EditRequest>,
+) {
+    if fields.iter().any(|f| f.dragged()) {
+        out.extend(request().map(|r| EditRequest::PreviewOp(Box::new(r))));
+    } else if fields.iter().any(|f| f.drag_stopped()) {
+        out.push(EditRequest::CancelPreview);
+    }
+}
+
 impl ViewportPanel {
     /// Extrude / inset / bevel buttons with their amounts, shown while a face is selected.
     pub(super) fn face_tools(
@@ -48,17 +123,14 @@ impl ViewportPanel {
         if matches!(self.mode, SelectMode::Edge | SelectMode::Vertex) {
             return self.edge_tools(ui, rect, ctx, out);
         }
-        let (Some(node), false) = (ctx.selection, ctx.faces.is_empty()) else {
-            return;
-        };
-        if self.mode != SelectMode::Face {
+        if ctx.selection.is_none() || ctx.faces.is_empty() || self.mode != SelectMode::Face {
             return;
         }
         let builder = UiBuilder::new()
             .max_rect(rect.shrink(8.0).translate(Vec2::new(0.0, 34.0)))
             .layout(Layout::right_to_left(Align::TOP));
-        let mode = self.amounts.mode;
-        let shape = self.amounts.shape;
+        let amounts = self.amounts;
+        let select = self.mode;
         let mut extra = Vec::new();
         ui.scope_builder(builder, |ui| {
             let mut tool =
@@ -74,15 +146,11 @@ impl ViewportPanel {
                     self.overlay_rects.push(response.rect);
                     #[cfg(test)]
                     self.tool_rects.push((op, response.rect));
+                    let request = op_request(select, ctx, op, *amount, &amounts);
                     if response.clicked() {
-                        out.push(EditRequest::MeshOp {
-                            node,
-                            faces: ctx.faces.to_vec(),
-                            op,
-                            amount: *amount,
-                            mode,
-                            shape,
-                        });
+                        out.extend(request);
+                    } else {
+                        track_drag(out, &[&field], || request);
                     }
                     ui.add_space(8.0);
                 };
@@ -133,7 +201,14 @@ impl ViewportPanel {
             .max_rect(rect.shrink(8.0).translate(Vec2::new(0.0, 62.0)))
             .layout(Layout::right_to_left(Align::TOP));
         ui.scope_builder(second, |ui| {
-            extra.extend(shape_fields(ui, &mut self.amounts.shape));
+            let [profile, segments] = shape_fields(ui, &mut self.amounts.shape);
+            extra.extend([profile.rect, segments.rect]);
+            // The shape only matters to the bevel: that is what its fields preview.
+            track_drag(out, &[&profile, &segments], || {
+                let mut a = amounts;
+                a.shape = self.amounts.shape;
+                op_request(select, ctx, MeshOp::Bevel, amounts.bevel, &a)
+            });
         });
         self.overlay_rects.extend(extra);
     }
@@ -148,7 +223,7 @@ impl ViewportPanel {
         ctx: &ViewportContext,
         out: &mut Vec<EditRequest>,
     ) {
-        let (Some(node), Some(sel)) = (ctx.selection, ctx.elements.of(ctx.selection)) else {
+        let Some(sel) = ctx.elements.of(ctx.selection) else {
             return;
         };
         let vertices = self.mode == SelectMode::Vertex;
@@ -158,6 +233,7 @@ impl ViewportPanel {
         let builder = UiBuilder::new()
             .max_rect(rect.shrink(8.0).translate(Vec2::new(0.0, 34.0)))
             .layout(Layout::right_to_left(Align::TOP));
+        let select = self.mode;
         ui.scope_builder(builder, |ui| {
             let field = ui.add(
                 DragValue::new(&mut self.amounts.bevel)
@@ -174,31 +250,21 @@ impl ViewportPanel {
             self.overlay_rects.push(button.rect);
             #[cfg(test)]
             self.tool_rects.push((MeshOp::Bevel, button.rect));
+            let [profile, segments] = shape_fields(ui, &mut self.amounts.shape);
+            self.overlay_rects.extend([profile.rect, segments.rect]);
+            let a = self.amounts;
+            let request = op_request(select, ctx, MeshOp::Bevel, a.bevel, &a);
             if button.clicked() {
-                out.push(if vertices {
-                    EditRequest::BevelVertices {
-                        node,
-                        vertices: sel.vertices.clone(),
-                        amount: self.amounts.bevel,
-                        shape: self.amounts.shape,
-                    }
-                } else {
-                    EditRequest::BevelEdges {
-                        node,
-                        edges: sel.edges.clone(),
-                        amount: self.amounts.bevel,
-                        shape: self.amounts.shape,
-                    }
-                });
+                out.extend(request);
+            } else {
+                track_drag(out, &[&field, &profile, &segments], || request);
             }
-            let rects = shape_fields(ui, &mut self.amounts.shape);
-            self.overlay_rects.extend(rects);
         });
     }
 }
 
-/// The segments and profile fields next to a bevel button; returns their rectangles.
-fn shape_fields(ui: &mut Ui, shape: &mut BevelShape) -> [Rect; 2] {
+/// The segments and profile fields next to a bevel button; returns their responses (profile, segments).
+fn shape_fields(ui: &mut Ui, shape: &mut BevelShape) -> [Response; 2] {
     // Right-to-left layout: the profile is added first so that segments read first.
     let profile = ui
         .add(
@@ -217,5 +283,5 @@ fn shape_fields(ui: &mut Ui, shape: &mut BevelShape) -> [Rect; 2] {
                 .prefix(strings::op_segments_prefix()),
         )
         .on_hover_text(strings::op_segments_hint());
-    [profile.rect, segments.rect]
+    [profile, segments]
 }

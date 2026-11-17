@@ -122,6 +122,14 @@ pub fn node_kind_name(kind: NodeKind) -> String {
     })
 }
 
+/// Overlay shown while an operator started from the keyboard waits for its value.
+pub fn op_modal(op: &str, amount: f64) -> String {
+    t_args(
+        "op-modal",
+        &[("op", op), ("amount", &format!("{amount:.2}"))],
+    )
+}
+
 /// Viewport overlay naming the selected face.
 pub fn face_info(name: &str, face: u32) -> String {
     t_args(

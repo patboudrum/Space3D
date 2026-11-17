@@ -55,6 +55,7 @@ impl Shell {
                 amount,
                 shape,
             } => {
+                self.face_preview = None;
                 let result = bevel_selected_edges(scene, node, &edges, amount, shape)
                     .and_then(|mesh| self.history.execute(scene, SetMesh::new(node, mesh)));
                 if result.is_ok() {
@@ -69,6 +70,7 @@ impl Shell {
                 amount,
                 shape,
             } => {
+                self.face_preview = None;
                 let result = bevel_selected_vertices(scene, node, &vertices, amount, shape)
                     .and_then(|mesh| self.history.execute(scene, SetMesh::new(node, mesh)));
                 if result.is_ok() {

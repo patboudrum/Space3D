@@ -418,6 +418,7 @@ mod files;
 mod image_export;
 mod light_edit;
 mod material_add;
+mod op_preview;
 mod render;
 mod scene_view;
 mod session;
@@ -436,6 +437,8 @@ mod greeble_tests;
 mod light_tests;
 #[cfg(test)]
 mod material_tests;
+#[cfg(test)]
+mod op_preview_tests;
 #[cfg(test)]
 mod planet_tests;
 #[cfg(test)]

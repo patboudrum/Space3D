@@ -25,7 +25,7 @@ hint-log = The log is written to: { $path }
 hint-log-none = No log file (folder not accessible): messages go to standard error.
 
 reset-layout = Reset layout
-viewport-hint = Orbit: middle click / Alt+click · Pan: Shift+middle click · Zoom: wheel · Select: click (Shift+click in Face / Edge / Vertex mode: add / remove) · Tools: W / E / R · Object/Face/Edge/Vertex: 1 / 2 / 3 / 4 · Origin: Home
+viewport-hint = Orbit: middle click / Alt+click · Pan: Shift+middle click · Zoom: wheel · Select: click (Shift+click in Face / Edge / Vertex mode: add / remove) · Tools: W / E / R · Bevel / Inset / Extrude: B / I / Shift+E · Object/Face/Edge/Vertex: 1 / 2 / 3 / 4 · Origin: Home
 
 dock-close-tab = Close tab
 dock-eject-tab = Move tab to a new window
@@ -67,6 +67,7 @@ op-segments-hint = Number of bevel segments (1 = flat chamfer)
 op-profile-prefix = Profile{ " " }
 op-profile-hint = Bevel shape: 0 = straight chamfer, 1 = round
 op-bevel-edges-hint = Chamfers the selected edges; width measured inside the neighbouring faces (a boundary edge itself is refused)
+op-modal = { $op }: { $amount } · move the mouse, click / Enter: apply, Esc: cancel
 op-bevel-vertices-hint = Replaces each selected vertex by a small face; distance measured along the edges
 delete = Delete
 rename = Rename
