@@ -9,6 +9,7 @@ mod boolean;
 mod command;
 mod commands;
 mod compositing_command;
+mod element_ops;
 mod emission_map;
 mod fog_command;
 mod generated;
@@ -40,6 +41,10 @@ pub use commands::{
     AddNode, RemoveNode, RenameNode, ReparentNode, SetMesh, SetModifiers, SetTransform,
 };
 pub use compositing_command::SetCompositing;
+pub use element_ops::{
+    EdgeKey, Element, ElementSelection, bevel_selected_edges, edge_key, elements_centroid,
+    find_halfedge, halfedge_key, transform_elements,
+};
 pub use emission_map::{
     ASPECT_RANGE, CELL_SIZE_RANGE, EmissionMap, EmissionPattern, FILL_RANGE, MAX_EMISSION_SEED,
 };
@@ -75,8 +80,8 @@ pub use space3d_gen::{Generator, ParamDef, ParamKind, ParamValue, Params, Recipe
 pub use space3d_gen::{GreebleStyle, MAX_PARTS, ScatterParams};
 pub use space3d_gen::{Preset, presets_for};
 pub use space3d_mesh::{
-    ArrayParams, Axis, BooleanOp, HalfEdgeMesh, MAX_ARRAY_COUNT, MeshError, MirrorParams, Modifier,
-    ModifierKind, RegionMode,
+    ArrayParams, Axis, BooleanOp, FaceId, HalfEdgeId, HalfEdgeMesh, MAX_ARRAY_COUNT, MeshError,
+    MirrorParams, Modifier, ModifierKind, RegionMode, VertexId,
 };
 pub use space3d_spacekit::{AO_QUALITIES, AoError, AoParams, MAX_AO_INTENSITY, MAX_AO_RADIUS};
 pub use space3d_spacekit::{

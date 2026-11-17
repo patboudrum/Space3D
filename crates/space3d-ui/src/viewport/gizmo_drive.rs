@@ -3,7 +3,7 @@
 
 use egui::{Key, PointerButton, Rect, Ui};
 use glam::DMat4;
-use space3d_core::{Transform, faces_centroid};
+use space3d_core::{ElementSelection, Transform, elements_centroid, faces_centroid};
 
 use super::{SelectMode, ViewportContext, ViewportPanel, gizmo};
 use crate::outliner::EditRequest;
@@ -14,7 +14,75 @@ fn face_delta(drag: &gizmo::Drag, now: Transform) -> DMat4 {
     now.matrix() * drag.start.matrix().inverse()
 }
 
+/// What the gizmo moves in the current selection mode.
+enum Moved<'a> {
+    /// The whole object.
+    Object,
+    /// The selected faces.
+    Faces(&'a [u32]),
+    /// The selected edges or vertices.
+    Elements(&'a ElementSelection),
+}
+
 impl ViewportPanel {
+    fn moved<'a>(&self, ctx: &'a ViewportContext) -> Moved<'a> {
+        match self.mode {
+            SelectMode::Face if !ctx.faces.is_empty() => Moved::Faces(ctx.faces),
+            SelectMode::Edge | SelectMode::Vertex => ctx
+                .elements
+                .of(ctx.selection)
+                .map_or(Moved::Object, Moved::Elements),
+            _ => Moved::Object,
+        }
+    }
+
+    /// The request that shows (`commit` false) or records (`commit` true) a drag that moved the
+    /// gizmo from `drag.start` to `to`. `None` if what the drag moves is no longer selected.
+    fn drag_request(
+        &self,
+        ctx: &ViewportContext,
+        drag: &gizmo::Drag,
+        to: Transform,
+        commit: bool,
+    ) -> Option<EditRequest> {
+        let node = drag.node;
+        let delta = face_delta(drag, to);
+        if !drag.faces {
+            return Some(if commit {
+                EditRequest::Commit {
+                    node,
+                    from: drag.start,
+                    to,
+                }
+            } else {
+                EditRequest::Preview(node, to)
+            });
+        }
+        Some(match (self.moved(ctx), commit) {
+            (Moved::Faces(f), false) => EditRequest::PreviewFace {
+                node,
+                faces: f.to_vec(),
+                delta,
+            },
+            (Moved::Faces(f), true) => EditRequest::CommitFace {
+                node,
+                faces: f.to_vec(),
+                delta,
+            },
+            (Moved::Elements(e), false) => EditRequest::PreviewElements {
+                node,
+                elements: e.clone(),
+                delta,
+            },
+            (Moved::Elements(e), true) => EditRequest::CommitElements {
+                node,
+                elements: e.clone(),
+                delta,
+            },
+            (Moved::Object, _) => return None,
+        })
+    }
+
     /// The selected node as the gizmo needs it (with the live preview applied).
     pub(super) fn gizmo_target(&self, ctx: &ViewportContext) -> Option<gizmo::Target> {
         let id = ctx.selection?;
@@ -28,13 +96,18 @@ impl ViewportPanel {
             None => DMat4::IDENTITY,
         };
         let object_world = parent_world * local.matrix();
-        if self.mode == SelectMode::Face && !ctx.faces.is_empty() {
-            // Face gizmo: pivot at the centre of the selected faces, frame = the node's own axes.
-            // While dragging, the gizmo follows the previewed faces.
+        let moved = self.moved(ctx);
+        if !matches!(moved, Moved::Object) {
+            // Face / edge / vertex gizmo: pivot at the centre of the selection, frame = the node's
+            // own axes. While dragging, the gizmo follows the previewed elements.
             let frame = match (&self.drag, self.last_preview) {
                 (Some(d), Some(t)) if d.faces => t,
                 (Some(d), None) if d.faces => d.start,
-                _ => Transform::from_translation(faces_centroid(ctx.scene, id, ctx.faces)?),
+                _ => Transform::from_translation(match moved {
+                    Moved::Faces(f) => faces_centroid(ctx.scene, id, f)?,
+                    Moved::Elements(e) => elements_centroid(ctx.scene, id, e)?,
+                    Moved::Object => unreachable!("checked above"),
+                }),
             };
             return Some(gizmo::Target {
                 id,
@@ -89,33 +162,16 @@ impl ViewportPanel {
             let uniform = ui.input(|i| i.modifiers.shift);
             if let Some(transform) = gizmo::update(&drag, view.ray(pos, rect), uniform) {
                 self.last_preview = Some(transform);
-                out.push(if drag.faces {
-                    EditRequest::PreviewFace {
-                        node: drag.node,
-                        faces: ctx.faces.to_vec(),
-                        delta: face_delta(&drag, transform),
-                    }
-                } else {
-                    EditRequest::Preview(drag.node, transform)
-                });
+                out.extend(self.drag_request(ctx, &drag, transform, false));
             }
         }
         if response.drag_stopped() {
             self.drag = None;
             match self.last_preview.take() {
-                Some(to) if to != drag.start => out.push(if drag.faces {
-                    EditRequest::CommitFace {
-                        node: drag.node,
-                        faces: ctx.faces.to_vec(),
-                        delta: face_delta(&drag, to),
-                    }
-                } else {
-                    EditRequest::Commit {
-                        node: drag.node,
-                        from: drag.start,
-                        to,
-                    }
-                }),
+                Some(to) if to != drag.start => match self.drag_request(ctx, &drag, to, true) {
+                    Some(request) => out.push(request),
+                    None => out.push(EditRequest::CancelPreview),
+                },
                 _ => out.push(EditRequest::CancelPreview),
             }
         }

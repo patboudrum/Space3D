@@ -47,17 +47,20 @@ impl Shell {
             EditRequest::Select(selection) => {
                 self.selection = selection;
                 self.faces.clear();
+                self.elements.clear();
                 return;
             }
             EditRequest::SelectFace(node, face) => {
                 self.selection = Some(node);
                 self.faces = vec![face];
+                self.elements.clear();
                 return;
             }
             EditRequest::ToggleFace(node, face) => {
                 if self.selection != Some(node) {
                     self.faces.clear();
                 }
+                self.elements.clear();
                 self.selection = Some(node);
                 match self.faces.iter().position(|&f| f == face) {
                     Some(at) => {
@@ -144,6 +147,14 @@ impl Shell {
                 }
                 result
             }
+            request @ (EditRequest::SelectElement(..)
+            | EditRequest::ToggleElement(..)
+            | EditRequest::PreviewElements { .. }
+            | EditRequest::CommitElements { .. }
+            | EditRequest::BevelEdges { .. }) => match self.apply_element(request) {
+                Some(result) => result,
+                None => return,
+            },
             request @ (EditRequest::AddLight { .. }
             | EditRequest::AddVolume { .. }
             | EditRequest::PreviewVolume(..)
@@ -207,6 +218,7 @@ impl Shell {
                     // The face indices of the result are unrelated to the old ones.
                     self.selection = Some(target);
                     self.faces.clear();
+                    self.elements.clear();
                 }
                 result
             }
@@ -221,6 +233,7 @@ impl Shell {
                     let result = self.history.execute(scene, SetMesh::new(node, edit.mesh));
                     if result.is_ok() {
                         self.faces = edit.faces;
+                        self.elements.clear();
                     }
                     result
                 }
@@ -280,6 +293,7 @@ impl Shell {
                 if result.is_ok() {
                     // The faces of the new mesh are unrelated to the selected one.
                     self.faces.clear();
+                    self.elements.clear();
                 }
                 result
             }
@@ -325,6 +339,16 @@ impl Shell {
         }
         if self.selection.is_none() {
             self.faces.clear();
+        }
+        // Edges and vertices only mean something on the mesh they were picked on.
+        match self
+            .selection
+            .and_then(|id| self.scene.node(id)?.base_mesh())
+        {
+            Some(mesh) if self.elements.node == self.selection => {
+                self.elements.retain_existing(mesh);
+            }
+            _ => self.elements.clear(),
         }
     }
 

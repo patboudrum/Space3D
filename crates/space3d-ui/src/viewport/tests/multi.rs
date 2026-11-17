@@ -27,6 +27,8 @@ fn context(h: &Harness) -> ViewportContext<'_> {
         scene: &h.scene,
         selection: h.selection,
         faces: &h.faces,
+        elements: &h.elements,
+        mesh_preview: &None,
         preview: None,
         view: Some(test_view()),
     }

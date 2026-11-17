@@ -137,6 +137,22 @@ pub fn faces_info(name: &str, count: usize) -> String {
     )
 }
 
+/// Viewport overlay naming the node whose edges are selected.
+pub fn edges_info(name: &str, count: usize) -> String {
+    t_args(
+        "viewport-edges-info",
+        &[("name", name), ("count", &count.to_string())],
+    )
+}
+
+/// Viewport overlay naming the node whose vertices are selected.
+pub fn vertices_info(name: &str, count: usize) -> String {
+    t_args(
+        "viewport-vertices-info",
+        &[("name", name), ("count", &count.to_string())],
+    )
+}
+
 /// Tooltip of the workspace switch shortcut.
 pub fn workspace_shortcut_hint(index: usize) -> String {
     format!("Ctrl+{}", index + 1)
@@ -182,6 +198,12 @@ texts! {
     mode_object => "mode-object";
     /// Viewport toolbar: face selection mode.
     mode_face => "mode-face";
+    /// Viewport toolbar: edge selection mode.
+    mode_edge => "mode-edge";
+    /// Viewport toolbar: vertex selection mode.
+    mode_vertex => "mode-vertex";
+    /// Tooltip of the bevel button while edges are selected.
+    op_bevel_edges_hint => "op-bevel-edges-hint";
     /// Viewport toolbar: move gizmo.
     tool_move => "tool-move";
     /// Viewport toolbar: rotate gizmo.

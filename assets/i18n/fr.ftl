@@ -25,7 +25,7 @@ hint-log = Le journal est écrit dans : { $path }
 hint-log-none = Aucun fichier de journal (dossier inaccessible) : les messages vont sur la sortie d'erreur.
 
 reset-layout = Réinitialiser la disposition
-viewport-hint = Orbite : clic milieu / Alt+clic · Déplacement : Maj+clic milieu · Zoom : molette · Sélection : clic (Maj+clic en mode Face : ajouter / retirer une face) · Outils : W / E / R · Objet/Face : 1 / 2 · Origine : Début
+viewport-hint = Orbite : clic milieu / Alt+clic · Déplacement : Maj+clic milieu · Zoom : molette · Sélection : clic (Maj+clic en mode Face / Arête / Sommet : ajouter / retirer) · Outils : W / E / R · Objet/Face/Arête/Sommet : 1 / 2 / 3 / 4 · Origine : Début
 
 dock-close-tab = Fermer l'onglet
 dock-eject-tab = Détacher l'onglet dans une nouvelle fenêtre
@@ -44,6 +44,8 @@ prim-sphere = Sphère
 prim-torus = Tore
 mode-object = Objet
 mode-face = Face
+mode-edge = Arête
+mode-vertex = Sommet
 tool-move = Déplacer
 tool-rotate = Tourner
 tool-scale = Échelle
@@ -58,6 +60,9 @@ op-mode-region = Région
 op-mode-individual = Individuel
 op-mode-hint = Faces qui se touchent : bougent ensemble en une région (arêtes intérieures conservées) ou chacune de son côté. Clic pour changer.
 viewport-faces-info = { $name } · { $count } faces
+viewport-edges-info = { $name } · { $count } arête(s)
+viewport-vertices-info = { $name } · { $count } sommet(s)
+op-bevel-edges-hint = Chanfreine les arêtes sélectionnées ; largeur mesurée dans les faces voisines (arêtes de bord refusées)
 delete = Supprimer
 rename = Renommer
 move-to-root = Placer à la racine

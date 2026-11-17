@@ -35,6 +35,8 @@ pub struct Shell {
     selection: Option<NodeId>,
     /// Faces of the selected mesh highlighted in face mode; the last one is the active face.
     faces: Vec<u32>,
+    /// Edges or vertices of the selected mesh highlighted in edge / vertex mode.
+    elements: space3d_core::ElementSelection,
     /// Gizmo drag in progress: shown live, committed to the history on release.
     preview: Preview,
     /// Face drag in progress: the node's mesh with the face moved, shown instead of its real mesh.
@@ -91,6 +93,7 @@ impl Shell {
             history: History::default(),
             selection,
             faces: Vec::new(),
+            elements: space3d_core::ElementSelection::default(),
             preview: None,
             face_preview: None,
             material_preview: None,
@@ -312,6 +315,8 @@ impl Shell {
                         scene: &self.scene,
                         selection: self.selection,
                         faces: &self.faces,
+                        elements: &self.elements,
+                        mesh_preview: &self.face_preview,
                         preview: self.preview,
                         view: self.view,
                         log_path: self.log_path.as_deref(),
@@ -333,6 +338,8 @@ struct PanelViewer<'a> {
     scene: &'a Scene,
     selection: Option<NodeId>,
     faces: &'a [u32],
+    elements: &'a space3d_core::ElementSelection,
+    mesh_preview: &'a crate::scene_objects::MeshPreview,
     preview: Preview,
     view: Option<ViewportView>,
     log_path: Option<&'a std::path::Path>,
@@ -360,6 +367,8 @@ impl TabViewer for PanelViewer<'_> {
                 scene: self.scene,
                 selection: self.selection,
                 faces: self.faces,
+                elements: self.elements,
+                mesh_preview: self.mesh_preview,
                 preview: self.preview,
                 view: self.view,
             };
@@ -405,6 +414,7 @@ mod composite;
 #[cfg(test)]
 mod composite_tests;
 mod edit;
+mod element_edit;
 mod exchange;
 mod file_menu;
 mod file_util;
@@ -418,6 +428,8 @@ mod session;
 
 #[cfg(test)]
 mod boolean_tests;
+#[cfg(test)]
+mod element_tests;
 #[cfg(test)]
 mod face_selection_tests;
 #[cfg(test)]

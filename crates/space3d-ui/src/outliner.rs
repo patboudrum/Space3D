@@ -103,6 +103,39 @@ pub(crate) enum EditRequest {
     /// Add a face to the selected faces, or remove it if it is already selected (Shift+click).
     /// On another node, it replaces the selection like [`EditRequest::SelectFace`].
     ToggleFace(NodeId, u32),
+    /// Select an edge or a vertex of a mesh node (and that node), replacing the selected elements.
+    SelectElement(NodeId, space3d_core::Element),
+    /// Add an edge or vertex to the selected elements, or remove it if it is already selected
+    /// (Shift+click). On another node, or of the other kind, it starts a new selection.
+    ToggleElement(NodeId, space3d_core::Element),
+    /// Show the selected edges / vertices of a mesh node moved by `delta` (node-local space)
+    /// while a gizmo is dragged.
+    PreviewElements {
+        /// The edited node.
+        node: NodeId,
+        /// The elements to move (the ends of edges move; neighbours follow).
+        elements: space3d_core::ElementSelection,
+        /// Transform applied to their vertices.
+        delta: DMat4,
+    },
+    /// The element drag ended: record one undo-able mesh change.
+    CommitElements {
+        /// The edited node.
+        node: NodeId,
+        /// The moved elements.
+        elements: space3d_core::ElementSelection,
+        /// Transform applied to their vertices.
+        delta: DMat4,
+    },
+    /// Chamfer the given edges of a mesh node by `amount` (one undo-able step).
+    BevelEdges {
+        /// The edited node.
+        node: NodeId,
+        /// The edges to chamfer.
+        edges: Vec<space3d_core::EdgeKey>,
+        /// Width, in local units.
+        amount: f64,
+    },
     /// Show `Transform` on a node while a gizmo is dragged (nothing is recorded).
     Preview(NodeId, Transform),
     /// The drag ended: record one undo-able transform change.

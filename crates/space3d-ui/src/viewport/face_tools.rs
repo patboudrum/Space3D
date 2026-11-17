@@ -42,6 +42,9 @@ impl ViewportPanel {
             self.tool_rects.clear();
             self.mode_rect = None;
         }
+        if self.mode == SelectMode::Edge {
+            return self.edge_tools(ui, rect, ctx, out);
+        }
         let (Some(node), false) = (ctx.selection, ctx.faces.is_empty()) else {
             return;
         };
@@ -117,6 +120,49 @@ impl ViewportPanel {
                         RegionMode::Individual => RegionMode::Region,
                     };
                 }
+            }
+        });
+    }
+}
+
+impl ViewportPanel {
+    /// The bevel button with its width, shown while edges are selected.
+    fn edge_tools(
+        &mut self,
+        ui: &mut Ui,
+        rect: Rect,
+        ctx: &ViewportContext,
+        out: &mut Vec<EditRequest>,
+    ) {
+        let (Some(node), Some(sel)) = (ctx.selection, ctx.elements.of(ctx.selection)) else {
+            return;
+        };
+        if sel.edges.is_empty() {
+            return;
+        }
+        let builder = UiBuilder::new()
+            .max_rect(rect.shrink(8.0).translate(Vec2::new(0.0, 34.0)))
+            .layout(Layout::right_to_left(Align::TOP));
+        ui.scope_builder(builder, |ui| {
+            let field = ui.add(
+                DragValue::new(&mut self.amounts.bevel)
+                    .speed(0.01)
+                    .fixed_decimals(2)
+                    .range(-1000.0..=1000.0),
+            );
+            let button = ui
+                .button(strings::op_bevel())
+                .on_hover_text(strings::op_bevel_edges_hint());
+            self.overlay_rects.push(field.rect);
+            self.overlay_rects.push(button.rect);
+            #[cfg(test)]
+            self.tool_rects.push((MeshOp::Bevel, button.rect));
+            if button.clicked() {
+                out.push(EditRequest::BevelEdges {
+                    node,
+                    edges: sel.edges.clone(),
+                    amount: self.amounts.bevel,
+                });
             }
         });
     }

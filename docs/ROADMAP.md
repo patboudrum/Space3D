@@ -164,7 +164,7 @@ Phases marquées *(ajoutée)* : détail non précisé dans le prompt initial, à
 - [ ] **P9.6** Bases d'accessibilité (contraste, taille de police, AccessKit).
 - [ ] *(extra, issu de P2.3)* Modélisation. Découpé en sous-phases :
   - [x] **E2.3a** Multi-sélection de faces : Maj+clic, surbrillance de plusieurs faces, extruder / insérer / biseauter sur la sélection (mode Région / Individuel, biseau du contour), gizmo sur la sélection. *(ADR-0121 ; `space3d-core::mesh_ops`, `space3d_mesh::region_border`, champ de bits de surbrillance dans `mesh_lit.wgsl`)*
-  - [ ] **E2.3b** Sélection d'arêtes et de sommets (modes Arête / Sommet), bevel des arêtes choisies, gizmo sur une sélection d'arêtes / sommets.
+  - [x] **E2.3b** Sélection d'arêtes et de sommets (modes Arête / Sommet), bevel des arêtes choisies, gizmo sur une sélection d'arêtes / sommets. *(ADR-0122 ; `space3d-core::element_ops`, `viewport/elements.rs` : surimpression egui)*
   - [ ] **E2.3c** Bevel à plusieurs segments / profil arrondi, bevel sur sommets de bord et de valence > 3.
   - [ ] **E2.3d** Valeurs des opérateurs modifiables au glisser avec aperçu, raccourcis clavier des opérateurs ; matériaux et greebles sur toute la sélection de faces (aujourd'hui : face active).
 - [ ] *(extra, issu de P2.4)* Modificateurs : aperçu en direct pendant le glissement d'un paramètre, « Appliquer » (cuire la pile dans le maillage de base), réseau radial / avec rotation et copies fusionnées, miroir autour d'un autre objet ou d'un centre, découpe (clip) du miroir, symétrie appliquée aussi à la modélisation (éditer une face = éditer son reflet), glisser-déposer pour réordonner.

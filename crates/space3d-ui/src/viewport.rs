@@ -12,6 +12,7 @@ use crate::outliner::EditRequest;
 use crate::scene_objects::Preview;
 use crate::{strings, theme};
 
+mod elements;
 mod face_tools;
 mod gizmo;
 mod gizmo_drive;
@@ -48,6 +49,10 @@ pub(crate) enum SelectMode {
     Object,
     /// Faces of the clicked object.
     Face,
+    /// Edges of the clicked object.
+    Edge,
+    /// Vertices of the clicked object.
+    Vertex,
 }
 
 /// Read-only editor state the viewport needs to draw and to pick.
@@ -56,6 +61,10 @@ pub(crate) struct ViewportContext<'a> {
     pub selection: Option<NodeId>,
     /// Selected faces of the selected mesh; the last one is the active face.
     pub faces: &'a [u32],
+    /// Selected edges or vertices (they count for the selected node only).
+    pub elements: &'a space3d_core::ElementSelection,
+    /// The mesh shown instead of the selected node's own while a gizmo drags faces or elements.
+    pub mesh_preview: &'a crate::scene_objects::MeshPreview,
     pub preview: Preview,
     /// Camera of the last rendered frame (`None` before the first render).
     pub view: Option<ViewportView>,
@@ -127,6 +136,7 @@ impl ViewportPanel {
             gizmo::draw(ui.painter(), &v, rect, self.tool, t, lit);
         }
         if let Some(v) = ctx.view {
+            elements::draw(ui.painter(), &v, rect, ctx, self.mode);
             light_markers::draw(
                 ui.painter(),
                 &v,
@@ -193,7 +203,11 @@ impl ViewportPanel {
         } else if pressed(Key::Num1) {
             self.set_mode(SelectMode::Object, ctx, out);
         } else if pressed(Key::Num2) {
-            self.mode = SelectMode::Face;
+            self.set_mode(SelectMode::Face, ctx, out);
+        } else if pressed(Key::Num3) {
+            self.set_mode(SelectMode::Edge, ctx, out);
+        } else if pressed(Key::Num4) {
+            self.set_mode(SelectMode::Vertex, ctx, out);
         } else if pressed(Key::Delete)
             && let Some(id) = ctx.selection
         {
@@ -202,8 +216,14 @@ impl ViewportPanel {
     }
 
     fn set_mode(&mut self, mode: SelectMode, ctx: &ViewportContext, out: &mut Vec<EditRequest>) {
-        if mode == SelectMode::Object && self.mode == SelectMode::Face && !ctx.faces.is_empty() {
-            out.push(EditRequest::Select(ctx.selection)); // leaving face mode drops the faces
+        let holds_selection = match self.mode {
+            SelectMode::Object => false,
+            SelectMode::Face => !ctx.faces.is_empty(),
+            SelectMode::Edge | SelectMode::Vertex => ctx.elements.of(ctx.selection).is_some(),
+        };
+        if mode != self.mode && holds_selection {
+            // Changing the kind of element drops the old selection.
+            out.push(EditRequest::Select(ctx.selection));
         }
         self.mode = mode;
     }
@@ -243,6 +263,17 @@ impl ViewportPanel {
                 } else {
                     EditRequest::SelectFace(hit.node, face)
                 });
+            }
+            Some(hit) if matches!(self.mode, SelectMode::Edge | SelectMode::Vertex) => {
+                let shift = response.ctx.input(|i| i.modifiers.shift);
+                match elements::pick_element(ctx, &view, rect, pos, (hit.node, hit.face), self.mode)
+                {
+                    Some(e) if shift => out.push(EditRequest::ToggleElement(hit.node, e)),
+                    Some(e) => out.push(EditRequest::SelectElement(hit.node, e)),
+                    // Nothing close enough: a plain click clears the selection, Shift+click keeps it.
+                    None if !shift => out.push(EditRequest::Select(Some(hit.node))),
+                    None => {}
+                }
             }
             Some(hit) => out.push(EditRequest::Select(Some(hit.node))),
             None => out.push(EditRequest::Select(None)),
@@ -287,6 +318,8 @@ impl ViewportPanel {
                     self.set_mode(mode, ctx, out);
                 }
             };
+            mode_button(ui, SelectMode::Vertex, strings::mode_vertex(), "4");
+            mode_button(ui, SelectMode::Edge, strings::mode_edge(), "3");
             mode_button(ui, SelectMode::Face, strings::mode_face(), "2");
             mode_button(ui, SelectMode::Object, strings::mode_object(), "1");
         });
@@ -318,6 +351,20 @@ impl ViewportPanel {
             let text = match ctx.faces.len() {
                 1 => strings::face_info(&node.name, face),
                 n => strings::faces_info(&node.name, n),
+            };
+            label(
+                text,
+                Align2::LEFT_TOP,
+                rect.left_top() + Vec2::new(10.0, 10.0),
+            );
+        }
+        if let (Some(id), Some(sel)) = (ctx.selection, ctx.elements.of(ctx.selection))
+            && let Some(node) = ctx.scene.node(id)
+        {
+            let text = if sel.edges.is_empty() {
+                strings::vertices_info(&node.name, sel.vertices.len())
+            } else {
+                strings::edges_info(&node.name, sel.edges.len())
             };
             label(
                 text,

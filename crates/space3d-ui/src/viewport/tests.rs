@@ -17,6 +17,7 @@ struct Harness {
     cube: NodeId,
     selection: Option<NodeId>,
     faces: Vec<u32>,
+    elements: space3d_core::ElementSelection,
 }
 
 impl Harness {
@@ -37,6 +38,7 @@ impl Harness {
             cube,
             selection: None,
             faces: Vec::new(),
+            elements: Default::default(),
         }
     }
 
@@ -57,6 +59,8 @@ impl Harness {
             scene: &self.scene,
             selection: self.selection,
             faces: &self.faces,
+            elements: &self.elements,
+            mesh_preview: &None,
             preview: None,
             view: Some(test_view()),
         };
@@ -173,7 +177,7 @@ fn clicking_an_object_selects_it_and_clicking_the_void_clears() {
         h.click(pos2(230.0, 180.0)),
         vec![EditRequest::Select(Some(cube))]
     );
-    assert_eq!(h.click(pos2(20.0, 20.0)), vec![EditRequest::Select(None)]);
+    assert_eq!(h.click(pos2(20.0, 200.0)), vec![EditRequest::Select(None)]);
 }
 
 #[test]
@@ -494,4 +498,5 @@ fn face_mode_without_a_face_still_moves_the_object() {
     );
 }
 
+mod elements;
 mod multi;

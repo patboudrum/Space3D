@@ -25,7 +25,7 @@ hint-log = The log is written to: { $path }
 hint-log-none = No log file (folder not accessible): messages go to standard error.
 
 reset-layout = Reset layout
-viewport-hint = Orbit: middle click / Alt+click · Pan: Shift+middle click · Zoom: wheel · Select: click (Shift+click in Face mode: add / remove a face) · Tools: W / E / R · Object/Face: 1 / 2 · Origin: Home
+viewport-hint = Orbit: middle click / Alt+click · Pan: Shift+middle click · Zoom: wheel · Select: click (Shift+click in Face / Edge / Vertex mode: add / remove) · Tools: W / E / R · Object/Face/Edge/Vertex: 1 / 2 / 3 / 4 · Origin: Home
 
 dock-close-tab = Close tab
 dock-eject-tab = Move tab to a new window
@@ -44,6 +44,8 @@ prim-sphere = Sphere
 prim-torus = Torus
 mode-object = Object
 mode-face = Face
+mode-edge = Edge
+mode-vertex = Vertex
 tool-move = Move
 tool-rotate = Rotate
 tool-scale = Scale
@@ -58,6 +60,9 @@ op-mode-region = Region
 op-mode-individual = Individual
 op-mode-hint = Faces that touch: move together as one region (inner edges kept) or each on its own. Click to switch.
 viewport-faces-info = { $name } · { $count } faces
+viewport-edges-info = { $name } · { $count } edge(s)
+viewport-vertices-info = { $name } · { $count } vertex(es)
+op-bevel-edges-hint = Chamfers the selected edges; width measured inside the neighbouring faces (boundary edges are refused)
 delete = Delete
 rename = Rename
 move-to-root = Move to top level
