@@ -2403,5 +2403,9 @@ L'AO du viewport (ADR-0044) est une estimation en espace écran (profondeur seul
 - La construction de la requête est partagée (`face_tools::op_request`) entre boutons, aperçu de champ et mode modal.
 ### Conséquences
 - La surbrillance des faces et la table de matériaux par face de l'aperçu utilisent les indices de l'ancien maillage : approximatifs pendant l'aperçu seulement.
-- Pas encore de touches pour le nombre de segments pendant le mode modal (molette, chiffres) ni de pas magnétique (Ctrl) ; raccourcis non configurables (P9.4).
+- Raccourcis non configurables (P9.4).
+### Complément (E2.3e bis) — molette, pas magnétique, saisie
+- **Molette** : un cran = un segment de biseau (1 à 32, cumul des points de défilement pour les pavés tactiles) ; sans effet pour l'insertion / l'extrusion ; ne zoome pas la caméra pendant le mode. Les segments choisis sont gardés à l'application (ils servent au biseau suivant) et oubliés par Échap.
+- **Ctrl** : la valeur du pointeur s'arrondit au dixième tant que la touche est tenue.
+- **Saisie** : chiffres, un point (ou une virgule) et un « - » initial remplacent la valeur du pointeur ; Retour arrière efface un caractère et rend la main au pointeur quand le texte est vide. L'affichage montre le texte saisi suivi de « _ » et l'aide des touches sur une seconde ligne.
 - Formats de projet inchangés.

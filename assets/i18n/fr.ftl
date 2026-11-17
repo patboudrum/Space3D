@@ -67,7 +67,10 @@ op-segments-hint = Nombre de segments du biseau (1 = chanfrein plat)
 op-profile-prefix = Profil{ " " }
 op-profile-hint = Forme du biseau : 0 = chanfrein droit, 1 = arrondi
 op-bevel-edges-hint = Chanfreine les arêtes sélectionnées ; largeur mesurée dans les faces voisines (une arête de bord elle-même est refusée)
-op-modal = { $op } : { $amount } · bouger la souris, clic / Entrée : appliquer, Échap : annuler
+op-modal = { $op } : { $value }
+op-modal-segments = { $n } seg.
+op-modal-help = clic / Entrée : appliquer · Échap : annuler · Ctrl : pas de 0,1 · chiffres : saisir la valeur
+op-modal-help-bevel = molette : segments · clic / Entrée : appliquer · Échap : annuler · Ctrl : pas de 0,1 · chiffres : saisir la valeur
 op-bevel-vertices-hint = Remplace chaque sommet sélectionné par une petite face ; distance mesurée le long des arêtes
 delete = Supprimer
 rename = Renommer

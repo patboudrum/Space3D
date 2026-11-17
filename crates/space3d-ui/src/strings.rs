@@ -123,11 +123,22 @@ pub fn node_kind_name(kind: NodeKind) -> String {
 }
 
 /// Overlay shown while an operator started from the keyboard waits for its value.
-pub fn op_modal(op: &str, amount: f64) -> String {
-    t_args(
-        "op-modal",
-        &[("op", op), ("amount", &format!("{amount:.2}"))],
-    )
+pub fn op_modal(op: &str, value: &str) -> String {
+    t_args("op-modal", &[("op", op), ("value", value)])
+}
+
+/// Bevel segment count appended to the overlay of the operator in progress.
+pub fn op_modal_segments(segments: u32) -> String {
+    t_args("op-modal-segments", &[("n", &segments.to_string())])
+}
+
+/// Keys that work while an operator waits for its value (`bevel`: also the wheel).
+pub fn op_modal_help(bevel: bool) -> String {
+    t(if bevel {
+        "op-modal-help-bevel"
+    } else {
+        "op-modal-help"
+    })
 }
 
 /// Viewport overlay naming the selected face.

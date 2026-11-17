@@ -189,3 +189,149 @@ fn dragging_a_value_field_previews_and_releasing_drops_the_preview() {
         "dragging must not apply: {requests:?}"
     );
 }
+
+fn wheel(lines: f32) -> Event {
+    Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Line,
+        delta: egui::vec2(0.0, lines),
+        phase: egui::TouchPhase::Move,
+        modifiers: Modifiers::NONE,
+    }
+}
+
+fn text(s: &str) -> Event {
+    Event::Text(s.to_owned())
+}
+
+fn bevel_with(h: &Harness, amount: f64, segments: u32) -> EditRequest {
+    let EditRequest::MeshOp {
+        node,
+        faces,
+        op,
+        mode,
+        shape,
+        ..
+    } = mesh_op(h, MeshOp::Bevel, amount)
+    else {
+        unreachable!()
+    };
+    EditRequest::MeshOp {
+        node,
+        faces,
+        op,
+        amount,
+        mode,
+        shape: BevelShape { segments, ..shape },
+    }
+}
+
+#[test]
+fn the_wheel_sets_the_bevel_segments_within_limits_and_keeps_them() {
+    let mut h = face_harness();
+    h.frame(vec![key(Key::B)], Modifiers::NONE);
+    let (frame, out) = h.frame(vec![wheel(2.0)], Modifiers::NONE);
+    assert_eq!(out, [preview(bevel_with(&h, 0.1, 3))], "1 + 2 notches");
+    assert_eq!(frame.zoom, 0.0, "the wheel does not zoom the camera");
+    assert_eq!(
+        h.frame(vec![wheel(-5.0)], Modifiers::NONE).1,
+        [preview(bevel_with(&h, 0.1, 1))],
+        "never below one segment"
+    );
+    assert_eq!(
+        h.frame(vec![wheel(100.0)], Modifiers::NONE).1,
+        [preview(bevel_with(&h, 0.1, 32))],
+        "never above 32 segments"
+    );
+    assert_eq!(
+        h.frame(vec![wheel(-1.0), wheel(1.0)], Modifiers::NONE).1,
+        [],
+        "stays at the maximum"
+    );
+    h.frame(vec![wheel(-100.0)], Modifiers::NONE);
+    h.frame(vec![wheel(3.0)], Modifiers::NONE);
+    assert_eq!(
+        h.frame(vec![key(Key::Enter)], Modifiers::NONE).1,
+        [bevel_with(&h, 0.1, 4)]
+    );
+    // The segments are the ones of the next bevel.
+    h.frame(vec![key(Key::B)], Modifiers::NONE);
+    assert_eq!(
+        h.frame(vec![], Modifiers::NONE).1,
+        [preview(bevel_with(&h, 0.1, 4))]
+    );
+}
+
+#[test]
+fn escape_drops_the_wheel_segments_and_other_operators_ignore_the_wheel() {
+    let mut h = face_harness();
+    h.frame(vec![key(Key::B)], Modifiers::NONE);
+    h.frame(vec![wheel(3.0)], Modifiers::NONE);
+    h.frame(vec![key(Key::Escape)], Modifiers::NONE);
+    h.frame(vec![key(Key::B)], Modifiers::NONE);
+    assert_eq!(
+        h.frame(vec![], Modifiers::NONE).1,
+        [preview(bevel_with(&h, 0.1, 1))]
+    );
+    h.frame(vec![key(Key::Escape)], Modifiers::NONE);
+    h.frame(vec![key(Key::I)], Modifiers::NONE);
+    h.frame(vec![], Modifiers::NONE);
+    assert!(h.frame(vec![wheel(2.0)], Modifiers::NONE).1.is_empty());
+    assert_eq!(h.panel.amounts.shape.segments, 1);
+}
+
+#[test]
+fn ctrl_snaps_the_value_to_tenths() {
+    let mut h = face_harness(); // pointer at x = 300, bevel 0.1
+    h.frame(vec![key(Key::B)], Modifiers::NONE);
+    assert_eq!(
+        h.frame(moved(337.0), Modifiers::NONE).1,
+        [preview(mesh_op(&h, MeshOp::Bevel, 0.47))]
+    );
+    assert_eq!(
+        h.frame(moved(337.0), Modifiers::CTRL).1,
+        [preview(mesh_op(&h, MeshOp::Bevel, 0.5))],
+        "0.47 -> 0.5"
+    );
+    assert_eq!(
+        h.frame(moved(318.0), Modifiers::CTRL).1,
+        [preview(mesh_op(&h, MeshOp::Bevel, 0.3))],
+        "0.28 -> 0.3"
+    );
+}
+
+#[test]
+fn typing_sets_the_value_and_backspace_gives_the_pointer_back() {
+    let mut h = face_harness();
+    h.frame(vec![key(Key::I)], Modifiers::NONE);
+    assert_eq!(
+        h.frame(vec![text("1"), text(",")], Modifiers::NONE).1,
+        [preview(mesh_op(&h, MeshOp::Inset, 1.0))]
+    );
+    assert_eq!(
+        h.frame(vec![text("2"), text("5")], Modifiers::NONE).1,
+        [preview(mesh_op(&h, MeshOp::Inset, 1.25))]
+    );
+    assert!(
+        h.frame(moved(400.0), Modifiers::NONE).1.is_empty(),
+        "the pointer no longer counts"
+    );
+    // A second point, letters and a late minus are ignored.
+    assert!(h.frame(vec![text(".a-")], Modifiers::NONE).1.is_empty());
+    assert_eq!(
+        h.frame(vec![key(Key::Backspace)], Modifiers::NONE).1,
+        [preview(mesh_op(&h, MeshOp::Inset, 1.2))]
+    );
+    h.frame(vec![key(Key::Backspace)], Modifiers::NONE);
+    h.frame(vec![key(Key::Backspace)], Modifiers::NONE); // "1"
+    assert_eq!(
+        h.frame(vec![key(Key::Backspace)], Modifiers::NONE).1,
+        [preview(mesh_op(&h, MeshOp::Inset, 1.2))],
+        "empty again: 0.2 + 100 px / 100 (the pointer moved to 400)"
+    );
+    h.frame(vec![text("0.8")], Modifiers::NONE);
+    assert_eq!(
+        h.frame(vec![key(Key::Enter)], Modifiers::NONE).1,
+        [mesh_op(&h, MeshOp::Inset, 0.8)]
+    );
+    assert_eq!(h.panel.amounts.get(MeshOp::Inset), 0.8);
+}

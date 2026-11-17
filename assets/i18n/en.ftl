@@ -67,7 +67,10 @@ op-segments-hint = Number of bevel segments (1 = flat chamfer)
 op-profile-prefix = Profile{ " " }
 op-profile-hint = Bevel shape: 0 = straight chamfer, 1 = round
 op-bevel-edges-hint = Chamfers the selected edges; width measured inside the neighbouring faces (a boundary edge itself is refused)
-op-modal = { $op }: { $amount } · move the mouse, click / Enter: apply, Esc: cancel
+op-modal = { $op }: { $value }
+op-modal-segments = { $n } seg.
+op-modal-help = click / Enter: apply · Esc: cancel · Ctrl: 0.1 steps · digits: type the value
+op-modal-help-bevel = wheel: segments · click / Enter: apply · Esc: cancel · Ctrl: 0.1 steps · digits: type the value
 op-bevel-vertices-hint = Replaces each selected vertex by a small face; distance measured along the edges
 delete = Delete
 rename = Rename

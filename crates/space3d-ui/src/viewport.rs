@@ -174,7 +174,12 @@ impl ViewportPanel {
         self.toolbar(ui, rect, ctx, out);
         self.face_tools(ui, rect, ctx, out);
         self.overlay_texts(ui, rect, ctx);
-        self.frame = Some(Self::camera_frame(ui, &response, rect, ppp));
+        let mut frame = Self::camera_frame(ui, &response, rect, ppp);
+        if busy {
+            // The wheel sets the bevel segments while an operator waits for its value.
+            frame.zoom = 0.0;
+        }
+        self.frame = Some(frame);
     }
 
     fn paint_background(&self, ui: &Ui, rect: Rect) {
