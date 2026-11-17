@@ -2,6 +2,14 @@
 
 Une session neuve doit pouvoir reprendre avec `CLAUDE.md` + ce fichier. Ajouter une entrée après chaque phase.
 
+## E2.3f — État « mixte » des matériaux d'une sélection (2026-11-17) — branche `step-9-ux`
+- **Fait** : avec plusieurs faces sélectionnées, la liste de matériau compare le matériau **résolu** de chaque face (`slot_choice`) : tous pareils → affiché tel quel ; sinon **« (Mixte) »** et aucune entrée surlignée (avant : matériau de la face active, trompeur). Choisir une entrée peint toujours toutes les faces. L'éditeur de paramètres reste celui du matériau de la face active. FR/EN (`mat-mixed`). Aucun changement du cœur ni des formats.
+- **Vérifié (Linux)** : `check.sh` complet ; tests du panneau (2 : `slot_choice` sans / un / plusieurs matériaux, ordre indifférent, retour à « identique » ; texte dans les deux langues et choix qui peint les deux faces). Mutations : comparaison ignorée et « mixte » traité comme un matériau, attrapées ; le surlignage découle de l'égalité de `SlotChoice` (pas de test de rendu).
+- **Non vérifié** : Windows/CI ; Wayland ; **rendu visuel** de la liste « (Mixte) » dans l'appli (tests par événements egui seulement).
+- **Problèmes connus** : l'éditeur sous la liste « mixte » montre la face active sans l'indiquer ; `viewport.rs`, `shell.rs`, `strings.rs`, `properties.rs` dépassent toujours 400 lignes.
+- **Suite** : reste P9.1-P9.6 (Step 9) et les extras de `ROADMAP.md`. Attendre le « go ».
+- **Reprendre** : `cd /data/Devel/PROJETS_VIBE/Space3D && git switch step-9-ux && ./scripts/check.sh && cargo test -p space3d-ui properties`.
+
 ## E2.3e bis — Mode modal : molette, pas magnétique, saisie (2026-11-17) — branche `step-9-ux`
 - **Fait** : complément du mode B / I / Maj+E (ADR-0126, section « Complément »). **Molette** = segments du biseau (1-32, un cran = un segment, la caméra ne zoome pas pendant le mode, segments gardés à l'application, perdus par Échap) ; **Ctrl** = valeur au dixième ; **saisie** de la valeur (chiffres, `.` ou `,`, `-` initial, Retour arrière ; le pointeur reprend la main quand le texte est vide). Affichage : valeur (ou texte saisi + `_`), segments, aide des touches sur une 2ᵉ ligne. FR/EN (`op-modal`, `op-modal-segments`, `op-modal-help[-bevel]`).
 - **Vérifié (Linux)** : tests viewport par événements egui (4 nouveaux : molette avec bornes / zoom nul / segments gardés, Échap et autres opérateurs, Ctrl, saisie + Retour arrière + Entrée) ; **8 mutations** essayées (pas magnétique, segments non gardés, zoom non bloqué, molette hors biseau, borne 32, `-` tardif, Retour arrière, …) : 7 attrapées d'emblée, la borne 32 survivait → assertion ajoutée.

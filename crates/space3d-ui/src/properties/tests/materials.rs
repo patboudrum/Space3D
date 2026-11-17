@@ -3,6 +3,8 @@
 use space3d_core::{MaterialId, MaterialTarget};
 
 use super::*;
+use crate::properties::materials::{SlotChoice, slot_choice};
+use crate::strings::MatText;
 
 fn has(h: &Harness, name: &str) -> bool {
     h.panel.marks.iter().any(|(n, _)| n == name)
@@ -508,4 +510,81 @@ fn dragging_the_lit_field_is_one_undoable_edit_that_leaves_the_rest_alone() {
         space3d_core::EmissionPattern::Windows
     );
     assert_eq!(material.metallic, stored(&h, id).metallic);
+}
+
+#[test]
+fn faces_that_differ_make_the_slot_mixed() {
+    let mut h = Harness::cube(vec![]);
+    let (red, blue) = (
+        add_material(&mut h, "Red", false),
+        add_material(&mut h, "Blue", false),
+    );
+    let faces: Vec<_> = (0..3).map(|f| MaterialTarget::face(h.node, f)).collect();
+    let choice = |h: &Harness, t: &[MaterialTarget]| slot_choice(&h.scene, t);
+    let paint = |h: &mut Harness, face: usize, material| {
+        let paint = AssignMaterial::many(vec![faces[face]], material);
+        h.history.execute(&mut h.scene, paint).unwrap();
+    };
+    assert_eq!(choice(&h, &faces), SlotChoice::Same(None));
+    assert_eq!(choice(&h, &[]), SlotChoice::Same(None));
+
+    paint(&mut h, 0, Some(red));
+    assert_eq!(choice(&h, &faces[..1]), SlotChoice::Same(Some(red)));
+    assert_eq!(
+        choice(&h, &faces),
+        SlotChoice::Mixed,
+        "one painted face and two inheriting ones"
+    );
+    assert_eq!(
+        choice(&h, &[faces[2], faces[0]]),
+        SlotChoice::Mixed,
+        "the order does not matter"
+    );
+    paint(&mut h, 1, Some(red));
+    paint(&mut h, 2, Some(red));
+    assert_eq!(choice(&h, &faces), SlotChoice::Same(Some(red)));
+    paint(&mut h, 2, Some(blue));
+    assert_eq!(choice(&h, &faces), SlotChoice::Mixed);
+}
+
+#[test]
+fn a_mixed_selection_reads_mixed_in_both_languages_and_a_pick_paints_every_face() {
+    let mut h = Harness::cube(vec![]);
+    let (red, blue) = (
+        add_material(&mut h, "Red", false),
+        add_material(&mut h, "Blue", false),
+    );
+    let targets: Vec<_> = [1, 2]
+        .into_iter()
+        .map(|f| MaterialTarget::face(h.node, f))
+        .collect();
+    let paint = AssignMaterial::many(vec![targets[0]], Some(red));
+    h.history.execute(&mut h.scene, paint).unwrap();
+    h.faces = vec![1, 2];
+    for language in Language::ALL {
+        space3d_i18n::set_language(language);
+        assert!(
+            strings::material(MatText::Mixed).contains('('),
+            "{language:?}"
+        );
+    }
+    assert_ne!(
+        strings::material(MatText::Mixed),
+        strings::material(MatText::Inherit)
+    );
+    // Picking the material the active face already has (red is on face 1, the active one is 2:
+    // blue here) still paints both faces.
+    h.frame(vec![]);
+    let at = h.centre("slot-face");
+    h.click(at);
+    h.frame(vec![]);
+    h.frame(vec![]);
+    let item = h.rect(&format!("slot-face-{}", blue.raw())).center();
+    assert_eq!(
+        h.click(item),
+        vec![EditRequest::AssignMaterial {
+            targets,
+            material: Some(blue)
+        }]
+    );
 }

@@ -190,6 +190,7 @@ mat-face = Face { $face }
 mat-faces = { $count } faces
 mat-none = (Aucun)
 mat-inherit = (Comme l'objet)
+mat-mixed = (Mixte)
 mat-empty = Aucun matériau : choisissez-en un dans la liste ou créez-en un.
 mat-name = Nom
 mat-color = Couleur

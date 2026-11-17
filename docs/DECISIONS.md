@@ -2409,3 +2409,6 @@ L'AO du viewport (ADR-0044) est une estimation en espace écran (profondeur seul
 - **Ctrl** : la valeur du pointeur s'arrondit au dixième tant que la touche est tenue.
 - **Saisie** : chiffres, un point (ou une virgule) et un « - » initial remplacent la valeur du pointeur ; Retour arrière efface un caractère et rend la main au pointeur quand le texte est vide. L'affichage montre le texte saisi suivi de « _ » et l'aide des touches sur une seconde ligne.
 - Formats de projet inchangés.
+
+### Complément (E2.3f) — état « mixte » des matériaux
+- Le choix de matériau d'une sélection de faces (`properties/materials.rs`, `slot_choice`) compare le matériau **résolu** de chaque face (propre à la face, sinon celui de l'objet) : tous identiques → on le montre (ou « Comme l'objet » si aucun) ; sinon la liste affiche **« (Mixte) »** et ne surligne aucune entrée. Un choix s'applique toujours à toutes les faces. L'éditeur de paramètres en dessous reste celui du matériau de la **face active**.

@@ -63,6 +63,26 @@ fn label_of(scene: &Scene, id: MaterialId) -> String {
     }
 }
 
+/// What the faces of one slot have in common.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum SlotChoice {
+    /// Every target resolves to the same material (`None`: none at all).
+    Same(Option<MaterialId>),
+    /// The targets differ: no single material to show.
+    Mixed,
+}
+
+/// The material shared by `targets`, or [`SlotChoice::Mixed`] when they differ.
+pub(super) fn slot_choice(scene: &Scene, targets: &[MaterialTarget]) -> SlotChoice {
+    let mut materials = targets.iter().map(|&t| scene.material_in_slot(t));
+    let first = materials.next().flatten();
+    if materials.all(|m| m == first) {
+        SlotChoice::Same(first)
+    } else {
+        SlotChoice::Mixed
+    }
+}
+
 impl PropertiesPanel {
     /// Records the edit in progress (if any) so it is not lost when the panel stops showing it.
     pub(super) fn flush_material(&mut self, scene: &Scene, requests: &mut Vec<EditRequest>) {
@@ -179,8 +199,8 @@ impl PropertiesPanel {
     }
 
     /// One slot (the object's, or the faces selected together): a list of the library with the
-    /// current choice. With several targets the last one (the active face) gives the current
-    /// choice and a pick goes to all of them.
+    /// current choice. With several targets a pick goes to all of them; when they do not share
+    /// one material the list reads "mixed" and highlights nothing.
     fn slot(
         &mut self,
         ui: &mut Ui,
@@ -192,7 +212,12 @@ impl PropertiesPanel {
         let Some(&target) = targets.last() else {
             return;
         };
-        let current = scene.material_in_slot(target);
+        let choice = slot_choice(scene, targets);
+        let current = match choice {
+            SlotChoice::Same(id) => id,
+            SlotChoice::Mixed => None,
+        };
+        let mixed = choice == SlotChoice::Mixed;
         let name = if target.face.is_some() {
             "face"
         } else {
@@ -200,25 +225,32 @@ impl PropertiesPanel {
         };
         ui.horizontal(|ui| {
             ui.label(label);
-            let selected = current.map_or_else(|| none.clone(), |id| label_of(scene, id));
+            let selected = if mixed {
+                strings::material(MatText::Mixed)
+            } else {
+                current.map_or_else(|| none.clone(), |id| label_of(scene, id))
+            };
             let combo = ComboBox::from_id_salt(("material-slot", target.node.raw(), target.face))
                 .width(ui.available_width().min(180.0))
                 .selected_text(selected)
                 .show_ui(ui, |ui| {
-                    let mut choice = None;
-                    let unset = ui.selectable_label(current.is_none(), &none);
+                    let mut picked = None;
+                    let unset = ui.selectable_label(choice == SlotChoice::Same(None), &none);
                     self.mark(&format!("slot-{name}-none"), &unset);
                     if unset.clicked() {
-                        choice = Some(None);
+                        picked = Some(None);
                     }
                     for (id, _) in scene.materials() {
-                        let item = ui.selectable_label(current == Some(id), label_of(scene, id));
+                        let item = ui.selectable_label(
+                            choice == SlotChoice::Same(Some(id)),
+                            label_of(scene, id),
+                        );
                         self.mark(&format!("slot-{name}-{}", id.raw()), &item);
                         if item.clicked() {
-                            choice = Some(Some(id));
+                            picked = Some(Some(id));
                         }
                     }
-                    choice
+                    picked
                 });
             self.mark(&format!("slot-{name}"), &combo.response);
             if let Some(Some(material)) = combo.inner
@@ -393,7 +425,6 @@ impl PropertiesPanel {
 #[cfg(test)]
 mod tests {
     use super::*;
-
     #[test]
     fn colour_encoding_round_trips() {
         for i in 0..=100 {
