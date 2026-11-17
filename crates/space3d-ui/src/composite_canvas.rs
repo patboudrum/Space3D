@@ -8,7 +8,7 @@ use egui::{
     Align2, CornerRadius, FontId, Key, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, Ui,
     UiBuilder, Vec2,
 };
-use space3d_compositor::{Graph, NodeId, NodeKind};
+use space3d_compositor::{Graph, Look, NodeId, NodeKind};
 
 use crate::strings::{self, CompositeText};
 use crate::theme;
@@ -66,6 +66,26 @@ pub(crate) fn show(
                     let n = graph.nodes().len() as f32 % 8.0;
                     let at = state.origin + Vec2::new(20.0 + 14.0 * n, 20.0 + 14.0 * n);
                     state.add(graph, kind, at + state.pan);
+                    changed = true;
+                    ui.close();
+                }
+            }
+        });
+        ui.menu_button(strings::composite(CompositeText::Looks), |ui| {
+            ui.label(
+                RichText::new(strings::composite(CompositeText::LooksHint)).color(theme::TEXT_DIM),
+            );
+            for look in Look::ALL {
+                let button = ui.button(strings::composite_look(look));
+                if button
+                    .on_hover_text(strings::composite_look_hint(look))
+                    .clicked()
+                {
+                    *graph = look.graph();
+                    *state = CanvasState {
+                        origin: state.origin,
+                        ..CanvasState::default()
+                    };
                     changed = true;
                     ui.close();
                 }

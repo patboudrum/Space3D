@@ -826,3 +826,11 @@ composite-paint-flatness = Flatness
 composite-paint-hint = Size of a brush stroke, in pixels (0 = image unchanged). A large value wipes out small details, stars included: put the glare after the painting.
 composite-paint-flatness-hint = 0 = a plain blur; higher, each area takes the colour of its own side of an edge (crisp flat patches) instead of blending with the other.
 composite-gradient-mask-hint = Black at the start, white at the end, no colours: plug it into a Mix's third input. Length and centre are shares of the image's width / size; the angle runs left to right at 0° and bottom to top at 90°.
+composite-looks = Looks
+composite-looks-hint = Replaces the graph with a ready-made look (undoable). Every setting stays editable afterwards.
+composite-look-retro-berkey = Retro Berkey
+composite-look-retro-berkey-hint = Painted flat colour, an orange streak, cream and teal tones, grain: 1970s spaceship illustration.
+composite-look-cinematic-hard-surface = Cinematic hard-surface
+composite-look-cinematic-hard-surface-hint = Crisp edges, a faint cool bloom, teal shadows and orange highlights, a touch of lens fringe.
+composite-look-sunset-megacity = Sunset megacity
+composite-look-sunset-megacity-hint = A sunset gradient (warm at the bottom, violet at the top), amber highlights and a warm bloom.

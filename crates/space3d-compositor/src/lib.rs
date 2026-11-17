@@ -10,6 +10,7 @@ mod gradient;
 mod graph;
 mod half;
 mod kind;
+mod looks;
 mod lut;
 mod mask;
 mod mask_pipeline;
@@ -26,6 +27,7 @@ pub use kind::{
     GlareMode, IMAGE_SOURCE, MAX_DOF_RADIUS, MAX_GLARE_DIRECTIONS, MAX_SHARPEN_RADIUS, NodeKind,
     SOURCE_NAMES, is_pass_source,
 };
+pub use looks::Look;
 pub use lut::{Lut3d, LutError, MAX_LUT_FILE_BYTES, MAX_LUT_SIZE, MIN_LUT_SIZE};
 pub use mask::{BlendMode, MAX_MASK_SOFTNESS, decode_id, encode_id};
 pub use paint::{MAX_PAINT_FLATNESS, MAX_PAINT_RADIUS};

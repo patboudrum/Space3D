@@ -1,6 +1,6 @@
 //! Texts of the compositing panels.
 
-use space3d_compositor::{BlendMode, GlareMode, GradientShape, NodeKind};
+use space3d_compositor::{BlendMode, GlareMode, GradientShape, Look, NodeKind};
 use space3d_i18n::t;
 
 /// A fixed text of the compositing panels in the current language.
@@ -10,6 +10,8 @@ pub enum CompositeText {
     Busy,
     Reset,
     ResetHint,
+    Looks,
+    LooksHint,
     Stops,
     Amount,
     Mode,
@@ -74,6 +76,8 @@ pub fn composite(text: CompositeText) -> String {
         CompositeText::Busy => "composite-busy",
         CompositeText::Reset => "composite-reset",
         CompositeText::ResetHint => "composite-reset-hint",
+        CompositeText::Looks => "composite-looks",
+        CompositeText::LooksHint => "composite-looks-hint",
         CompositeText::Stops => "composite-stops",
         CompositeText::Amount => "composite-amount",
         CompositeText::Mode => "composite-mode",
@@ -198,5 +202,23 @@ pub fn gradient_shape(shape: GradientShape) -> String {
     t(match shape {
         GradientShape::Linear => "composite-gradient-linear",
         GradientShape::Radial => "composite-gradient-radial",
+    })
+}
+
+/// Name of a look in the menu.
+pub fn composite_look(look: Look) -> String {
+    t(match look {
+        Look::RetroBerkey => "composite-look-retro-berkey",
+        Look::CinematicHardSurface => "composite-look-cinematic-hard-surface",
+        Look::SunsetMegacity => "composite-look-sunset-megacity",
+    })
+}
+
+/// What a look does, for its tooltip.
+pub fn composite_look_hint(look: Look) -> String {
+    t(match look {
+        Look::RetroBerkey => "composite-look-retro-berkey-hint",
+        Look::CinematicHardSurface => "composite-look-cinematic-hard-surface-hint",
+        Look::SunsetMegacity => "composite-look-sunset-megacity-hint",
     })
 }

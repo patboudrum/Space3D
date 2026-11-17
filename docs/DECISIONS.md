@@ -2307,3 +2307,17 @@ L'AO du viewport (ADR-0044) est une estimation en espace écran (profondeur seul
 - **Les petits détails très lumineux disparaissent** (étoiles de 1–2 pixels : leur pixel pèse 1/8 par secteur) : c'est ce que fait une peinture, mais cela veut dire que la **lueur** va après la peinture, pas avant (dit dans l'info-bulle du rayon).
 - Coût : (2·rayon + 1)² lectures par pixel (~625 à 12 px), correct en 1080p ; **à mesurer en 4K/8K** (P8.8). Rayon en **pixels** (pas indépendant de la résolution, comme le flou de profondeur).
 - Les secteurs sont isotropes : pas de **coups de pinceau orientés** (version anisotrope avec tenseur de structure) ni de texture de toile / papier : à ajouter si le rendu « peinture » doit aller plus loin (P8.7 pourra les combiner avec la netteté et le grain).
+
+
+## ADR-0119 — Looks : graphes prédéfinis, appliqués en un clic (P8.7)
+### Décision
+- **Un look est un `Graph` ordinaire** (`space3d-compositor/src/looks.rs`, `Look::{RetroBerkey, CinematicHardSurface, SunsetMegacity}`, `Look::ALL`, `look.id()`, `look.graph()`). Pas de nouveau format ni de nouveau nœud : appliquer un look = remplacer le graphe (comme « Rétablir le graphe »), donc **annulable** par la pile existante (le graphe édité est comparé au graphe enregistré dans le projet) et **entièrement modifiable** ensuite, nœud par nœud. Formats de graphe (1) et de projet (21) inchangés.
+- **Les looks ne lisent que la source `image`** : aucune passe de données (profondeur, ID), aucun fichier `.cube`. Ils s'appliquent donc à n'importe quel rendu, temps réel ou traceur, sans erreur « source manquante ». Un look « brouillard de profondeur » viendra quand les passes seront garanties.
+- **Contenu** : *Rétro Berkey* = exposition, **peinture** (avant la lueur : ADR-0118), saturation, S de courbe, split-toning crème / turquoise, **traînée orange** horizontale, vignette, grain. *Cinéma hard-surface* = netteté, lueur froide discrète, S de courbe, split-toning turquoise / orange, léger liseré, vignette, grain fin. *Mégapole au crépuscule* = exposition, saturation, **dégradé** de crépuscule (chaud en bas, violet en haut) en **Lumière douce** sur l'image, split-toning ambre, lueur chaude, vignette, grain. Valeurs de départ choisies à l'œil sur la scène de test, pas sur des références d'artiste.
+- **Disposition** : les nœuds sont placés par `Chain` (colonne de 250 px, dégradé sous le mélange) sans recouvrement (vérifié avec les vraies tailles de boîtes).
+- **Interface** : bouton « Looks » à côté de « + Ajouter » ; chaque entrée a une info-bulle ; textes FR/EN (`composite-look-*`).
+
+### Conséquences
+- Un look **écrase** le graphe en cours (c'est annulable, mais pas de fusion avec un graphe existant). Pas encore de look **utilisateur** (enregistrer / charger ses propres graphes) ni de vignettes d'aperçu : à ajouter avec la bibliothèque de presets (hors Step 8).
+- Les graphes ne sont pas des fichiers dans `assets/` mais du code : plus simple à tester et sans chemin à résoudre à l'installation ; à reconsidérer si l'on veut que des utilisateurs en ajoutent.
+- Le rendu final dépend du contenu de la scène : les valeurs sont un point de départ, pas un résultat garanti.

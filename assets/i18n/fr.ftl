@@ -826,3 +826,11 @@ composite-paint-flatness = Aplats
 composite-paint-hint = Taille d'une touche de pinceau, en pixels (0 = image inchangée). Une grande valeur fait disparaître les petits détails, étoiles comprises : placer la lueur après la peinture.
 composite-paint-flatness-hint = 0 = simple flou ; plus haut, chaque zone prend la couleur de son côté du bord (aplats nets) au lieu de se mélanger avec l'autre.
 composite-gradient-mask-hint = Noir au début, blanc à la fin, sans couleurs : à brancher sur la 3ᵉ entrée d'un Mélange. Longueur et centre sont des parts de la largeur / de la taille de l'image ; l'angle va de gauche à droite à 0° et de bas en haut à 90°.
+composite-looks = Looks
+composite-looks-hint = Remplace le graphe par un look prêt à l'emploi (annulable). Les réglages restent modifiables ensuite.
+composite-look-retro-berkey = Rétro Berkey
+composite-look-retro-berkey-hint = Aplats peints, traînée orange, tons crème et turquoise, grain : l'illustration de vaisseau des années 70.
+composite-look-cinematic-hard-surface = Cinéma hard-surface
+composite-look-cinematic-hard-surface-hint = Arêtes nettes, lueur froide discrète, ombres turquoise et lumières orangées, léger liseré d'objectif.
+composite-look-sunset-megacity = Mégapole au crépuscule
+composite-look-sunset-megacity-hint = Dégradé de crépuscule (chaud en bas, violet en haut), lumières ambrées et lueur chaude.

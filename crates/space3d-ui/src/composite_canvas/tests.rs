@@ -1,7 +1,7 @@
 //! The editor with a simulated mouse: the events go through egui as a real mouse's would.
 
 use egui::{Context, Event, PointerButton, Pos2, RawInput, Rect, Vec2};
-use space3d_compositor::{BlendMode, Graph, NodeId, NodeKind};
+use space3d_compositor::{BlendMode, Graph, Look, NodeId, NodeKind};
 
 use super::*;
 use crate::composite_panel::CompositePanel;
@@ -300,3 +300,21 @@ mod gradient_editor;
 mod lut_editor;
 mod mask_editor;
 mod paint_editor;
+
+#[test]
+fn the_nodes_of_every_look_sit_apart_on_the_canvas_and_the_editor_draws_them_unchanged() {
+    for look in Look::ALL {
+        let mut rig = Rig::new();
+        rig.panel.graph = look.graph();
+        rig.frame(vec![]);
+        rig.frame(vec![]);
+        assert_eq!(rig.panel.graph, look.graph(), "{}", look.id());
+        let rects: Vec<Rect> = rig.ids().into_iter().map(|id| rig.rect(id)).collect();
+        assert_eq!(rects.len(), look.graph().nodes().len());
+        for (i, a) in rects.iter().enumerate() {
+            for b in &rects[i + 1..] {
+                assert!(!a.intersects(*b), "{}: {a:?} over {b:?}", look.id());
+            }
+        }
+    }
+}
