@@ -14,6 +14,9 @@ workspace = true
 space3d-core = { path = "../space3d-core" }
 space3d-mesh = { path = "../space3d-mesh" }
 glam.workspace = true
+exr.workspace = true
+jpeg-encoder.workspace = true
+png.workspace = true
 gltf.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

@@ -834,3 +834,17 @@ composite-look-cinematic-hard-surface = Cinéma hard-surface
 composite-look-cinematic-hard-surface-hint = Arêtes nettes, lueur froide discrète, ombres turquoise et lumières orangées, léger liseré d'objectif.
 composite-look-sunset-megacity = Mégapole au crépuscule
 composite-look-sunset-megacity-hint = Dégradé de crépuscule (chaud en bas, violet en haut), lumières ambrées et lueur chaude.
+composite-export-path = Fichier
+composite-export-format = Format
+composite-export-quality = Qualité
+composite-export-passes = Avec les passes
+composite-export-passes-hint = Écrit aussi les passes du traceur (profondeur, normale, émission, ID, occlusion) à côté de l'image, en flottants linéaires : profondeur en unités du monde, identifiants exacts. Rendu sur carte graphique seulement.
+composite-export-passes-wait = Passes en cours de calcul…
+composite-export-button = Exporter
+composite-export-hint = Écrit l'image composée à la taille du rendu. EXR : lumière linéaire, hautes lumières conservées (16 bits = demi-flottants, 32 bits = flottants). PNG / JPEG : image d'écran (sRGB), hautes lumières écrêtées. Un chemin relatif va dans le dossier des projets ; l'extension suit le format.
+composite-export-busy = Écriture…
+image-format-exr16 = EXR 16 bits (demi-flottant)
+image-format-exr32 = EXR 32 bits (flottant)
+image-format-png8 = PNG 8 bits
+image-format-png16 = PNG 16 bits
+image-format-jpeg = JPEG

@@ -6,6 +6,7 @@ mod base64;
 mod exchange;
 mod gltf_export;
 mod gltf_import;
+mod image_file;
 mod obj;
 mod project;
 
@@ -16,6 +17,9 @@ use space3d_core::Scene;
 pub use exchange::{
     ExportSummary, ImportSummary, ImportedModel, MAX_IMPORTED_FACES, MAX_MODEL_FILE_BYTES,
     ModelFormat, ModelIoError,
+};
+pub use image_file::{
+    ImageFormat, ImageIoError, ImageOptions, MAX_IMAGE_SIDE, Transfer, read_exr, write_image,
 };
 pub use project::{PROJECT_EXTENSION, ProjectIoError, load_project, save_project};
 

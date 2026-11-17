@@ -2,16 +2,20 @@
 //! worker thread) and shows the result in the compositing preview.
 
 use egui::{ColorImage, Context, TextureHandle, TextureOptions};
-use space3d_compositor::{Graph, IMAGE_SOURCE, is_pass_source};
+use space3d_compositor::{Graph, is_pass_source};
 use space3d_ui::{Shell, Workspace};
 
 use crate::path_render::PathRender;
 use worker::{Job, Outcome, Poll, Reply, Worker};
 
+mod export;
 mod worker;
 
 #[cfg(test)]
 mod passes_tests;
+
+#[cfg(test)]
+mod export_tests;
 
 /// Sends the graph to the worker when it or the picture changed (and only while the compositing
 /// workspace is on screen), and shows the newest result that comes back.
@@ -28,6 +32,8 @@ pub struct Composite {
     latest: u64,
     /// Whether the job `latest` is still being evaluated.
     busy: bool,
+    /// Exports handed to the thread and not answered yet.
+    exporting: u32,
 }
 
 impl Composite {
@@ -41,6 +47,7 @@ impl Composite {
             shown: None,
             latest: 0,
             busy: false,
+            exporting: 0,
         }
     }
 
@@ -56,6 +63,13 @@ impl Composite {
             return false;
         }
         let mut changed = self.collect(shell, ctx);
+        shell.set_composite_export_state(
+            self.exporting > 0,
+            render.passes_ready() || render.passes_unavailable().is_some(),
+        );
+        if let Some(request) = shell.take_composite_export() {
+            self.export(request, shell, render, ctx);
+        }
         let names: Vec<String> = shell
             .composite_graph()
             .source_names()
@@ -86,26 +100,11 @@ impl Composite {
             self.report(shell, why);
             return true;
         }
-        let mut sources = Vec::with_capacity(names.len());
-        for name in &names {
-            let picture = if name == IMAGE_SOURCE {
-                render.source_picture()
-            } else {
-                render.source_pass(name)
-            };
-            // An unknown name is left out: the evaluation reports it as a missing source.
-            sources.extend(picture.map(|p| (name.clone(), p)));
-        }
-        if self.worker.is_none() {
-            match Worker::spawn(&self.device, &self.queue, ctx) {
-                Ok(worker) => self.worker = Some(worker),
-                Err(err) => {
-                    tracing::error!("cannot start the compositing thread: {err}");
-                    self.busy = false;
-                    self.report(shell, Some(err));
-                    return true;
-                }
-            }
+        let sources = export::gather(&names, render);
+        if let Err(err) = self.ensure_worker(ctx) {
+            self.busy = false;
+            self.report(shell, Some(err));
+            return true;
         }
         let job = Job {
             id: self.latest,
@@ -120,6 +119,17 @@ impl Composite {
             changed = true;
         }
         changed
+    }
+
+    /// Starts the thread if it is not running.
+    fn ensure_worker(&mut self, ctx: &Context) -> Result<(), String> {
+        if self.worker.is_none() {
+            let worker = Worker::spawn(&self.device, &self.queue, ctx).inspect_err(|err| {
+                tracing::error!("cannot start the compositing thread: {err}");
+            })?;
+            self.worker = Some(worker);
+        }
+        Ok(())
     }
 
     /// Takes in every reply the worker has ready. Returns whether the preview changed.
@@ -148,6 +158,15 @@ impl Composite {
 
     /// Shows the result of a job unless a newer one was started since.
     fn apply(&mut self, reply: Reply, shell: &mut Shell, ctx: &Context) -> bool {
+        if let Outcome::Exported(result) = reply.outcome {
+            self.exporting = self.exporting.saturating_sub(1);
+            match result {
+                Ok(done) => shell.image_exported(&done.path, done.size),
+                Err(err) => shell.image_failed(&err),
+            }
+            shell.set_composite_export_state(self.exporting > 0, true);
+            return true;
+        }
         if reply.id != self.latest {
             return false;
         }
@@ -165,6 +184,7 @@ impl Composite {
                 shell.set_composite_texture(self.texture.as_ref().map(|t| (t.id(), size)));
                 self.report(shell, None);
             }
+            Outcome::Exported(_) => unreachable!("handled above"),
             Outcome::Failed(err) => {
                 tracing::error!("compositing failed: {err}");
                 // The last good picture stays on show next to the message.

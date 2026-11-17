@@ -53,9 +53,10 @@ pub fn wire(
 /// whatever the render preview shows).
 pub fn passes_wanted(shell: &Shell) -> bool {
     shell.composite_visible()
-        && shell
-            .composite_graph()
-            .source_names()
-            .into_iter()
-            .any(space3d_compositor::is_pass_source)
+        && (shell.composite_export_wants_passes()
+            || shell
+                .composite_graph()
+                .source_names()
+                .into_iter()
+                .any(space3d_compositor::is_pass_source))
 }

@@ -40,6 +40,10 @@ serde_json = { version = "1", features = ["float_roundtrip"] }
 directories = "6"
 thiserror = "2"
 png = "0.18"
+# Image files (ADR-0120): OpenEXR read/write, pure Rust, BSD-3-Clause; JPEG encoder, no dependencies,
+# (MIT OR Apache-2.0) AND IJG (the IJG licence is BSD-style; added to deny.toml).
+exr = "1.74"
+jpeg-encoder = "0.7"
 pollster = "=0.4.0"
 glam = "=0.34.3"
 # Mesh booleans (ADR-0013): pure Rust port of Manifold, Apache-2.0.

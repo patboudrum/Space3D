@@ -834,3 +834,17 @@ composite-look-cinematic-hard-surface = Cinematic hard-surface
 composite-look-cinematic-hard-surface-hint = Crisp edges, a faint cool bloom, teal shadows and orange highlights, a touch of lens fringe.
 composite-look-sunset-megacity = Sunset megacity
 composite-look-sunset-megacity-hint = A sunset gradient (warm at the bottom, violet at the top), amber highlights and a warm bloom.
+composite-export-path = File
+composite-export-format = Format
+composite-export-quality = Quality
+composite-export-passes = With passes
+composite-export-passes-hint = Also writes the tracer's passes (depth, normal, emission, ID, occlusion) next to the picture, as linear floats: depth in world units, exact identifiers. GPU renders only.
+composite-export-passes-wait = Drawing the passes…
+composite-export-button = Export
+composite-export-hint = Writes the composited picture at the render's size. EXR: linear light, highlights kept (16 bit = half floats, 32 bit = floats). PNG / JPEG: display picture (sRGB), highlights clipped. A relative path goes to the projects folder; the extension follows the format.
+composite-export-busy = Writing…
+image-format-exr16 = EXR 16-bit (half float)
+image-format-exr32 = EXR 32-bit (float)
+image-format-png8 = PNG 8-bit
+image-format-png16 = PNG 16-bit
+image-format-jpeg = JPEG

@@ -129,7 +129,7 @@ Phases marquées *(ajoutée)* : détail non précisé dans le prompt initial, à
   - [x] AO du traceur : rayons à direction pondérée par le cosinus, rayon de scène, intensité, fond blanc, moyennée. *(ADR-0100 ; `ao.rs` (`AoOptions`, `PathTracer::ambient_occlusion`), `shaders/pathtrace_ao.wgsl`, `tests/ao.rs`)*
   - [x] Comparaison viewport / traceur : mêmes scène et caméra, ID / profondeur / normale / émission / AO comparés pixel à pixel. *(ADR-0101 ; `tests/viewport_match.rs`, dev-dépendance `space3d-render` ; **écart connu** : le viewport ombre les maillages à facettes, le traceur lisse à 30° comme l'image)*
   - [x] Branchement dans l'application : sélecteur Image / Profondeur / Normale / Émission / ID (nœud + 1) / Occlusion dans l'aperçu du poste Rendu, passes calculées à la demande sur un thread à partir de la scène et de la caméra du rendu. *(ADR-0102 ; `app/path_passes.rs`, `RenderView` dans `ui/render_panel.rs`)*
-  - [ ] *(à placer en P8.8)* Export des passes du traceur en fichiers (EXR / PNG) et dans le compositeur.
+  - [x] *(P8.8)* Export des passes du traceur en fichiers (EXR 32 bits linéaire, case « Avec les passes » du compositeur) ; dans le compositeur : P8.1e. *(ADR-0120)*
 - [x] **P7.6** Repli CPU (rayon) / GPU faible. DoD : image CPU ≈ image GPU (test de cohérence). *(ADR-0103 ; `cpu/` (`CpuRender`, `cpu_limits`), seuil des tampons de stockage de `supports_gpu_path_tracing` corrigé (8) ; `tests/cpu.rs` ; **branchement dans l'appli : P7.7**)*
   - [x] *(P7.7)* Choisir GPU / CPU (Auto / Carte graphique / Processeur) selon `supports_gpu_path_tracing`, afficher `cpu_limits` à l'utilisateur. *(ADR-0104)*
   - [ ] *(suite P7.6, si besoin)* Planètes / étoiles / brume / nébuleuse / vernis et coque dans le traceur CPU ; échantillonnage explicite des émissifs et du ciel.
@@ -153,7 +153,7 @@ Phases marquées *(ajoutée)* : détail non précisé dans le prompt initial, à
   - [x] **P8.5b** Nœud « Dégradé » (linéaire / radial, en couleur ou en masque). *(ADR-0117 ; `shaders/gradient.wgsl`, `space3d-compositor/src/{gradient.rs,run/gradient.rs}`, `composite_canvas/gradient.rs` ; tests contre des formules sur le processeur)*
 - [x] **P8.6** Filtre picturalisant (stylize). DoD : rendu « peinture ». *(ADR-0118 ; nœud « Peinture » = Kuwahara généralisé à 8 secteurs, `shaders/paint.wgsl`, `space3d-compositor/src/run/paint.rs`, `composite_canvas/paint.rs` ; tests contre une référence sur processeur)*
 - [x] **P8.7** Looks presets (Retro Berkey, Cinematic hard-surface, Sunset megacity). DoD : applicables en un clic. *(ADR-0119 ; `space3d-compositor/src/looks.rs`, menu « Looks » de la barre du compositeur ; graphes sur la seule source `image`)*
-- [ ] **P8.8** Export EXR 16/32 + PNG/JPEG. DoD : EXR relu sans perte ; 8K.
+- [x] **P8.8** Export EXR 16/32 + PNG/JPEG. DoD : EXR relu sans perte ; 8K. *(ADR-0120 ; `space3d-io/src/image_file.rs`, barre d'export de l'aperçu du compositeur, `app/composite/export.rs` ; EXR 8K relu bit à bit ; passes du traceur en fichiers EXR 32)* — **Step 8 terminé**
 
 ## Step 9 — Polish UX (`step-9-ux`) *(phases ajoutées)*
 - [ ] **P9.1** Mode Easy (scène réussie en ≤ 3 clics) + mode Avancé.

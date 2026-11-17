@@ -7,6 +7,7 @@ use space3d_compositor::{Graph, NodeKind};
 use space3d_core::{NodeId, Scene};
 
 use crate::composite_canvas::{self, CanvasState};
+use crate::composite_export::ExportBar;
 use crate::strings::{self, CompositeText};
 use crate::theme;
 
@@ -29,6 +30,7 @@ pub struct CompositePanel {
     /// Whether the application is still evaluating the graph.
     pub(crate) busy: bool,
     pub(crate) canvas: CanvasState,
+    pub(crate) export: ExportBar,
 }
 
 impl CompositePanel {
@@ -61,6 +63,7 @@ impl CompositePanel {
 
     /// The composited picture, fitted to the panel.
     pub(crate) fn show_preview(&mut self, ui: &mut Ui) {
+        self.export.show(ui, self.texture.is_some());
         if self.busy {
             // A corner note: the picture on show is the previous one, until the new one lands.
             ui.painter().text(

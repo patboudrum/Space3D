@@ -11,20 +11,27 @@ use space3d_ui::{
 use crate::path_passes::id_color;
 use crate::path_render::{Display, PathRender};
 
+/// The software adapter, found once: creating and destroying a Vulkan instance per test, in
+/// parallel, crashes llvmpipe now and then (the instance is kept for the whole test binary).
+fn adapter() -> Option<&'static wgpu::Adapter> {
+    static ADAPTER: std::sync::OnceLock<Option<wgpu::Adapter>> = std::sync::OnceLock::new();
+    ADAPTER
+        .get_or_init(|| {
+            let mut descriptor = wgpu::InstanceDescriptor::new_without_display_handle();
+            descriptor.backends = wgpu::Backends::PRIMARY;
+            let instance = wgpu::Instance::new(descriptor);
+            let options = wgpu::RequestAdapterOptions {
+                force_fallback_adapter: true,
+                ..Default::default()
+            };
+            pollster::block_on(instance.request_adapter(&options)).ok()
+        })
+        .as_ref()
+}
+
 pub(crate) fn device() -> Option<(wgpu::Device, wgpu::Queue)> {
-    let mut descriptor = wgpu::InstanceDescriptor::new_without_display_handle();
-    descriptor.backends = wgpu::Backends::PRIMARY;
-    let instance = wgpu::Instance::new(descriptor);
-    let options = wgpu::RequestAdapterOptions {
-        force_fallback_adapter: true,
-        ..Default::default()
-    };
-    let adapter = pollster::block_on(instance.request_adapter(&options)).ok()?;
-    let gpu =
-        pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).ok()?;
-    // The instance must outlive the device in the test binary.
-    std::mem::forget(instance);
-    Some(gpu)
+    let adapter = adapter()?;
+    pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).ok()
 }
 
 pub(crate) fn settings(samples: u32, denoise: DenoiseMode) -> RenderSettings {

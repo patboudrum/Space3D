@@ -10,6 +10,7 @@ use crate::workspace::{Panel, Workspace};
 
 mod ao;
 mod composite;
+mod composite_export;
 mod fog;
 mod generators;
 mod greebles;
@@ -28,6 +29,7 @@ pub use composite::{
     CompositeText, blend_mode, composite, composite_look, composite_look_hint, composite_node,
     composite_source, glare_mode, gradient_shape,
 };
+pub use composite_export::{ExportText, composite_export, image_format};
 pub use fog::{FogText, fog};
 pub use generators::{
     GenText, generator_name, generator_text, option_label, param_label, preset_label,

@@ -11,7 +11,7 @@ use super::Composite;
 use crate::path_render::{Display, PathRender};
 use crate::path_render_tests::{device, scene, settings};
 
-fn shell() -> Shell {
+pub(super) fn shell() -> Shell {
     let gpu = GpuSummary {
         name: "test".into(),
         backend: "test".into(),
@@ -23,7 +23,7 @@ fn shell() -> Shell {
 }
 
 /// The default graph with its source node reading `name`.
-fn reading(name: &str) -> Graph {
+pub(super) fn reading(name: &str) -> Graph {
     let mut graph = Graph::default();
     let source = graph.nodes()[0].id;
     graph
@@ -33,7 +33,7 @@ fn reading(name: &str) -> Graph {
 }
 
 /// A render of a planet in the middle of a sky, on the graphics card or the processor.
-fn render_of_a_planet(device: RenderDevice) -> Option<(PathRender, Context, Display)> {
+pub(super) fn render_of_a_planet(device: RenderDevice) -> Option<(PathRender, Context, Display)> {
     let (device_, queue) = device_pair()?;
     let mut render = PathRender::new(&device_, &queue, true);
     let mut s = settings(2, DenoiseMode::Off);
@@ -53,7 +53,12 @@ fn device_pair() -> Option<(wgpu::Device, wgpu::Queue)> {
 }
 
 /// Runs the render, the passes it is asked for and the compositor until nothing is awaited.
-fn run(composite: &mut Composite, shell: &mut Shell, render: &mut PathRender, ctx: &Context) {
+pub(super) fn run(
+    composite: &mut Composite,
+    shell: &mut Shell,
+    render: &mut PathRender,
+    ctx: &Context,
+) {
     let s = settings(2, DenoiseMode::Off);
     let display = Display {
         passes: crate::path_render::passes_wanted(shell),

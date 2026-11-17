@@ -5,6 +5,7 @@ use space3d_core::{Scene, SetCompositing, scene_from_json, scene_to_json};
 
 use super::*;
 use crate::{GpuSummary, Layouts};
+use space3d_io::ImageFormat;
 
 fn shell() -> Shell {
     let gpu = GpuSummary {
@@ -138,4 +139,35 @@ fn a_stored_graph_that_cannot_be_read_is_replaced_and_reported() {
     shell.project_loaded(scene, "/x/c.space3d".into());
     assert_eq!(shell.composite_graph(), &Graph::default());
     assert!(shell.edit_error.is_some());
+}
+
+#[test]
+fn an_export_request_gets_the_format_extension_and_the_projects_folder() {
+    let mut shell = shell();
+    shell.set_projects_dir(Some(std::path::PathBuf::from("/proj")));
+    assert!(shell.take_composite_export().is_none(), "nothing asked");
+    let options = |format| space3d_io::ImageOptions {
+        format,
+        ..space3d_io::ImageOptions::default()
+    };
+    // Relative: the projects folder; the extension is the format's, whatever was typed.
+    shell.composite.export.asked = Some(("shot.png".into(), options(ImageFormat::Exr32), true));
+    let request = shell.take_composite_export().unwrap();
+    assert_eq!(request.path, std::path::Path::new("/proj/shot.exr"));
+    assert!(request.passes && request.options.format == ImageFormat::Exr32);
+    // Absolute: kept; no extension typed: the format's.
+    shell.composite.export.asked = Some(("/tmp/out".into(), options(ImageFormat::Jpeg), false));
+    assert_eq!(
+        shell.take_composite_export().unwrap().path,
+        std::path::Path::new("/tmp/out.jpg")
+    );
+    // Blank text: no request.
+    shell.composite.export.asked = Some(("  ".into(), options(ImageFormat::Png8), false));
+    assert!(shell.take_composite_export().is_none());
+    // The bar wants the passes only while its box is ticked, and says when they are drawn.
+    assert!(!shell.composite_export_wants_passes());
+    shell.composite.export.passes = true;
+    assert!(shell.composite_export_wants_passes());
+    shell.set_composite_export_state(true, true);
+    assert!(shell.composite.export.busy && shell.composite.export.passes_ready);
 }

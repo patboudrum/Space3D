@@ -10,6 +10,7 @@ use std::thread::{self, JoinHandle};
 use egui::Context;
 use space3d_compositor::{Compositor, Graph, SourceImage};
 
+use super::export::{self, ExportJob, Exported};
 use crate::path_render::SourcePicture;
 
 /// One evaluation to run.
@@ -28,6 +29,16 @@ pub enum Outcome {
     Picture([u32; 2], Vec<u8>),
     /// The graph could not be evaluated (or the picture read back).
     Failed(String),
+    /// An export finished: the files written, or why it failed.
+    Exported(Result<Exported, String>),
+}
+
+/// What the interface asks of the thread.
+enum Request {
+    /// Evaluate for the preview (only the newest counts).
+    Preview(Job),
+    /// Evaluate and write files (every one is done).
+    Export(Box<ExportJob>),
 }
 
 /// The answer to a [`Job`].
@@ -51,7 +62,7 @@ pub enum Poll {
 /// A running evaluation thread.
 pub struct Worker {
     /// `None` once dropped: closing the channel ends the thread.
-    jobs: Option<Sender<Job>>,
+    jobs: Option<Sender<Request>>,
     replies: Receiver<Reply>,
     thread: Option<JoinHandle<()>>,
 }
@@ -63,7 +74,7 @@ impl Worker {
         queue: &wgpu::Queue,
         ctx: &Context,
     ) -> Result<Self, String> {
-        let (jobs, job_rx) = mpsc::channel::<Job>();
+        let (jobs, job_rx) = mpsc::channel::<Request>();
         let (reply_tx, replies) = mpsc::channel();
         let (device, queue, ctx) = (device.clone(), queue.clone(), ctx.clone());
         let thread = thread::Builder::new()
@@ -71,18 +82,37 @@ impl Worker {
             .spawn(move || {
                 // Built here, on first use: a GPU that cannot run it costs nothing elsewhere.
                 let mut compositor: Option<Compositor> = None;
-                while let Ok(mut job) = job_rx.recv() {
-                    while let Ok(newer) = job_rx.try_recv() {
-                        job = newer;
+                while let Ok(first) = job_rx.recv() {
+                    // Only the newest preview is worth evaluating; every export is.
+                    let mut preview = None;
+                    let mut exports = Vec::new();
+                    let mut next = Some(first);
+                    while let Some(request) = next {
+                        match request {
+                            Request::Preview(job) => preview = Some(job),
+                            Request::Export(job) => exports.push(job),
+                        }
+                        next = job_rx.try_recv().ok();
                     }
                     let compositor =
                         compositor.get_or_insert_with(|| Compositor::new(&device, &queue));
-                    let reply = Reply {
-                        id: job.id,
-                        outcome: evaluate(compositor, &job),
-                    };
-                    if reply_tx.send(reply).is_err() {
-                        return; // nobody is listening any more
+                    let mut replies = Vec::new();
+                    for job in exports {
+                        replies.push(Reply {
+                            id: 0,
+                            outcome: Outcome::Exported(export::run(compositor, &job)),
+                        });
+                    }
+                    if let Some(job) = preview {
+                        replies.push(Reply {
+                            id: job.id,
+                            outcome: evaluate(compositor, &job),
+                        });
+                    }
+                    for reply in replies {
+                        if reply_tx.send(reply).is_err() {
+                            return; // nobody is listening any more
+                        }
                     }
                     ctx.request_repaint();
                 }
@@ -97,9 +127,19 @@ impl Worker {
 
     /// Queues a job. Returns whether the thread is still there to take it.
     pub fn send(&self, job: Job) -> bool {
+        self.request(Request::Preview(job))
+    }
+
+    /// Queues an export (it is never dropped for a newer job). Returns whether the thread is
+    /// still there to take it.
+    pub fn send_export(&self, job: ExportJob) -> bool {
+        self.request(Request::Export(Box::new(job)))
+    }
+
+    fn request(&self, request: Request) -> bool {
         self.jobs
             .as_ref()
-            .is_some_and(|jobs| jobs.send(job).is_ok())
+            .is_some_and(|jobs| jobs.send(request).is_ok())
     }
 
     /// The next result, if there is one. Never waits.
@@ -123,16 +163,20 @@ impl Drop for Worker {
     }
 }
 
-fn evaluate(compositor: &Compositor, job: &Job) -> Outcome {
-    let images: Vec<SourceImage> = job
-        .sources
+/// The pictures of `sources` as the compositor reads them.
+pub fn images(sources: &[(String, SourcePicture)]) -> Vec<SourceImage<'_>> {
+    sources
         .iter()
         .map(|(name, picture)| SourceImage {
             name,
             size: picture.size,
             rgba: &picture.rgba,
         })
-        .collect();
+        .collect()
+}
+
+fn evaluate(compositor: &Compositor, job: &Job) -> Outcome {
+    let images = images(&job.sources);
     match compositor
         .evaluate(&job.graph, &images)
         .and_then(|done| Ok((done.size(), done.read_srgb8()?)))

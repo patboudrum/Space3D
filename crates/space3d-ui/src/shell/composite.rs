@@ -1,9 +1,12 @@
 //! The compositing graph in the shell: the application evaluates it and shows the picture.
 
+use std::path::PathBuf;
+
 use space3d_compositor::Graph;
 use space3d_core::SetCompositing;
 
 use super::Shell;
+use crate::CompositeExport;
 use crate::strings;
 
 impl Shell {
@@ -56,6 +59,42 @@ impl Shell {
     /// Whether the application is still evaluating the graph.
     pub fn composite_busy(&self) -> bool {
         self.composite.busy
+    }
+
+    /// The export the user asked for, if any (call once per frame). A relative path goes to the
+    /// projects folder; the extension is the format's.
+    pub fn take_composite_export(&mut self) -> Option<CompositeExport> {
+        let (text, options, passes) = self.composite.export.asked.take()?;
+        let text = text.trim();
+        if text.is_empty() {
+            return None;
+        }
+        let mut path = PathBuf::from(text);
+        if let Some(dir) = self
+            .files
+            .projects_dir
+            .as_ref()
+            .filter(|_| path.is_relative())
+        {
+            path = dir.join(path);
+        }
+        path.set_extension(options.format.extension());
+        Some(CompositeExport {
+            path,
+            options,
+            passes,
+        })
+    }
+
+    /// Whether the export bar wants the tracer's passes (they are then drawn).
+    pub fn composite_export_wants_passes(&self) -> bool {
+        self.composite.export.passes
+    }
+
+    /// Tells the export bar whether a file is being written and whether the passes are drawn.
+    pub fn set_composite_export_state(&mut self, busy: bool, passes_ready: bool) {
+        self.composite.export.busy = busy;
+        self.composite.export.passes_ready = passes_ready;
     }
 
     /// Stores the graph in the project once an edit is over: one undo step per gesture (a slider
