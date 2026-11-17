@@ -66,7 +66,8 @@ op-segments-prefix = Seg.{ " " }
 op-segments-hint = Nombre de segments du biseau (1 = chanfrein plat)
 op-profile-prefix = Profil{ " " }
 op-profile-hint = Forme du biseau : 0 = chanfrein droit, 1 = arrondi
-op-bevel-edges-hint = Chanfreine les arêtes sélectionnées ; largeur mesurée dans les faces voisines (arêtes de bord refusées)
+op-bevel-edges-hint = Chanfreine les arêtes sélectionnées ; largeur mesurée dans les faces voisines (une arête de bord elle-même est refusée)
+op-bevel-vertices-hint = Remplace chaque sommet sélectionné par une petite face ; distance mesurée le long des arêtes
 delete = Supprimer
 rename = Renommer
 move-to-root = Placer à la racine

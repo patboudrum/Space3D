@@ -212,6 +212,8 @@ texts! {
     op_profile_hint => "op-profile-hint";
     /// Tooltip of the bevel button while edges are selected.
     op_bevel_edges_hint => "op-bevel-edges-hint";
+    /// Tooltip of the bevel button while vertices are selected.
+    op_bevel_vertices_hint => "op-bevel-vertices-hint";
     /// Viewport toolbar: move gizmo.
     tool_move => "tool-move";
     /// Viewport toolbar: rotate gizmo.

@@ -7,7 +7,9 @@
 use std::collections::BTreeSet;
 
 use glam::{DMat4, DVec3};
-use space3d_mesh::{BevelShape, HalfEdgeId, HalfEdgeMesh, VertexId, bevel_edges_shaped};
+use space3d_mesh::{
+    BevelShape, HalfEdgeId, HalfEdgeMesh, VertexId, bevel_edges_shaped, bevel_vertices,
+};
 
 use crate::scene::{NodeId, Scene, SceneError};
 use crate::shared_mesh::SharedMesh;
@@ -195,7 +197,8 @@ pub fn elements_centroid(scene: &Scene, node: NodeId, sel: &ElementSelection) ->
 
 /// The mesh of `node` with the selected edges bevelled by `width` (measured inside the
 /// neighbouring faces), cut in `shape.segments` strips along `shape.profile`. The scene is not
-/// modified. Boundary edges and some corner configurations are refused by the operator.
+/// modified. Boundary edges themselves and some corner configurations are refused by the
+/// operator; edges that merely reach a boundary vertex are fine.
 pub fn bevel_selected_edges(
     scene: &Scene,
     node: NodeId,
@@ -213,6 +216,34 @@ pub fn bevel_selected_edges(
         .collect::<Option<Vec<_>>>()
         .ok_or_else(|| SceneError::MeshEdit("a selected edge does not exist".into()))?;
     let result = bevel_edges_shaped(mesh, &halfedges, width, shape)
+        .map_err(|e| SceneError::MeshEdit(e.to_string()))?;
+    Ok(SharedMesh::new(result.mesh))
+}
+
+/// The mesh of `node` with the selected vertices bevelled: each is replaced by a face whose
+/// corners lie `width` away along the edges, cut in `shape.segments` segments along
+/// `shape.profile`. The scene is not modified.
+pub fn bevel_selected_vertices(
+    scene: &Scene,
+    node: NodeId,
+    vertices: &[u32],
+    width: f64,
+    shape: BevelShape,
+) -> Result<SharedMesh, SceneError> {
+    let mesh = base_mesh(scene, node)?;
+    if vertices.is_empty() {
+        return Err(SceneError::MeshEdit("no vertex is selected".into()));
+    }
+    if vertices.iter().any(|&v| v as usize >= mesh.vertex_count()) {
+        return Err(SceneError::MeshEdit(
+            "a selected vertex does not exist".into(),
+        ));
+    }
+    let ids: Vec<VertexId> = vertices
+        .iter()
+        .map(|&v| VertexId::from_index(v as usize))
+        .collect();
+    let result = bevel_vertices(mesh, &ids, width, shape)
         .map_err(|e| SceneError::MeshEdit(e.to_string()))?;
     Ok(SharedMesh::new(result.mesh))
 }

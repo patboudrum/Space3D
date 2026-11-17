@@ -45,7 +45,7 @@ impl ViewportPanel {
             self.tool_rects.clear();
             self.mode_rect = None;
         }
-        if self.mode == SelectMode::Edge {
+        if matches!(self.mode, SelectMode::Edge | SelectMode::Vertex) {
             return self.edge_tools(ui, rect, ctx, out);
         }
         let (Some(node), false) = (ctx.selection, ctx.faces.is_empty()) else {
@@ -140,7 +140,7 @@ impl ViewportPanel {
 }
 
 impl ViewportPanel {
-    /// The bevel button with its width, shown while edges are selected.
+    /// The bevel button with its width, shown while edges (or vertices) are selected.
     fn edge_tools(
         &mut self,
         ui: &mut Ui,
@@ -151,7 +151,8 @@ impl ViewportPanel {
         let (Some(node), Some(sel)) = (ctx.selection, ctx.elements.of(ctx.selection)) else {
             return;
         };
-        if sel.edges.is_empty() {
+        let vertices = self.mode == SelectMode::Vertex;
+        if (vertices && sel.vertices.is_empty()) || (!vertices && sel.edges.is_empty()) {
             return;
         }
         let builder = UiBuilder::new()
@@ -164,19 +165,30 @@ impl ViewportPanel {
                     .fixed_decimals(2)
                     .range(-1000.0..=1000.0),
             );
-            let button = ui
-                .button(strings::op_bevel())
-                .on_hover_text(strings::op_bevel_edges_hint());
+            let button = ui.button(strings::op_bevel()).on_hover_text(if vertices {
+                strings::op_bevel_vertices_hint()
+            } else {
+                strings::op_bevel_edges_hint()
+            });
             self.overlay_rects.push(field.rect);
             self.overlay_rects.push(button.rect);
             #[cfg(test)]
             self.tool_rects.push((MeshOp::Bevel, button.rect));
             if button.clicked() {
-                out.push(EditRequest::BevelEdges {
-                    node,
-                    edges: sel.edges.clone(),
-                    amount: self.amounts.bevel,
-                    shape: self.amounts.shape,
+                out.push(if vertices {
+                    EditRequest::BevelVertices {
+                        node,
+                        vertices: sel.vertices.clone(),
+                        amount: self.amounts.bevel,
+                        shape: self.amounts.shape,
+                    }
+                } else {
+                    EditRequest::BevelEdges {
+                        node,
+                        edges: sel.edges.clone(),
+                        amount: self.amounts.bevel,
+                        shape: self.amounts.shape,
+                    }
                 });
             }
             let rects = shape_fields(ui, &mut self.amounts.shape);

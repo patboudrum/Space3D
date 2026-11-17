@@ -138,6 +138,17 @@ pub(crate) enum EditRequest {
         /// Segments and profile of the bevel.
         shape: space3d_core::BevelShape,
     },
+    /// Bevel the given vertices of a mesh node: each becomes a small face (one undo-able step).
+    BevelVertices {
+        /// The edited node.
+        node: NodeId,
+        /// Indices of the vertices to bevel.
+        vertices: Vec<u32>,
+        /// Distance along the edges, in local units.
+        amount: f64,
+        /// Segments and profile of the bevel.
+        shape: space3d_core::BevelShape,
+    },
     /// Show `Transform` on a node while a gizmo is dragged (nothing is recorded).
     Preview(NodeId, Transform),
     /// The drag ended: record one undo-able transform change.

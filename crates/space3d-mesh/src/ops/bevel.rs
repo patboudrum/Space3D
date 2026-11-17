@@ -10,7 +10,8 @@ use std::collections::BTreeMap;
 
 use glam::DVec3;
 
-use super::profile::{BevelShape, MAX_BEVEL_SEGMENTS, Rails};
+use super::cap::close_ring;
+use super::profile::{BevelShape, Rails};
 use super::sectors::{Sector, sectors};
 use super::{OpResult, check_amount, check_not_flipped, finish, offset_corner};
 use crate::error::MeshError;
@@ -31,8 +32,9 @@ pub fn bevel_edges(
 /// `shape.segments` strips following `shape.profile`.
 ///
 /// Supported: edges between two faces, ending at vertices where either two or more selected
-/// edges meet, or a single selected edge meets a vertex of any valence ≥ 3. Other configurations
-/// (boundary vertices) return [`MeshError::Unsupported`]. Existing faces keep their indices; the
+/// edges meet, a single selected edge meets a vertex of any valence ≥ 3, or the vertex lies on a
+/// boundary (the strip then ends on the boundary edges, no corner to close). Other configurations
+/// (grazing angles, degenerate faces) return [`MeshError::Unsupported`]. Existing faces keep their indices; the
 /// new strips, fills and corner caps are appended and returned in [`OpResult::faces`] (strips
 /// first).
 pub fn bevel_edges_shaped(
@@ -42,18 +44,7 @@ pub fn bevel_edges_shaped(
     shape: BevelShape,
 ) -> Result<OpResult, MeshError> {
     check_amount(width, "width")?;
-    if !(1..=MAX_BEVEL_SEGMENTS).contains(&shape.segments) {
-        return Err(MeshError::InvalidParameter {
-            name: "segments",
-            reason: "must be between 1 and 32",
-        });
-    }
-    if !(0.0..=1.0).contains(&shape.profile) {
-        return Err(MeshError::InvalidParameter {
-            name: "profile",
-            reason: "must be between 0 and 1",
-        });
-    }
+    shape.check()?;
     if width < 0.0 {
         return Err(MeshError::InvalidParameter {
             name: "width",
@@ -101,11 +92,6 @@ pub fn bevel_edges_shaped(
 
     for (i, sector) in all_sectors.iter().enumerate() {
         let v = mesh.origin(sector.first());
-        if mesh.valence(v) != mesh.vertex_halfedges(v).len() {
-            return Err(MeshError::Unsupported {
-                reason: "bevelled edge touches a boundary vertex",
-            });
-        }
         for &h in &sector.corners {
             corner_sector[h.index()] = i;
         }
@@ -152,7 +138,7 @@ pub fn bevel_edges_shaped(
         } else {
             for &i in list {
                 let sector = &all_sectors[i];
-                let p = offset_corner(mesh, *v, sector.first(), sector.last(), width)?;
+                let p = sector_point(mesh, *v, sector, width)?;
                 positions.push(p);
                 let id = positions.len() as u32 - 1;
                 sector_vertex[i] = (id, id);
@@ -200,7 +186,11 @@ pub fn bevel_edges_shaped(
         }
     }
     new_faces.extend(fills);
-    for (v, list) in touched.iter().filter(|(_, l)| l.len() >= 3) {
+    // A boundary vertex has no corner to close: its strips just end on the boundary.
+    for (v, list) in touched
+        .iter()
+        .filter(|(v, l)| l.len() >= 3 && !is_open(mesh, **v))
+    {
         let ring = cap(
             mesh,
             &all_sectors,
@@ -209,19 +199,7 @@ pub fn bevel_edges_shaped(
             list,
             &mut |a, b| rails.between(&mut positions, v.0, mesh.position(*v), a, b),
         );
-        if rails.is_round() {
-            // A pole pulled towards the original vertex rounds the corner (a sphere patch for a
-            // box corner); the cap becomes a fan of triangles around it.
-            let sum: DVec3 = ring.iter().map(|&i| positions[i as usize]).sum();
-            let centroid = sum / ring.len() as f64;
-            positions.push(centroid.lerp(mesh.position(*v), 0.3 * rails.profile()));
-            let pole = positions.len() as u32 - 1;
-            for i in 0..ring.len() {
-                new_faces.push(vec![pole, ring[i], ring[(i + 1) % ring.len()]]);
-            }
-        } else {
-            new_faces.push(ring);
-        }
+        new_faces.extend(close_ring(&mut positions, &rails, mesh.position(*v), &ring));
     }
     let first_new = polygons.len();
     polygons.extend(new_faces);
@@ -245,6 +223,50 @@ pub fn bevel_edges_shaped(
         mesh: result,
         faces,
     })
+}
+
+/// Whether `v` lies on a boundary of the mesh.
+fn is_open(mesh: &HalfEdgeMesh, v: VertexId) -> bool {
+    mesh.valence(v) != mesh.vertex_halfedges(v).len()
+}
+
+/// New vertex of a sector. Between two bevelled edges: where the lines `width` inside the faces
+/// meet. At a boundary the sector ends on a boundary edge, which the vertex slides along until
+/// it is `width` away from the bevelled edge at the other end.
+fn sector_point(
+    mesh: &HalfEdgeMesh,
+    v: VertexId,
+    sector: &Sector,
+    width: f64,
+) -> Result<DVec3, MeshError> {
+    let (first, last) = (sector.first(), sector.last());
+    let at = mesh.position(v);
+    let slide = |dir: DVec3, across: DVec3| {
+        let s = dir.dot(across);
+        if s < 0.05 {
+            return Err(MeshError::Unsupported {
+                reason: "bevel meets a boundary edge at a grazing angle",
+            });
+        }
+        Ok(at + dir * (width / s))
+    };
+    match (
+        mesh.twin(mesh.prev(first)).is_none(),
+        mesh.twin(last).is_none(),
+    ) {
+        (false, false) => offset_corner(mesh, v, first, last, width),
+        (true, false) => {
+            let dir = (mesh.position(mesh.origin(mesh.prev(first))) - at).normalize_or_zero();
+            slide(dir, super::inward_perpendicular(mesh, last)?)
+        }
+        (false, true) => {
+            let dir = (mesh.position(mesh.target(last)) - at).normalize_or_zero();
+            slide(dir, super::inward_perpendicular(mesh, mesh.prev(first))?)
+        }
+        (true, true) => Err(MeshError::Unsupported {
+            reason: "no bevelled edge reaches this boundary vertex",
+        }),
+    }
 }
 
 /// New points for a vertex where a single selected edge ends: one on each of the two edges next
@@ -305,6 +327,5 @@ fn cap(
         ring.push(a);
         ring.extend(between(a, b));
     }
-    ring.reverse();
     ring
 }

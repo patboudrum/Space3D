@@ -9,6 +9,8 @@ use std::collections::BTreeMap;
 
 use glam::DVec3;
 
+use crate::error::MeshError;
+
 /// Largest number of segments a bevel accepts.
 pub const MAX_BEVEL_SEGMENTS: u32 = 32;
 
@@ -27,6 +29,25 @@ impl Default for BevelShape {
             segments: 1,
             profile: 1.0,
         }
+    }
+}
+
+impl BevelShape {
+    /// Rejects a shape outside the supported ranges.
+    pub(super) fn check(self) -> Result<(), MeshError> {
+        if !(1..=MAX_BEVEL_SEGMENTS).contains(&self.segments) {
+            return Err(MeshError::InvalidParameter {
+                name: "segments",
+                reason: "must be between 1 and 32",
+            });
+        }
+        if !(0.0..=1.0).contains(&self.profile) {
+            return Err(MeshError::InvalidParameter {
+                name: "profile",
+                reason: "must be between 0 and 1",
+            });
+        }
+        Ok(())
     }
 }
 
@@ -64,6 +85,11 @@ impl Rails {
             shape,
             cache: BTreeMap::new(),
         }
+    }
+
+    /// Number of segments of the bevel.
+    pub fn segments(&self) -> u32 {
+        self.shape.segments
     }
 
     /// Whether the bevel has several segments.

@@ -1,6 +1,8 @@
 //! Applying the edge and vertex requests of the editor: selection, gizmo drags, edge bevel.
 
-use space3d_core::{SceneError, SetMesh, bevel_selected_edges, transform_elements};
+use space3d_core::{
+    SceneError, SetMesh, bevel_selected_edges, bevel_selected_vertices, transform_elements,
+};
 
 use super::Shell;
 use crate::outliner::EditRequest;
@@ -57,6 +59,19 @@ impl Shell {
                     .and_then(|mesh| self.history.execute(scene, SetMesh::new(node, mesh)));
                 if result.is_ok() {
                     // The vertices of the new mesh are unrelated to the old ones.
+                    self.elements.clear();
+                }
+                result
+            }
+            EditRequest::BevelVertices {
+                node,
+                vertices,
+                amount,
+                shape,
+            } => {
+                let result = bevel_selected_vertices(scene, node, &vertices, amount, shape)
+                    .and_then(|mesh| self.history.execute(scene, SetMesh::new(node, mesh)));
+                if result.is_ok() {
                     self.elements.clear();
                 }
                 result

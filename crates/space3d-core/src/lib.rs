@@ -42,8 +42,8 @@ pub use commands::{
 };
 pub use compositing_command::SetCompositing;
 pub use element_ops::{
-    EdgeKey, Element, ElementSelection, bevel_selected_edges, edge_key, elements_centroid,
-    find_halfedge, halfedge_key, transform_elements,
+    EdgeKey, Element, ElementSelection, bevel_selected_edges, bevel_selected_vertices, edge_key,
+    elements_centroid, find_halfedge, halfedge_key, transform_elements,
 };
 pub use emission_map::{
     ASPECT_RANGE, CELL_SIZE_RANGE, EmissionMap, EmissionPattern, FILL_RANGE, MAX_EMISSION_SEED,

@@ -66,7 +66,8 @@ op-segments-prefix = Seg.{ " " }
 op-segments-hint = Number of bevel segments (1 = flat chamfer)
 op-profile-prefix = Profile{ " " }
 op-profile-hint = Bevel shape: 0 = straight chamfer, 1 = round
-op-bevel-edges-hint = Chamfers the selected edges; width measured inside the neighbouring faces (boundary edges are refused)
+op-bevel-edges-hint = Chamfers the selected edges; width measured inside the neighbouring faces (a boundary edge itself is refused)
+op-bevel-vertices-hint = Replaces each selected vertex by a small face; distance measured along the edges
 delete = Delete
 rename = Rename
 move-to-root = Move to top level

@@ -151,7 +151,8 @@ impl Shell {
             | EditRequest::ToggleElement(..)
             | EditRequest::PreviewElements { .. }
             | EditRequest::CommitElements { .. }
-            | EditRequest::BevelEdges { .. }) => match self.apply_element(request) {
+            | EditRequest::BevelEdges { .. }
+            | EditRequest::BevelVertices { .. }) => match self.apply_element(request) {
                 Some(result) => result,
                 None => return,
             },

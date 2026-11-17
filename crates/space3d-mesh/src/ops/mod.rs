@@ -7,10 +7,12 @@
 
 mod bevel;
 mod boolean;
+mod cap;
 mod extrude;
 mod inset;
 mod profile;
 mod sectors;
+mod vertex_bevel;
 
 use glam::DVec3;
 
@@ -19,6 +21,7 @@ pub use boolean::{BooleanOp, MAX_BOOLEAN_TRIANGLES, boolean};
 pub use extrude::extrude_faces;
 pub use inset::inset_faces;
 pub use profile::{BevelShape, MAX_BEVEL_SEGMENTS};
+pub use vertex_bevel::bevel_vertices;
 
 use crate::error::MeshError;
 use crate::halfedge::{FaceId, HalfEdgeId, HalfEdgeMesh, VertexId};

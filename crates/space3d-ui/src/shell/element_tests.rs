@@ -274,3 +274,43 @@ fn a_multi_segment_bevel_is_still_one_undo_step() {
     assert!(shell.edit_error.is_some());
     assert_eq!(faces(&shell), before);
 }
+
+#[test]
+fn bevelling_vertices_is_one_undo_step_and_clears_the_elements() {
+    let (mut shell, id) = shell_with_cube();
+    let faces = |shell: &Shell| {
+        shell
+            .scene()
+            .node(id)
+            .unwrap()
+            .base_mesh()
+            .unwrap()
+            .face_count()
+    };
+    let before = faces(&shell);
+    shell.apply(EditRequest::SelectElement(id, Element::Vertex(0)));
+    shell.apply(EditRequest::BevelVertices {
+        node: id,
+        vertices: vec![0],
+        amount: 0.2,
+        shape: space3d_core::BevelShape::default(),
+    });
+    assert!(shell.edit_error.is_none(), "{:?}", shell.edit_error);
+    assert_eq!(faces(&shell), before + 1);
+    assert!(shell.elements.is_empty());
+    shell.undo();
+    assert_eq!(faces(&shell), before);
+    // A refused bevel (too wide for the edges) leaves no trace and keeps the selection.
+    shell.apply(EditRequest::SelectElement(id, Element::Vertex(0)));
+    let unsaved = shell.has_unsaved_changes();
+    shell.apply(EditRequest::BevelVertices {
+        node: id,
+        vertices: vec![0],
+        amount: 50.0,
+        shape: space3d_core::BevelShape::default(),
+    });
+    assert!(shell.edit_error.is_some());
+    assert_eq!(shell.elements.vertices, [0]);
+    assert_eq!(faces(&shell), before);
+    assert_eq!(shell.has_unsaved_changes(), unsaved);
+}

@@ -154,12 +154,31 @@ fn the_bevel_button_shows_with_edges_and_sends_them() {
             shape: space3d_core::BevelShape::default(),
         }]
     );
-    // Vertices have no bevel here.
-    h.elements.clear();
-    h.elements.set(h.cube, Element::Vertex(0));
-    h.frame(vec![key(Key::Num4)], Modifiers::NONE);
+}
+
+#[test]
+fn the_bevel_button_in_vertex_mode_sends_the_vertices() {
+    let mut h = in_mode(Key::Num4);
     h.frame(vec![], Modifiers::NONE);
-    assert!(h.panel.tool_rects.is_empty());
+    assert!(h.panel.tool_rects.is_empty(), "no vertex: no tool");
+    // Edges selected in another mode do not count.
+    h.elements.set(h.cube, Element::Vertex(0));
+    h.elements.toggle(h.cube, Element::Vertex(3));
+    h.frame(vec![], Modifiers::NONE);
+    let [(op, rect)] = h.panel.tool_rects.as_slice() else {
+        panic!("one button expected: {:?}", h.panel.tool_rects);
+    };
+    assert_eq!(*op, MeshOp::Bevel);
+    let rect = *rect;
+    assert_eq!(
+        h.click(rect.center()),
+        vec![EditRequest::BevelVertices {
+            node: h.cube,
+            vertices: vec![0, 3],
+            amount: 0.1,
+            shape: space3d_core::BevelShape::default(),
+        }]
+    );
 }
 
 #[test]

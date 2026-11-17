@@ -100,8 +100,13 @@ fn every_edge_of_a_cube_with_round_corners() {
         let r = bevel_edges_shaped(&c, &all, 0.3, shape(n, profile)).unwrap();
         assert_closed_sphere_like(&r.mesh);
         let n = n as usize;
-        // 6 faces + 12 * n strip quads + 8 corners (one polygon, or a fan of 3 * n triangles).
-        let corners = if n > 1 && profile > 0.0 { 3 * n } else { 1 };
+        // 6 faces + 12 * n strip quads + 8 corners: one polygon, a fan of 3 * n triangles, or
+        // (even n) three grids of (n / 2)² quads.
+        let corners = match (n > 1 && profile > 0.0, n % 2) {
+            (false, _) => 1,
+            (true, 0) => 3 * (n / 2) * (n / 2),
+            (true, _) => 3 * n,
+        };
         assert_eq!(
             r.mesh.face_count(),
             6 + 12 * n + 8 * corners,

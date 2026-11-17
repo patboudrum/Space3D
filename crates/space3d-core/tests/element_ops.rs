@@ -3,8 +3,9 @@
 use glam::{DMat4, DVec3};
 use space3d_core::{
     AddNode, BevelShape, Element, ElementSelection, History, MeshOp, NodeId, NodeKind,
-    PrimitiveKind, RegionMode, Scene, bevel_selected_edges, edge_key, edit_faces,
-    edit_faces_shaped, elements_centroid, find_halfedge, halfedge_key, transform_elements,
+    PrimitiveKind, RegionMode, Scene, bevel_selected_edges, bevel_selected_vertices, edge_key,
+    edit_faces, edit_faces_shaped, elements_centroid, find_halfedge, halfedge_key,
+    transform_elements,
 };
 
 fn scene_with_cube() -> (Scene, NodeId) {
@@ -193,6 +194,34 @@ fn bevelling_chosen_edges_adds_faces_and_refuses_bad_input() {
     assert!(
         bevel_selected_edges(&scene, unused, &[top_front()], 0.1, BevelShape::default()).is_err()
     );
+}
+
+#[test]
+fn bevelling_chosen_vertices_cuts_the_corners_and_refuses_bad_input() {
+    let (mut scene, id) = scene_with_cube();
+    let unused = scene.allocate_id();
+    let cube = PrimitiveKind::Cube.mesh();
+    let shape = BevelShape::default();
+    let one = bevel_selected_vertices(&scene, id, &[0], 0.2, shape).unwrap();
+    one.validate().unwrap();
+    // One corner: a triangle cap, and its three faces gain a side.
+    assert_eq!(one.face_count(), cube.face_count() + 1);
+    let all: Vec<u32> = (0..cube.vertex_count() as u32).collect();
+    let every = bevel_selected_vertices(&scene, id, &all, 0.2, shape).unwrap();
+    assert_eq!(every.face_count(), cube.face_count() + 8);
+    // Round corners and a different shape are passed on.
+    let round = BevelShape {
+        segments: 4,
+        profile: 1.0,
+    };
+    let r = bevel_selected_vertices(&scene, id, &[0], 0.2, round).unwrap();
+    assert!(r.face_count() > one.face_count());
+    // Refused: nothing selected, a missing vertex, zero / negative width, unknown node.
+    assert!(bevel_selected_vertices(&scene, id, &[], 0.2, shape).is_err());
+    assert!(bevel_selected_vertices(&scene, id, &[99], 0.2, shape).is_err());
+    assert!(bevel_selected_vertices(&scene, id, &[0], 0.0, shape).is_err());
+    assert!(bevel_selected_vertices(&scene, id, &[0], -0.1, shape).is_err());
+    assert!(bevel_selected_vertices(&scene, unused, &[0], 0.1, shape).is_err());
 }
 
 #[test]
