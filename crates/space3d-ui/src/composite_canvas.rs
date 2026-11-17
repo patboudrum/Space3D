@@ -31,6 +31,8 @@ pub(crate) struct CanvasState {
     pub(crate) origin: Pos2,
     /// Why the last edit was refused.
     notice: Option<CompositeText>,
+    /// The scene's objects an identifier mask can pick: identifier and name.
+    pub(crate) objects: Vec<(u32, String)>,
 }
 
 impl CanvasState {
@@ -265,7 +267,7 @@ fn canvas(ui: &mut Ui, graph: &mut Graph, state: &mut CanvasState) -> bool {
         // The rail of a slider is the inactive fill: lighter than the node so that it shows.
         body_ui.visuals_mut().widgets.inactive.bg_fill = theme::TEXT_DIM.gamma_multiply(0.4);
         let mut kind = node.kind.clone();
-        edit(&mut body_ui, id, &mut kind);
+        edit(&mut body_ui, id, &mut kind, &state.objects);
         if kind != node.kind && graph.set_kind(id, kind).is_ok() {
             changed = true;
         }
@@ -308,6 +310,7 @@ mod depth;
 mod glare;
 mod lens;
 mod lut;
+mod mask;
 mod nodes;
 mod split_tone;
 #[cfg(test)]

@@ -62,8 +62,10 @@ impl Run<'_> {
 
     /// `a` and `b` combined by the blend pass (`mode` 0 averages, 1 adds), both given back.
     fn combine(&mut self, a: Texture, b: Texture, factor: f32, mode: f32) -> Texture {
-        let blend = self.compositor.blend.clone();
-        let out = self.dispatch(&blend, params([factor, mode]), &a, &b);
+        let blend = self.compositor.mask.blend.clone();
+        // No mask (the flag stays 0): the third binding only needs an image.
+        let unused = self.black();
+        let out = self.dispatch_with(&blend, params([factor, mode]), &a, &b, Some(&unused));
         self.recycle(a);
         self.recycle(b);
         out

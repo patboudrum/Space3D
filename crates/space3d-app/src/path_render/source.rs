@@ -11,7 +11,7 @@ pub struct SourcePicture {
 }
 
 /// The linear value of an 8-bit sRGB component.
-pub(crate) fn srgb_to_linear(byte: u8) -> f32 {
+fn srgb_to_linear(byte: u8) -> f32 {
     let c = f32::from(byte) / 255.0;
     if c <= 0.04045 {
         c / 12.92

@@ -259,10 +259,22 @@ impl Graph {
         if probe.version != GRAPH_FORMAT_VERSION {
             return Err(GraphError::Version(probe.version));
         }
-        let file: GraphFile =
+        let mut file: GraphFile =
             serde_json::from_str(text).map_err(|e| GraphError::Parse(e.to_string()))?;
+        file.graph.pad_inputs();
         file.graph.validate()?;
         Ok(file.graph)
+    }
+
+    /// Gives nodes saved when they had fewer inputs the empty inputs they have gained since (a
+    /// mix gained its mask), so that older files still read.
+    fn pad_inputs(&mut self) {
+        for node in &mut self.nodes {
+            let wanted = node.kind.input_count();
+            if node.inputs.len() < wanted {
+                node.inputs.resize(wanted, None);
+            }
+        }
     }
 
     fn validate(&self) -> Result<(), GraphError> {

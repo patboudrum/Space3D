@@ -17,6 +17,7 @@ mod theme;
 mod viewport;
 mod workspace;
 
+pub use composite_panel::object_id;
 pub use layout::{LAYOUT_FORMAT_VERSION, LayoutError, Layouts};
 pub use render_panel::{RenderCommand, RenderFilter, RenderLimit, RenderStatus, RenderView};
 pub use render_settings::{

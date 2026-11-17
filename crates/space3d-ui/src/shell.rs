@@ -379,7 +379,10 @@ impl TabViewer for PanelViewer<'_> {
         match tab {
             Panel::RenderSettings => return self.render.0.show_settings(ui, self.render.1),
             Panel::RenderPreview => return self.render.0.show_preview(ui),
-            Panel::NodeGraph => return self.composite.show_graph(ui),
+            Panel::NodeGraph => {
+                self.composite.set_objects(self.scene);
+                return self.composite.show_graph(ui);
+            }
             Panel::CompositePreview => return self.composite.show_preview(ui),
             _ => {}
         }

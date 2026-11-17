@@ -6,10 +6,11 @@ use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::thread;
 
+use space3d_compositor::encode_id;
 use space3d_pathtracer::{AoOptions, Passes, PathTracer, PtCamera, PtScene, RenderOptions, srgb8};
 use space3d_ui::{AoParams, RenderView};
 
-use crate::path_render::{SourcePicture, srgb_to_linear};
+use crate::path_render::SourcePicture;
 
 /// Rays per pixel of the occlusion pass: a preview, so few.
 const AO_SAMPLES: u32 = 8;
@@ -285,7 +286,7 @@ pub fn images(passes: &Passes, occlusion: &[f32]) -> PassImages {
 
 /// The passes as linear RGBA. Depth is the distance in every colour channel, with an alpha of
 /// 0 where nothing is seen (and a distance of 0 there); normals are the vectors themselves;
-/// an identifier is the colour it has in the preview, in linear light.
+/// an identifier is its three bytes (see [`encode_id`]), exact, for the compositor's masks.
 fn linear(passes: &Passes, occlusion: &[f32]) -> LinearPasses {
     let gray = |v: f32| [v, v, v, 1.0];
     let each = |f: &dyn Fn(usize) -> [f32; 4]| -> Vec<f32> {
@@ -310,7 +311,7 @@ fn linear(passes: &Passes, occlusion: &[f32]) -> LinearPasses {
             [r, g, b, 1.0]
         }),
         id: each(&|i| {
-            let [r, g, b] = id_color(passes.id[i]).map(srgb_to_linear);
+            let [r, g, b] = encode_id(passes.id[i]);
             [r, g, b, 1.0]
         }),
         ao: each(&|i| gray(occlusion[i])),

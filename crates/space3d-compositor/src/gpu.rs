@@ -9,7 +9,8 @@ use wgpu::{
 use crate::error::CompositeError;
 use crate::graph::{Graph, NodeId};
 use crate::half::f32_to_f16;
-use crate::kind::{BlendMode, NodeKind};
+use crate::kind::NodeKind;
+use crate::mask_pipeline::MaskPipelines;
 use crate::readback::Evaluated;
 use crate::run::Run;
 
@@ -41,7 +42,7 @@ pub struct Compositor {
     pub(crate) layout: wgpu::BindGroupLayout,
     pub(crate) exposure: ComputePipeline,
     pub(crate) saturation: ComputePipeline,
-    pub(crate) blend: ComputePipeline,
+    pub(crate) mask: MaskPipelines,
     pub(crate) glare: GlarePipelines,
     pub(crate) grade: GradePipelines,
     pub(crate) lens: LensPipelines,
@@ -79,7 +80,7 @@ pub(crate) struct GlarePipelines {
     pub(crate) add: ComputePipeline,
 }
 
-fn texture_entry(binding: u32) -> BindGroupLayoutEntry {
+pub(crate) fn texture_entry(binding: u32) -> BindGroupLayoutEntry {
     BindGroupLayoutEntry {
         binding,
         visibility: ShaderStages::COMPUTE,
@@ -165,6 +166,7 @@ impl Compositor {
             compilation_options: Default::default(),
             cache: None,
         });
+        let mask = MaskPipelines::new(device, &layout, &layout_entries);
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("composite_pipeline_layout"),
             bind_group_layouts: &[Some(&layout)],
@@ -204,7 +206,7 @@ impl Compositor {
             lut,
             exposure: make(&module, "exposure"),
             saturation: make(&module, "saturation"),
-            blend: make(&module, "blend"),
+            mask,
             glare: GlarePipelines {
                 threshold: make(&glare_module, "threshold"),
                 blur: make(&glare_module, "blur"),
@@ -256,9 +258,9 @@ impl Compositor {
                 NodeKind::Saturation { amount } => {
                     run.pass(&self.saturation, params([*amount]), &[a])
                 }
-                NodeKind::Mix { mode, factor } => {
-                    let mode = BlendMode::ALL.iter().position(|m| m == mode).unwrap_or(0);
-                    run.pass(&self.blend, params([*factor, mode as f32]), &[a, b])
+                NodeKind::Mix { .. } | NodeKind::IdMask { .. } => {
+                    let [_, _, c] = [0, 1, 2].map(|slot| node.inputs.get(slot).copied().flatten());
+                    run.mask(&node.kind, [a, b, c])
                 }
                 NodeKind::Glare { .. } => run.glare(&node.kind, a),
                 NodeKind::Curves { .. } => run.curves(&node.kind, a),

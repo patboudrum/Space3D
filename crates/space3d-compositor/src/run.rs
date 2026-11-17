@@ -12,6 +12,7 @@ mod glare;
 mod grade;
 mod lens;
 mod lut;
+mod mask;
 
 /// The state of one evaluation.
 pub(crate) struct Run<'a> {
@@ -117,8 +118,9 @@ impl<'a> Run<'a> {
         self.dispatch_with(pipeline, params, src_a, src_b, None)
     }
 
-    /// Like [`Self::dispatch`], with a 3D table bound as binding 4 (the pipeline then has to
-    /// come with the compositor's `lut_layout`).
+    /// Like [`Self::dispatch`], with a third texture bound as binding 4: a 3D table (the
+    /// pipeline then has to come with the compositor's `lut_layout`) or a 2D mask image (with
+    /// the mask pipelines' layout).
     pub(crate) fn dispatch_with(
         &mut self,
         pipeline: &ComputePipeline,
@@ -171,10 +173,10 @@ impl<'a> Run<'a> {
                 resource: BindingResource::TextureView(view),
             });
         }
-        let layout = if table.is_some() {
-            &self.compositor.lut_layout
-        } else {
-            &self.compositor.layout
+        let layout = match table.map(Texture::dimension) {
+            Some(wgpu::TextureDimension::D3) => &self.compositor.lut_layout,
+            Some(_) => &self.compositor.mask.layout,
+            None => &self.compositor.layout,
         };
         let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("composite_group"),

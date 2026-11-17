@@ -109,3 +109,51 @@ fn passes_a_render_on_the_processor_cannot_give_are_reported() {
     assert!(shell.composite_error().is_some());
     assert!(!shell.composite_busy(), "nothing is awaited");
 }
+
+#[test]
+fn the_id_pass_of_a_real_render_gives_an_exact_mask_of_the_object() {
+    let Some((mut render, ctx, _)) = render_of_a_planet(RenderDevice::Gpu) else {
+        return;
+    };
+    let (device, queue) = device().expect("a device");
+    let mut composite = Composite::new(&device, &queue);
+    let mut shell = shell();
+    shell.set_composite_graph(reading("id"));
+    run(&mut composite, &mut shell, &mut render, &ctx);
+    let ids = render.source_pass("id").expect("the identifiers");
+    let pixel = |x: usize, y: usize| {
+        let p = &ids.rgba[(y * 32 + x) * 4..][..4];
+        space3d_compositor::decode_id([p[0], p[1], p[2]])
+    };
+    assert_eq!(pixel(16, 12), 5, "the planet's identifier, exactly");
+    assert_eq!(pixel(0, 0), 0, "the sky is no object");
+
+    // A graph: the id pass, the mask of object 5, out.
+    let compositor = space3d_compositor::Compositor::new(&device, &queue);
+    let mask_of = |kind: NodeKind| -> Vec<f32> {
+        let mut graph = Graph::empty();
+        let source = graph.add(NodeKind::Source { name: "id".into() });
+        let mask = graph.add(kind);
+        let output = graph.add(NodeKind::Output);
+        graph.connect(mask, 0, source).unwrap();
+        graph.connect(output, 0, mask).unwrap();
+        let image = space3d_compositor::SourceImage {
+            name: "id",
+            size: ids.size,
+            rgba: &ids.rgba,
+        };
+        let out = compositor.evaluate(&graph, &[image]).unwrap();
+        out.read_linear().unwrap().chunks(4).map(|p| p[0]).collect()
+    };
+    let planet = mask_of(NodeKind::id_mask(5));
+    let sky = mask_of(NodeKind::id_mask(0));
+    let other = mask_of(NodeKind::id_mask(6));
+    assert!(planet[12 * 32 + 16] > 0.999 && planet[0] < 0.001);
+    assert!(other.iter().all(|m| *m < 0.001), "no object 6");
+    // The planet and the sky share the picture between them, pixel by pixel.
+    for (p, s) in planet.iter().zip(&sky) {
+        assert!((p + s - 1.0).abs() < 2e-3);
+    }
+    let covered = planet.iter().filter(|m| **m > 0.5).count();
+    assert!(covered > 20 && covered < 32 * 24 - 20, "{covered} pixels");
+}

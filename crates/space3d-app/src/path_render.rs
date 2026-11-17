@@ -24,7 +24,6 @@ mod source;
 mod wire;
 
 pub use source::SourcePicture;
-pub(crate) use source::srgb_to_linear;
 #[cfg(test)]
 pub(crate) use wire::passes_wanted;
 pub use wire::wire;

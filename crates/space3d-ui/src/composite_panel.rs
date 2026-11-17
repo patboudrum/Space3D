@@ -3,11 +3,18 @@
 //! to know when to evaluate again and hands the picture back as a texture.
 
 use egui::{Align, Layout, RichText, TextureId, Ui, Vec2};
-use space3d_compositor::Graph;
+use space3d_compositor::{Graph, NodeKind};
+use space3d_core::{NodeId, Scene};
 
 use crate::composite_canvas::{self, CanvasState};
 use crate::strings::{self, CompositeText};
 use crate::theme;
+
+/// What the tracer's identifier pass writes for a scene node: its number plus one (0 is
+/// "nothing"). The identifier masks of the compositing graph select objects by it.
+pub fn object_id(node: NodeId) -> u32 {
+    (node.raw() as u32).saturating_add(1)
+}
 
 /// State of both panels.
 #[derive(Debug, Default)]
@@ -25,6 +32,25 @@ pub struct CompositePanel {
 }
 
 impl CompositePanel {
+    /// Lists the scene's nodes for the identifier masks to pick from (only when the graph has
+    /// one: the scene is not walked otherwise).
+    pub(crate) fn set_objects(&mut self, scene: &Scene) {
+        let wanted = self
+            .graph
+            .nodes()
+            .iter()
+            .any(|n| matches!(n.kind, NodeKind::IdMask { .. }));
+        self.canvas.objects = if wanted {
+            scene
+                .walk()
+                .into_iter()
+                .filter_map(|(id, _)| Some((object_id(id), scene.node(id)?.name.clone())))
+                .collect()
+        } else {
+            Vec::new()
+        };
+    }
+
     /// The node editor: nodes, links and the controls of their parameters.
     pub(crate) fn show_graph(&mut self, ui: &mut Ui) {
         let error = self.error.as_deref();

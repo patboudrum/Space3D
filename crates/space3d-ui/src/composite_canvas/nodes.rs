@@ -19,7 +19,8 @@ fn body_height(kind: &NodeKind) -> f32 {
     match kind {
         NodeKind::Source { .. } => 26.0,
         NodeKind::Exposure { .. } | NodeKind::Saturation { .. } => 26.0,
-        NodeKind::Mix { .. } => 54.0,
+        NodeKind::Mix { .. } => super::mask::MIX_BODY_HEIGHT,
+        NodeKind::IdMask { .. } => super::mask::BODY_HEIGHT,
         NodeKind::Glare { mode, .. } => super::glare::body_height(*mode),
         NodeKind::Curves { .. } => super::curves::BODY_HEIGHT,
         NodeKind::SplitTone { .. } => super::split_tone::BODY_HEIGHT,
@@ -95,6 +96,7 @@ pub(super) fn addable(graph: &Graph) -> Vec<NodeKind> {
         NodeKind::sharpen(),
         NodeKind::depth_of_field(),
         NodeKind::depth_fog(),
+        NodeKind::id_mask(1),
     ];
     if graph.output().is_none() {
         kinds.push(NodeKind::Output);
@@ -134,7 +136,7 @@ pub(super) fn dot(painter: &egui::Painter, at: Pos2, filled: bool, lit: bool) {
 }
 
 /// The controls of one node's parameters.
-pub(super) fn edit(ui: &mut Ui, id: NodeId, kind: &mut NodeKind) {
+pub(super) fn edit(ui: &mut Ui, id: NodeId, kind: &mut NodeKind, objects: &[(u32, String)]) {
     match kind {
         NodeKind::Source { name } => {
             ui.horizontal(|ui| {
@@ -167,22 +169,8 @@ pub(super) fn edit(ui: &mut Ui, id: NodeId, kind: &mut NodeKind) {
                 ui.add(Slider::new(amount, 0.0..=3.0));
             });
         }
-        NodeKind::Mix { mode, factor } => {
-            ui.horizontal(|ui| {
-                ui.label(strings::composite(CompositeText::Mode));
-                egui::ComboBox::from_id_salt(("composite-mode", id.0))
-                    .selected_text(strings::blend_mode(*mode))
-                    .show_ui(ui, |ui| {
-                        for m in BlendMode::ALL {
-                            ui.selectable_value(mode, m, strings::blend_mode(m));
-                        }
-                    });
-            });
-            ui.horizontal(|ui| {
-                ui.label(strings::composite(CompositeText::Factor));
-                ui.add(Slider::new(factor, 0.0..=1.0));
-            });
-        }
+        NodeKind::Mix { .. } => super::mask::edit_mix(ui, id, kind),
+        NodeKind::IdMask { .. } => super::mask::edit_id_mask(ui, id, kind, objects),
         NodeKind::Glare { .. } => super::glare::edit(ui, id, kind),
         NodeKind::Curves { .. } => super::curves::edit(ui, id, kind),
         NodeKind::SplitTone { .. } => super::split_tone::edit(ui, kind),

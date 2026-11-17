@@ -9,7 +9,8 @@ pub const IMAGE_SOURCE: &str = "image";
 
 /// Names of the sources a render supplies: its picture, then the tracer's data passes
 /// (depth in world units with alpha 0 where nothing is seen, normal in `-1..=1`, emission in
-/// linear light, node identifier as one colour each, ambient occlusion as visibility).
+/// linear light, object identifier as three bytes (see [`decode_id`]), ambient occlusion as
+/// visibility).
 pub const SOURCE_NAMES: [&str; 6] = ["image", "depth", "normal", "emission", "id", "ao"];
 
 /// Whether a source `name` is one of the tracer's passes rather than the render's picture.
@@ -17,7 +18,8 @@ pub fn is_pass_source(name: &str) -> bool {
     name != IMAGE_SOURCE && SOURCE_NAMES.contains(&name)
 }
 
-/// How [`NodeKind::Mix`] combines its two inputs.
+/// How [`NodeKind::Mix`] combines its two inputs (the first is the base, the second the layer
+/// laid over it).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum BlendMode {
     /// Plain crossfade (the factor is the share of the second input).
@@ -28,12 +30,53 @@ pub enum BlendMode {
     Multiply,
     /// Inverse product of the inverses (the second input is clamped to `0..=1`).
     Screen,
+    /// The base minus the layer, never below black.
+    Subtract,
+    /// Distance between both, per channel.
+    Difference,
+    /// The darker of both, per channel.
+    Darken,
+    /// The lighter of both, per channel.
+    Lighten,
+    /// Multiplies the base's darks and screens its lights by the layer (clamped to `0..=1`);
+    /// the light of the base beyond 1 is kept.
+    Overlay,
+    /// A gentle overlay: the layer lightens or darkens the base without clipping it (same
+    /// clamping as [`Self::Overlay`]).
+    SoftLight,
 }
 
 impl BlendMode {
-    /// Every mode, in the order of a list.
-    pub const ALL: [BlendMode; 4] = [Self::Mix, Self::Add, Self::Multiply, Self::Screen];
+    /// Every mode, in the order of a list. The order is also the shader's numbering: new modes
+    /// go at the end.
+    pub const ALL: [BlendMode; 10] = [
+        Self::Mix,
+        Self::Add,
+        Self::Multiply,
+        Self::Screen,
+        Self::Subtract,
+        Self::Difference,
+        Self::Darken,
+        Self::Lighten,
+        Self::Overlay,
+        Self::SoftLight,
+    ];
 }
+
+/// The object identifier an identifier-pass pixel holds: one byte per colour channel (`k / 255`
+/// stored as the channel), red the lowest. The pass is data, not a picture. 0 is "no object".
+pub fn decode_id(rgb: [f32; 3]) -> u32 {
+    let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u32;
+    byte(rgb[0]) | (byte(rgb[1]) << 8) | (byte(rgb[2]) << 16)
+}
+
+/// The pixel of the identifier pass for object `id` (24 bits; see [`decode_id`]).
+pub fn encode_id(id: u32) -> [f32; 3] {
+    [id & 255, (id >> 8) & 255, (id >> 16) & 255].map(|byte| byte as f32 / 255.0)
+}
+
+/// The widest edge softening of a [`NodeKind::IdMask`], in pixels.
+pub const MAX_MASK_SOFTNESS: f32 = 8.0;
 
 /// The shape of a [`NodeKind::Glare`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -71,12 +114,24 @@ pub enum NodeKind {
         /// 0 = grey, 1 = unchanged, above 1 = more vivid.
         amount: f32,
     },
-    /// Combines two images.
+    /// Combines two images; the third input, a mask, says where (white = everywhere, black =
+    /// nowhere; the mask's luminance scales the factor). Without a mask it applies everywhere.
     Mix {
         /// How they are combined.
         mode: BlendMode,
         /// Strength of the effect: 0 = the first image alone.
         factor: f32,
+    },
+    /// A mask (white / black image) of the pixels showing one object, read from the identifier
+    /// pass (a source node reading `id`). An empty input reads as identifier 0 everywhere.
+    IdMask {
+        /// The object's identifier (see [`decode_id`]); 0 selects what is no object (the sky).
+        id: u32,
+        /// Edge softening: the mask is the share of the pixels within this radius (in pixels)
+        /// that show the object. 0 = hard, aliased edge.
+        softness: f32,
+        /// Swaps white and black.
+        invert: bool,
     },
     /// Light spilling from the bright parts, added to the image.
     Glare {
@@ -275,6 +330,15 @@ impl NodeKind {
         }
     }
 
+    /// A hard-edged mask of object `id`.
+    pub fn id_mask(id: u32) -> Self {
+        Self::IdMask {
+            id,
+            softness: 0.0,
+            invert: false,
+        }
+    }
+
     /// How many images the node takes.
     pub fn input_count(&self) -> usize {
         match self {
@@ -289,8 +353,10 @@ impl NodeKind {
             | Self::ChromaticAberration { .. }
             | Self::Grain { .. }
             | Self::Sharpen { .. }
+            | Self::IdMask { .. }
             | Self::Output => 1,
-            Self::Mix { .. } | Self::DepthOfField { .. } | Self::DepthFog { .. } => 2,
+            Self::DepthOfField { .. } | Self::DepthFog { .. } => 2,
+            Self::Mix { .. } => 3,
         }
     }
 }

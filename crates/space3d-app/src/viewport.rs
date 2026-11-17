@@ -20,7 +20,7 @@ use crate::image_export::{Event, ImageExporter};
 
 /// What the ID pass writes for a scene node: its number plus one (0 is "nothing").
 pub fn object_id(node: space3d_ui::NodeId) -> u32 {
-    (node.raw() as u32).saturating_add(1)
+    space3d_ui::object_id(node)
 }
 
 /// Owns the camera and the offscreen renderer of the (single, shared) 3D viewport.
