@@ -366,3 +366,61 @@ fn a_version_21_array_loads_without_rotation_and_a_bad_one_is_refused() {
         );
     }
 }
+
+fn bar() -> Modifier {
+    Modifier::new(ModifierKind::Array(ArrayParams {
+        count: 3,
+        relative: DVec3::X,
+        merge: true,
+        merge_distance: 0.01,
+        ..ArrayParams::default()
+    }))
+}
+
+#[test]
+fn merged_copies_show_as_one_solid_and_round_trip_in_the_project() {
+    let (mut scene, mut history, id) = cube();
+    history
+        .execute(&mut scene, SetModifiers::new(id, vec![bar(), array3()]))
+        .unwrap();
+    // The cube has edge 1: three copies touching end to end, merged, then three plain copies.
+    let node = scene.node(id).unwrap();
+    assert!(node.evaluated.as_ref().unwrap().skipped.is_empty());
+    assert_eq!(node.mesh().unwrap().face_count(), 3 * 14);
+
+    let text = scene_to_json(&scene).unwrap();
+    let doc: Value = serde_json::from_str(&text).unwrap();
+    let stored = &doc["scene"]["nodes"][0]["modifiers"];
+    assert_eq!(stored[0]["merge"], true);
+    assert_eq!(stored[0]["merge_distance"], 0.01);
+    for key in ["merge", "merge_distance"] {
+        assert!(
+            stored[1].get(key).is_none(),
+            "a plain array writes no {key}"
+        );
+    }
+    let loaded = scene_from_json(&text).unwrap();
+    assert_eq!(loaded.node(id).unwrap().modifiers, vec![bar(), array3()]);
+    assert_eq!(scene_to_json(&loaded).unwrap(), text);
+}
+
+#[test]
+fn a_version_22_array_loads_unmerged_and_a_bad_distance_is_refused() {
+    let (mut scene, mut history, id) = cube();
+    history
+        .execute(&mut scene, SetModifiers::new(id, vec![array3()]))
+        .unwrap();
+    let mut doc: Value = serde_json::from_str(&scene_to_json(&scene).unwrap()).unwrap();
+    doc["version"] = json!(22);
+    let loaded = scene_from_json(&doc.to_string()).unwrap();
+    assert_eq!(loaded.node(id).unwrap().modifiers, vec![array3()]);
+
+    for (key, value) in [("merge_distance", json!(-1.0)), ("merge", json!("yes"))] {
+        let mut bad = doc.clone();
+        bad["scene"]["nodes"][0]["modifiers"][0][key] = value;
+        assert!(
+            scene_from_json(&bad.to_string()).is_err(),
+            "{key} is checked"
+        );
+    }
+}

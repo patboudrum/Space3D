@@ -2435,3 +2435,15 @@ L'AO du viewport (ADR-0044) est une estimation en espace écran (profondeur seul
 - Les copies d'un anneau complet ne sont **pas soudées** (la dernière ne rejoint pas la première) : « copies fusionnées » reste à faire.
 - Le pivot s'exprime dans l'espace local de l'objet, pas autour d'un autre objet ni du curseur : à faire avec le miroir autour d'un objet.
 
+## ADR-0129 — Copies fusionnées du réseau (extra E2.4d, issu de P2.4)
+### Décision
+- **Option du modificateur « Réseau »** (pas de nouveau type) : `merge` (désactivé par défaut) et `merge_distance` (0,001, ≥ 0, fini). Une fois toutes les copies construites (décalage, rotation), les sommets de copies **différentes** plus proches que la distance sont soudés (`modifiers/weld.rs`) ; deux sommets d'une même copie ne sont jamais soudés directement, pour ne pas écraser un petit maillage.
+- **Global, pas seulement copie i / i+1** : le soudage porte sur toutes les copies, donc la dernière copie d'un anneau complet se ferme d'elle-même sur la première (pas d'option « première-dernière » à part).
+- **Murs** : après soudage, les faces à moins de trois coins sont retirées, puis les **paires** de faces de même ensemble de sommets tournées en sens opposé (le mur entre deux copies qui se touchent). Deux faces superposées de même sens, ou un groupe de plus de deux, ne sont pas des murs : le maillage est alors refusé par la construction (non-variété) et le modificateur sauté avec son message, comme pour le miroir.
+- **Détermination** : sommets visités par indice, grille de recherche (jamais d'itération de table de hachage pour décider), racine du groupe = plus petit indice ; paires de murs retrouvées via une table triée. `source_faces` suit les faces conservées.
+- **Format 23** : `merge` et `merge_distance` ajoutés au modificateur `array`, absents quand ils valent leur défaut ; migration 22 → 23 vide. Distance négative ou non finie : fichier refusé.
+### Conséquences
+- Le soudage ne regarde que les sommets (pas les arêtes ni les faces qui se croisent) : deux copies qui se chevauchent sans partager de sommets ne sont pas fusionnées.
+- Une chaîne de sommets proches (A–B–C) est soudée en un seul point même si A et C dépassent la distance ; si elle écrase une face de la même copie, la face disparaît.
+- Coût : une passe sur tous les sommets avec 27 cellules voisines ; la limite de 1 000 000 de faces s'applique avant.
+

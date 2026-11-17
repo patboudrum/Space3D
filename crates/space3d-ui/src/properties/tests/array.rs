@@ -98,3 +98,40 @@ fn the_rotation_rows_draw_in_both_languages_and_a_disabled_card_stays_inert() {
     let at = h.centre("circle-0");
     assert!(h.click(at).is_empty(), "a disabled card ignores the button");
 }
+
+#[test]
+fn the_merge_checkbox_is_one_step_and_the_distance_follows_it() {
+    let mut h = Harness::cube(vec![array(3)]);
+    let at = h.centre("merge-0");
+    let p = only_array(&one_stack(&h.click(at)));
+    assert!(p.merge);
+    assert_eq!(p.merge_distance, ArrayParams::default().merge_distance);
+    assert!(only_array(&h.stack()).merge, "recorded");
+    // The distance can now be dragged, with a live preview and one step on release.
+    let from = h.centre("array-distance-0");
+    let mut requests = h.frame(vec![Event::PointerMoved(from)]);
+    requests.extend(h.frame(vec![press(from, true)]));
+    let frame = h.frame(vec![Event::PointerMoved(from + Vec2::new(30.0, 0.0))]);
+    assert!(
+        !frame.is_empty()
+            && frame
+                .iter()
+                .all(|r| matches!(r, EditRequest::PreviewModifiers { .. })),
+        "{frame:?}"
+    );
+    requests.extend(h.frame(vec![press(from + Vec2::new(30.0, 0.0), false)]));
+    let p = only_array(&one_stack(&requests));
+    assert!(p.merge && p.merge_distance > 0.001, "{p:?}");
+}
+
+#[test]
+fn the_distance_is_inert_while_merging_is_off() {
+    let mut h = Harness::cube(vec![array(3)]);
+    let from = h.centre("array-distance-0");
+    let mut requests = h.frame(vec![Event::PointerMoved(from)]);
+    requests.extend(h.frame(vec![press(from, true)]));
+    requests.extend(h.frame(vec![Event::PointerMoved(from + Vec2::new(30.0, 0.0))]));
+    requests.extend(h.frame(vec![press(from + Vec2::new(30.0, 0.0), false)]));
+    assert!(requests.is_empty(), "{requests:?}");
+    assert_eq!(only_array(&h.stack()), only_array(&[array(3)]));
+}

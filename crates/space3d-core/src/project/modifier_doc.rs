@@ -1,4 +1,4 @@
-//! On-disk form of a modifier stack (format version 3; array rotation added in version 22).
+//! On-disk form of a modifier stack (format version 3; array rotation added in version 22, array merge in 23).
 
 use glam::DVec3;
 use serde::{Deserialize, Serialize};
@@ -17,6 +17,18 @@ fn z_axis() -> String {
 
 fn is_z(axis: &String) -> bool {
     axis == "z"
+}
+
+fn default_merge_distance() -> f64 {
+    ArrayParams::default().merge_distance
+}
+
+fn is_default_distance(n: &f64) -> bool {
+    *n == default_merge_distance()
+}
+
+fn is_false(b: &bool) -> bool {
+    !*b
 }
 
 fn is_zero(n: &f64) -> bool {
@@ -54,6 +66,15 @@ pub(super) enum ModifierDoc {
         /// A point of the rotation axis (format version 22).
         #[serde(default, skip_serializing_if = "is_origin")]
         pivot: [f64; 3],
+        /// Weld the copies where they touch (format version 23).
+        #[serde(default, skip_serializing_if = "is_false")]
+        merge: bool,
+        /// Welding distance of an array (format version 23).
+        #[serde(
+            default = "default_merge_distance",
+            skip_serializing_if = "is_default_distance"
+        )]
+        merge_distance: f64,
     },
 }
 
@@ -74,6 +95,8 @@ impl ModifierDoc {
                 rotation_axis: p.rotation_axis.id().to_owned(),
                 angle: p.angle,
                 pivot: p.pivot.to_array(),
+                merge: p.merge,
+                merge_distance: p.merge_distance,
             },
         }
     }
@@ -104,6 +127,8 @@ impl ModifierDoc {
                 rotation_axis,
                 angle,
                 pivot,
+                merge,
+                merge_distance,
             } => Modifier {
                 enabled: *enabled,
                 kind: ModifierKind::Array(ArrayParams {
@@ -115,6 +140,8 @@ impl ModifierDoc {
                     })?,
                     angle: *angle,
                     pivot: DVec3::from_array(*pivot),
+                    merge: *merge,
+                    merge_distance: *merge_distance,
                 }),
             },
         };

@@ -2,9 +2,11 @@
 
 use glam::{DQuat, DVec3};
 
+use super::weld::{weld_faces, weld_map};
 use super::{Axis, MAX_MODIFIED_FACES, ModifiedMesh, check_vec};
 use crate::error::MeshError;
 use crate::halfedge::HalfEdgeMesh;
+use crate::ops::finish;
 
 /// Largest number of copies.
 pub const MAX_ARRAY_COUNT: u32 = 256;
@@ -15,6 +17,10 @@ pub const MAX_ARRAY_ANGLE: f64 = 360.0;
 /// Parameters of the array modifier. Copy `i` is turned by `i * angle` degrees around the line
 /// through `pivot` along `axis`, then moved by `i * (relative * size_of_the_mesh + constant)`.
 /// With no offset and `angle = 360 / count` the copies form a radial array (a ring).
+///
+/// With `merge`, vertices of different copies closer than `merge_distance` are welded and the
+/// walls between touching copies removed, so copies that touch (end to end, or the last one
+/// closing a ring on the first) become one solid.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ArrayParams {
     /// Number of copies, the original included (`1..=`[`MAX_ARRAY_COUNT`]).
@@ -29,6 +35,10 @@ pub struct ArrayParams {
     pub angle: f64,
     /// A point of the rotation axis, in local units.
     pub pivot: DVec3,
+    /// Weld the copies together where they touch.
+    pub merge: bool,
+    /// Welding distance, in local units.
+    pub merge_distance: f64,
 }
 
 impl Default for ArrayParams {
@@ -40,6 +50,8 @@ impl Default for ArrayParams {
             rotation_axis: Axis::Z,
             angle: 0.0,
             pivot: DVec3::ZERO,
+            merge: false,
+            merge_distance: 0.001,
         }
     }
 }
@@ -55,6 +67,12 @@ impl ArrayParams {
         check_vec(self.relative, "relative")?;
         check_vec(self.constant, "constant")?;
         check_vec(self.pivot, "pivot")?;
+        if !self.merge_distance.is_finite() || self.merge_distance < 0.0 {
+            return Err(MeshError::InvalidParameter {
+                name: "merge_distance",
+                reason: "must be finite and not negative",
+            });
+        }
         if !self.angle.is_finite() || self.angle.abs() > MAX_ARRAY_ANGLE {
             return Err(MeshError::InvalidParameter {
                 name: "angle",
@@ -105,6 +123,23 @@ pub(super) fn array(mesh: &HalfEdgeMesh, p: &ArrayParams) -> Result<ModifiedMesh
             polygons.push(face.iter().map(|&v| v + base).collect::<Vec<_>>());
             source_faces.push(index as u32);
         }
+    }
+    if p.merge && copies > 1 {
+        let weld = weld_map(&out_positions, positions.len(), p.merge_distance);
+        let (welded, from) = weld_faces(&polygons, &weld);
+        if welded.is_empty() {
+            return Err(MeshError::Unsupported {
+                reason: "the array would leave no face",
+            });
+        }
+        source_faces = from.into_iter().map(|i| source_faces[i]).collect();
+        polygons = welded;
+        let result = finish(out_positions, &polygons)?;
+        result.validate()?;
+        return Ok(ModifiedMesh {
+            mesh: result,
+            source_faces,
+        });
     }
     let result = HalfEdgeMesh::from_polygons(&out_positions, &polygons)?;
     result.validate()?;

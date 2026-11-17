@@ -31,6 +31,28 @@ pub(super) fn fields(ui: &mut Ui, index: usize, p: &mut ArrayParams, out: &mut O
         out,
     );
     rotation_rows(ui, index, p, out);
+    merge_rows(ui, index, p, out);
+}
+
+/// Weld the copies where they touch: a checkbox and the welding distance.
+fn merge_rows(ui: &mut Ui, index: usize, p: &mut ArrayParams, out: &mut Outcome) {
+    let merge = ui
+        .checkbox(&mut p.merge, strings::properties(PropText::MergeCopies))
+        .on_hover_text(strings::properties(PropText::MergeCopiesHint));
+    out.mark(format!("merge-{index}"), &merge);
+    out.commit |= merge.changed();
+    ui.add_enabled_ui(p.merge, |ui| {
+        ui.horizontal(|ui| {
+            ui.label(strings::properties(PropText::MergeDistance));
+            let field = ui.add(
+                DragValue::new(&mut p.merge_distance)
+                    .speed(0.0005)
+                    .fixed_decimals(4)
+                    .range(0.0..=1000.0),
+            );
+            out.field(format!("array-distance-{index}"), &field);
+        });
+    });
 }
 
 /// The turn between two copies: axis, angle, a "full circle" shortcut, and the pivot.

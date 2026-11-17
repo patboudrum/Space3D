@@ -160,6 +160,7 @@ fn turned(count: u32, axis: Axis, angle: f64, pivot: DVec3, constant: DVec3) -> 
         rotation_axis: axis,
         angle,
         pivot,
+        ..ArrayParams::default()
     }))
 }
 
@@ -407,3 +408,5 @@ fn axis_ids_round_trip() {
     }
     assert_eq!(Axis::from_id("w"), None);
 }
+
+mod merge;

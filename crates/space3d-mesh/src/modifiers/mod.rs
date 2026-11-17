@@ -6,6 +6,7 @@
 
 mod array;
 mod mirror;
+mod weld;
 
 use glam::DVec3;
 
