@@ -144,6 +144,30 @@ fn lens_and_film_nodes_survive_a_round_trip_and_take_one_image() {
 }
 
 #[test]
+fn depth_nodes_take_the_image_and_the_depth_and_survive_a_round_trip() {
+    let mut g = Graph::empty();
+    let image = source(&mut g, "image");
+    let depth = source(&mut g, "depth");
+    let mut last = image;
+    for kind in [NodeKind::depth_of_field(), NodeKind::depth_fog()] {
+        assert_eq!(kind.input_count(), 2);
+        let node = g.add(kind);
+        last = node;
+        g.connect(node, 0, image).unwrap();
+        g.connect(node, 1, depth).unwrap();
+        assert_eq!(g.node(node).unwrap().inputs.len(), 2);
+    }
+    let output = g.add(NodeKind::Output);
+    g.connect(output, 0, last).unwrap();
+    // Both sources are read, so a render supplies the depth pass.
+    let mut names = g.source_names();
+    names.sort_unstable();
+    assert_eq!(names, vec!["depth", "image"]);
+    let back = Graph::from_json(&g.to_json()).unwrap();
+    assert_eq!(back, g);
+}
+
+#[test]
 fn a_lut_node_keeps_its_path_and_strength_through_a_round_trip_and_takes_one_image() {
     let mut g = Graph::default();
     let kind = NodeKind::Lut {

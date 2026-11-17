@@ -145,9 +145,9 @@ Phases marquées *(ajoutée)* : détail non précisé dans le prompt initial, à
 - [x] **P8.2** Glare/bloom/streaks directionnels. DoD : traînées orange type Berkey. *(ADR-0111 ; nœud « Lueur » : halo + 1 à 4 traînées teintées, `shaders/glare.wgsl`, `space3d-compositor/src/run/glare.rs`)*
 - [x] **P8.3** Colorimétrie (courbes, split-toning). DoD : éditeur de courbes. *(ADR-0112 ; nœuds « Courbes » (RVB + R, V, B, éditeur dans le nœud) et « Split-toning », `shaders/grade.wgsl`, `space3d-compositor/src/{curve.rs,run/grade.rs}`, `composite_canvas/curves.rs`)*
   - [x] **P8.3b** LUT 3D (fichiers `.cube`) : nœud « LUT » avec intensité. *(ADR-0114 ; `space3d-compositor/src/{lut.rs,run/lut.rs}`, `shaders/lut.wgsl`, `composite_canvas/lut.rs` ; chemin tapé dans le nœud, pas de sélecteur de fichier)*
-- [ ] **P8.4** DOF, brouillard de profondeur, vignette, aberration chromatique, grain, sharpen. DoD : nœuds testés vs images de référence.
+- [x] **P8.4** DOF, brouillard de profondeur, vignette, aberration chromatique, grain, sharpen. DoD : nœuds testés vs images de référence.
   - [x] **P8.4** *(partie objectif / pellicule)* Vignette, aberration chromatique, grain, netteté. *(ADR-0113 ; `shaders/lens.wgsl`, `space3d-compositor/src/run/lens.rs`, `composite_canvas/lens.rs` ; tests contre des valeurs calculées sur le processeur)*
-  - [ ] **P8.4b** DOF et brouillard de profondeur (lisent la passe de profondeur en 2ᵉ entrée du nœud).
+  - [x] **P8.4b** DOF et brouillard de profondeur (lisent la passe de profondeur en 2ᵉ entrée du nœud). *(ADR-0115 ; `shaders/depth.wgsl`, `space3d-compositor/src/run/depth.rs`, `composite_canvas/depth.rs` ; tests contre une référence sur processeur)*
 - [ ] **P8.5** Masques depuis passes ID + modes de fusion + dégradés. DoD : masque par objet.
 - [ ] **P8.6** Filtre picturalisant (stylize). DoD : rendu « peinture ».
 - [ ] **P8.7** Looks presets (Retro Berkey, Cinematic hard-surface, Sunset megacity). DoD : applicables en un clic.

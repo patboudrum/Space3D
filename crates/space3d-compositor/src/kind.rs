@@ -153,12 +153,37 @@ pub enum NodeKind {
         /// Standard deviation of the blur in pixels.
         radius: f32,
     },
+    /// Depth of field: blurs what lies away from the focus distance. The second input is the
+    /// depth pass (a source node reading `depth`); without it the image passes unchanged.
+    DepthOfField {
+        /// Distance (world units) that stays sharp.
+        focus: f32,
+        /// Blur radius in pixels of what is infinitely far (or nothing at all): a point at
+        /// distance `d` blurs by `aperture * |d - focus| / d`, at most `aperture`.
+        aperture: f32,
+    },
+    /// Fog that thickens with distance. The second input is the depth pass; without it the
+    /// image passes unchanged.
+    DepthFog {
+        /// Linear colour of the fog.
+        color: [f32; 3],
+        /// Thickness: the light that survives `d` world units of fog is `exp(-density * d)`.
+        density: f32,
+        /// Distance (world units) before which there is no fog.
+        start: f32,
+        /// Share of the fog on what the depth pass does not see (the sky): 0 = clear, 1 = as
+        /// if infinitely far.
+        sky: f32,
+    },
     /// The result of the graph.
     Output,
 }
 
 /// The widest blur radius of a [`NodeKind::Sharpen`], in pixels.
 pub const MAX_SHARPEN_RADIUS: f32 = 4.0;
+
+/// The widest blur radius of a [`NodeKind::DepthOfField`], in pixels.
+pub const MAX_DOF_RADIUS: f32 = 24.0;
 
 impl NodeKind {
     /// A glare with the orange anamorphic streak of the retro look.
@@ -232,6 +257,24 @@ impl NodeKind {
         }
     }
 
+    /// A depth of field focused ten units away with a blur of eight pixels at infinity.
+    pub fn depth_of_field() -> Self {
+        Self::DepthOfField {
+            focus: 10.0,
+            aperture: 8.0,
+        }
+    }
+
+    /// A pale blue haze that thickens slowly.
+    pub fn depth_fog() -> Self {
+        Self::DepthFog {
+            color: [0.25, 0.4, 0.7],
+            density: 0.02,
+            start: 0.0,
+            sky: 1.0,
+        }
+    }
+
     /// How many images the node takes.
     pub fn input_count(&self) -> usize {
         match self {
@@ -247,7 +290,7 @@ impl NodeKind {
             | Self::Grain { .. }
             | Self::Sharpen { .. }
             | Self::Output => 1,
-            Self::Mix { .. } => 2,
+            Self::Mix { .. } | Self::DepthOfField { .. } | Self::DepthFog { .. } => 2,
         }
     }
 }

@@ -45,6 +45,7 @@ pub struct Compositor {
     pub(crate) glare: GlarePipelines,
     pub(crate) grade: GradePipelines,
     pub(crate) lens: LensPipelines,
+    pub(crate) depth: DepthPipelines,
     /// The layout of the passes that also read a 3D table (binding 4).
     pub(crate) lut_layout: wgpu::BindGroupLayout,
     pub(crate) lut: ComputePipeline,
@@ -63,6 +64,12 @@ pub(crate) struct LensPipelines {
     pub(crate) grain: ComputePipeline,
     pub(crate) blur: ComputePipeline,
     pub(crate) sharpen: ComputePipeline,
+}
+
+/// The depth-driven passes (see `shaders/depth.wgsl`).
+pub(crate) struct DepthPipelines {
+    pub(crate) fog: ComputePipeline,
+    pub(crate) dof: ComputePipeline,
 }
 
 /// The passes of a glare (see `shaders/glare.wgsl`).
@@ -175,6 +182,10 @@ impl Compositor {
             label: Some("lens"),
             source: wgpu::ShaderSource::Wgsl(include_str!("../../../shaders/lens.wgsl").into()),
         });
+        let depth_module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("depth"),
+            source: wgpu::ShaderSource::Wgsl(include_str!("../../../shaders/depth.wgsl").into()),
+        });
         let make = |module: &wgpu::ShaderModule, entry: &'static str| {
             device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
                 label: Some(entry),
@@ -209,6 +220,10 @@ impl Compositor {
                 grain: make(&lens_module, "grain"),
                 blur: make(&lens_module, "blur"),
                 sharpen: make(&lens_module, "sharpen"),
+            },
+            depth: DepthPipelines {
+                fog: make(&depth_module, "fog"),
+                dof: make(&depth_module, "dof"),
             },
         }
     }
@@ -253,6 +268,9 @@ impl Compositor {
                 | NodeKind::ChromaticAberration { .. }
                 | NodeKind::Grain { .. }
                 | NodeKind::Sharpen { .. } => run.lens(&node.kind, a),
+                NodeKind::DepthOfField { .. } | NodeKind::DepthFog { .. } => {
+                    run.depth(&node.kind, a, b)
+                }
                 NodeKind::Output => run.hand_over(a),
             };
             run.results.insert(*id, result);

@@ -2249,3 +2249,17 @@ L'AO du viewport (ADR-0044) est une estimation en espace écran (profondeur seul
 - Un chemin absolu dans le projet n'est pas portable d'une machine à l'autre ; les looks fournis avec l'appli (P8.7) auront un chemin relatif aux ressources.
 - Pas de LUT 1D ni de LUT en espace logarithmique avec conversion d'entrée (Log → Rec.709) : l'entrée est toujours l'image en valeurs d'affichage.
 - Le message d'erreur de fichier est en anglais (comme les autres erreurs du compositeur : traduction à faire d'un bloc, voir PROGRESS).
+
+
+## ADR-0115 — Nœuds « Flou de profondeur » et « Brouillard de profondeur » (P8.4b)
+### Décision
+- **Deux nœuds à deux entrées** : 1 = l'image, 2 = la passe de profondeur (un nœud Source « Profondeur », ADR-0110). `DepthOfField { focus, aperture }` et `DepthFog { color, density, start, sky }` ; `shaders/depth.wgsl`, mêmes liaisons que les autres passes (`src_b` = profondeur) ; formats de graphe et de projet inchangés (1 / 21). **Entrée 2 vide : l'image passe sans changement** (un indicateur dans l'uniforme, pas une profondeur « partout vide » qui noierait tout dans le brouillard).
+- **Profondeur lue** : distance dans le canal rouge, valide si alpha > 0,5 ; **là où le traceur ne voit rien (ciel, alpha 0) la distance est infinie**.
+- **Brouillard** : lumière conservée `exp(-density · max(d − start, 0))`, `sortie = image·conservé + couleur·(1 − conservé)` (couleur linéaire, alpha de l'image gardé). Sur le ciel : conservé = `1 − sky` (`sky` 0 = le ciel reste clair, 1 = comme à l'infini ; défaut 1 : une brume d'horizon couvre aussi le ciel).
+- **Flou de profondeur** : cercle de confusion de lentille mince **en pixels** `coc(d) = min(aperture·|d − focus|/d, aperture)`, `aperture` (le flou à l'infini, donc du ciel) bornée à `MAX_DOF_RADIUS` = 24 px. **Collecte** exacte sur tous les pixels du carré `±aperture` : un pixel contribue si **son propre disque** atteint le pixel calculé, poids `couverture / max(coc², 1)` (couverture = `clamp(coc − r + ½, 0, 1)`, bord doux), résultat normalisé. Conséquences : un premier plan **net** ne bave pas sur un fond flou, un premier plan **flou** s'étale sur un fond net, les points HDR deviennent des disques (bokeh), pixel au point = identité exacte. **Occlusion partielle** : un pixel situé **derrière** le pixel calculé ne peut pas flouter plus large que lui (sinon le fond flou déborde sur un premier plan net : défaut trouvé par un test, corrigé).
+- **Éditeur** : `composite_canvas/depth.rs`, une ligne par réglage + une ligne « Entrée 2 : profondeur » (info-bulle longue) ; distances en curseur logarithmique (0,01 – 100 000 unités).
+
+### Conséquences
+- Coût de la collecte : (2·aperture + 1)² × 2 lectures par pixel, soit ~4 000 à 24 px : correct en 1080p sur le GPU, **à mesurer en 4K/8K** (P8.8) ; le rayon est en **pixels** (pas relatif à la largeur) : à 8K le même réglage donne un flou deux à quatre fois plus fin.
+- Pas de conservation de l'énergie stricte (collecte normalisée) : un petit objet très flou devient un disque transparent, pas un disque aussi brillant que la somme de ses photons ; pas de forme de diaphragme (disque uniforme seulement), pas de gestion des arrière-plans cachés par un premier plan flou (halo net possible).
+- Le brouillard est homogène (pas de hauteur, pas de diffusion colorée selon la direction du soleil).

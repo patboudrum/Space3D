@@ -281,5 +281,19 @@ fn the_lens_and_film_nodes_can_be_added_and_each_box_fits_its_settings() {
     );
 }
 
+#[test]
+fn the_depth_nodes_can_be_added_have_two_ports_and_a_box_that_fits_their_settings() {
+    let rig = Rig::new();
+    let (dof, fog) = (NodeKind::depth_of_field(), NodeKind::depth_fog());
+    for kind in [&dof, &fog] {
+        assert!(addable(&rig.panel.graph).contains(kind));
+        assert!(!crate::strings::composite_node(kind).is_empty());
+        assert_eq!(kind.input_count(), 2);
+    }
+    // Two settings and the line naming the depth input; the fog has four settings.
+    assert!(node_size(&fog).y > node_size(&dof).y);
+    assert!(node_size(&dof).y > node_size(&NodeKind::vignette()).y);
+}
+
 mod curve_editor;
 mod lut_editor;

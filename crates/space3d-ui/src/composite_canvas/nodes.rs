@@ -28,6 +28,9 @@ fn body_height(kind: &NodeKind) -> f32 {
         | NodeKind::ChromaticAberration { .. }
         | NodeKind::Grain { .. }
         | NodeKind::Sharpen { .. } => super::lens::body_height(kind),
+        NodeKind::DepthOfField { .. } | NodeKind::DepthFog { .. } => {
+            super::depth::body_height(kind)
+        }
         NodeKind::Output => 0.0,
     }
 }
@@ -90,6 +93,8 @@ pub(super) fn addable(graph: &Graph) -> Vec<NodeKind> {
         NodeKind::chromatic_aberration(),
         NodeKind::grain(),
         NodeKind::sharpen(),
+        NodeKind::depth_of_field(),
+        NodeKind::depth_fog(),
     ];
     if graph.output().is_none() {
         kinds.push(NodeKind::Output);
@@ -186,6 +191,7 @@ pub(super) fn edit(ui: &mut Ui, id: NodeId, kind: &mut NodeKind) {
         | NodeKind::ChromaticAberration { .. }
         | NodeKind::Grain { .. }
         | NodeKind::Sharpen { .. } => super::lens::edit(ui, kind),
+        NodeKind::DepthOfField { .. } | NodeKind::DepthFog { .. } => super::depth::edit(ui, kind),
         NodeKind::Output => {}
     }
 }

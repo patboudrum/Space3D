@@ -304,6 +304,7 @@ fn canvas(ui: &mut Ui, graph: &mut Graph, state: &mut CanvasState) -> bool {
 }
 
 mod curves;
+mod depth;
 mod glare;
 mod lens;
 mod lut;

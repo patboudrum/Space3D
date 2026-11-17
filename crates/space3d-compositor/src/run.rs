@@ -7,6 +7,7 @@ use wgpu::{BindGroupEntry, BindingResource, BufferUsages, ComputePipeline, Textu
 use crate::gpu::{Compositor, TILE};
 use crate::graph::NodeId;
 
+mod depth;
 mod glare;
 mod grade;
 mod lens;
