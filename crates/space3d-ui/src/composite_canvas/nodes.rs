@@ -23,6 +23,7 @@ fn body_height(kind: &NodeKind) -> f32 {
         NodeKind::Glare { mode, .. } => super::glare::body_height(*mode),
         NodeKind::Curves { .. } => super::curves::BODY_HEIGHT,
         NodeKind::SplitTone { .. } => super::split_tone::BODY_HEIGHT,
+        NodeKind::Lut { .. } => super::lut::BODY_HEIGHT,
         NodeKind::Vignette { .. }
         | NodeKind::ChromaticAberration { .. }
         | NodeKind::Grain { .. }
@@ -84,6 +85,7 @@ pub(super) fn addable(graph: &Graph) -> Vec<NodeKind> {
         NodeKind::glare(),
         NodeKind::curves(),
         NodeKind::split_tone(),
+        NodeKind::lut(),
         NodeKind::vignette(),
         NodeKind::chromatic_aberration(),
         NodeKind::grain(),
@@ -179,6 +181,7 @@ pub(super) fn edit(ui: &mut Ui, id: NodeId, kind: &mut NodeKind) {
         NodeKind::Glare { .. } => super::glare::edit(ui, id, kind),
         NodeKind::Curves { .. } => super::curves::edit(ui, id, kind),
         NodeKind::SplitTone { .. } => super::split_tone::edit(ui, kind),
+        NodeKind::Lut { .. } => super::lut::edit(ui, id, kind),
         NodeKind::Vignette { .. }
         | NodeKind::ChromaticAberration { .. }
         | NodeKind::Grain { .. }

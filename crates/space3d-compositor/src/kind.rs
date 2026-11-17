@@ -117,6 +117,13 @@ pub enum NodeKind {
         /// How much of the tint is applied: 0 = unchanged.
         strength: f32,
     },
+    /// A 3D colour lookup table read from a `.cube` file.
+    Lut {
+        /// Path of the `.cube` file; empty = no table yet (the image passes unchanged).
+        path: String,
+        /// How much of the table is applied: 0 = unchanged, 1 = the table alone.
+        strength: f32,
+    },
     /// Darkens (or lightens) the image towards its corners.
     Vignette {
         /// Stops lost at the corners (negative lightens them).
@@ -187,6 +194,14 @@ impl NodeKind {
         }
     }
 
+    /// A lookup table with no file chosen yet, at full strength.
+    pub fn lut() -> Self {
+        Self::Lut {
+            path: String::new(),
+            strength: 1.0,
+        }
+    }
+
     /// A soft vignette of two stops.
     pub fn vignette() -> Self {
         Self::Vignette {
@@ -226,6 +241,7 @@ impl NodeKind {
             | Self::Glare { .. }
             | Self::Curves { .. }
             | Self::SplitTone { .. }
+            | Self::Lut { .. }
             | Self::Vignette { .. }
             | Self::ChromaticAberration { .. }
             | Self::Grain { .. }

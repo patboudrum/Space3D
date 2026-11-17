@@ -10,6 +10,7 @@ use crate::graph::NodeId;
 mod glare;
 mod grade;
 mod lens;
+mod lut;
 
 /// The state of one evaluation.
 pub(crate) struct Run<'a> {
@@ -112,6 +113,19 @@ impl<'a> Run<'a> {
         src_a: &Texture,
         src_b: &Texture,
     ) -> Texture {
+        self.dispatch_with(pipeline, params, src_a, src_b, None)
+    }
+
+    /// Like [`Self::dispatch`], with a 3D table bound as binding 4 (the pipeline then has to
+    /// come with the compositor's `lut_layout`).
+    pub(crate) fn dispatch_with(
+        &mut self,
+        pipeline: &ComputePipeline,
+        params: [f32; 8],
+        src_a: &Texture,
+        src_b: &Texture,
+        table: Option<&Texture>,
+    ) -> Texture {
         let size = self.size;
         let out = self
             .pool
@@ -131,27 +145,40 @@ impl<'a> Run<'a> {
             .copy_from_slice(&bytes);
         uniform.unmap();
         let views = [src_a, src_b, &out].map(|t| t.create_view(&Default::default()));
+        let table_view = table.map(|t| t.create_view(&Default::default()));
+        let mut entries = vec![
+            BindGroupEntry {
+                binding: 0,
+                resource: uniform.as_entire_binding(),
+            },
+            BindGroupEntry {
+                binding: 1,
+                resource: BindingResource::TextureView(&views[0]),
+            },
+            BindGroupEntry {
+                binding: 2,
+                resource: BindingResource::TextureView(&views[1]),
+            },
+            BindGroupEntry {
+                binding: 3,
+                resource: BindingResource::TextureView(&views[2]),
+            },
+        ];
+        if let Some(view) = &table_view {
+            entries.push(BindGroupEntry {
+                binding: 4,
+                resource: BindingResource::TextureView(view),
+            });
+        }
+        let layout = if table.is_some() {
+            &self.compositor.lut_layout
+        } else {
+            &self.compositor.layout
+        };
         let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("composite_group"),
-            layout: &self.compositor.layout,
-            entries: &[
-                BindGroupEntry {
-                    binding: 0,
-                    resource: uniform.as_entire_binding(),
-                },
-                BindGroupEntry {
-                    binding: 1,
-                    resource: BindingResource::TextureView(&views[0]),
-                },
-                BindGroupEntry {
-                    binding: 2,
-                    resource: BindingResource::TextureView(&views[1]),
-                },
-                BindGroupEntry {
-                    binding: 3,
-                    resource: BindingResource::TextureView(&views[2]),
-                },
-            ],
+            layout,
+            entries: &entries,
         });
         {
             let mut pass = self

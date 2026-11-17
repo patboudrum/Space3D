@@ -282,3 +282,4 @@ fn the_lens_and_film_nodes_can_be_added_and_each_box_fits_its_settings() {
 }
 
 mod curve_editor;
+mod lut_editor;

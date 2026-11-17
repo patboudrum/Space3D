@@ -37,7 +37,7 @@ pub(crate) fn params<const N: usize>(values: [f32; N]) -> [f32; 8] {
 /// Evaluates [`Graph`]s on the GPU.
 pub struct Compositor {
     pub(crate) device: Device,
-    queue: Queue,
+    pub(crate) queue: Queue,
     pub(crate) layout: wgpu::BindGroupLayout,
     pub(crate) exposure: ComputePipeline,
     pub(crate) saturation: ComputePipeline,
@@ -45,6 +45,9 @@ pub struct Compositor {
     pub(crate) glare: GlarePipelines,
     pub(crate) grade: GradePipelines,
     pub(crate) lens: LensPipelines,
+    /// The layout of the passes that also read a 3D table (binding 4).
+    pub(crate) lut_layout: wgpu::BindGroupLayout,
+    pub(crate) lut: ComputePipeline,
 }
 
 /// The colour grading passes (see `shaders/grade.wgsl`).
@@ -91,32 +94,69 @@ impl Compositor {
                 include_str!("../../../shaders/composite.wgsl").into(),
             ),
         });
+        let layout_entries = [
+            BindGroupLayoutEntry {
+                binding: 0,
+                visibility: ShaderStages::COMPUTE,
+                ty: BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Uniform,
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
+                count: None,
+            },
+            texture_entry(1),
+            texture_entry(2),
+            BindGroupLayoutEntry {
+                binding: 3,
+                visibility: ShaderStages::COMPUTE,
+                ty: BindingType::StorageTexture {
+                    access: StorageTextureAccess::WriteOnly,
+                    format: FORMAT,
+                    view_dimension: TextureViewDimension::D2,
+                },
+                count: None,
+            },
+        ];
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("composite_layout"),
+            entries: &layout_entries,
+        });
+        let lut_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("composite_lut_layout"),
             entries: &[
+                layout_entries[0],
+                layout_entries[1],
+                layout_entries[2],
+                layout_entries[3],
                 BindGroupLayoutEntry {
-                    binding: 0,
+                    binding: 4,
                     visibility: ShaderStages::COMPUTE,
-                    ty: BindingType::Buffer {
-                        ty: wgpu::BufferBindingType::Uniform,
-                        has_dynamic_offset: false,
-                        min_binding_size: None,
-                    },
-                    count: None,
-                },
-                texture_entry(1),
-                texture_entry(2),
-                BindGroupLayoutEntry {
-                    binding: 3,
-                    visibility: ShaderStages::COMPUTE,
-                    ty: BindingType::StorageTexture {
-                        access: StorageTextureAccess::WriteOnly,
-                        format: FORMAT,
-                        view_dimension: TextureViewDimension::D2,
+                    ty: BindingType::Texture {
+                        sample_type: TextureSampleType::Float { filterable: false },
+                        view_dimension: TextureViewDimension::D3,
+                        multisampled: false,
                     },
                     count: None,
                 },
             ],
+        });
+        let lut_pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("composite_lut_pipeline_layout"),
+            bind_group_layouts: &[Some(&lut_layout)],
+            immediate_size: 0,
+        });
+        let lut_module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("lut"),
+            source: wgpu::ShaderSource::Wgsl(include_str!("../../../shaders/lut.wgsl").into()),
+        });
+        let lut = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+            label: Some("lut"),
+            layout: Some(&lut_pipeline_layout),
+            module: &lut_module,
+            entry_point: Some("apply_lut"),
+            compilation_options: Default::default(),
+            cache: None,
         });
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("composite_pipeline_layout"),
@@ -149,6 +189,8 @@ impl Compositor {
             device: device.clone(),
             queue: queue.clone(),
             layout,
+            lut_layout,
+            lut,
             exposure: make(&module, "exposure"),
             saturation: make(&module, "saturation"),
             blend: make(&module, "blend"),
@@ -206,6 +248,7 @@ impl Compositor {
                 NodeKind::Glare { .. } => run.glare(&node.kind, a),
                 NodeKind::Curves { .. } => run.curves(&node.kind, a),
                 NodeKind::SplitTone { .. } => run.split_tone(&node.kind, a),
+                NodeKind::Lut { .. } => run.lut(&node.kind, a)?,
                 NodeKind::Vignette { .. }
                 | NodeKind::ChromaticAberration { .. }
                 | NodeKind::Grain { .. }

@@ -1,6 +1,7 @@
 //! Errors of the graph and of its evaluation.
 
 use crate::graph::NodeId;
+use crate::lut::LutError;
 
 /// Why a graph edit or a graph file was refused.
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
@@ -48,6 +49,14 @@ pub enum CompositeError {
     /// A supplied image is empty, too big for the GPU, or its pixel count is wrong.
     #[error("the source image \"{0}\" is not a valid {1} x {2} RGBA image")]
     BadImage(String, u32, u32),
+    /// A LUT node's file could not be used.
+    #[error("LUT \"{path}\": {reason}")]
+    Lut {
+        /// The path the node holds.
+        path: String,
+        /// What is wrong with it.
+        reason: LutError,
+    },
     /// Reading the result back failed.
     #[error("reading the result back from the GPU failed")]
     Readback,

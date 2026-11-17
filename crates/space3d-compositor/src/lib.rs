@@ -9,6 +9,7 @@ mod gpu;
 mod graph;
 mod half;
 mod kind;
+mod lut;
 mod readback;
 mod run;
 
@@ -20,4 +21,5 @@ pub use kind::{
     BlendMode, GlareMode, IMAGE_SOURCE, MAX_GLARE_DIRECTIONS, MAX_SHARPEN_RADIUS, NodeKind,
     SOURCE_NAMES, is_pass_source,
 };
+pub use lut::{Lut3d, LutError, MAX_LUT_FILE_BYTES, MAX_LUT_SIZE, MIN_LUT_SIZE};
 pub use readback::Evaluated;

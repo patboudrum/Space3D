@@ -144,6 +144,20 @@ fn lens_and_film_nodes_survive_a_round_trip_and_take_one_image() {
 }
 
 #[test]
+fn a_lut_node_keeps_its_path_and_strength_through_a_round_trip_and_takes_one_image() {
+    let mut g = Graph::default();
+    let kind = NodeKind::Lut {
+        path: "/looks/teal orange.cube".into(),
+        strength: 0.75,
+    };
+    assert_eq!(kind.input_count(), 1);
+    assert_eq!(NodeKind::lut().input_count(), 1);
+    let id = g.add(kind.clone());
+    let back = Graph::from_json(&g.to_json()).unwrap();
+    assert_eq!(back.node(id).unwrap().kind, kind);
+}
+
+#[test]
 fn unusable_files_are_refused_with_a_reason() {
     let good = Graph::default().to_json();
     assert!(matches!(
