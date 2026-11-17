@@ -272,6 +272,18 @@ impl PropertiesPanel {
                     }
                 });
                 self.mark("add", &add.response);
+                // Only what is recorded can be baked: not while a drag is pending.
+                let bakeable = stack == node.modifiers && stack.iter().any(|m| m.enabled);
+                let apply = ui
+                    .add_enabled(
+                        bakeable,
+                        egui::Button::new(strings::properties(PropText::ApplyModifiers)),
+                    )
+                    .on_hover_text(strings::properties(PropText::ApplyModifiersHint));
+                self.mark("apply", &apply);
+                if apply.clicked() {
+                    requests.push(EditRequest::ApplyModifiers { node: node.id });
+                }
             });
         });
         ui.label(

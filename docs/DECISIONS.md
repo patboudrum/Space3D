@@ -2412,3 +2412,15 @@ L'AO du viewport (ADR-0044) est une estimation en espace écran (profondeur seul
 
 ### Complément (E2.3f) — état « mixte » des matériaux
 - Le choix de matériau d'une sélection de faces (`properties/materials.rs`, `slot_choice`) compare le matériau **résolu** de chaque face (propre à la face, sinon celui de l'objet) : tous identiques → on le montre (ou « Comme l'objet » si aucun) ; sinon la liste affiche **« (Mixte) »** et ne surligne aucune entrée. Un choix s'applique toujours à toutes les faces. L'éditeur de paramètres en dessous reste celui du matériau de la **face active**.
+
+## ADR-0127 — « Appliquer » la pile de modificateurs (extra E2.4b, issu de P2.4)
+### Décision
+- **Commande** `ApplyModifiers` (`space3d-core/src/apply_modifiers.rs`, `EditRequest::ApplyModifiers`) : les modificateurs **actifs** sont exécutés sur le maillage de base ; le résultat devient le nouveau maillage de base (`edited`) et quitte la pile. Le maillage évalué est réutilisé tel quel (même identité GPU : pas de ré-envoi).
+- **Désactivés** : ils restent dans la pile, éteints (contrairement au booléen, ADR-0013, qui vide toute la pile) — on ne perd pas silencieusement un réglage que l'utilisateur a mis de côté. Ils agiront désormais sur le maillage cuit s'il les rallume.
+- **Matériaux par face** : chaque face du résultat reprend la surcharge de la face de base dont elle vient (`Evaluation::source_faces`), copies de miroir / réseau comprises : l'image ne change pas. Le matériau d'objet est conservé.
+- **Générateur** : détaché (la recette ne décrit plus le maillage), comme pour toute édition à la main ; rétabli à l'annulation.
+- **Refus sans trace** : nœud non maillage, aucun modificateur actif, ou un modificateur inapplicable (même règle stricte que `SetModifiers`). Un seul pas d'annulation.
+- **Shell** : annule l'aperçu de pile et vide la sélection de faces / d'éléments (les indices ont changé). **Panneau** : bouton « Appliquer » dans l'en-tête de la pile, inactif sans modificateur actif ou pendant un glissement en attente.
+### Conséquences
+- Formats de projet inchangés (le résultat est un maillage édité ordinaire).
+- Pas d'application d'un seul modificateur (Blender le fait sur le premier de la pile) : à ajouter si le besoin se confirme.

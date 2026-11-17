@@ -2,10 +2,10 @@
 
 use glam::DVec3;
 use space3d_core::{
-    AddNode, AssignMaterial, BooleanNodes, NodeKind, RemoveMaterial, RemoveNode, RenameNode,
-    ReparentNode, SceneError, SetGenerated, SetMaterial, SetMesh, SetModifiers, SetPlanet, SetStar,
-    SetTransform, SetWorld, Transform, edit_faces_shaped, generate_mesh, scatter_greebles_on,
-    transform_faces,
+    AddNode, ApplyModifiers, AssignMaterial, BooleanNodes, NodeKind, RemoveMaterial, RemoveNode,
+    RenameNode, ReparentNode, SceneError, SetGenerated, SetMaterial, SetMesh, SetModifiers,
+    SetPlanet, SetStar, SetTransform, SetWorld, Transform, edit_faces_shaped, generate_mesh,
+    scatter_greebles_on, transform_faces,
 };
 
 use space3d_core::{PlanetParams, PrimitiveKind, Recipe, StarParams};
@@ -222,6 +222,16 @@ impl Shell {
                 self.modifier_preview = None;
                 self.history
                     .execute(scene, SetModifiers::new(node, modifiers))
+            }
+            EditRequest::ApplyModifiers { node } => {
+                self.modifier_preview = None;
+                let result = self.history.execute(scene, ApplyModifiers::new(node));
+                if result.is_ok() && self.selection == Some(node) {
+                    // The faces of the baked mesh are not the faces that were selected.
+                    self.faces.clear();
+                    self.elements.clear();
+                }
+                result
             }
             EditRequest::Boolean { target, tool, op } => {
                 let result = self

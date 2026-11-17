@@ -195,6 +195,11 @@ pub(crate) enum EditRequest {
         /// The new stack.
         modifiers: Vec<Modifier>,
     },
+    /// Bake the enabled modifiers of a mesh node into its base mesh (one undo-able step).
+    ApplyModifiers {
+        /// The edited node.
+        node: NodeId,
+    },
     /// Replace the mesh of `target` with `target op tool` and delete `tool` (one undo-able step).
     Boolean {
         /// The node that receives the result.

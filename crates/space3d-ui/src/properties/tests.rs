@@ -125,6 +125,10 @@ impl Harness {
                     .history
                     .execute(&mut self.scene, SetModifiers::new(*node, modifiers.clone()))
                     .unwrap(),
+                EditRequest::ApplyModifiers { node } => self
+                    .history
+                    .execute(&mut self.scene, space3d_core::ApplyModifiers::new(*node))
+                    .unwrap(),
                 EditRequest::Boolean { target, tool, op } => self
                     .history
                     .execute(&mut self.scene, BooleanNodes::new(*target, *tool, *op))
@@ -437,4 +441,49 @@ fn the_draft_is_dropped_when_the_selection_changes() {
     output.textures_delta.clear();
     assert!(h.panel.draft.is_none());
     assert!(requests.is_empty());
+}
+
+#[test]
+fn apply_bakes_the_stack_with_one_request() {
+    let mut h = Harness::cube(vec![array(3)]);
+    let at = h.centre("apply");
+    let requests = h.click(at);
+    assert_eq!(requests, vec![EditRequest::ApplyModifiers { node: h.node }]);
+    let node = h.scene.node(h.node).unwrap();
+    assert!(node.modifiers.is_empty());
+    assert_eq!(node.base_mesh().unwrap().face_count(), 18);
+}
+
+#[test]
+fn apply_is_inert_without_an_enabled_modifier() {
+    let mut h = Harness::cube(vec![]);
+    let at = h.centre("apply");
+    assert!(h.click(at).is_empty(), "empty stack");
+
+    let mut off = array(3);
+    off.enabled = false;
+    let mut h = Harness::cube(vec![off]);
+    let at = h.centre("apply");
+    assert!(h.click(at).is_empty(), "everything disabled");
+}
+
+#[test]
+fn apply_is_inert_while_a_drag_is_pending() {
+    let mut h = Harness::cube(vec![array(2)]);
+    let from = h.centre("count-0");
+    h.frame(vec![Event::PointerMoved(from)]);
+    h.frame(vec![press(from, true)]);
+    h.frame(vec![Event::PointerMoved(from + Vec2::new(30.0, 0.0))]);
+    assert!(h.panel.draft.is_some());
+    h.frame(vec![]);
+    let apply = h.rect("apply");
+    // The pointer is still down: a click on the button must not bake the saved stack.
+    let at = apply.center();
+    let requests = h.click(at);
+    assert!(
+        !requests
+            .iter()
+            .any(|r| matches!(r, EditRequest::ApplyModifiers { .. })),
+        "{requests:?}"
+    );
 }

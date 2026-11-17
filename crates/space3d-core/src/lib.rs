@@ -5,6 +5,7 @@
 //! a [`PrimitiveKind`] and may carry an edited [`SharedMesh`]; [`pick`] finds the mesh face under a world-space [`Ray`].
 
 mod ao_command;
+mod apply_modifiers;
 mod boolean;
 mod command;
 mod commands;
@@ -35,6 +36,7 @@ mod volume_command;
 mod world_command;
 
 pub use ao_command::SetAo;
+pub use apply_modifiers::ApplyModifiers;
 pub use boolean::{BooleanNodes, boolean_nodes};
 pub use command::{Command, DEFAULT_MAX_DEPTH, History};
 pub use commands::{
