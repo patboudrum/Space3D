@@ -18,7 +18,7 @@ fn light_harness(kind: LightKind) -> Harness {
         scene,
         history,
         node,
-        face: None,
+        faces: Vec::new(),
         selected: true,
     }
 }

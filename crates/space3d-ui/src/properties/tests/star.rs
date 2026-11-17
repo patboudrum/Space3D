@@ -19,7 +19,7 @@ fn star_harness() -> Harness {
         scene,
         history,
         node,
-        face: None,
+        faces: Vec::new(),
         selected: true,
     }
 }

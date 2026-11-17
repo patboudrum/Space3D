@@ -211,24 +211,24 @@ pub(crate) enum EditRequest {
         /// Segments and profile of the bevel (ignored by the other operators).
         shape: space3d_core::BevelShape,
     },
-    /// Scatter kitbash parts on a face (or on the whole object) of a mesh node (one undo-able step).
+    /// Scatter kitbash parts on faces (or on the whole object) of a mesh node (one undo-able step).
     Scatter {
         /// The edited node.
         node: NodeId,
-        /// Face to scatter on, `None` for every face.
-        face: Option<u32>,
+        /// Faces to scatter on; empty for every face.
+        faces: Vec<u32>,
         /// What and how much.
         params: space3d_core::ScatterParams,
     },
-    /// Create a material and assign it to `target` if there is one (one undo-able step).
-    AddMaterial(Option<MaterialTarget>),
+    /// Create a material and assign it to every slot of `targets` (one undo-able step).
+    AddMaterial(Vec<MaterialTarget>),
     /// Create a material from the library preset `preset` (an id of
     /// [`space3d_core::PRESETS`]) and assign it to `target` if there is one (one undo-able step).
     AddPreset {
         /// Id of the preset.
         preset: &'static str,
-        /// Where to assign the new material.
-        target: Option<MaterialTarget>,
+        /// Where to assign the new material (nothing when empty).
+        targets: Vec<MaterialTarget>,
     },
     /// Give a material new parameters (one undo-able step).
     SetMaterial {
@@ -244,10 +244,10 @@ pub(crate) enum EditRequest {
         /// Its content so far.
         material: Material,
     },
-    /// Assign a material (or clear the slot with `None`) to an object or a face.
+    /// Assign a material (or clear the slots with `None`) to an object or to faces.
     AssignMaterial {
-        /// The object or face.
-        target: MaterialTarget,
+        /// The object or faces.
+        targets: Vec<MaterialTarget>,
         /// The material, `None` to clear.
         material: Option<MaterialId>,
     },

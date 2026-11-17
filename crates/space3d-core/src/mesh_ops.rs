@@ -177,14 +177,29 @@ pub fn scatter_greebles(
     face: Option<u32>,
     params: &ScatterParams,
 ) -> Result<GreebleEdit, SceneError> {
+    match face {
+        Some(face) => scatter_greebles_on(scene, node, &[face], params),
+        None => scatter_greebles_on(scene, node, &[], params),
+    }
+}
+
+/// [`scatter_greebles`] on several faces at once; an empty `faces` means every face. A face listed
+/// twice counts once and a face that does not exist is an error (both checked by the generator).
+pub fn scatter_greebles_on(
+    scene: &Scene,
+    node: NodeId,
+    faces: &[u32],
+    params: &ScatterParams,
+) -> Result<GreebleEdit, SceneError> {
     let mesh = scene
         .node(node)
         .ok_or(SceneError::NotFound(node))?
         .base_mesh()
         .ok_or(SceneError::NotAMesh(node))?;
-    let faces: Vec<usize> = match face {
-        Some(face) => vec![face as usize],
-        None => (0..mesh.face_count()).collect(),
+    let faces: Vec<usize> = if faces.is_empty() {
+        (0..mesh.face_count()).collect()
+    } else {
+        faces.iter().map(|&f| f as usize).collect()
     };
     let out = scatter(mesh, &faces, params).map_err(|e| SceneError::Generation(e.to_string()))?;
     Ok(GreebleEdit {

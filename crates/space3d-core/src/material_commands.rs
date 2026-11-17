@@ -91,30 +91,17 @@ impl Scene {
             (Some(face), None) => node.face_materials.remove(&face),
         })
     }
-
-    /// Assigns `material` to `target` after checking both; returns the previous slot content.
-    fn assign(
-        &mut self,
-        target: MaterialTarget,
-        material: Option<MaterialId>,
-    ) -> Result<Option<MaterialId>, SceneError> {
-        self.check_target(target)?;
-        if let Some(id) = material
-            && !self.materials.contains_key(&id)
-        {
-            return Err(SceneError::MaterialNotFound(id.raw()));
-        }
-        self.write_slot(target, material)
-    }
 }
 
-/// Adds a material to the library, optionally assigning it at once (one undo step).
+/// Adds a material to the library, optionally assigning it at once to one or several slots (one
+/// undo step).
 #[derive(Debug, Clone)]
 pub struct AddMaterial {
     id: MaterialId,
     material: Material,
-    assign: Option<MaterialTarget>,
-    previous: Option<Option<MaterialId>>,
+    assign: Vec<MaterialTarget>,
+    /// What each slot of `assign` held before, in the same order.
+    previous: Vec<Option<MaterialId>>,
 }
 
 impl AddMaterial {
@@ -123,14 +110,20 @@ impl AddMaterial {
         Self {
             id,
             material,
-            assign: None,
-            previous: None,
+            assign: Vec::new(),
+            previous: Vec::new(),
         }
     }
 
     /// Also assigns the new material to `target`.
     pub fn assigned_to(mut self, target: MaterialTarget) -> Self {
-        self.assign = Some(target);
+        self.assign.push(target);
+        self
+    }
+
+    /// Also assigns the new material to every slot of `targets` (all or nothing).
+    pub fn assigned_to_all(mut self, targets: impl IntoIterator<Item = MaterialTarget>) -> Self {
+        self.assign.extend(targets);
         self
     }
 }
@@ -151,21 +144,17 @@ impl Command for AddMaterial {
                 self.id.raw()
             )));
         }
-        if let Some(target) = self.assign {
+        for &target in &self.assign {
             scene.check_target(target)?;
         }
         scene.materials.insert(self.id, self.material.clone());
         scene.raise_next_material(self.id.raw() + 1);
-        if let Some(target) = self.assign {
-            self.previous = Some(scene.write_slot(target, Some(self.id))?);
-        }
+        self.previous = write_slots(scene, &self.assign, Some(self.id))?;
         Ok(())
     }
 
     fn undo(&mut self, scene: &mut Scene) -> Result<(), SceneError> {
-        if let (Some(target), Some(previous)) = (self.assign, self.previous.take()) {
-            scene.write_slot(target, previous)?;
-        }
+        restore_slots(scene, &self.assign, std::mem::take(&mut self.previous))?;
         scene
             .materials
             .remove(&self.id)
@@ -219,20 +208,51 @@ impl Command for SetMaterial {
     }
 }
 
-/// Assigns a material to an object or to one face of its base mesh; `None` clears the slot (a
+/// Writes `material` into every slot of `targets` (already checked); returns what each held.
+fn write_slots(
+    scene: &mut Scene,
+    targets: &[MaterialTarget],
+    material: Option<MaterialId>,
+) -> Result<Vec<Option<MaterialId>>, SceneError> {
+    targets
+        .iter()
+        .map(|&target| scene.write_slot(target, material))
+        .collect()
+}
+
+/// Puts back what [`write_slots`] replaced. Slots are restored last to first so that a slot listed
+/// twice ends up with its original content.
+fn restore_slots(
+    scene: &mut Scene,
+    targets: &[MaterialTarget],
+    previous: Vec<Option<MaterialId>>,
+) -> Result<(), SceneError> {
+    for (&target, old) in targets.iter().zip(previous).rev() {
+        scene.write_slot(target, old)?;
+    }
+    Ok(())
+}
+
+/// Assigns a material to an object or to faces of its base mesh; `None` clears the slots (a
 /// cleared face falls back to the object's material, a cleared object to the default look).
+/// Several slots are assigned all or nothing, as one undo step.
 #[derive(Debug, Clone)]
 pub struct AssignMaterial {
-    target: MaterialTarget,
+    targets: Vec<MaterialTarget>,
     material: Option<MaterialId>,
-    previous: Option<Option<MaterialId>>,
+    previous: Option<Vec<Option<MaterialId>>>,
 }
 
 impl AssignMaterial {
     /// Puts `material` in the slot `target` names.
     pub fn new(target: MaterialTarget, material: Option<MaterialId>) -> Self {
+        Self::many(vec![target], material)
+    }
+
+    /// Puts `material` in every slot of `targets` (for instance all the selected faces).
+    pub fn many(targets: Vec<MaterialTarget>, material: Option<MaterialId>) -> Self {
         Self {
-            target,
+            targets,
             material,
             previous: None,
         }
@@ -245,13 +265,21 @@ impl Command for AssignMaterial {
     }
 
     fn apply(&mut self, scene: &mut Scene) -> Result<(), SceneError> {
-        self.previous = Some(scene.assign(self.target, self.material)?);
+        for &target in &self.targets {
+            scene.check_target(target)?;
+        }
+        if let Some(id) = self.material
+            && !scene.materials.contains_key(&id)
+        {
+            return Err(SceneError::MaterialNotFound(id.raw()));
+        }
+        self.previous = Some(write_slots(scene, &self.targets, self.material)?);
         Ok(())
     }
 
     fn undo(&mut self, scene: &mut Scene) -> Result<(), SceneError> {
         let previous = self.previous.take().ok_or(SceneError::NotApplied)?;
-        scene.write_slot(self.target, previous).map(drop)
+        restore_slots(scene, &self.targets, previous)
     }
 }
 

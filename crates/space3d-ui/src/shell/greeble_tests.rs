@@ -46,7 +46,7 @@ fn a_scatter_is_one_undo_step_that_keeps_the_face_selection() {
 
     shell.apply(EditRequest::Scatter {
         node: id,
-        face: Some(2),
+        faces: vec![2],
         params: params(),
     });
     assert!(shell.edit_error.is_none());
@@ -69,15 +69,35 @@ fn a_refused_scatter_is_reported_and_changes_nothing() {
         density: f64::NAN,
         ..params()
     };
-    for (face, params) in [(Some(99), params()), (None, nan)] {
+    for (faces, params) in [(vec![99], params()), (vec![], nan)] {
         shell.edit_error = None;
         shell.apply(EditRequest::Scatter {
             node: id,
-            face,
+            faces: faces.clone(),
             params,
         });
-        assert!(shell.edit_error.is_some(), "{face:?} {params:?}");
+        assert!(shell.edit_error.is_some(), "{faces:?} {params:?}");
         assert_eq!(face_count(&shell, id), before);
         assert_eq!(shell.history.undo_len(), steps);
     }
+}
+
+#[test]
+fn a_scatter_on_several_faces_is_one_step_and_keeps_the_whole_selection() {
+    let (mut shell, id) = shell_with_cube();
+    shell.apply(EditRequest::SelectFace(id, 2));
+    shell.apply(EditRequest::ToggleFace(id, 4));
+    let before = face_count(&shell, id);
+    let steps = shell.history.undo_len();
+    shell.apply(EditRequest::Scatter {
+        node: id,
+        faces: shell.faces.clone(),
+        params: params(),
+    });
+    assert!(shell.edit_error.is_none(), "{:?}", shell.edit_error);
+    assert!(face_count(&shell, id) > before);
+    assert_eq!(shell.history.undo_len(), steps + 1);
+    assert_eq!(shell.faces, [2, 4]);
+    shell.undo();
+    assert_eq!(face_count(&shell, id), before);
 }

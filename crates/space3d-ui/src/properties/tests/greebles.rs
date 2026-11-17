@@ -10,11 +10,11 @@ fn has(h: &Harness, name: &str) -> bool {
 }
 
 /// The only `Scatter` request among `requests`.
-fn scatter(requests: &[EditRequest]) -> (Option<u32>, ScatterParams) {
-    let [EditRequest::Scatter { face, params, .. }] = requests else {
+fn scatter(requests: &[EditRequest]) -> (Vec<u32>, ScatterParams) {
+    let [EditRequest::Scatter { faces, params, .. }] = requests else {
         panic!("expected exactly one Scatter, got {requests:?}");
     };
-    (*face, *params)
+    (faces.clone(), *params)
 }
 
 fn faces(h: &Harness) -> usize {
@@ -55,7 +55,7 @@ fn without_a_selected_face_scatter_goes_to_the_whole_object() {
     let before = faces(&h);
     let at = h.centre("greeble-apply");
     let (face, params) = scatter(&h.click(at));
-    assert_eq!(face, None);
+    assert!(face.is_empty());
     assert_eq!(params, ScatterParams::default());
     assert!(faces(&h) > before, "parts were added");
 }
@@ -63,20 +63,33 @@ fn without_a_selected_face_scatter_goes_to_the_whole_object() {
 #[test]
 fn with_a_face_selected_it_scatters_there_until_whole_object_is_picked() {
     let mut h = Harness::cube(vec![]);
-    h.face = Some(3);
+    h.faces = vec![3];
     let at = h.centre("greeble-apply");
     let (face, _) = scatter(&h.click(at));
-    assert_eq!(face, Some(3));
+    assert_eq!(face, vec![3]);
 
     let whole = h.centre("greeble-whole");
     assert!(h.click(whole).is_empty(), "picking a scope sends nothing");
     let at = h.centre("greeble-apply");
-    assert_eq!(scatter(&h.click(at)).0, None);
+    assert!(scatter(&h.click(at)).0.is_empty());
 
     let on_face = h.centre("greeble-face");
     h.click(on_face);
     let at = h.centre("greeble-apply");
-    assert_eq!(scatter(&h.click(at)).0, Some(3));
+    assert_eq!(scatter(&h.click(at)).0, vec![3]);
+}
+
+#[test]
+fn with_several_faces_selected_it_scatters_on_all_of_them() {
+    let mut h = Harness::cube(vec![]);
+    h.faces = vec![3, 0, 5];
+    let at = h.centre("greeble-apply");
+    let (faces, _) = scatter(&h.click(at));
+    assert_eq!(faces, vec![3, 0, 5]);
+    assert!(
+        h.rect("greeble-face").width() > 0.0,
+        "the selection scope can be chosen"
+    );
 }
 
 #[test]

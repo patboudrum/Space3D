@@ -61,7 +61,7 @@ pub use material_commands::{AddMaterial, AssignMaterial, RemoveMaterial, SetMate
 pub use material_presets::{MaterialPreset, PRESETS, PresetCategory, preset, presets_in};
 pub use mesh_ops::{
     GreebleEdit, MeshEdit, MeshOp, edit_face, edit_faces, edit_faces_shaped, faces_centroid,
-    scatter_greebles, transform_face, transform_faces,
+    scatter_greebles, scatter_greebles_on, transform_face, transform_faces,
 };
 pub use modifiers::{Evaluated, evaluate_modifiers};
 pub use pick::{Pick, Ray, pick};

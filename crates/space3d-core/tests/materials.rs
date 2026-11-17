@@ -416,3 +416,105 @@ fn a_group_cannot_carry_a_material_in_a_file() {
     doc["scene"]["nodes"][0]["material"] = json!(0);
     assert!(scene_from_json(&doc.to_string()).is_err());
 }
+
+fn face_slots(w: &World, cube: NodeId) -> Vec<(u32, MaterialId)> {
+    let node = w.scene.node(cube).unwrap();
+    node.face_materials.iter().map(|(&f, &m)| (f, m)).collect()
+}
+
+#[test]
+fn several_faces_get_a_material_in_one_undo_step_and_undo_restores_each() {
+    let mut w = World::new();
+    let cube = w.cube();
+    let (old, new) = (w.material("Old"), w.material("New"));
+    w.assign(MaterialTarget::face(cube, 1), Some(old)).unwrap();
+    let before = w.scene.clone();
+    let steps = w.history.undo_len();
+
+    let faces = [0, 1, 4].map(|f| MaterialTarget::face(cube, f));
+    let command = AssignMaterial::many(faces.to_vec(), Some(new));
+    w.history.execute(&mut w.scene, command).unwrap();
+    assert_eq!(w.history.undo_len(), steps + 1, "one step for three faces");
+    assert_eq!(face_slots(&w, cube), [(0, new), (1, new), (4, new)]);
+
+    w.history.undo(&mut w.scene).unwrap();
+    assert_eq!(
+        face_slots(&w, cube),
+        [(1, old)],
+        "face 1 got its old material back"
+    );
+    assert_eq!(w.scene, before);
+    w.history.redo(&mut w.scene).unwrap();
+    assert_eq!(face_slots(&w, cube).len(), 3);
+}
+
+#[test]
+fn a_face_listed_twice_and_clearing_several_faces_undo_cleanly() {
+    let mut w = World::new();
+    let cube = w.cube();
+    let (a, b) = (w.material("A"), w.material("B"));
+    w.assign(MaterialTarget::face(cube, 2), Some(a)).unwrap();
+    let before = w.scene.clone();
+
+    let twice = vec![MaterialTarget::face(cube, 2), MaterialTarget::face(cube, 2)];
+    w.history
+        .execute(&mut w.scene, AssignMaterial::many(twice, Some(b)))
+        .unwrap();
+    assert_eq!(face_slots(&w, cube), [(2, b)]);
+    w.history.undo(&mut w.scene).unwrap();
+    assert_eq!(
+        w.scene, before,
+        "the original material comes back, not the duplicate's"
+    );
+
+    let both = vec![MaterialTarget::face(cube, 2), MaterialTarget::face(cube, 3)];
+    w.history
+        .execute(&mut w.scene, AssignMaterial::many(both, None))
+        .unwrap();
+    assert!(face_slots(&w, cube).is_empty());
+    w.history.undo(&mut w.scene).unwrap();
+    assert_eq!(w.scene, before);
+}
+
+#[test]
+fn assigning_to_several_faces_is_all_or_nothing() {
+    let mut w = World::new();
+    let cube = w.cube();
+    let m = w.material("M");
+    let before = w.scene.clone();
+    let steps = w.history.undo_len();
+    let with_bad_face = vec![
+        MaterialTarget::face(cube, 0),
+        MaterialTarget::face(cube, 99),
+    ];
+    let result = w
+        .history
+        .execute(&mut w.scene, AssignMaterial::many(with_bad_face, Some(m)));
+    assert!(result.is_err());
+    assert_eq!(w.scene, before, "face 0 was not painted");
+    assert_eq!(w.history.undo_len(), steps);
+
+    let id = w.scene.allocate_material_id();
+    let add = AddMaterial::new(id, Material::new("X")).assigned_to_all([
+        MaterialTarget::face(cube, 0),
+        MaterialTarget::face(cube, 99),
+    ]);
+    assert!(w.history.execute(&mut w.scene, add).is_err());
+    assert_eq!(w.scene.materials().count(), before.materials().count());
+    assert_eq!(w.scene.node(cube), before.node(cube));
+}
+
+#[test]
+fn a_new_material_goes_to_every_selected_face_in_one_step() {
+    let mut w = World::new();
+    let cube = w.cube();
+    let before = w.scene.clone();
+    let id = w.scene.allocate_material_id();
+    let add = AddMaterial::new(id, Material::new("Hull"))
+        .assigned_to_all([1, 2, 5].map(|f| MaterialTarget::face(cube, f)));
+    w.history.execute(&mut w.scene, add).unwrap();
+    assert_eq!(face_slots(&w, cube), [(1, id), (2, id), (5, id)]);
+    w.history.undo(&mut w.scene).unwrap();
+    assert_eq!(w.scene.node(cube), before.node(cube));
+    assert_eq!(w.scene.material_count(), 0);
+}

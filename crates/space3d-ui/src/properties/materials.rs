@@ -77,41 +77,54 @@ impl PropertiesPanel {
         &mut self,
         ui: &mut Ui,
         scene: &Scene,
-        (node, face): (&Node, Option<u32>),
+        (node, faces): (&Node, &[u32]),
         requests: &mut Vec<EditRequest>,
     ) {
         let object = MaterialTarget::object(node.id);
-        let face = face.filter(|&f| {
-            node.base_mesh()
-                .is_some_and(|m| (f as usize) < m.face_count())
-        });
-        let face_target = face.map(|f| MaterialTarget::face(node.id, f));
+        // Faces of the selection that exist; the last one is the active face.
+        let face_targets: Vec<MaterialTarget> = faces
+            .iter()
+            .filter(|&&f| {
+                node.base_mesh()
+                    .is_some_and(|m| (f as usize) < m.face_count())
+            })
+            .map(|&f| MaterialTarget::face(node.id, f))
+            .collect();
+        let face_target = face_targets.last().copied();
 
         ui.horizontal(|ui| {
             ui.label(RichText::new(strings::material(MatText::Title)).strong());
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let target = face_target.unwrap_or(object);
+                // New materials and presets go to every selected face, or to the object.
+                let targets = if face_targets.is_empty() {
+                    vec![object]
+                } else {
+                    face_targets.clone()
+                };
                 let new = ui
                     .button(strings::material(MatText::New))
                     .on_hover_text(strings::material(MatText::NewHint));
                 self.mark("material-new", &new);
                 if new.clicked() {
-                    requests.push(EditRequest::AddMaterial(Some(target)));
+                    requests.push(EditRequest::AddMaterial(targets.clone()));
                 }
-                self.presets_menu(ui, target, requests);
+                self.presets_menu(ui, &targets, requests);
             });
         });
         self.slot(
             ui,
             scene,
-            (object, strings::material(MatText::Object)),
+            (&[object], strings::material(MatText::Object)),
             strings::material(MatText::None),
             requests,
         );
-        if let Some(target) = face_target {
-            let name = strings::face_slot(target.face.unwrap_or_default());
+        if let Some(active) = face_target {
+            let name = match face_targets.len() {
+                1 => strings::face_slot(active.face.unwrap_or_default()),
+                count => strings::face_slots(count),
+            };
             let inherit = strings::material(MatText::Inherit);
-            self.slot(ui, scene, (target, name), inherit, requests);
+            self.slot(ui, scene, (&face_targets, name), inherit, requests);
         }
 
         // The material the slots resolve to for the selected face (or the object) is the one edited.
@@ -139,7 +152,7 @@ impl PropertiesPanel {
     fn presets_menu(
         &mut self,
         ui: &mut Ui,
-        target: MaterialTarget,
+        targets: &[MaterialTarget],
         requests: &mut Vec<EditRequest>,
     ) {
         let menu = ui.menu_button(strings::material(MatText::Presets), |ui| {
@@ -151,7 +164,7 @@ impl PropertiesPanel {
                         if item.clicked() {
                             requests.push(EditRequest::AddPreset {
                                 preset: preset.id,
-                                target: Some(target),
+                                targets: targets.to_vec(),
                             });
                             ui.close();
                         }
@@ -165,15 +178,20 @@ impl PropertiesPanel {
         self.mark("material-presets", &response);
     }
 
-    /// One slot (the object's or a face's): a list of the library with the current choice.
+    /// One slot (the object's, or the faces selected together): a list of the library with the
+    /// current choice. With several targets the last one (the active face) gives the current
+    /// choice and a pick goes to all of them.
     fn slot(
         &mut self,
         ui: &mut Ui,
         scene: &Scene,
-        (target, label): (MaterialTarget, String),
+        (targets, label): (&[MaterialTarget], String),
         none: String,
         requests: &mut Vec<EditRequest>,
     ) {
+        let Some(&target) = targets.last() else {
+            return;
+        };
         let current = scene.material_in_slot(target);
         let name = if target.face.is_some() {
             "face"
@@ -204,9 +222,12 @@ impl PropertiesPanel {
                 });
             self.mark(&format!("slot-{name}"), &combo.response);
             if let Some(Some(material)) = combo.inner
-                && material != current
+                && (material != current || targets.len() > 1)
             {
-                requests.push(EditRequest::AssignMaterial { target, material });
+                requests.push(EditRequest::AssignMaterial {
+                    targets: targets.to_vec(),
+                    material,
+                });
             }
         });
     }

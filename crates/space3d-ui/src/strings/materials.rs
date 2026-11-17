@@ -120,6 +120,11 @@ pub fn face_slot(face: u32) -> String {
     t_args("mat-face", &[("face", &face.to_string())])
 }
 
+/// Label of the slot shared by `count` selected faces ("3 faces").
+pub fn face_slots(count: usize) -> String {
+    t_args("mat-faces", &[("count", &count.to_string())])
+}
+
 /// How many places use the edited material.
 pub fn uses(count: usize) -> String {
     t_args("mat-uses", &[("count", &count.to_string())])

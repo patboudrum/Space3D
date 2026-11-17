@@ -1,4 +1,4 @@
-//! The "Greebles" section of the Properties panel: scatter kitbash parts on the selected face
+//! The "Greebles" section of the Properties panel: scatter kitbash parts on the selected faces
 //! or on the whole object.
 //!
 //! The settings are UI state kept between frames; "Scatter" sends one [`EditRequest::Scatter`],
@@ -26,13 +26,13 @@ impl PropertiesPanel {
         &mut self,
         ui: &mut Ui,
         node: &Node,
-        face: Option<u32>,
+        faces: &[u32],
         requests: &mut Vec<EditRequest>,
     ) {
         let text = strings::greeble_text;
         let mut choice = self.greebles;
         // Without a selected face the only possible scope is the whole object.
-        let whole = choice.whole || face.is_none();
+        let whole = choice.whole || faces.is_empty();
 
         ui.label(RichText::new(text(GreebleText::Title)).strong());
         ui.label(
@@ -44,7 +44,7 @@ impl PropertiesPanel {
         ui.horizontal(|ui| {
             let on_face = ui
                 .add_enabled(
-                    face.is_some(),
+                    !faces.is_empty(),
                     egui::Button::selectable(!whole, text(GreebleText::Face)),
                 )
                 .on_hover_text(text(GreebleText::FaceHint));
@@ -124,7 +124,7 @@ impl PropertiesPanel {
         if apply.clicked() {
             requests.push(EditRequest::Scatter {
                 node: node.id,
-                face: if whole { None } else { face },
+                faces: if whole { Vec::new() } else { faces.to_vec() },
                 params: choice.params,
             });
             choice.params.seed = choice.params.seed.wrapping_add(1);

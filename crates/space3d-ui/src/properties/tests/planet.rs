@@ -19,7 +19,7 @@ fn planet_harness(kind: PlanetKind) -> Harness {
         scene,
         history,
         node,
-        face: None,
+        faces: Vec::new(),
         selected: true,
     }
 }

@@ -4,6 +4,7 @@ use glam::DVec3;
 use space3d_core::{
     AddMaterial, AddNode, AssignMaterial, GreebleStyle, History, Material, MaterialTarget, NodeId,
     NodeKind, PrimitiveKind, ScatterParams, Scene, SceneError, SetMesh, scatter_greebles,
+    scatter_greebles_on,
 };
 
 fn scene_with_cube() -> (Scene, History, NodeId) {
@@ -121,4 +122,37 @@ fn bad_requests_are_errors_and_the_scene_is_untouched() {
         Err(SceneError::NotFound(_))
     ));
     assert!(scene.node(id).unwrap().edited.is_none());
+}
+
+#[test]
+fn several_faces_get_parts_on_each_and_a_face_listed_twice_counts_once() {
+    let (scene, _, id) = scene_with_cube();
+    let top = top_face();
+    let other = (top + 1) % 6;
+    let one = scatter_greebles_on(&scene, id, &[top], &params()).unwrap();
+    let two = scatter_greebles_on(&scene, id, &[top, other], &params()).unwrap();
+    assert!(two.parts > one.parts, "{} vs {}", two.parts, one.parts);
+    let all = scatter_greebles_on(&scene, id, &[], &params()).unwrap();
+    assert!(all.parts > two.parts, "an empty list means every face");
+
+    let twice = scatter_greebles_on(&scene, id, &[top, other, top], &params()).unwrap();
+    assert_eq!(twice.mesh.positions(), two.mesh.positions());
+    let reversed = scatter_greebles_on(&scene, id, &[other, top], &params()).unwrap();
+    assert_eq!(
+        reversed.mesh.positions(),
+        two.mesh.positions(),
+        "the order of the selection does not change the result"
+    );
+    // A single face through either entry point is the same scatter.
+    let via_option = scatter_greebles(&scene, id, Some(top), &params()).unwrap();
+    assert_eq!(via_option.mesh.positions(), one.mesh.positions());
+}
+
+#[test]
+fn a_missing_face_among_several_is_refused() {
+    let (scene, _, id) = scene_with_cube();
+    assert!(matches!(
+        scatter_greebles_on(&scene, id, &[top_face(), 999], &params()),
+        Err(SceneError::Generation(_))
+    ));
 }

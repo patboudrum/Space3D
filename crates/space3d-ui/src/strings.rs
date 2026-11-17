@@ -45,7 +45,8 @@ pub use image::{
 };
 pub use light::{LensText, LightText, lens, lens_fov, light, light_kind_name};
 pub use materials::{
-    MatText, emission_pattern, face_slot, material, new_name, preset_category, preset_name, uses,
+    MatText, emission_pattern, face_slot, face_slots, material, new_name, preset_category,
+    preset_name, uses,
 };
 pub use planet::{
     PlanetText, planet, planet_coverage, planet_kind_name, planet_palette_hint, planet_relief,

@@ -33,7 +33,7 @@ fn object(shell: &Shell, node: NodeId) -> crate::scene_objects::SceneObject {
 
 /// Creates a material assigned to `target` and returns its id.
 fn new_material(shell: &mut Shell, target: MaterialTarget) -> MaterialId {
-    shell.apply(EditRequest::AddMaterial(Some(target)));
+    shell.apply(EditRequest::AddMaterial(vec![target]));
     assert!(shell.edit_error.is_none(), "{:?}", shell.edit_error);
     shell.scene().materials().last().unwrap().0
 }
@@ -74,7 +74,7 @@ fn the_viewport_gets_the_object_and_its_face_overrides() {
 
     // An object without per-face overrides carries no table at all.
     shell.apply(EditRequest::AssignMaterial {
-        target: MaterialTarget::face(node, 4),
+        targets: vec![MaterialTarget::face(node, 4)],
         material: None,
     });
     assert!(object(&shell, node).face_materials.is_none());
@@ -172,7 +172,7 @@ fn refused_edits_are_reported_and_leave_the_scene_alone() {
     assert_eq!(*shell.scene(), before);
 
     shell.apply(EditRequest::AssignMaterial {
-        target: MaterialTarget::face(node, 99),
+        targets: vec![MaterialTarget::face(node, 99)],
         material: Some(id),
     });
     assert!(shell.edit_error.is_some());
@@ -207,7 +207,7 @@ fn a_preset_creates_a_named_material_assigned_in_one_undo_step() {
         let (mut shell, node) = shell_with_cube();
         shell.apply(EditRequest::AddPreset {
             preset: "gold",
-            target: Some(MaterialTarget::object(node)),
+            targets: vec![MaterialTarget::object(node)],
         });
         assert!(shell.edit_error.is_none(), "{:?}", shell.edit_error);
         let (id, material) = shell.scene().materials().last().unwrap();
@@ -232,7 +232,7 @@ fn an_unknown_preset_is_reported_and_changes_nothing() {
     let (mut shell, node) = shell_with_cube();
     shell.apply(EditRequest::AddPreset {
         preset: "unobtainium",
-        target: Some(MaterialTarget::object(node)),
+        targets: vec![MaterialTarget::object(node)],
     });
     assert!(shell.edit_error.is_some());
     assert_eq!(shell.scene().material_count(), 0);
@@ -259,4 +259,35 @@ fn every_preset_and_category_has_a_translation_in_both_languages() {
             );
         }
     }
+}
+
+#[test]
+fn painting_several_faces_is_one_undo_step() {
+    let (mut shell, node) = shell_with_cube();
+    let paint = new_material(&mut shell, MaterialTarget::face(node, 0));
+    let before = shell.scene().clone();
+    let steps = shell.history.undo_len();
+
+    shell.apply(EditRequest::AssignMaterial {
+        targets: [1, 2, 3].map(|f| MaterialTarget::face(node, f)).to_vec(),
+        material: Some(paint),
+    });
+    assert!(shell.edit_error.is_none(), "{:?}", shell.edit_error);
+    assert_eq!(shell.history.undo_len(), steps + 1);
+    let faces = object(&shell, node).face_materials.unwrap();
+    assert_eq!(faces.iter().flatten().count(), 4);
+
+    shell.undo();
+    assert_eq!(*shell.scene(), before);
+
+    // A preset on a whole selection: one material, one step, every face.
+    shell.apply(EditRequest::AddPreset {
+        preset: "gold",
+        targets: [4, 5].map(|f| MaterialTarget::face(node, f)).to_vec(),
+    });
+    assert!(shell.edit_error.is_none(), "{:?}", shell.edit_error);
+    assert_eq!(shell.history.undo_len(), steps + 1);
+    let faces = object(&shell, node).face_materials.unwrap();
+    assert_eq!(faces[4], faces[5]);
+    assert!(faces[4].is_some());
 }

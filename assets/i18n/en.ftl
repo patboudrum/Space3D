@@ -180,9 +180,10 @@ cmd-scene-boolean = Boolean
 # Materials (P2.7)
 mat-title = Material
 mat-new = + New
-mat-new-hint = Creates a material and assigns it to the object (or to the selected face)
+mat-new-hint = Creates a material and assigns it to the object (or to the selected faces)
 mat-object = Object
 mat-face = Face { $face }
+mat-faces = { $count } faces
 mat-none = (None)
 mat-inherit = (Same as object)
 mat-empty = No material: pick one from the list or create one.
@@ -406,8 +407,8 @@ surface-beacon = Beacon
 # Greebles / kitbash (P3.2)
 greeble-title = Greebles
 greeble-hint = Scatters parts (boxes, pipes, vents, antennas) over the surface. Same seed + same settings = same result; the seed advances after each use.
-greeble-face = Selected face
-greeble-face-hint = Only on the face selected in the viewport (Face mode)
+greeble-face = Selected faces
+greeble-face-hint = Only on the faces selected in the viewport (Face mode)
 greeble-whole = Whole object
 greeble-whole-hint = On every face of the object
 greeble-style = Style

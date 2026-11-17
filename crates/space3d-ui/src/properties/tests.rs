@@ -32,7 +32,7 @@ struct Harness {
     history: History,
     node: NodeId,
     /// Selected face, as the shell would pass it.
-    face: Option<u32>,
+    faces: Vec<u32>,
     /// Whether the node is selected (the panel shows the world alone when nothing is).
     selected: bool,
 }
@@ -68,7 +68,7 @@ impl Harness {
             scene,
             history,
             node,
-            face: None,
+            faces: Vec::new(),
             selected: true,
         }
     }
@@ -84,10 +84,10 @@ impl Harness {
             ..Default::default()
         };
         let mut requests = Vec::new();
-        let (panel, scene, face) = (&mut self.panel, &self.scene, self.face);
+        let (panel, scene, faces) = (&mut self.panel, &self.scene, self.faces.clone());
         let node = self.selected.then_some(self.node);
         let mut output = self.egui.run_ui(input, |ui| {
-            panel.show(ui, scene, (node, face), &mut requests)
+            panel.show(ui, scene, (node, &faces), &mut requests)
         });
         output.textures_delta.clear();
         self.apply(&requests);
@@ -129,21 +129,22 @@ impl Harness {
                     .history
                     .execute(&mut self.scene, BooleanNodes::new(*target, *tool, *op))
                     .unwrap(),
-                EditRequest::AddMaterial(target) => {
+                EditRequest::AddMaterial(targets) => {
                     let id = self.scene.allocate_material_id();
-                    let mut add = AddMaterial::new(id, Material::new("New"));
-                    if let Some(target) = target {
-                        add = add.assigned_to(*target);
-                    }
+                    let add = AddMaterial::new(id, Material::new("New"))
+                        .assigned_to_all(targets.iter().copied());
                     self.history.execute(&mut self.scene, add).unwrap();
                 }
                 EditRequest::SetMaterial { id, material } => self
                     .history
                     .execute(&mut self.scene, SetMaterial::new(*id, material.clone()))
                     .unwrap(),
-                EditRequest::AssignMaterial { target, material } => self
+                EditRequest::AssignMaterial { targets, material } => self
                     .history
-                    .execute(&mut self.scene, AssignMaterial::new(*target, *material))
+                    .execute(
+                        &mut self.scene,
+                        AssignMaterial::many(targets.clone(), *material),
+                    )
                     .unwrap(),
                 EditRequest::SetGenerator { node, recipe } => {
                     let mesh = space3d_core::generate_mesh(recipe).unwrap();
@@ -200,9 +201,13 @@ impl Harness {
                         space3d_core::SetPlanet::new(*node, *planet),
                     )
                     .unwrap(),
-                EditRequest::Scatter { node, face, params } => {
-                    let edit =
-                        space3d_core::scatter_greebles(&self.scene, *node, *face, params).unwrap();
+                EditRequest::Scatter {
+                    node,
+                    faces,
+                    params,
+                } => {
+                    let edit = space3d_core::scatter_greebles_on(&self.scene, *node, faces, params)
+                        .unwrap();
                     self.history
                         .execute(&mut self.scene, SetMesh::new(*node, edit.mesh))
                         .unwrap();
@@ -270,7 +275,7 @@ fn draws_in_both_languages_and_asks_for_nothing_by_itself() {
     let mut requests = Vec::new();
     let mut panel = PropertiesPanel::default();
     let mut output = h.egui.run_ui(RawInput::default(), |ui| {
-        panel.show(ui, &h.scene, (None, None), &mut requests)
+        panel.show(ui, &h.scene, (None, &[]), &mut requests)
     });
     output.textures_delta.clear();
     assert!(requests.is_empty());
@@ -387,7 +392,7 @@ fn the_draft_is_dropped_when_the_selection_changes() {
     let panel = &mut h.panel;
     let scene = &h.scene;
     let mut output = h.egui.run_ui(RawInput::default(), |ui| {
-        panel.show(ui, scene, (None, None), &mut requests)
+        panel.show(ui, scene, (None, &[]), &mut requests)
     });
     output.textures_delta.clear();
     assert!(h.panel.draft.is_none());

@@ -61,18 +61,18 @@ fn new_assigns_to_the_object_or_to_the_selected_face() {
     let mut h = Harness::cube(vec![]);
     let at = h.centre("material-new");
     let target = MaterialTarget::object(h.node);
-    assert_eq!(h.click(at), vec![EditRequest::AddMaterial(Some(target))]);
+    assert_eq!(h.click(at), vec![EditRequest::AddMaterial(vec![target])]);
 
     let mut h = Harness::cube(vec![]);
-    h.face = Some(3);
+    h.faces = vec![3];
     let at = h.centre("material-new");
     let target = MaterialTarget::face(h.node, 3);
-    assert_eq!(h.click(at), vec![EditRequest::AddMaterial(Some(target))]);
+    assert_eq!(h.click(at), vec![EditRequest::AddMaterial(vec![target])]);
     assert!(has(&h, "slot-face"), "the face slot is shown");
 
     // A face that does not exist (stale selection) is ignored.
     let mut h = Harness::cube(vec![]);
-    h.face = Some(99);
+    h.faces = vec![99];
     h.frame(vec![]);
     assert!(!has(&h, "slot-face"));
 }
@@ -99,7 +99,7 @@ fn the_slot_lists_the_library_and_assigns_one_request_per_choice() {
     assert_eq!(
         requests,
         vec![EditRequest::AssignMaterial {
-            target,
+            targets: vec![target],
             material: Some(b)
         }]
     );
@@ -120,7 +120,7 @@ fn the_slot_lists_the_library_and_assigns_one_request_per_choice() {
     assert_eq!(
         h.click(none),
         vec![EditRequest::AssignMaterial {
-            target,
+            targets: vec![target],
             material: None
         }]
     );
@@ -132,7 +132,7 @@ fn a_face_slot_edits_the_face_material_and_falls_back_to_the_object() {
     let mut h = Harness::cube(vec![]);
     let object = add_material(&mut h, "Hull", true);
     let paint = add_material(&mut h, "Paint", false);
-    h.face = Some(2);
+    h.faces = vec![2];
     // The face has no override: the editor shows the object's material.
     h.frame(vec![]);
     h.frame(vec![]);
@@ -147,13 +147,60 @@ fn a_face_slot_edits_the_face_material_and_falls_back_to_the_object() {
     assert_eq!(
         requests,
         vec![EditRequest::AssignMaterial {
-            target,
+            targets: vec![target],
             material: Some(paint)
         }]
     );
     let node = h.scene.node(h.node).unwrap();
     assert_eq!(node.material_of_face(2), Some(paint));
     assert_eq!(node.material_of_face(0), Some(object));
+}
+
+#[test]
+fn with_several_faces_selected_new_and_the_slot_go_to_all_of_them() {
+    let mut h = Harness::cube(vec![]);
+    let paint = add_material(&mut h, "Paint", false);
+    h.faces = vec![1, 4, 2];
+    let targets: Vec<_> = [1, 4, 2]
+        .into_iter()
+        .map(|f| MaterialTarget::face(h.node, f))
+        .collect();
+    h.frame(vec![]);
+    let at = h.centre("material-new");
+    assert_eq!(h.click(at), vec![EditRequest::AddMaterial(targets.clone())]);
+
+    // The slot is one list for the whole selection; picking sends every face at once, even when
+    // the choice equals what the active face already has.
+    h.frame(vec![]);
+    let at = h.centre("slot-face");
+    h.click(at);
+    h.frame(vec![]);
+    h.frame(vec![]);
+    let item = h.rect(&format!("slot-face-{}", paint.raw())).center();
+    assert_eq!(
+        h.click(item),
+        vec![EditRequest::AssignMaterial {
+            targets: targets.clone(),
+            material: Some(paint)
+        }]
+    );
+    h.frame(vec![]);
+    let at = h.centre("slot-face");
+    h.click(at);
+    h.frame(vec![]);
+    h.frame(vec![]);
+    let item = h.rect(&format!("slot-face-{}", paint.raw())).center();
+    assert_eq!(
+        h.click(item),
+        vec![EditRequest::AssignMaterial {
+            targets,
+            material: Some(paint)
+        }],
+        "picking the material the active face already has still paints the others"
+    );
+    let node = h.scene.node(h.node).unwrap();
+    assert_eq!(node.material_of_face(1), Some(paint));
+    assert_eq!(node.material_of_face(2), Some(paint));
 }
 
 #[test]

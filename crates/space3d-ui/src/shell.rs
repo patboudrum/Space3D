@@ -381,12 +381,8 @@ impl TabViewer for PanelViewer<'_> {
             return;
         }
         if *tab == Panel::Properties {
-            self.properties.show(
-                ui,
-                self.scene,
-                (self.selection, self.faces.last().copied()),
-                self.requests,
-            );
+            self.properties
+                .show(ui, self.scene, (self.selection, self.faces), self.requests);
             return;
         }
         match tab {

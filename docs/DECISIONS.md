@@ -2385,3 +2385,12 @@ L'AO du viewport (ADR-0044) est une estimation en espace écran (profondeur seul
 - Pôle toujours estimé (`0,3 × profil` vers le sommet d'origine) : la calotte est une sphère à ~9 % près pour un coin de boîte (test à 12 %).
 - Un chapeau de sommet de bord est un polygone plat, pas une grille. La largeur d'un biseau de sommets se mesure le long des arêtes, celle d'un biseau d'arêtes dans les faces.
 - Formats de projet inchangés.
+
+## ADR-0125 — Matériaux et greebles sur toute la sélection de faces (extra E2.3d, issu de P2.3)
+### Décision
+- **Matériaux** : `AssignMaterial` et `AddMaterial` portent une **liste** de `MaterialTarget` (`AssignMaterial::many`, `AddMaterial::assigned_to_all`) ; les anciens constructeurs (`new`, `assigned_to`) restent. Tout ou rien : toutes les cibles et le matériau sont vérifiés avant la première écriture ; l'annulation remet les cases **dans l'ordre inverse** (une face listée deux fois retrouve son contenu d'origine). Un seul pas d'annulation, quel que soit le nombre de faces. `EditRequest::{AddMaterial, AddPreset, AssignMaterial}` portent donc `Vec<MaterialTarget>` (vide = rien à assigner pour `AddMaterial` / `AddPreset`).
+- **Greebles** : `scatter_greebles_on(scene, node, &[faces], params)` (liste vide = toutes les faces) ; `scatter_greebles` (une face ou `None`) y renvoie. Le tri, le dédoublonnage et le refus d'une face inexistante restent dans `space3d_gen::scatter` (le résultat ne dépend pas de l'ordre de la sélection). `EditRequest::Scatter` porte `faces: Vec<u32>` (vide = tout l'objet).
+- **Panneau Propriétés** : reçoit toute la sélection de faces (`&[u32]`, la dernière = face active). « + Nouveau » et les préréglages assignent à **toutes** les faces choisies ; la liste « N faces » assigne à toutes, même si le choix est celui que la face active a déjà ; l'éditeur de paramètres montre le matériau de la face active. Les greebles « Faces choisies » partent sur toute la sélection.
+### Conséquences
+- Une sélection de faces aux matériaux différents affiche celui de la face active dans la liste (pas d'état « mixte »).
+- Formats de projet inchangés.

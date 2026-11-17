@@ -4,7 +4,7 @@ use glam::DVec3;
 use space3d_core::{
     AddNode, AssignMaterial, BooleanNodes, NodeKind, RemoveMaterial, RemoveNode, RenameNode,
     ReparentNode, SceneError, SetGenerated, SetMaterial, SetMesh, SetModifiers, SetPlanet, SetStar,
-    SetTransform, SetWorld, Transform, edit_faces_shaped, generate_mesh, scatter_greebles,
+    SetTransform, SetWorld, Transform, edit_faces_shaped, generate_mesh, scatter_greebles_on,
     transform_faces,
 };
 
@@ -183,15 +183,15 @@ impl Shell {
                 self.material_preview = None;
                 self.history.execute(scene, SetMaterial::new(id, material))
             }
-            EditRequest::AddMaterial(target) => {
-                super::material_add::add_material(scene, &mut self.history, None, target)
+            EditRequest::AddMaterial(targets) => {
+                super::material_add::add_material(scene, &mut self.history, None, targets)
             }
-            EditRequest::AddPreset { preset, target } => {
-                super::material_add::add_material(scene, &mut self.history, Some(preset), target)
+            EditRequest::AddPreset { preset, targets } => {
+                super::material_add::add_material(scene, &mut self.history, Some(preset), targets)
             }
-            EditRequest::AssignMaterial { target, material } => self
+            EditRequest::AssignMaterial { targets, material } => self
                 .history
-                .execute(scene, AssignMaterial::new(target, material)),
+                .execute(scene, AssignMaterial::many(targets, material)),
             EditRequest::RemoveMaterial(id) => {
                 self.material_preview = None;
                 self.history.execute(scene, RemoveMaterial::new(id))
@@ -241,15 +241,17 @@ impl Shell {
                 }
                 Err(err) => Err(err),
             },
-            EditRequest::Scatter { node, face, params } => {
-                match scatter_greebles(scene, node, face, &params) {
-                    Ok(edit) => {
-                        tracing::info!("scattered {} parts", edit.parts);
-                        self.history.execute(scene, SetMesh::new(node, edit.mesh))
-                    }
-                    Err(err) => Err(err),
+            EditRequest::Scatter {
+                node,
+                faces,
+                params,
+            } => match scatter_greebles_on(scene, node, &faces, &params) {
+                Ok(edit) => {
+                    tracing::info!("scattered {} parts", edit.parts);
+                    self.history.execute(scene, SetMesh::new(node, edit.mesh))
                 }
-            }
+                Err(err) => Err(err),
+            },
             EditRequest::Add { kind, parent } => {
                 let id = scene.allocate_id();
                 let command = AddNode::new(id, strings::node_kind_name(kind), kind)

@@ -79,7 +79,7 @@ impl PropertiesPanel {
         &mut self,
         ui: &mut Ui,
         scene: &Scene,
-        (selection, face): (Option<NodeId>, Option<u32>),
+        (selection, faces): (Option<NodeId>, &[u32]),
         requests: &mut Vec<EditRequest>,
     ) {
         #[cfg(test)]
@@ -183,13 +183,13 @@ impl PropertiesPanel {
                 ui.add_space(6.0);
                 ui.separator();
             }
-            self.material(ui, scene, (node, face), requests);
+            self.material(ui, scene, (node, faces), requests);
             ui.add_space(6.0);
             ui.separator();
             self.modifiers(ui, node, requests);
             ui.add_space(6.0);
             ui.separator();
-            self.greebles(ui, node, face, requests);
+            self.greebles(ui, node, faces, requests);
             ui.add_space(6.0);
             ui.separator();
             self.boolean(ui, scene, node, requests);
