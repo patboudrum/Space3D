@@ -334,15 +334,33 @@ fn the_enabled_checkbox_toggles_at_once() {
 }
 
 #[test]
-fn a_dragged_number_is_one_request_sent_on_release() {
+fn a_dragged_number_is_previewed_live_and_recorded_once_on_release() {
     let mut h = Harness::cube(vec![array(2)]);
     let from = h.centre("count-0");
     let mut requests = h.frame(vec![Event::PointerMoved(from)]);
     requests.extend(h.frame(vec![press(from, true)]));
+    let mut previews = Vec::new();
     for dx in [10.0, 25.0, 40.0] {
-        requests.extend(h.frame(vec![Event::PointerMoved(from + Vec2::new(dx, 0.0))]));
-        assert!(requests.is_empty(), "nothing is sent while dragging");
+        let frame = h.frame(vec![Event::PointerMoved(from + Vec2::new(dx, 0.0))]);
+        assert!(
+            frame
+                .iter()
+                .all(|r| matches!(r, EditRequest::PreviewModifiers { .. })),
+            "only previews while dragging: {frame:?}"
+        );
+        previews.extend(frame);
     }
+    assert!(!previews.is_empty(), "the drag is shown live");
+    let Some(EditRequest::PreviewModifiers { node, modifiers }) = previews.last() else {
+        unreachable!()
+    };
+    assert_eq!(*node, h.node);
+    assert!(matches!(modifiers[0].kind, ModifierKind::Array(p) if p.count > 2));
+    assert_eq!(
+        h.stack(),
+        vec![array(2)],
+        "nothing is recorded while dragging"
+    );
     assert!(h.panel.draft.is_some(), "the drag is held in a draft");
     requests.extend(h.frame(vec![press(from + Vec2::new(40.0, 0.0), false)]));
     let stack = one_stack(&requests);
@@ -352,6 +370,28 @@ fn a_dragged_number_is_one_request_sent_on_release() {
     assert!(p.count > 2 && p.count <= 256, "count {}", p.count);
     assert!(h.panel.draft.is_none());
     assert_ne!(h.stack(), vec![array(2)], "the release changed the scene");
+}
+
+#[test]
+fn dragging_a_number_back_to_its_start_drops_the_preview() {
+    let mut h = Harness::cube(vec![array(2)]);
+    let from = h.centre("count-0");
+    h.frame(vec![Event::PointerMoved(from)]);
+    h.frame(vec![press(from, true)]);
+    let moved = h.frame(vec![Event::PointerMoved(from + Vec2::new(40.0, 0.0))]);
+    assert!(
+        moved
+            .iter()
+            .any(|r| matches!(r, EditRequest::PreviewModifiers { .. }))
+    );
+    h.frame(vec![Event::PointerMoved(from)]);
+    let released = h.frame(vec![press(from, false)]);
+    assert_eq!(
+        released.len(),
+        1,
+        "no step recorded, the preview ends: {released:?}"
+    );
+    assert!(matches!(released[0], EditRequest::CancelPreview));
 }
 
 #[test]

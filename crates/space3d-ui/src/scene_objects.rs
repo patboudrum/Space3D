@@ -5,9 +5,9 @@ use std::sync::Arc;
 
 use glam::DMat4;
 use space3d_core::{
-    Evaluated, LightKind, LightParams, MAX_LIGHT_SIZE, MAX_LOCAL_INTENSITY, MaterialId, Node,
-    NodeId, PlanetParams, Recipe, Scene, SharedMesh, StarParams, Surface, Transform, VolumeParams,
-    evaluate_modifiers,
+    Evaluated, LightKind, LightParams, MAX_LIGHT_SIZE, MAX_LOCAL_INTENSITY, MaterialId, Modifier,
+    Node, NodeId, PlanetParams, Recipe, Scene, SharedMesh, StarParams, Surface, Transform,
+    VolumeParams, evaluate_modifiers,
 };
 
 /// A transform being dragged: shown immediately, committed to the history on release.
@@ -15,6 +15,9 @@ pub(crate) type Preview = Option<(NodeId, Transform)>;
 
 /// A mesh shown instead of a node's real one while a face is dragged.
 pub(crate) type MeshPreview = Option<(NodeId, SharedMesh)>;
+
+/// A modifier stack shown instead of a node's recorded one while a parameter is dragged.
+pub(crate) type ModifierPreview = Option<(NodeId, Vec<Modifier>)>;
 
 /// One mesh node ready to be drawn.
 #[derive(Debug, Clone, PartialEq)]
@@ -251,7 +254,7 @@ pub(crate) fn collect(
     selection: Option<NodeId>,
     faces: &[u32],
     preview: Preview,
-    mesh_preview: &MeshPreview,
+    (mesh_preview, modifier_preview): (&MeshPreview, &ModifierPreview),
 ) -> Vec<SceneObject> {
     scene
         .walk()
@@ -260,25 +263,33 @@ pub(crate) fn collect(
             let node = scene.node(id)?;
             let selected = selection == Some(id);
             // The base faces the editor selected, as the faces of the drawn mesh that show them.
-            let (mesh, shown, face_materials) = match mesh_preview {
-                Some((previewed, base)) if *previewed == id => {
-                    // A dragged face: the stack is re-run on the moved base mesh.
-                    match evaluate_modifiers(base, &node.modifiers) {
-                        Some(evaluated) => {
-                            let shown: Arc<[u32]> = faces
-                                .iter()
-                                .filter_map(|&f| evaluated.display_face(f))
-                                .collect();
-                            let count = evaluated.mesh.face_count();
-                            let painted = display_face_materials(node, Some(&evaluated), count);
-                            (evaluated.mesh, shown, painted)
-                        }
-                        None => {
-                            let painted = display_face_materials(node, None, base.face_count());
-                            (base.clone(), faces.iter().copied().collect(), painted)
-                        }
+            // A dragged face shows its moved base mesh; a dragged modifier parameter shows the
+            // node's base mesh with the stack being edited. Either way the stack is re-run.
+            let stack: &[Modifier] = match modifier_preview {
+                Some((previewed, live)) if *previewed == id => live,
+                _ => &node.modifiers,
+            };
+            let live_base = match (mesh_preview, modifier_preview) {
+                (Some((previewed, base)), _) if *previewed == id => Some(base),
+                (_, Some((previewed, _))) if *previewed == id => node.base_shared_mesh(),
+                _ => None,
+            };
+            let (mesh, shown, face_materials) = match live_base {
+                Some(base) => match evaluate_modifiers(base, stack) {
+                    Some(evaluated) => {
+                        let shown: Arc<[u32]> = faces
+                            .iter()
+                            .filter_map(|&f| evaluated.display_face(f))
+                            .collect();
+                        let count = evaluated.mesh.face_count();
+                        let painted = display_face_materials(node, Some(&evaluated), count);
+                        (evaluated.mesh, shown, painted)
                     }
-                }
+                    None => {
+                        let painted = display_face_materials(node, None, base.face_count());
+                        (base.clone(), faces.iter().copied().collect(), painted)
+                    }
+                },
                 _ => {
                     let mesh = node.shared_mesh()?.clone();
                     let painted =
@@ -330,14 +341,14 @@ mod tests {
         let mut scene = Scene::new();
         let group = add(&mut scene, NodeKind::Group, 10.0, None);
         let child = add(&mut scene, cube, 1.0, Some(group));
-        let objects = collect(&scene, Some(child), &[3], None, &None);
+        let objects = collect(&scene, Some(child), &[3], None, (&None, &None));
         assert_eq!(objects.len(), 1);
         assert_eq!(objects[0].node, child);
         assert!(objects[0].selected && *objects[0].faces == [3]);
         assert_eq!(objects[0].world.w_axis.x, 11.0);
 
         let moved = Transform::from_translation(DVec3::new(20.0, 0.0, 0.0));
-        let objects = collect(&scene, None, &[3], Some((group, moved)), &None);
+        let objects = collect(&scene, None, &[3], Some((group, moved)), (&None, &None));
         assert_eq!(
             objects[0].world.w_axis.x, 21.0,
             "child follows the previewed parent"

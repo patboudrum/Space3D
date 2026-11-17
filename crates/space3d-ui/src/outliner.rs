@@ -180,6 +180,14 @@ pub(crate) enum EditRequest {
     },
     /// Forget the live preview (object or face) without changing anything.
     CancelPreview,
+    /// Show a mesh node with this modifier stack while a parameter is dragged (nothing is
+    /// recorded; [`EditRequest::SetModifiers`] or [`EditRequest::CancelPreview`] ends it).
+    PreviewModifiers {
+        /// The edited node.
+        node: NodeId,
+        /// The stack being edited.
+        modifiers: Vec<Modifier>,
+    },
     /// Replace the modifier stack of a mesh node (one undo-able step).
     SetModifiers {
         /// The edited node.

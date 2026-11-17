@@ -45,12 +45,14 @@ impl Shell {
         let scene = &mut self.scene;
         let result = match request {
             EditRequest::Select(selection) => {
+                self.modifier_preview = None;
                 self.selection = selection;
                 self.faces.clear();
                 self.elements.clear();
                 return;
             }
             EditRequest::SelectFace(node, face) => {
+                self.modifier_preview = None;
                 self.selection = Some(node);
                 self.faces = vec![face];
                 self.elements.clear();
@@ -82,6 +84,10 @@ impl Shell {
                         self.face_preview = None;
                     }
                 }
+                return;
+            }
+            EditRequest::PreviewModifiers { node, modifiers } => {
+                self.modifier_preview = Some((node, modifiers));
                 return;
             }
             EditRequest::PreviewOp(op) => {
@@ -212,9 +218,11 @@ impl Shell {
                 self.history
                     .execute(scene, SetTransform::from_to(node, from, to))
             }
-            EditRequest::SetModifiers { node, modifiers } => self
-                .history
-                .execute(scene, SetModifiers::new(node, modifiers)),
+            EditRequest::SetModifiers { node, modifiers } => {
+                self.modifier_preview = None;
+                self.history
+                    .execute(scene, SetModifiers::new(node, modifiers))
+            }
             EditRequest::Boolean { target, tool, op } => {
                 let result = self
                     .history
@@ -320,6 +328,7 @@ impl Shell {
     pub(super) fn clear_previews(&mut self) {
         self.preview = None;
         self.face_preview = None;
+        self.modifier_preview = None;
         self.material_preview = None;
         self.world_preview = None;
         self.planet_preview = None;

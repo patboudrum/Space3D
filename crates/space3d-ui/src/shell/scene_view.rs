@@ -16,7 +16,7 @@ impl Shell {
             self.selection,
             &self.faces,
             self.preview,
-            &self.face_preview,
+            (&self.face_preview, &self.modifier_preview),
         );
         if let Some((node, planet)) = self.planet_preview {
             objects

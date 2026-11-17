@@ -41,6 +41,8 @@ pub struct Shell {
     preview: Preview,
     /// Face drag in progress: the node's mesh with the face moved, shown instead of its real mesh.
     face_preview: crate::scene_objects::MeshPreview,
+    /// Modifier stack being edited in the panel: shown live, recorded when the edit ends.
+    modifier_preview: crate::scene_objects::ModifierPreview,
     /// Material being edited in the panel: shown live, recorded when the edit ends.
     material_preview: Option<(MaterialId, Material)>,
     /// World shown while it is being edited (not recorded yet).
@@ -96,6 +98,7 @@ impl Shell {
             elements: space3d_core::ElementSelection::default(),
             preview: None,
             face_preview: None,
+            modifier_preview: None,
             material_preview: None,
             world_preview: None,
             planet_preview: None,
@@ -437,6 +440,8 @@ mod greeble_tests;
 mod light_tests;
 #[cfg(test)]
 mod material_tests;
+#[cfg(test)]
+mod modifier_preview_tests;
 #[cfg(test)]
 mod op_preview_tests;
 #[cfg(test)]

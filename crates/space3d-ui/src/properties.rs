@@ -324,8 +324,18 @@ impl PropertiesPanel {
                     node: node.id,
                     modifiers: stack,
                 });
+            } else if pending {
+                // The drag came back to where it started: drop the live preview.
+                requests.push(EditRequest::CancelPreview);
             }
         } else if out.edited || pending {
+            if out.edited {
+                // Show the drag live in the viewport; only the release records it.
+                requests.push(EditRequest::PreviewModifiers {
+                    node: node.id,
+                    modifiers: stack.clone(),
+                });
+            }
             self.draft = Some((node.id, stack));
         }
     }
