@@ -22,7 +22,7 @@ pub use modifiers::{
     Modifier, ModifierKind, evaluate,
 };
 pub use ops::{
-    BooleanOp, MAX_BOOLEAN_TRIANGLES, OpResult, RegionMode, bevel_edges, boolean, extrude_faces,
-    inset_faces, region_border,
+    BevelShape, BooleanOp, MAX_BEVEL_SEGMENTS, MAX_BOOLEAN_TRIANGLES, OpResult, RegionMode,
+    bevel_edges, bevel_edges_shaped, boolean, extrude_faces, inset_faces, region_border,
 };
 pub use uv::triplanar_uv;

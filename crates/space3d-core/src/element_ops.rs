@@ -7,7 +7,7 @@
 use std::collections::BTreeSet;
 
 use glam::{DMat4, DVec3};
-use space3d_mesh::{HalfEdgeId, HalfEdgeMesh, VertexId, bevel_edges};
+use space3d_mesh::{BevelShape, HalfEdgeId, HalfEdgeMesh, VertexId, bevel_edges_shaped};
 
 use crate::scene::{NodeId, Scene, SceneError};
 use crate::shared_mesh::SharedMesh;
@@ -193,14 +193,15 @@ pub fn elements_centroid(scene: &Scene, node: NodeId, sel: &ElementSelection) ->
     Some(vertices.iter().map(|&v| mesh.position(v)).sum::<DVec3>() / vertices.len() as f64)
 }
 
-/// The mesh of `node` with the selected edges chamfered by `width` (measured inside the
-/// neighbouring faces). The scene is not modified. Boundary edges and some corner configurations
-/// are refused by the operator.
+/// The mesh of `node` with the selected edges bevelled by `width` (measured inside the
+/// neighbouring faces), cut in `shape.segments` strips along `shape.profile`. The scene is not
+/// modified. Boundary edges and some corner configurations are refused by the operator.
 pub fn bevel_selected_edges(
     scene: &Scene,
     node: NodeId,
     edges: &[EdgeKey],
     width: f64,
+    shape: BevelShape,
 ) -> Result<SharedMesh, SceneError> {
     let mesh = base_mesh(scene, node)?;
     if edges.is_empty() {
@@ -211,7 +212,7 @@ pub fn bevel_selected_edges(
         .map(|&e| find_halfedge(mesh, e))
         .collect::<Option<Vec<_>>>()
         .ok_or_else(|| SceneError::MeshEdit("a selected edge does not exist".into()))?;
-    let result =
-        bevel_edges(mesh, &halfedges, width).map_err(|e| SceneError::MeshEdit(e.to_string()))?;
+    let result = bevel_edges_shaped(mesh, &halfedges, width, shape)
+        .map_err(|e| SceneError::MeshEdit(e.to_string()))?;
     Ok(SharedMesh::new(result.mesh))
 }

@@ -2,9 +2,9 @@
 
 use glam::{DMat4, DVec3};
 use space3d_core::{
-    AddNode, Element, ElementSelection, History, NodeId, NodeKind, PrimitiveKind, Scene,
-    bevel_selected_edges, edge_key, elements_centroid, find_halfedge, halfedge_key,
-    transform_elements,
+    AddNode, BevelShape, Element, ElementSelection, History, MeshOp, NodeId, NodeKind,
+    PrimitiveKind, RegionMode, Scene, bevel_selected_edges, edge_key, edit_faces,
+    edit_faces_shaped, elements_centroid, find_halfedge, halfedge_key, transform_elements,
 };
 
 fn scene_with_cube() -> (Scene, NodeId) {
@@ -175,22 +175,24 @@ fn bevelling_chosen_edges_adds_faces_and_refuses_bad_input() {
     let (mut scene, id) = scene_with_cube();
     let unused = scene.allocate_id();
     let cube = PrimitiveKind::Cube.mesh();
-    let one = bevel_selected_edges(&scene, id, &[top_front()], 0.2).unwrap();
+    let one = bevel_selected_edges(&scene, id, &[top_front()], 0.2, BevelShape::default()).unwrap();
     one.validate().unwrap();
     assert!(one.face_count() > cube.face_count());
     // All twelve edges: the whole cube is bevelled and gets more faces than one edge does.
     let all: Vec<_> = (0..cube.halfedge_count())
         .map(|i| halfedge_key(cube, space3d_core::HalfEdgeId::from_index(i)))
         .collect();
-    let every = bevel_selected_edges(&scene, id, &all, 0.2).unwrap();
+    let every = bevel_selected_edges(&scene, id, &all, 0.2, BevelShape::default()).unwrap();
     every.validate().unwrap();
     assert!(every.face_count() > one.face_count());
     // Refused: nothing selected, a missing edge, a zero or negative width.
-    assert!(bevel_selected_edges(&scene, id, &[], 0.2).is_err());
-    assert!(bevel_selected_edges(&scene, id, &[(0, 99)], 0.2).is_err());
-    assert!(bevel_selected_edges(&scene, id, &[top_front()], 0.0).is_err());
-    assert!(bevel_selected_edges(&scene, id, &[top_front()], -0.1).is_err());
-    assert!(bevel_selected_edges(&scene, unused, &[top_front()], 0.1).is_err());
+    assert!(bevel_selected_edges(&scene, id, &[], 0.2, BevelShape::default()).is_err());
+    assert!(bevel_selected_edges(&scene, id, &[(0, 99)], 0.2, BevelShape::default()).is_err());
+    assert!(bevel_selected_edges(&scene, id, &[top_front()], 0.0, BevelShape::default()).is_err());
+    assert!(bevel_selected_edges(&scene, id, &[top_front()], -0.1, BevelShape::default()).is_err());
+    assert!(
+        bevel_selected_edges(&scene, unused, &[top_front()], 0.1, BevelShape::default()).is_err()
+    );
 }
 
 #[test]
@@ -215,4 +217,58 @@ fn a_boundary_edge_is_found_whichever_way_its_only_half_edge_runs() {
     sel.toggle(Scene::new().allocate_id(), Element::Edge((0, 3)));
     sel.retain_existing(&quad);
     assert_eq!(sel.edges, [(0, 3)]);
+}
+
+#[test]
+fn segments_and_profile_reach_the_bevel_of_edges_and_faces() {
+    let (scene, id) = scene_with_cube();
+    let shape = BevelShape {
+        segments: 3,
+        profile: 1.0,
+    };
+    let one = bevel_selected_edges(&scene, id, &[top_front()], 0.2, shape).unwrap();
+    let flat =
+        bevel_selected_edges(&scene, id, &[top_front()], 0.2, BevelShape::default()).unwrap();
+    // Three strips instead of one, and two more profile points at each end.
+    assert_eq!(one.face_count(), flat.face_count() + 2);
+    assert_eq!(one.vertex_count(), flat.vertex_count() + 4);
+    assert!(
+        bevel_selected_edges(
+            &scene,
+            id,
+            &[top_front()],
+            0.2,
+            BevelShape {
+                segments: 0,
+                profile: 1.0
+            }
+        )
+        .is_err()
+    );
+
+    let top = scene
+        .node(id)
+        .unwrap()
+        .base_mesh()
+        .unwrap()
+        .faces()
+        .next()
+        .unwrap()
+        .index() as u32;
+    let by_faces = edit_faces_shaped(
+        &scene,
+        id,
+        &[top],
+        MeshOp::Bevel,
+        0.1,
+        RegionMode::Region,
+        shape,
+    )
+    .unwrap();
+    let plain = edit_faces(&scene, id, &[top], MeshOp::Bevel, 0.1, RegionMode::Region).unwrap();
+    assert!(by_faces.mesh.face_count() > plain.mesh.face_count());
+    assert_eq!(
+        by_faces.faces, plain.faces,
+        "the shrunk face stays selected"
+    );
 }

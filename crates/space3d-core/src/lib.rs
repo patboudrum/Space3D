@@ -60,8 +60,8 @@ pub use material::{
 pub use material_commands::{AddMaterial, AssignMaterial, RemoveMaterial, SetMaterial};
 pub use material_presets::{MaterialPreset, PRESETS, PresetCategory, preset, presets_in};
 pub use mesh_ops::{
-    GreebleEdit, MeshEdit, MeshOp, edit_face, edit_faces, faces_centroid, scatter_greebles,
-    transform_face, transform_faces,
+    GreebleEdit, MeshEdit, MeshOp, edit_face, edit_faces, edit_faces_shaped, faces_centroid,
+    scatter_greebles, transform_face, transform_faces,
 };
 pub use modifiers::{Evaluated, evaluate_modifiers};
 pub use pick::{Pick, Ray, pick};
@@ -80,8 +80,8 @@ pub use space3d_gen::{Generator, ParamDef, ParamKind, ParamValue, Params, Recipe
 pub use space3d_gen::{GreebleStyle, MAX_PARTS, ScatterParams};
 pub use space3d_gen::{Preset, presets_for};
 pub use space3d_mesh::{
-    ArrayParams, Axis, BooleanOp, FaceId, HalfEdgeId, HalfEdgeMesh, MAX_ARRAY_COUNT, MeshError,
-    MirrorParams, Modifier, ModifierKind, RegionMode, VertexId,
+    ArrayParams, Axis, BevelShape, BooleanOp, FaceId, HalfEdgeId, HalfEdgeMesh, MAX_ARRAY_COUNT,
+    MAX_BEVEL_SEGMENTS, MeshError, MirrorParams, Modifier, ModifierKind, RegionMode, VertexId,
 };
 pub use space3d_spacekit::{AO_QUALITIES, AoError, AoParams, MAX_AO_INTENSITY, MAX_AO_RADIUS};
 pub use space3d_spacekit::{

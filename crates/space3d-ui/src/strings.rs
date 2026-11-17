@@ -202,6 +202,14 @@ texts! {
     mode_edge => "mode-edge";
     /// Viewport toolbar: vertex selection mode.
     mode_vertex => "mode-vertex";
+    /// Prefix of the bevel segments field.
+    op_segments_prefix => "op-segments-prefix";
+    /// Tooltip of the bevel segments field.
+    op_segments_hint => "op-segments-hint";
+    /// Prefix of the bevel profile field.
+    op_profile_prefix => "op-profile-prefix";
+    /// Tooltip of the bevel profile field.
+    op_profile_hint => "op-profile-hint";
     /// Tooltip of the bevel button while edges are selected.
     op_bevel_edges_hint => "op-bevel-edges-hint";
     /// Viewport toolbar: move gizmo.

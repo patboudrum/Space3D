@@ -7,7 +7,8 @@ use std::collections::BTreeSet;
 use glam::{DMat4, DVec3};
 use space3d_gen::{ScatterParams, scatter};
 use space3d_mesh::{
-    FaceId, HalfEdgeMesh, RegionMode, bevel_edges, extrude_faces, inset_faces, region_border,
+    BevelShape, FaceId, HalfEdgeMesh, RegionMode, bevel_edges_shaped, extrude_faces, inset_faces,
+    region_border,
 };
 
 use crate::scene::{NodeId, Scene, SceneError};
@@ -75,11 +76,25 @@ pub fn edit_faces(
     amount: f64,
     mode: RegionMode,
 ) -> Result<MeshEdit, SceneError> {
+    edit_faces_shaped(scene, node, faces, op, amount, mode, BevelShape::default())
+}
+
+/// [`edit_faces`] with the number of segments and the profile of the bevel (ignored by the other
+/// operators).
+pub fn edit_faces_shaped(
+    scene: &Scene,
+    node: NodeId,
+    faces: &[u32],
+    op: MeshOp,
+    amount: f64,
+    mode: RegionMode,
+    shape: BevelShape,
+) -> Result<MeshEdit, SceneError> {
     let (mesh, ids) = selected_faces(scene, node, faces)?;
     let result = match op {
         MeshOp::Extrude => extrude_faces(mesh, &ids, amount, mode),
         MeshOp::Inset => inset_faces(mesh, &ids, amount, mode),
-        MeshOp::Bevel => bevel_edges(mesh, &region_border(mesh, &ids), amount),
+        MeshOp::Bevel => bevel_edges_shaped(mesh, &region_border(mesh, &ids), amount, shape),
     }
     .map_err(|e| SceneError::MeshEdit(e.to_string()))?;
     // Extrude and inset report the moved / inner faces; the bevel shrinks the faces in place.

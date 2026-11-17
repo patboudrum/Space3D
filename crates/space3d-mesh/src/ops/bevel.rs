@@ -1,14 +1,16 @@
-//! Edge bevel (chamfer, one segment).
+//! Edge bevel: a chamfer, or several segments following a rounded profile.
 //!
 //! Each selected edge is replaced by a strip of quads. At every vertex the selected edges cut
 //! the fan of faces into sectors; each sector gets its own vertex, pushed inwards so that the
 //! strips are `width` wide measured inside the adjacent faces. Where three or more selected
-//! edges meet, a cap polygon closes the corner.
+//! edges meet, a cap closes the corner. With several segments each strip is cut into `segments`
+//! rows whose points follow the profile of [`super::profile`].
 
 use std::collections::BTreeMap;
 
 use glam::DVec3;
 
+use super::profile::{BevelShape, MAX_BEVEL_SEGMENTS, Rails};
 use super::sectors::{Sector, sectors};
 use super::{OpResult, check_amount, check_not_flipped, finish, offset_corner};
 use crate::error::MeshError;
@@ -16,16 +18,42 @@ use crate::halfedge::{FaceId, HalfEdgeId, HalfEdgeMesh, VertexId};
 
 /// Bevels the given edges (either half-edge of an edge may be given) by `width` > 0.
 ///
-/// Supported: edges between two faces, ending at vertices where either two or more selected
-/// edges meet, or a single selected edge meets a vertex of valence 3 (the corner of a box). Other
-/// configurations return [`MeshError::Unsupported`]. Existing faces keep their indices; the new
-/// strips and corner caps are appended and returned in [`OpResult::faces`] (strips first).
+/// A flat chamfer: [`bevel_edges_shaped`] with one segment.
 pub fn bevel_edges(
     mesh: &HalfEdgeMesh,
     edges: &[HalfEdgeId],
     width: f64,
 ) -> Result<OpResult, MeshError> {
+    bevel_edges_shaped(mesh, edges, width, BevelShape::default())
+}
+
+/// Bevels the given edges (either half-edge of an edge may be given) by `width` > 0, cut in
+/// `shape.segments` strips following `shape.profile`.
+///
+/// Supported: edges between two faces, ending at vertices where either two or more selected
+/// edges meet, or a single selected edge meets a vertex of any valence ≥ 3. Other configurations
+/// (boundary vertices) return [`MeshError::Unsupported`]. Existing faces keep their indices; the
+/// new strips, fills and corner caps are appended and returned in [`OpResult::faces`] (strips
+/// first).
+pub fn bevel_edges_shaped(
+    mesh: &HalfEdgeMesh,
+    edges: &[HalfEdgeId],
+    width: f64,
+    shape: BevelShape,
+) -> Result<OpResult, MeshError> {
     check_amount(width, "width")?;
+    if !(1..=MAX_BEVEL_SEGMENTS).contains(&shape.segments) {
+        return Err(MeshError::InvalidParameter {
+            name: "segments",
+            reason: "must be between 1 and 32",
+        });
+    }
+    if !(0.0..=1.0).contains(&shape.profile) {
+        return Err(MeshError::InvalidParameter {
+            name: "profile",
+            reason: "must be between 0 and 1",
+        });
+    }
     if width < 0.0 {
         return Err(MeshError::InvalidParameter {
             name: "width",
@@ -84,7 +112,13 @@ pub fn bevel_edges(
         touched.entry(v).or_default().push(i);
     }
 
+    let mut rails = Rails::new(shape);
+    // Extra points a face gets between the two new vertices that replace one of its corners, and
+    // the polygons that fill the gap a lone bevel leaves at a vertex of valence > 3.
+    let mut corner_extra: BTreeMap<usize, Vec<u32>> = BTreeMap::new();
+    let mut fills = Vec::new();
     for (v, list) in &touched {
+        let at = mesh.position(*v);
         if list.len() == 1 {
             let sector = &all_sectors[list[0]];
             let (start, end) = single_edge_points(mesh, *v, sector, width)?;
@@ -95,12 +129,26 @@ pub fn bevel_edges(
             let (a, b) = (push(start), push(end));
             sector_vertex[list[0]] = (a, b);
             let c = &sector.corners;
+            let last = c.len() - 1;
+            let between = rails.between(&mut positions, v.0, at, a, b);
             incoming[c[0].index()] = a;
             outgoing[c[0].index()] = a;
-            incoming[c[1].index()] = a;
-            outgoing[c[1].index()] = b;
-            incoming[c[2].index()] = b;
-            outgoing[c[2].index()] = b;
+            incoming[c[last].index()] = b;
+            outgoing[c[last].index()] = b;
+            for i in 1..last {
+                incoming[c[i].index()] = if i == 1 { a } else { v.0 };
+                outgoing[c[i].index()] = if i == last - 1 { b } else { v.0 };
+            }
+            if last == 2 {
+                corner_extra.insert(c[1].index(), between);
+            } else {
+                // The original vertex stays; the three-sided gap between the new points and it
+                // is closed by a polygon (the rail of the profile included).
+                let mut fill = vec![v.0, a];
+                fill.extend(between);
+                fill.push(b);
+                fills.push(fill);
+            }
         } else {
             for &i in list {
                 let sector = &all_sectors[i];
@@ -120,6 +168,9 @@ pub fn bevel_edges(
         let mut poly = Vec::new();
         for h in mesh.face_halfedges(f) {
             poly.push(incoming[h.index()]);
+            if let Some(extra) = corner_extra.get(&h.index()) {
+                poly.extend(extra);
+            }
             if outgoing[h.index()] != incoming[h.index()] {
                 poly.push(outgoing[h.index()]);
             }
@@ -135,21 +186,42 @@ pub fn bevel_edges(
             continue;
         }
         let (nh, nt) = (mesh.next(h), mesh.next(twin));
-        new_faces.push(vec![
-            incoming[nh.index()],
-            outgoing[h.index()],
-            incoming[nt.index()],
-            outgoing[twin.index()],
-        ]);
+        let (w, u) = (mesh.origin(nh), mesh.origin(h));
+        let mut rail = |v: VertexId, from: u32, to: u32| {
+            let mut points = vec![from];
+            points.extend(rails.between(&mut positions, v.0, mesh.position(v), from, to));
+            points.push(to);
+            points
+        };
+        let at_w = rail(w, incoming[nh.index()], outgoing[twin.index()]);
+        let at_u = rail(u, outgoing[h.index()], incoming[nt.index()]);
+        for k in 0..at_w.len() - 1 {
+            new_faces.push(vec![at_w[k], at_u[k], at_u[k + 1], at_w[k + 1]]);
+        }
     }
-    for (_, list) in touched.iter().filter(|(_, l)| l.len() >= 3) {
-        new_faces.push(cap(
+    new_faces.extend(fills);
+    for (v, list) in touched.iter().filter(|(_, l)| l.len() >= 3) {
+        let ring = cap(
             mesh,
             &all_sectors,
             &corner_sector,
             &sector_vertex,
             list,
-        ));
+            &mut |a, b| rails.between(&mut positions, v.0, mesh.position(*v), a, b),
+        );
+        if rails.is_round() {
+            // A pole pulled towards the original vertex rounds the corner (a sphere patch for a
+            // box corner); the cap becomes a fan of triangles around it.
+            let sum: DVec3 = ring.iter().map(|&i| positions[i as usize]).sum();
+            let centroid = sum / ring.len() as f64;
+            positions.push(centroid.lerp(mesh.position(*v), 0.3 * rails.profile()));
+            let pole = positions.len() as u32 - 1;
+            for i in 0..ring.len() {
+                new_faces.push(vec![pole, ring[i], ring[(i + 1) % ring.len()]]);
+            }
+        } else {
+            new_faces.push(ring);
+        }
     }
     let first_new = polygons.len();
     polygons.extend(new_faces);
@@ -175,17 +247,17 @@ pub fn bevel_edges(
     })
 }
 
-/// New points for a vertex where a single selected edge ends (valence 3 only): one on each of the
-/// two other edges, `width` away from the bevel measured inside the faces next to it.
+/// New points for a vertex where a single selected edge ends: one on each of the two edges next
+/// to it, `width` away from the bevel measured inside the faces next to it.
 fn single_edge_points(
     mesh: &HalfEdgeMesh,
     v: VertexId,
     sector: &Sector,
     width: f64,
 ) -> Result<(DVec3, DVec3), MeshError> {
-    if sector.corners.len() != 3 {
+    if sector.corners.len() < 3 {
         return Err(MeshError::Unsupported {
-            reason: "a lone bevelled edge needs a vertex of valence 3",
+            reason: "a lone bevelled edge needs a vertex of valence 3 or more",
         });
     }
     let at = mesh.position(v);
@@ -203,13 +275,16 @@ fn single_edge_points(
     Ok((at + d1 * (width / s1), at + d3 * (width / s3)))
 }
 
-/// Cap polygon closing a vertex where three or more bevelled edges meet.
+/// Ring of vertices closing a vertex where three or more bevelled edges meet, in the winding of
+/// the faces: the corner of each sector and the profile points between neighbouring sectors
+/// (`between(a, b)` lists them from `a` to `b`).
 fn cap(
     mesh: &HalfEdgeMesh,
     all: &[Sector],
     corner_sector: &[usize],
     sector_vertex: &[(u32, u32)],
     list: &[usize],
+    between: &mut dyn FnMut(u32, u32) -> Vec<u32>,
 ) -> Vec<u32> {
     let mut order = vec![list[0]];
     loop {
@@ -221,5 +296,15 @@ fn cap(
         }
         order.push(next);
     }
-    order.iter().rev().map(|&i| sector_vertex[i].0).collect()
+    let mut ring = Vec::new();
+    for (k, &i) in order.iter().enumerate() {
+        let (a, b) = (
+            sector_vertex[i].0,
+            sector_vertex[order[(k + 1) % order.len()]].0,
+        );
+        ring.push(a);
+        ring.extend(between(a, b));
+    }
+    ring.reverse();
+    ring
 }

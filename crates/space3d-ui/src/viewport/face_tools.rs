@@ -1,7 +1,7 @@
 //! The extrude / inset / bevel buttons shown over the viewport while a face is selected.
 
 use egui::{Align, DragValue, Layout, Rect, Ui, UiBuilder, Vec2};
-use space3d_core::{MeshOp, RegionMode};
+use space3d_core::{BevelShape, MAX_BEVEL_SEGMENTS, MeshOp, RegionMode};
 
 use super::{SelectMode, ViewportContext, ViewportPanel};
 use crate::outliner::EditRequest;
@@ -13,6 +13,8 @@ pub(super) struct ToolAmounts {
     extrude: f64,
     inset: f64,
     bevel: f64,
+    /// Segments and roundness of the bevel.
+    pub(super) shape: BevelShape,
     /// Whether faces that touch work as one region or each on its own.
     mode: RegionMode,
 }
@@ -23,6 +25,7 @@ impl Default for ToolAmounts {
             extrude: 0.5,
             inset: 0.2,
             bevel: 0.1,
+            shape: BevelShape::default(),
             mode: RegionMode::Region,
         }
     }
@@ -55,6 +58,8 @@ impl ViewportPanel {
             .max_rect(rect.shrink(8.0).translate(Vec2::new(0.0, 34.0)))
             .layout(Layout::right_to_left(Align::TOP));
         let mode = self.amounts.mode;
+        let shape = self.amounts.shape;
+        let mut extra = Vec::new();
         ui.scope_builder(builder, |ui| {
             let mut tool =
                 |ui: &mut Ui, op: MeshOp, amount: &mut f64, label: String, hint: String| {
@@ -76,6 +81,7 @@ impl ViewportPanel {
                             op,
                             amount: *amount,
                             mode,
+                            shape,
                         });
                     }
                     ui.add_space(8.0);
@@ -122,6 +128,14 @@ impl ViewportPanel {
                 }
             }
         });
+        // The bevel shape sits on a second row so that the first one stays as narrow as before.
+        let second = UiBuilder::new()
+            .max_rect(rect.shrink(8.0).translate(Vec2::new(0.0, 62.0)))
+            .layout(Layout::right_to_left(Align::TOP));
+        ui.scope_builder(second, |ui| {
+            extra.extend(shape_fields(ui, &mut self.amounts.shape));
+        });
+        self.overlay_rects.extend(extra);
     }
 }
 
@@ -162,8 +176,34 @@ impl ViewportPanel {
                     node,
                     edges: sel.edges.clone(),
                     amount: self.amounts.bevel,
+                    shape: self.amounts.shape,
                 });
             }
+            let rects = shape_fields(ui, &mut self.amounts.shape);
+            self.overlay_rects.extend(rects);
         });
     }
+}
+
+/// The segments and profile fields next to a bevel button; returns their rectangles.
+fn shape_fields(ui: &mut Ui, shape: &mut BevelShape) -> [Rect; 2] {
+    // Right-to-left layout: the profile is added first so that segments read first.
+    let profile = ui
+        .add(
+            DragValue::new(&mut shape.profile)
+                .speed(0.01)
+                .fixed_decimals(2)
+                .range(0.0..=1.0)
+                .prefix(strings::op_profile_prefix()),
+        )
+        .on_hover_text(strings::op_profile_hint());
+    let segments = ui
+        .add(
+            DragValue::new(&mut shape.segments)
+                .speed(0.1)
+                .range(1..=MAX_BEVEL_SEGMENTS)
+                .prefix(strings::op_segments_prefix()),
+        )
+        .on_hover_text(strings::op_segments_hint());
+    [profile.rect, segments.rect]
 }

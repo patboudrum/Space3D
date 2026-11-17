@@ -82,6 +82,7 @@ fn the_region_switch_shows_with_several_faces_and_goes_to_the_operators() {
             op: MeshOp::Extrude,
             amount: 0.5,
             mode,
+            shape: space3d_core::BevelShape::default(),
         }]
     };
     assert_eq!(request(&mut h), expected(RegionMode::Region), "default");

@@ -51,8 +51,9 @@ impl Shell {
                 node,
                 edges,
                 amount,
+                shape,
             } => {
-                let result = bevel_selected_edges(scene, node, &edges, amount)
+                let result = bevel_selected_edges(scene, node, &edges, amount, shape)
                     .and_then(|mesh| self.history.execute(scene, SetMesh::new(node, mesh)));
                 if result.is_ok() {
                     // The vertices of the new mesh are unrelated to the old ones.

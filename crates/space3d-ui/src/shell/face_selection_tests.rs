@@ -99,6 +99,7 @@ fn an_operator_on_several_faces_is_one_undo_step_and_keeps_them_selected() {
             op: MeshOp::Extrude,
             amount: 0.3,
             mode,
+            shape: space3d_core::BevelShape::default(),
         });
         assert!(shell.edit_error.is_none(), "{:?}", shell.edit_error);
         let after = object(&shell, id).clone();
@@ -158,6 +159,7 @@ fn a_refused_operator_on_several_faces_leaves_no_trace() {
         op: MeshOp::Bevel,
         amount: 0.1,
         mode: RegionMode::Region,
+        shape: space3d_core::BevelShape::default(),
     });
     assert!(shell.edit_error.is_some(), "a closed region has no outline");
     assert_eq!(shell.scene_objects(), before);

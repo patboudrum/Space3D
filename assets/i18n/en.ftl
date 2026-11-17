@@ -62,6 +62,10 @@ op-mode-hint = Faces that touch: move together as one region (inner edges kept) 
 viewport-faces-info = { $name } · { $count } faces
 viewport-edges-info = { $name } · { $count } edge(s)
 viewport-vertices-info = { $name } · { $count } vertex(es)
+op-segments-prefix = Seg.{ " " }
+op-segments-hint = Number of bevel segments (1 = flat chamfer)
+op-profile-prefix = Profile{ " " }
+op-profile-hint = Bevel shape: 0 = straight chamfer, 1 = round
 op-bevel-edges-hint = Chamfers the selected edges; width measured inside the neighbouring faces (boundary edges are refused)
 delete = Delete
 rename = Rename

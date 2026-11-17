@@ -62,6 +62,10 @@ op-mode-hint = Faces qui se touchent : bougent ensemble en une région (arêtes 
 viewport-faces-info = { $name } · { $count } faces
 viewport-edges-info = { $name } · { $count } arête(s)
 viewport-vertices-info = { $name } · { $count } sommet(s)
+op-segments-prefix = Seg.{ " " }
+op-segments-hint = Nombre de segments du biseau (1 = chanfrein plat)
+op-profile-prefix = Profil{ " " }
+op-profile-hint = Forme du biseau : 0 = chanfrein droit, 1 = arrondi
 op-bevel-edges-hint = Chanfreine les arêtes sélectionnées ; largeur mesurée dans les faces voisines (arêtes de bord refusées)
 delete = Supprimer
 rename = Renommer

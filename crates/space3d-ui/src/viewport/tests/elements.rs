@@ -151,6 +151,7 @@ fn the_bevel_button_shows_with_edges_and_sends_them() {
             node: h.cube,
             edges: h.elements.edges.clone(),
             amount: 0.1,
+            shape: space3d_core::BevelShape::default(),
         }]
     );
     // Vertices have no bevel here.
@@ -346,4 +347,37 @@ fn the_drawing_follows_the_drag_preview_mesh() {
         panic!("{big:?}");
     };
     assert!((*centre - screen(corner + DVec3::new(0.0, 0.5, 0.0))).length() < 1e-3);
+}
+
+#[test]
+fn the_bevel_shape_travels_with_the_edge_and_face_requests() {
+    let shape = space3d_core::BevelShape {
+        segments: 4,
+        profile: 0.5,
+    };
+    // Edges.
+    let mut h = in_mode(Key::Num3);
+    let edge = (DVec3::new(-1.0, 1.0, 1.0), DVec3::new(1.0, 1.0, 1.0));
+    select_edges(&mut h, &[edge]);
+    h.panel.amounts.shape = shape;
+    h.frame(vec![], Modifiers::NONE);
+    let rect = h.panel.tool_rects[0].1;
+    let requests = h.click(rect.center());
+    assert!(
+        matches!(&requests[..], [EditRequest::BevelEdges { shape: s, .. }] if *s == shape),
+        "{requests:?}"
+    );
+
+    // Faces: the shape fields sit on a second row, out of the way of the buttons.
+    let mut h = in_mode(Key::Num2);
+    h.faces = vec![2];
+    h.panel.amounts.shape = shape;
+    h.frame(vec![], Modifiers::NONE);
+    let rect = h.panel.tool_rects[0].1;
+    let requests = h.click(rect.center());
+    assert!(
+        matches!(&requests[..], [EditRequest::MeshOp { op: MeshOp::Bevel, shape: s, .. }] if *s == shape),
+        "{requests:?}"
+    );
+    assert_eq!(h.panel.tool_rects.len(), 3, "still one button per operator");
 }

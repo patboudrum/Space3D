@@ -127,14 +127,16 @@ pub(crate) enum EditRequest {
         /// Transform applied to their vertices.
         delta: DMat4,
     },
-    /// Chamfer the given edges of a mesh node by `amount` (one undo-able step).
+    /// Bevel the given edges of a mesh node by `amount` (one undo-able step).
     BevelEdges {
         /// The edited node.
         node: NodeId,
-        /// The edges to chamfer.
+        /// The edges to bevel.
         edges: Vec<space3d_core::EdgeKey>,
         /// Width, in local units.
         amount: f64,
+        /// Segments and profile of the bevel.
+        shape: space3d_core::BevelShape,
     },
     /// Show `Transform` on a node while a gizmo is dragged (nothing is recorded).
     Preview(NodeId, Transform),
@@ -195,6 +197,8 @@ pub(crate) enum EditRequest {
         mode: space3d_core::RegionMode,
         /// Distance, thickness or width, in the node's local units.
         amount: f64,
+        /// Segments and profile of the bevel (ignored by the other operators).
+        shape: space3d_core::BevelShape,
     },
     /// Scatter kitbash parts on a face (or on the whole object) of a mesh node (one undo-able step).
     Scatter {

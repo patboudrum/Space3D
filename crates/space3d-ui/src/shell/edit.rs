@@ -4,7 +4,7 @@ use glam::DVec3;
 use space3d_core::{
     AddNode, AssignMaterial, BooleanNodes, NodeKind, RemoveMaterial, RemoveNode, RenameNode,
     ReparentNode, SceneError, SetGenerated, SetMaterial, SetMesh, SetModifiers, SetPlanet, SetStar,
-    SetTransform, SetWorld, Transform, edit_faces, generate_mesh, scatter_greebles,
+    SetTransform, SetWorld, Transform, edit_faces_shaped, generate_mesh, scatter_greebles,
     transform_faces,
 };
 
@@ -228,7 +228,8 @@ impl Shell {
                 op,
                 amount,
                 mode,
-            } => match edit_faces(scene, node, &faces, op, amount, mode) {
+                shape,
+            } => match edit_faces_shaped(scene, node, &faces, op, amount, mode, shape) {
                 Ok(edit) => {
                     let result = self.history.execute(scene, SetMesh::new(node, edit.mesh));
                     if result.is_ok() {

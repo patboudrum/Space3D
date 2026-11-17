@@ -160,6 +160,7 @@ fn bevelling_edges_is_one_undo_step_and_clears_the_elements() {
         node: id,
         edges: vec![edge],
         amount: 0.2,
+        shape: space3d_core::BevelShape::default(),
     });
     assert!(shell.edit_error.is_none(), "{:?}", shell.edit_error);
     let faces_after = shell
@@ -194,6 +195,7 @@ fn a_refused_bevel_leaves_no_trace_and_keeps_the_selection() {
         node: id,
         edges: vec![edge],
         amount: 0.0,
+        shape: space3d_core::BevelShape::default(),
     });
     assert!(shell.edit_error.is_some(), "a zero width is refused");
     assert_eq!(shell.elements.edges, [edge]);
@@ -210,6 +212,7 @@ fn undo_drops_the_elements_that_no_longer_exist() {
         node: id,
         edges: vec![edge],
         amount: 0.2,
+        shape: space3d_core::BevelShape::default(),
     });
     let beveled = shell
         .scene()
@@ -227,4 +230,47 @@ fn undo_drops_the_elements_that_no_longer_exist() {
     shell.apply(EditRequest::ToggleElement(id, Element::Vertex(1)));
     shell.undo();
     assert_eq!(shell.elements.vertices, [1]);
+}
+
+#[test]
+fn a_multi_segment_bevel_is_still_one_undo_step() {
+    let (mut shell, id) = shell_with_cube();
+    let faces = |shell: &Shell| {
+        shell
+            .scene()
+            .node(id)
+            .unwrap()
+            .base_mesh()
+            .unwrap()
+            .face_count()
+    };
+    let before = faces(&shell);
+    let Element::Edge(edge) = top_front() else {
+        unreachable!()
+    };
+    shell.apply(EditRequest::BevelEdges {
+        node: id,
+        edges: vec![edge],
+        amount: 0.2,
+        shape: space3d_core::BevelShape {
+            segments: 5,
+            profile: 1.0,
+        },
+    });
+    assert!(shell.edit_error.is_none(), "{:?}", shell.edit_error);
+    assert_eq!(faces(&shell), before + 5);
+    shell.undo();
+    assert_eq!(faces(&shell), before);
+    // Too many segments are refused without touching the scene.
+    shell.apply(EditRequest::BevelEdges {
+        node: id,
+        edges: vec![edge],
+        amount: 0.2,
+        shape: space3d_core::BevelShape {
+            segments: 99,
+            profile: 1.0,
+        },
+    });
+    assert!(shell.edit_error.is_some());
+    assert_eq!(faces(&shell), before);
 }

@@ -243,7 +243,7 @@ fn bevel_refuses_unsupported_input_without_panicking() {
         "an edge touching the open border is not supported"
     );
 
-    // One edge into a vertex of valence 4 (sphere pole region is valence > 3).
+    // A lone edge between two vertices of valence 4 is now bevelled (see `bevel_segments.rs`).
     let s = primitives::uv_sphere(1.0, 8, 4).unwrap();
     let equator = s
         .faces()
@@ -252,10 +252,7 @@ fn bevel_refuses_unsupported_input_without_panicking() {
             s.valence(s.origin(h)) == 4 && s.valence(s.target(h)) == 4 && s.twin(h).is_some()
         })
         .unwrap();
-    assert!(matches!(
-        bevel_edges(&s, &[equator], 0.01),
-        Err(MeshError::Unsupported { .. })
-    ));
+    assert!(bevel_edges(&s, &[equator], 0.01).is_ok());
 }
 
 #[test]

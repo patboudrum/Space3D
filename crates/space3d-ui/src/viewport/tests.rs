@@ -354,6 +354,7 @@ fn face_tools_appear_only_with_a_face_in_face_mode_and_request_operators() {
                 op,
                 amount,
                 mode: space3d_core::RegionMode::Region,
+                shape: space3d_core::BevelShape::default(),
             }],
             "{op:?} must not also select anything"
         );

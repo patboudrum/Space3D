@@ -247,6 +247,7 @@ fn a_mesh_operator_is_one_undo_step_and_gets_a_new_gpu_identity() {
         op: MeshOp::Extrude,
         amount: 0.5,
         mode: RegionMode::Region,
+        shape: space3d_core::BevelShape::default(),
     });
     assert!(shell.edit_error.is_none());
     assert!(shell.has_unsaved_changes());
@@ -282,6 +283,7 @@ fn a_refused_mesh_operator_reports_and_changes_nothing() {
         op: MeshOp::Inset,
         amount: 50.0,
         mode: RegionMode::Region,
+        shape: space3d_core::BevelShape::default(),
     });
     assert!(shell.edit_error.is_some(), "the user is told why");
     assert_eq!(shell.scene_objects(), before);
