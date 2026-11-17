@@ -2424,3 +2424,14 @@ L'AO du viewport (ADR-0044) est une estimation en espace écran (profondeur seul
 ### Conséquences
 - Formats de projet inchangés (le résultat est un maillage édité ordinaire).
 - Pas d'application d'un seul modificateur (Blender le fait sur le premier de la pile) : à ajouter si le besoin se confirme.
+
+## ADR-0128 — Réseau avec rotation / radial (extra E2.4c, issu de P2.4)
+### Décision
+- **Pas de nouveau type de modificateur** : le modificateur « Réseau » reçoit trois champs, `rotation_axis` (X / Y / Z de l'objet, Z par défaut), `angle` (degrés **par copie**, `-360..=360`, 0 = aucune rotation) et `pivot` (point de l'axe, en unités locales). La copie `i` est tournée de `i × angle` autour de l'axe passant par `pivot`, **puis** décalée de `i × (relatif × taille + constant)` : le décalage n'est pas tourné.
+- **Radial** = décalage nul + `angle = 360 / nombre` (bouton « Cercle » du panneau) ; **spirale / hélice** = angle + décalage constant le long de l'axe. La rotation de la copie `i` est calculée directement (`i × angle`, pas par composition de la rotation précédente : pas de dérive) ; la copie 0 est l'original, intacte.
+- La rotation conserve l'orientation des faces (pas de retournement) et `source_faces` est inchangé.
+- **Format 22** : `rotation_axis`, `angle`, `pivot` ajoutés au modificateur `array`, absents quand ils valent leur défaut (axe z, 0, origine) ; migration 21 → 22 vide (un fichier 21 est un fichier 22 valide). Valeurs invalides (axe inconnu, angle hors bornes ou non fini, pivot non fini) : fichier refusé, jamais à moitié chargé.
+### Conséquences
+- Les copies d'un anneau complet ne sont **pas soudées** (la dernière ne rejoint pas la première) : « copies fusionnées » reste à faire.
+- Le pivot s'exprime dans l'espace local de l'objet, pas autour d'un autre objet ni du curseur : à faire avec le miroir autour d'un objet.
+

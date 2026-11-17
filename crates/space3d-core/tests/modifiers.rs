@@ -28,6 +28,7 @@ fn array3() -> Modifier {
         count: 3,
         relative: DVec3::X,
         constant: DVec3::ZERO,
+        ..ArrayParams::default()
     }))
 }
 
@@ -305,4 +306,63 @@ fn a_modifier_that_stops_applying_is_skipped_after_a_base_edit() {
     let node = scene.node(id).unwrap();
     assert_eq!(node.evaluated.as_ref().unwrap().skipped, vec![0]);
     assert_eq!(node.mesh().unwrap(), &plane, "shows the unmodified mesh");
+}
+
+fn ring() -> Modifier {
+    Modifier::new(ModifierKind::Array(ArrayParams {
+        count: 6,
+        relative: DVec3::ZERO,
+        rotation_axis: Axis::Y,
+        angle: 60.0,
+        pivot: DVec3::new(1.0, 0.0, -2.5),
+        ..ArrayParams::default()
+    }))
+}
+
+#[test]
+fn array_rotation_round_trips_and_is_absent_when_unused() {
+    let (mut scene, mut history, id) = cube();
+    history
+        .execute(&mut scene, SetModifiers::new(id, vec![ring(), array3()]))
+        .unwrap();
+    let text = scene_to_json(&scene).unwrap();
+    let doc: Value = serde_json::from_str(&text).unwrap();
+    let stored = &doc["scene"]["nodes"][0]["modifiers"];
+    assert_eq!(stored[0]["rotation_axis"], "y");
+    assert_eq!(stored[0]["angle"], 60.0);
+    assert_eq!(stored[0]["pivot"], json!([1.0, 0.0, -2.5]));
+    for key in ["rotation_axis", "angle", "pivot"] {
+        assert!(
+            stored[1].get(key).is_none(),
+            "a plain array writes no {key}"
+        );
+    }
+    let loaded = scene_from_json(&text).unwrap();
+    assert_eq!(loaded.node(id).unwrap().modifiers, vec![ring(), array3()]);
+    assert_eq!(scene_to_json(&loaded).unwrap(), text);
+}
+
+#[test]
+fn a_version_21_array_loads_without_rotation_and_a_bad_one_is_refused() {
+    let (mut scene, mut history, id) = cube();
+    history
+        .execute(&mut scene, SetModifiers::new(id, vec![array3()]))
+        .unwrap();
+    let mut doc: Value = serde_json::from_str(&scene_to_json(&scene).unwrap()).unwrap();
+    doc["version"] = json!(21);
+    let loaded = scene_from_json(&doc.to_string()).unwrap();
+    assert_eq!(loaded.node(id).unwrap().modifiers, vec![array3()]);
+
+    for (key, value) in [
+        ("rotation_axis", json!("w")),
+        ("angle", json!(400.0)),
+        ("pivot", json!("nope")),
+    ] {
+        let mut bad = doc.clone();
+        bad["scene"]["nodes"][0]["modifiers"][0][key] = value;
+        assert!(
+            scene_from_json(&bad.to_string()).is_err(),
+            "{key} is checked"
+        );
+    }
 }

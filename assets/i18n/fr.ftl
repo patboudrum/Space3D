@@ -161,6 +161,12 @@ modifier-relative = Relatif
 modifier-relative-hint = Décalage en multiple de la taille du maillage (1 = les copies se touchent)
 modifier-constant = Constant
 modifier-constant-hint = Décalage en unités de l'objet, ajouté au décalage relatif
+modifier-rotation = Rotation
+modifier-rotation-hint = Rotation de chaque copie par rapport à la précédente, autour d'un axe de l'objet (en degrés)
+modifier-full-circle = Cercle
+modifier-full-circle-hint = Règle l'angle à 360° ÷ nombre de copies : les copies forment un anneau (réseau radial)
+modifier-pivot = Pivot
+modifier-pivot-hint = Point de l'axe de rotation, en unités de l'objet (l'origine par défaut)
 modifier-move-up = Monter dans la pile
 modifier-move-down = Descendre dans la pile
 modifier-remove = Supprimer le modificateur

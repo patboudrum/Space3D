@@ -9,7 +9,7 @@ mod mirror;
 
 use glam::DVec3;
 
-pub use array::{ArrayParams, MAX_ARRAY_COUNT};
+pub use array::{ArrayParams, MAX_ARRAY_ANGLE, MAX_ARRAY_COUNT};
 pub use mirror::{Axis, MirrorParams};
 
 use crate::error::MeshError;

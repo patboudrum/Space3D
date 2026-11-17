@@ -161,6 +161,12 @@ modifier-relative = Relative
 modifier-relative-hint = Offset as a multiple of the mesh size (1 = copies touch)
 modifier-constant = Constant
 modifier-constant-hint = Offset in object units, added to the relative offset
+modifier-rotation = Rotation
+modifier-rotation-hint = Turn of each copy relative to the previous one, around an axis of the object (degrees)
+modifier-full-circle = Circle
+modifier-full-circle-hint = Sets the angle to 360° ÷ number of copies: the copies form a ring (radial array)
+modifier-pivot = Pivot
+modifier-pivot-hint = A point of the rotation axis, in object units (the origin by default)
 modifier-move-up = Move up in the stack
 modifier-move-down = Move down in the stack
 modifier-remove = Remove modifier

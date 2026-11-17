@@ -8,10 +8,7 @@
 use egui::{
     Align, CollapsingHeader, ComboBox, DragValue, Frame, Layout, Margin, RichText, ScrollArea, Ui,
 };
-use glam::DVec3;
-use space3d_core::{
-    ArrayParams, Axis, MAX_ARRAY_COUNT, MirrorParams, Modifier, ModifierKind, Node, NodeId, Scene,
-};
+use space3d_core::{ArrayParams, Axis, MirrorParams, Modifier, ModifierKind, Node, NodeId, Scene};
 
 use crate::outliner::EditRequest;
 use crate::strings::{self, PropText, WorldText};
@@ -19,6 +16,7 @@ use crate::theme;
 use outcome::Outcome;
 
 mod ao;
+mod array;
 mod boolean;
 mod emission;
 mod fog;
@@ -394,7 +392,7 @@ impl PropertiesPanel {
         }
         ui.add_enabled_ui(modifier.enabled, |ui| match &mut modifier.kind {
             ModifierKind::Mirror(p) => mirror_fields(ui, index, p, out),
-            ModifierKind::Array(p) => array_fields(ui, index, p, out),
+            ModifierKind::Array(p) => array::fields(ui, index, p, out),
         });
         step
     }
@@ -470,61 +468,6 @@ fn mirror_fields(ui: &mut Ui, index: usize, p: &mut MirrorParams, out: &mut Outc
             );
             out.field(format!("distance-{index}"), &field);
         });
-    });
-}
-
-fn array_fields(ui: &mut Ui, index: usize, p: &mut ArrayParams, out: &mut Outcome) {
-    ui.horizontal(|ui| {
-        ui.label(strings::properties(PropText::Count));
-        let field = ui.add(DragValue::new(&mut p.count).range(1..=MAX_ARRAY_COUNT));
-        out.field(format!("count-{index}"), &field);
-    });
-    offset_row(
-        ui,
-        ("relative", index),
-        PropText::Relative,
-        PropText::RelativeHint,
-        &mut p.relative,
-        out,
-    );
-    offset_row(
-        ui,
-        ("constant", index),
-        PropText::Constant,
-        PropText::ConstantHint,
-        &mut p.constant,
-        out,
-    );
-}
-
-fn offset_row(
-    ui: &mut Ui,
-    (name, index): (&str, usize),
-    label: PropText,
-    hint: PropText,
-    v: &mut DVec3,
-    out: &mut Outcome,
-) {
-    ui.horizontal(|ui| {
-        ui.label(strings::properties(label))
-            .on_hover_text(strings::properties(hint));
-        for (axis, value, color) in [
-            ("x", &mut v.x, theme::AXIS_X),
-            ("y", &mut v.y, theme::AXIS_Y),
-            ("z", &mut v.z, theme::AXIS_Z),
-        ] {
-            let field = ui.add(
-                DragValue::new(value)
-                    .speed(0.01)
-                    .fixed_decimals(2)
-                    .range(-1000.0..=1000.0),
-            );
-            // A thin axis-coloured underline tells X / Y / Z apart without labels.
-            let r = field.rect;
-            ui.painter()
-                .hline(r.x_range(), r.bottom(), egui::Stroke::new(1.5, color));
-            out.field(format!("{name}-{axis}-{index}"), &field);
-        }
     });
 }
 

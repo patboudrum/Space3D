@@ -108,6 +108,7 @@ fn modifiers_are_baked_into_the_result() {
         count: 2,
         relative: DVec3::new(1.5, 0.0, 0.0),
         constant: DVec3::ZERO,
+        ..ArrayParams::default()
     }));
     w.history
         .execute(&mut w.scene, SetModifiers::new(a, vec![array]))

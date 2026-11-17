@@ -487,3 +487,5 @@ fn apply_is_inert_while_a_drag_is_pending() {
         "{requests:?}"
     );
 }
+
+mod array;

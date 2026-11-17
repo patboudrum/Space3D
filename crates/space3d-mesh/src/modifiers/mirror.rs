@@ -26,6 +26,13 @@ impl Axis {
         self as usize
     }
 
+    /// The unit vector along this axis.
+    pub fn unit(self) -> DVec3 {
+        let mut v = DVec3::ZERO;
+        v[self.index()] = 1.0;
+        v
+    }
+
     /// Stable lowercase name (project files).
     pub fn id(self) -> &'static str {
         ["x", "y", "z"][self.index()]

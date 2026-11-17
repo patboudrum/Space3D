@@ -1,4 +1,4 @@
-//! On-disk form of a modifier stack (format version 3).
+//! On-disk form of a modifier stack (format version 3; array rotation added in version 22).
 
 use glam::DVec3;
 use serde::{Deserialize, Serialize};
@@ -9,6 +9,22 @@ use super::ProjectError;
 
 fn enabled() -> bool {
     true
+}
+
+fn z_axis() -> String {
+    "z".to_owned()
+}
+
+fn is_z(axis: &String) -> bool {
+    axis == "z"
+}
+
+fn is_zero(n: &f64) -> bool {
+    *n == 0.0
+}
+
+fn is_origin(v: &[f64; 3]) -> bool {
+    *v == [0.0; 3]
 }
 
 /// One modifier of a node, tagged by `type`.
@@ -29,6 +45,15 @@ pub(super) enum ModifierDoc {
         count: u32,
         relative: [f64; 3],
         constant: [f64; 3],
+        /// Axis of the per-copy turn, `"x"`, `"y"` or `"z"` (format version 22).
+        #[serde(default = "z_axis", skip_serializing_if = "is_z")]
+        rotation_axis: String,
+        /// Turn per copy, in degrees (format version 22).
+        #[serde(default, skip_serializing_if = "is_zero")]
+        angle: f64,
+        /// A point of the rotation axis (format version 22).
+        #[serde(default, skip_serializing_if = "is_origin")]
+        pivot: [f64; 3],
     },
 }
 
@@ -46,6 +71,9 @@ impl ModifierDoc {
                 count: p.count,
                 relative: p.relative.to_array(),
                 constant: p.constant.to_array(),
+                rotation_axis: p.rotation_axis.id().to_owned(),
+                angle: p.angle,
+                pivot: p.pivot.to_array(),
             },
         }
     }
@@ -73,12 +101,20 @@ impl ModifierDoc {
                 count,
                 relative,
                 constant,
+                rotation_axis,
+                angle,
+                pivot,
             } => Modifier {
                 enabled: *enabled,
                 kind: ModifierKind::Array(ArrayParams {
                     count: *count,
                     relative: DVec3::from_array(*relative),
                     constant: DVec3::from_array(*constant),
+                    rotation_axis: Axis::from_id(rotation_axis).ok_or_else(|| {
+                        invalid(format!("unknown rotation axis `{rotation_axis}`"))
+                    })?,
+                    angle: *angle,
+                    pivot: DVec3::from_array(*pivot),
                 }),
             },
         };

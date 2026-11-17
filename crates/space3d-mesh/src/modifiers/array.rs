@@ -1,16 +1,20 @@
 //! Array modifier: copies of the mesh placed along a repeated offset.
 
-use glam::DVec3;
+use glam::{DQuat, DVec3};
 
-use super::{MAX_MODIFIED_FACES, ModifiedMesh, check_vec};
+use super::{Axis, MAX_MODIFIED_FACES, ModifiedMesh, check_vec};
 use crate::error::MeshError;
 use crate::halfedge::HalfEdgeMesh;
 
 /// Largest number of copies.
 pub const MAX_ARRAY_COUNT: u32 = 256;
 
-/// Parameters of the array modifier. Copy `i` is moved by
-/// `i * (relative * size_of_the_mesh + constant)`.
+/// Largest turn per copy, in degrees (either way).
+pub const MAX_ARRAY_ANGLE: f64 = 360.0;
+
+/// Parameters of the array modifier. Copy `i` is turned by `i * angle` degrees around the line
+/// through `pivot` along `axis`, then moved by `i * (relative * size_of_the_mesh + constant)`.
+/// With no offset and `angle = 360 / count` the copies form a radial array (a ring).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ArrayParams {
     /// Number of copies, the original included (`1..=`[`MAX_ARRAY_COUNT`]).
@@ -19,6 +23,12 @@ pub struct ArrayParams {
     pub relative: DVec3,
     /// Offset in local units, added to the relative one.
     pub constant: DVec3,
+    /// Axis (of the local space) each copy is turned around.
+    pub rotation_axis: Axis,
+    /// Turn between two consecutive copies, in degrees (`-360..=360`; 0 = no rotation).
+    pub angle: f64,
+    /// A point of the rotation axis, in local units.
+    pub pivot: DVec3,
 }
 
 impl Default for ArrayParams {
@@ -27,6 +37,9 @@ impl Default for ArrayParams {
             count: 2,
             relative: DVec3::X,
             constant: DVec3::ZERO,
+            rotation_axis: Axis::Z,
+            angle: 0.0,
+            pivot: DVec3::ZERO,
         }
     }
 }
@@ -40,7 +53,23 @@ impl ArrayParams {
             });
         }
         check_vec(self.relative, "relative")?;
-        check_vec(self.constant, "constant")
+        check_vec(self.constant, "constant")?;
+        check_vec(self.pivot, "pivot")?;
+        if !self.angle.is_finite() || self.angle.abs() > MAX_ARRAY_ANGLE {
+            return Err(MeshError::InvalidParameter {
+                name: "angle",
+                reason: "must be between -360 and 360",
+            });
+        }
+        Ok(())
+    }
+
+    /// Rotation of copy `i` (exact power of the one-step turn, no drift from composing).
+    fn turn(&self, i: usize) -> DQuat {
+        DQuat::from_axis_angle(
+            self.rotation_axis.unit(),
+            (self.angle * i as f64).to_radians(),
+        )
     }
 }
 
@@ -65,7 +94,12 @@ pub(super) fn array(mesh: &HalfEdgeMesh, p: &ArrayParams) -> Result<ModifiedMesh
     let mut source_faces = Vec::with_capacity(faces.len() * copies);
     for i in 0..copies {
         let shift = step * i as f64;
-        out_positions.extend(positions.iter().map(|&pos| pos + shift));
+        let turn = p.turn(i);
+        out_positions.extend(
+            positions
+                .iter()
+                .map(|&pos| p.pivot + turn * (pos - p.pivot) + shift),
+        );
         let base = n * i as u32;
         for (index, face) in faces.iter().enumerate() {
             polygons.push(face.iter().map(|&v| v + base).collect::<Vec<_>>());

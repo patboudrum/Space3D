@@ -19,6 +19,7 @@ fn array(count: u32, relative: DVec3, constant: DVec3) -> Modifier {
         count,
         relative,
         constant,
+        ..ArrayParams::default()
     }))
 }
 
@@ -142,6 +143,170 @@ fn array_repeats_by_relative_and_constant_offsets() {
     );
     let (lo, hi) = out.mesh.bounds().unwrap();
     assert_eq!((lo.y, hi.y, hi.z), (-1.0, 3.0, 4.0));
+}
+
+/// A cube of edge 2 whose centre is at `at`.
+fn cube_at(at: DVec3) -> HalfEdgeMesh {
+    let (positions, faces) = primitives::cube(2.0).unwrap().to_polygons();
+    let moved: Vec<DVec3> = positions.iter().map(|&p| p + at).collect();
+    HalfEdgeMesh::from_polygons(&moved, &faces).unwrap()
+}
+
+fn turned(count: u32, axis: Axis, angle: f64, pivot: DVec3, constant: DVec3) -> Modifier {
+    Modifier::new(ModifierKind::Array(ArrayParams {
+        count,
+        relative: DVec3::ZERO,
+        constant,
+        rotation_axis: axis,
+        angle,
+        pivot,
+    }))
+}
+
+#[test]
+fn a_radial_array_turns_each_copy_around_the_pivot() {
+    // A cube of edge 2 centred 5 units from the Z axis, four copies a quarter turn apart.
+    let cube = cube_at(DVec3::new(5.0, 0.0, 0.0));
+    let out = evaluate(&cube, &[turned(4, Axis::Z, 90.0, DVec3::ZERO, DVec3::ZERO)]);
+    assert!(out.skipped.is_empty());
+    let m = &out.mesh;
+    m.validate().unwrap();
+    assert_eq!(m.face_count(), 24);
+    assert!(
+        (m.signed_volume() - 32.0).abs() < EPS,
+        "turning keeps the volume and winding"
+    );
+    let (lo, hi) = m.bounds().unwrap();
+    for v in [lo.x, lo.y, -hi.x, -hi.y] {
+        assert!((v + 6.0).abs() < EPS, "ring of radius 5 + 1: {lo:?} {hi:?}");
+    }
+    assert_eq!((lo.z, hi.z), (-1.0, 1.0));
+    // The second copy sits on +Y: its first vertex is the first one turned by 90 degrees.
+    let (positions, _) = m.to_polygons();
+    let n = positions.len() / 4;
+    let (original, _) = cube.to_polygons();
+    assert_eq!(
+        positions[..n],
+        original[..],
+        "copy 0 is the original, unturned"
+    );
+    let (a, b) = (positions[0], positions[n]);
+    assert!(
+        (b - DVec3::new(-a.y, a.x, a.z)).length() < EPS,
+        "{a:?} -> {b:?}"
+    );
+    assert_eq!(out.source_faces[..7], [0, 1, 2, 3, 4, 5, 0]);
+}
+
+#[test]
+fn the_pivot_moves_the_axis_and_the_turn_composes_with_the_offset() {
+    let cube = primitives::cube(2.0).unwrap();
+    // Cube at the origin turned half a turn around the line x = 3: the copy lands at x = 6.
+    let out = evaluate(
+        &cube,
+        &[turned(
+            2,
+            Axis::Z,
+            180.0,
+            DVec3::new(3.0, 0.0, 0.0),
+            DVec3::ZERO,
+        )],
+    );
+    let (lo, hi) = out.mesh.bounds().unwrap();
+    assert!(
+        (lo.x + 1.0).abs() < EPS && (hi.x - 7.0).abs() < EPS,
+        "{lo:?} {hi:?}"
+    );
+    // The offset is not turned with the copy: a quarter turn around Z, 10 units along X.
+    let out = evaluate(
+        &cube,
+        &[turned(
+            2,
+            Axis::Z,
+            90.0,
+            DVec3::ZERO,
+            DVec3::new(10.0, 0.0, 0.0),
+        )],
+    );
+    let (lo, hi) = out.mesh.bounds().unwrap();
+    assert!(
+        (lo.x + 1.0).abs() < EPS && (hi.x - 11.0).abs() < EPS,
+        "{lo:?} {hi:?}"
+    );
+    assert!(
+        (lo.y + 1.0).abs() < EPS && (hi.y - 1.0).abs() < EPS,
+        "{lo:?} {hi:?}"
+    );
+    // A helix: a quarter turn and a rise of 3 per copy.
+    let out = evaluate(
+        &cube_at(DVec3::new(4.0, 0.0, 0.0)),
+        &[turned(
+            3,
+            Axis::Z,
+            90.0,
+            DVec3::ZERO,
+            DVec3::new(0.0, 0.0, 3.0),
+        )],
+    );
+    let (lo, hi) = out.mesh.bounds().unwrap();
+    assert!(
+        (lo.z + 1.0).abs() < EPS && (hi.z - 7.0).abs() < EPS,
+        "{lo:?} {hi:?}"
+    );
+    assert!(
+        (lo.x + 5.0).abs() < EPS,
+        "third copy turned half a turn: {lo:?}"
+    );
+}
+
+#[test]
+fn rotation_axes_are_honoured_and_zero_angle_keeps_the_plain_array() {
+    let cube = cube_at(DVec3::new(0.0, 0.0, 4.0));
+    for (axis, direction) in [(Axis::X, DVec3::Y), (Axis::Y, DVec3::X)] {
+        let out = evaluate(&cube, &[turned(2, axis, 90.0, DVec3::ZERO, DVec3::ZERO)]);
+        let (lo, hi) = out.mesh.bounds().unwrap();
+        // The turned copy leaves the Z column towards -Y (axis X) or +X (axis Y).
+        let reached = (hi - lo).dot(direction);
+        assert!(reached > 4.0, "{axis:?}: {lo:?} {hi:?}");
+        assert!((lo.dot(direction) + 5.0).abs() < EPS || (hi.dot(direction) - 5.0).abs() < EPS);
+    }
+    let plain = evaluate(&cube, &[array(3, DVec3::X, DVec3::ZERO)]);
+    let zero = evaluate(
+        &cube,
+        &[turned(
+            3,
+            Axis::Y,
+            0.0,
+            DVec3::new(9.0, 9.0, 9.0),
+            DVec3::new(2.0, 0.0, 0.0),
+        )],
+    );
+    assert_eq!(plain.mesh, zero.mesh, "no angle: the pivot has no effect");
+}
+
+#[test]
+fn a_bad_angle_or_pivot_is_skipped() {
+    let cube = primitives::cube(2.0).unwrap();
+    for modifier in [
+        turned(2, Axis::Z, 361.0, DVec3::ZERO, DVec3::ZERO),
+        turned(2, Axis::Z, f64::NAN, DVec3::ZERO, DVec3::ZERO),
+        turned(
+            2,
+            Axis::Z,
+            10.0,
+            DVec3::new(f64::INFINITY, 0.0, 0.0),
+            DVec3::ZERO,
+        ),
+    ] {
+        let out = evaluate(&cube, &[modifier]);
+        assert_eq!(out.skipped.len(), 1, "{modifier:?}");
+        assert_eq!(out.mesh, cube);
+    }
+    let ok = evaluate(
+        &cube,
+        &[turned(2, Axis::Z, -360.0, DVec3::ZERO, DVec3::ZERO)],
+    );
+    assert!(ok.skipped.is_empty());
 }
 
 #[test]

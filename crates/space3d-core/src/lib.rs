@@ -82,8 +82,9 @@ pub use space3d_gen::{Generator, ParamDef, ParamKind, ParamValue, Params, Recipe
 pub use space3d_gen::{GreebleStyle, MAX_PARTS, ScatterParams};
 pub use space3d_gen::{Preset, presets_for};
 pub use space3d_mesh::{
-    ArrayParams, Axis, BevelShape, BooleanOp, FaceId, HalfEdgeId, HalfEdgeMesh, MAX_ARRAY_COUNT,
-    MAX_BEVEL_SEGMENTS, MeshError, MirrorParams, Modifier, ModifierKind, RegionMode, VertexId,
+    ArrayParams, Axis, BevelShape, BooleanOp, FaceId, HalfEdgeId, HalfEdgeMesh, MAX_ARRAY_ANGLE,
+    MAX_ARRAY_COUNT, MAX_BEVEL_SEGMENTS, MeshError, MirrorParams, Modifier, ModifierKind,
+    RegionMode, VertexId,
 };
 pub use space3d_spacekit::{AO_QUALITIES, AoError, AoParams, MAX_AO_INTENSITY, MAX_AO_RADIUS};
 pub use space3d_spacekit::{

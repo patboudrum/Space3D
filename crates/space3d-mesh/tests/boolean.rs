@@ -152,6 +152,7 @@ fn self_overlapping_operand_is_resolved() {
         count: 2,
         relative: DVec3::new(0.5, 0.0, 0.0),
         constant: DVec3::ZERO,
+        ..ArrayParams::default()
     }));
     let pair = evaluate(&cube(2.0), &[array]).mesh;
     assert!((pair.signed_volume() - 16.0).abs() < 1e-9);

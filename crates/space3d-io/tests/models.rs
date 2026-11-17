@@ -76,6 +76,7 @@ fn sample() -> Scene {
                         count: 3,
                         relative: DVec3::X * 1.5,
                         constant: DVec3::ZERO,
+                        ..ArrayParams::default()
                     })),
                     Modifier::new(ModifierKind::Mirror(MirrorParams {
                         axis: Axis::Y,
@@ -303,6 +304,7 @@ fn export_shows_what_the_viewport_shows_and_shares_meshes() {
                     count: 3,
                     relative: DVec3::X,
                     constant: DVec3::ZERO,
+                    ..ArrayParams::default()
                 }))],
             ),
         )

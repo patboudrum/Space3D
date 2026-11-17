@@ -51,6 +51,7 @@ fn array(count: u32) -> Modifier {
         count,
         relative: DVec3::new(1.5, 0.0, 0.0),
         constant: DVec3::ZERO,
+        ..ArrayParams::default()
     }))
 }
 
