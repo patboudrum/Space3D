@@ -410,5 +410,6 @@ fn axis_ids_round_trip() {
 }
 
 mod merge;
+mod mirror_clip;
 mod mirror_offset;
 mod mirror_plane;

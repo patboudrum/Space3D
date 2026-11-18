@@ -8,7 +8,7 @@
 
 use egui::{ComboBox, DragValue, Ui};
 use glam::DVec3;
-use space3d_core::{Axis, MirrorParams, NodeId, Scene};
+use space3d_core::{Axis, ClipSide, MirrorParams, NodeId, Scene};
 
 use super::array::offset_row;
 use super::mirror_link::{follow_row, object_axis_menu};
@@ -34,6 +34,7 @@ pub(super) fn fields(
         orientation_rows(ui, index, p, out);
         plane_row(ui, index, (scene, node), p, out);
     });
+    clip_row(ui, index, p, out);
     let merge = ui
         .checkbox(&mut p.merge, strings::properties(PropText::Merge))
         .on_hover_text(strings::properties(PropText::MergeHint));
@@ -49,6 +50,35 @@ pub(super) fn fields(
             );
             out.field(format!("distance-{index}"), &field);
         });
+    });
+}
+
+/// "Clip": which side of the plane is kept when the object is cut before being mirrored.
+fn clip_row(ui: &mut Ui, index: usize, p: &mut MirrorParams, out: &mut Outcome) {
+    let name = |side| {
+        strings::properties(match side {
+            ClipSide::Off => PropText::ClipOff,
+            ClipSide::Positive => PropText::ClipPositive,
+            ClipSide::Negative => PropText::ClipNegative,
+        })
+    };
+    ui.horizontal(|ui| {
+        ui.label(strings::properties(PropText::Clip))
+            .on_hover_text(strings::properties(PropText::ClipHint));
+        let before = p.clip;
+        let combo = ComboBox::from_id_salt(("mirror-clip", index))
+            .selected_text(name(p.clip))
+            .show_ui(ui, |ui| {
+                for side in ClipSide::ALL {
+                    let item = ui.selectable_label(p.clip == side, name(side));
+                    out.mark(format!("clip-{index}-{}", side.id()), &item);
+                    if item.clicked() {
+                        p.clip = side;
+                    }
+                }
+            });
+        out.mark(format!("clip-{index}"), &combo.response);
+        out.commit |= p.clip != before;
     });
 }
 

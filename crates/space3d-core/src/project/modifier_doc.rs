@@ -1,9 +1,9 @@
-//! On-disk form of a modifier stack (format version 3; array rotation added in version 22, array merge in 23, mirror offset in 24, mirror normal in 25, mirror link in 26).
+//! On-disk form of a modifier stack (format version 3; array rotation added in version 22, array merge in 23, mirror offset in 24, mirror normal in 25, mirror link in 26, mirror clip in 27).
 
 use glam::DVec3;
 use serde::{Deserialize, Serialize};
 
-use space3d_mesh::{ArrayParams, Axis, MirrorParams, Modifier, ModifierKind, PlaneLink};
+use space3d_mesh::{ArrayParams, Axis, ClipSide, MirrorParams, Modifier, ModifierKind, PlaneLink};
 
 use super::ProjectError;
 
@@ -33,6 +33,14 @@ fn is_false(b: &bool) -> bool {
 
 fn is_zero(n: &f64) -> bool {
     *n == 0.0
+}
+
+fn off() -> String {
+    "off".to_owned()
+}
+
+fn is_off(side: &String) -> bool {
+    side == "off"
 }
 
 fn is_origin(v: &[f64; 3]) -> bool {
@@ -66,6 +74,10 @@ pub(super) enum ModifierDoc {
         /// Live link to another object (format version 26).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         link: Option<LinkDoc>,
+        /// Cut at the plane before mirroring: `"positive"` or `"negative"` keeps that side (format
+        /// version 27).
+        #[serde(default = "off", skip_serializing_if = "is_off")]
+        clip: String,
         merge: bool,
         merge_distance: f64,
     },
@@ -108,6 +120,7 @@ impl ModifierDoc {
                     object: l.object,
                     axis: l.axis.id().to_owned(),
                 }),
+                clip: p.clip.id().to_owned(),
                 merge: p.merge,
                 merge_distance: p.merge_distance,
             },
@@ -135,6 +148,7 @@ impl ModifierDoc {
                 offset,
                 normal,
                 link,
+                clip,
                 merge,
                 merge_distance,
             } => Modifier {
@@ -155,6 +169,8 @@ impl ModifierDoc {
                                 .ok_or_else(|| invalid(format!("unknown link axis `{}`", l.axis)))
                         })
                         .transpose()?,
+                    clip: ClipSide::from_id(clip)
+                        .ok_or_else(|| invalid(format!("unknown mirror clip `{clip}`")))?,
                     merge: *merge,
                     merge_distance: *merge_distance,
                 }),

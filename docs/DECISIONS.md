@@ -2481,3 +2481,17 @@ L'AO du viewport (ADR-0044) est une estimation en espace écran (profondeur seul
 - **Pendant le glisser** d'un gizmo, le miroir ne suit qu'au relâchement (la transformation n'entre dans la scène qu'avec la commande). À revoir avec un aperçu de transformation si ça gêne.
 - Un lien est un identifiant de nœud : dupliquer l'objet miroité garde le lien vers l'objet d'origine ; dupliquer les deux ne relie pas la copie à la copie.
 - Coût : un parcours de la scène après chaque commande + une résolution par nœud lié (rien pour une scène sans lien).
+
+## ADR-0133 — Découpe (clip) du miroir (extra E2.4h, issu de P2.4)
+### Décision
+- **Sens retenu** : « découpe » = le maillage de base est **coupé au plan avant d'être reflété** ; ce qui dépasse de l'autre côté disparaît et le reflet du côté gardé le remplace. C'est la version non destructive d'un « symétriser » (objet posé à cheval sur le plan → symétrique). Le « clip » d'édition de Blender (empêcher un sommet de franchir le plan pendant qu'on le déplace) relève de la symétrie de modélisation, autre point de l'extra, et n'est pas traité ici.
+- **Paramètre** : `MirrorParams.clip: ClipSide { Off, Positive, Negative }` (défaut `Off` = comportement inchangé au bit près). `Positive` garde le côté vers lequel pointe l'axe / la normale (distance signée > 0), `Negative` l'autre. Marche avec un axe, une normale libre, un décalage et un lien.
+- **Algorithme** (`modifiers/clip.rs`, Sutherland-Hodgman par polygone) : un sommet à moins de `tolérance` du plan est « sur le plan » (gardé tel quel, jamais coupé) ; `tolérance` = `merge_distance` si la soudure est active (mêmes sommets que ceux soudés ensuite), sinon 1e-9. Un polygone avec un sommet gardé est rogné ; un polygone entièrement sur le plan est gardé (la soudure le retire ensuite) ; les autres disparaissent (en particulier ceux qui ne touchent le plan que par leur côté écarté : pas de face fantôme dans le plan). Le point de coupe d'une arête est calculé dans un sens canonique (plus petit indice d'abord) : les deux polygones qui partagent l'arête obtiennent le même sommet, au bit près, et restent joints.
+- **Pas de bouchon** : les sommets de coupe sont dans le plan, la soudure du miroir les confond avec leur reflet et **ferme** le solide. Sans soudure, les deux moitiés restent ouvertes (rien ne les ferme non plus sans découpe).
+- **Origine des faces** : chaque face de sortie garde la face d'entrée dont elle vient (`origin`), donc la sélection / la peinture de la base fonctionnent ; les faces de base entièrement supprimées n'ont plus de représentant.
+- **Format 27** : `clip` (`"positive"` / `"negative"`) optionnel sur `mirror`, absent pour `Off` ; migration 26 → 27 vide ; valeur inconnue refusée au chargement.
+- **Interface** : liste « Découpe » (Aucune / Garder le côté + / Garder le côté −) dans la carte du miroir, toujours active (même lié à un objet). Un pas d'annulation.
+### Conséquences
+- Pas de bouchon sur les faces coupées si la soudure est désactivée.
+- Un maillage entièrement du côté écarté ne laisse aucune face : le modificateur est sauté avec le message habituel.
+- Les polygones non plans ou non convexes sont rognés sommet par sommet (le résultat peut être non plan, comme avant pour un miroir) ; un polygone concave coupé en plusieurs morceaux par le plan donne un seul polygone (limite du rognage simple).

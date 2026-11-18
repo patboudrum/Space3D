@@ -2,6 +2,7 @@
 
 use glam::DVec3;
 
+use super::clip::{ClipSide, clip};
 use super::{MAX_MODIFIED_FACES, ModifiedMesh};
 use crate::error::MeshError;
 use crate::halfedge::HalfEdgeMesh;
@@ -47,6 +48,10 @@ impl Axis {
 /// Shortest accepted free normal: below it the direction is lost in rounding.
 const MIN_NORMAL_LENGTH: f64 = 1e-9;
 
+/// Smallest distance from the plane at which a clip tells a vertex on the plane from one beside it
+/// (below it, rounding noise would cut slivers).
+const CLIP_MIN_TOLERANCE: f64 = 1e-9;
+
 /// A live link from a mirror plane to another object: the plane goes through that object's origin,
 /// perpendicular to one of its local axes, and follows it when it moves.
 ///
@@ -80,6 +85,9 @@ pub struct MirrorParams {
     pub merge: bool,
     /// Welding distance, in local units.
     pub merge_distance: f64,
+    /// Cut the mesh at the plane before mirroring, keeping this side (ADR-0133): what lies on the
+    /// other side is replaced by the reflection of the kept side.
+    pub clip: ClipSide,
 }
 
 impl Default for MirrorParams {
@@ -91,6 +99,7 @@ impl Default for MirrorParams {
             offset: 0.0,
             merge: true,
             merge_distance: 0.001,
+            clip: ClipSide::Off,
         }
     }
 }
@@ -143,6 +152,18 @@ pub(super) fn mirror(mesh: &HalfEdgeMesh, p: &MirrorParams) -> Result<ModifiedMe
         }
     };
     let (positions, faces) = mesh.to_polygons();
+    // Which input face each polygon comes from: the identity, unless the clip drops some.
+    let (positions, faces, origin) = match p.clip {
+        ClipSide::Off => {
+            let origin = (0..faces.len() as u32).collect();
+            (positions, faces, origin)
+        }
+        side => {
+            let tolerance = if p.merge { p.merge_distance } else { 0.0 }.max(CLIP_MIN_TOLERANCE);
+            let c = clip(&positions, &faces, distance, side, tolerance);
+            (c.positions, c.faces, c.origin)
+        }
+    };
     let count = positions.len() as u32;
 
     // Reflection of every vertex: itself when welded, else a new vertex.
@@ -170,10 +191,10 @@ pub(super) fn mirror(mesh: &HalfEdgeMesh, p: &MirrorParams) -> Result<ModifiedMe
             continue; // doubled by its own reflection: both copies disappear
         }
         polygons.push(face.clone());
-        source_faces.push(index as u32);
+        source_faces.push(origin[index]);
         // Reflection reverses the winding.
         mirrored.push(face.iter().rev().map(|&v| twin[v as usize]).collect());
-        mirrored_source.push(index as u32);
+        mirrored_source.push(origin[index]);
     }
     if polygons.is_empty() {
         return Err(MeshError::Unsupported {

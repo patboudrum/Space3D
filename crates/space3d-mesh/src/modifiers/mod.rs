@@ -5,12 +5,14 @@
 //! (ADR-0012). Evaluation is deterministic: the same mesh and parameters give the same polygons.
 
 mod array;
+mod clip;
 mod mirror;
 mod weld;
 
 use glam::DVec3;
 
 pub use array::{ArrayParams, MAX_ARRAY_ANGLE, MAX_ARRAY_COUNT};
+pub use clip::ClipSide;
 pub use mirror::{Axis, MirrorParams, PlaneLink};
 
 use crate::error::MeshError;
