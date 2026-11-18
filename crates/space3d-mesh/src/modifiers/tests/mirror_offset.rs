@@ -2,7 +2,7 @@
 
 use super::*;
 
-fn mirror_at(axis: Axis, offset: f64, merge: bool) -> Modifier {
+pub(super) fn mirror_at(axis: Axis, offset: f64, merge: bool) -> Modifier {
     Modifier::new(ModifierKind::Mirror(MirrorParams {
         axis,
         offset,

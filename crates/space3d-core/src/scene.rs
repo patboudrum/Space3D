@@ -5,11 +5,11 @@
 
 use std::collections::BTreeMap;
 
-use glam::{DMat4, DQuat, DVec3};
+use glam::{DMat3, DMat4, DQuat, DVec3};
 use thiserror::Error;
 
 use space3d_gen::{Recipe, Surface};
-use space3d_mesh::{HalfEdgeMesh, Modifier};
+use space3d_mesh::{Axis, HalfEdgeMesh, Modifier};
 use space3d_spacekit::{
     AoParams, FogParams, LensParams, LightParams, PlanetParams, PostParams, ShadowParams,
     StarParams, VolumeParams, WorldParams,
@@ -415,6 +415,28 @@ impl Scene {
         let to_local = self.world_matrix(node)?.inverse();
         let local = to_local.transform_point3(self.world_matrix(other)?.w_axis.truncate());
         local.is_finite().then_some(local)
+    }
+
+    /// The plane through the origin of node `other` and perpendicular to its local `axis`,
+    /// expressed in the local space of node `node`: `(unit normal, distance from the local
+    /// origin along it)`. The normal follows the plane (inverse-transpose rule), so it stays
+    /// right under a non-uniform scale. `None` if a node is unknown, `node`'s transform is not
+    /// invertible, or `other`'s axis collapses.
+    pub fn plane_in_local_space(
+        &self,
+        node: NodeId,
+        other: NodeId,
+        axis: Axis,
+    ) -> Option<(DVec3, f64)> {
+        let to_world = self.world_matrix(node)?;
+        let other_world = self.world_matrix(other)?;
+        let world_normal = other_world.transform_vector3(axis.unit());
+        let normal = (DMat3::from_mat4(to_world).transpose() * world_normal).try_normalize()?;
+        let origin = to_world
+            .inverse()
+            .transform_point3(other_world.w_axis.truncate());
+        let distance = normal.dot(origin);
+        (normal.is_finite() && distance.is_finite()).then_some((normal, distance))
     }
 
     /// Reserves a fresh id. Ids are never reused, so calling this without using the id is harmless.

@@ -103,7 +103,7 @@ pub(super) fn full_circle_angle(count: u32) -> f64 {
     360.0 / f64::from(count.max(1))
 }
 
-fn offset_row(
+pub(super) fn offset_row(
     ui: &mut Ui,
     (name, index): (&str, usize),
     label: PropText,

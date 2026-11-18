@@ -44,13 +44,20 @@ impl Axis {
     }
 }
 
+/// Shortest accepted free normal: below it the direction is lost in rounding.
+const MIN_NORMAL_LENGTH: f64 = 1e-9;
+
 /// Parameters of the mirror modifier.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct MirrorParams {
     /// The axis the mirror plane is perpendicular to.
     pub axis: Axis,
-    /// Where the plane cuts that axis, in local units (0 = through the local origin): the
-    /// coordinate along `axis` of the point the mesh is mirrored around.
+    /// A free plane normal (local space, any length): when set, the plane is no longer
+    /// perpendicular to `axis` but to this direction, and `offset` is the distance along it.
+    pub normal: Option<DVec3>,
+    /// Where the plane cuts its normal, in local units (0 = through the local origin): the
+    /// coordinate along `axis` (or along the unit `normal`) of the point the mesh is mirrored
+    /// around.
     pub offset: f64,
     /// Weld vertices within `merge_distance` of the plane to their reflection, and remove the
     /// faces lying in the plane (they would be doubled inside the joined solid).
@@ -63,6 +70,7 @@ impl Default for MirrorParams {
     fn default() -> Self {
         Self {
             axis: Axis::X,
+            normal: None,
             offset: 0.0,
             merge: true,
             merge_distance: 0.001,
@@ -72,6 +80,14 @@ impl Default for MirrorParams {
 
 impl MirrorParams {
     pub(super) fn check(&self) -> Result<(), MeshError> {
+        if let Some(n) = self.normal
+            && (!n.is_finite() || n.length() < MIN_NORMAL_LENGTH)
+        {
+            return Err(MeshError::InvalidParameter {
+                name: "normal",
+                reason: "must be finite and not (nearly) zero",
+            });
+        }
         if !self.offset.is_finite() {
             return Err(MeshError::InvalidParameter {
                 name: "offset",
@@ -94,6 +110,21 @@ pub(super) fn mirror(mesh: &HalfEdgeMesh, p: &MirrorParams) -> Result<ModifiedMe
         return Err(MeshError::TooLarge);
     }
     let axis = p.axis.index();
+    let normal = p.normal.map(DVec3::normalize);
+    // Signed distance to the plane, and reflection. An axis-aligned plane keeps the exact
+    // `2 * offset - x` form so older projects reproduce bit for bit.
+    let distance = |pos: &DVec3| match normal {
+        Some(n) => n.dot(*pos) - p.offset,
+        None => pos[axis] - p.offset,
+    };
+    let reflect = |pos: &DVec3| match normal {
+        Some(n) => *pos - 2.0 * (n.dot(*pos) - p.offset) * n,
+        None => {
+            let mut r = *pos;
+            r[axis] = 2.0 * p.offset - r[axis];
+            r
+        }
+    };
     let (positions, faces) = mesh.to_polygons();
     let count = positions.len() as u32;
 
@@ -102,15 +133,13 @@ pub(super) fn mirror(mesh: &HalfEdgeMesh, p: &MirrorParams) -> Result<ModifiedMe
     let mut twin = Vec::with_capacity(positions.len());
     let mut on_plane = Vec::with_capacity(positions.len());
     for (i, pos) in positions.iter().enumerate() {
-        let welded = p.merge && (pos[axis] - p.offset).abs() <= p.merge_distance;
+        let welded = p.merge && distance(pos).abs() <= p.merge_distance;
         on_plane.push(welded);
         if welded {
             twin.push(i as u32);
         } else {
-            let mut reflected: DVec3 = *pos;
-            reflected[axis] = 2.0 * p.offset - reflected[axis];
             twin.push(out.len() as u32);
-            out.push(reflected);
+            out.push(reflect(pos));
         }
     }
     debug_assert!(out.len() as u32 >= count);

@@ -2457,3 +2457,15 @@ L'AO du viewport (ADR-0044) est une estimation en espace écran (profondeur seul
 ### Conséquences
 - Pas encore de plan oblique ni de miroir qui suive un autre objet (référence par identifiant + invalidation du cache d'évaluation) : à faire si le besoin se confirme.
 - Le champ d'interface est dans `properties/mirror.rs` (champs de la carte déplacés depuis `properties.rs`).
+
+---
+
+## ADR-0131 — Plan de miroir oblique (extra E2.4f, issu de P2.4)
+### Décision
+- **Normale libre** : `MirrorParams.normal: Option<DVec3>`. `None` (défaut) = plan perpendiculaire à `axis`, comportement et formule `2·offset − x` inchangés au bit près (anciens projets identiques). `Some(n)` = plan perpendiculaire à `n` (n'importe quelle longueur, normalisée à l'évaluation) ; `offset` devient la distance à l'origine locale le long de `n` normalisée, comme annoncé dans l'ADR-0130. Sommet `v` → `v − 2·(n·v − offset)·n` ; soudure et retrait des faces dans le plan à `|n·v − offset| ≤ distance`. Normale refusée si non finie ou de longueur < 1e-9 (`check`, donc aussi à l'écriture et au chargement).
+- **Plan d'un autre objet** : menu « Plan d'un objet », un bouton X / Y / Z par objet. `Scene::plane_in_local_space(node, other, axis)` prend l'axe local de `other` (direction monde), le ramène dans l'espace local du miroité avec la **transposée de la partie linéaire** de sa matrice monde (règle des normales : le plan reste le même plan sous une échelle non uniforme) et la distance de l'origine de `other` ; `None` si nœud inconnu, matrice non inversible ou axe écrasé. Relevé **une fois**, un seul pas d'annulation, rien si rien ne change.
+- **Interface** : la liste d'axes gagne « Libre » (normale = l'axe courant, le plan ne bouge pas) ; en mode libre une ligne « Normale » à trois champs (un vecteur nul est refusé : on garde la dernière direction) ; choisir un axe efface la normale. « Centrer sur un objet » mesure désormais le long de la normale (axe ou libre) et garde l'orientation.
+- **Format 25** : `normal` optionnel sur `mirror` (absent pour `None`) ; migration 24 → 25 vide.
+### Conséquences
+- Toujours **pas de lien vivant** : plan relevé une fois (E2.4g : référence par identifiant + invalidation du cache d'évaluation).
+- Un plan oblique qui passe par des sommets sans les couvrir toute une face peut donner un maillage refusé (arête non variété) : le modificateur est alors sauté avec le message habituel.
