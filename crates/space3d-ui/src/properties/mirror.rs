@@ -3,13 +3,15 @@
 //! The plane is perpendicular to an axis or, in "free" mode, to any direction. It can be put on
 //! another object: "Center on object" reads that object's origin in the local space of the
 //! mirrored one *once* and stores the distance along the normal (ADR-0130); "Plane of object"
-//! also takes the normal from one of that object's axes (ADR-0131). Neither follows the object.
+//! also takes the normal from one of that object's axes (ADR-0131). Neither follows the object;
+//! "Follow object" (`mirror_link`, ADR-0132) does.
 
 use egui::{ComboBox, DragValue, Ui};
 use glam::DVec3;
 use space3d_core::{Axis, MirrorParams, NodeId, Scene};
 
 use super::array::offset_row;
+use super::mirror_link::{follow_row, object_axis_menu};
 use super::{Outcome, axis_name};
 use crate::strings::{self, PropText};
 
@@ -26,8 +28,12 @@ pub(super) fn fields(
     p: &mut MirrorParams,
     out: &mut Outcome,
 ) {
-    orientation_rows(ui, index, p, out);
-    plane_row(ui, index, (scene, node), p, out);
+    follow_row(ui, index, (scene, node), p, out);
+    // A followed plane is set by the object, not by hand: these would be overwritten.
+    ui.add_enabled_ui(p.link.is_none(), |ui| {
+        orientation_rows(ui, index, p, out);
+        plane_row(ui, index, (scene, node), p, out);
+    });
     let merge = ui
         .checkbox(&mut p.merge, strings::properties(PropText::Merge))
         .on_hover_text(strings::properties(PropText::MergeHint));
@@ -173,7 +179,8 @@ pub(super) fn other_objects(scene: &Scene, node: NodeId) -> Vec<(NodeId, String)
 }
 
 /// "Plane of object": for every other object, one button per local axis; the plane then goes
-/// through that object's origin, perpendicular to the chosen axis (taken now, no live link).
+/// through that object's origin, perpendicular to the chosen axis (taken now, no live link: see
+/// `mirror_link` for that).
 fn plane_of_object_menu(
     ui: &mut Ui,
     index: usize,
@@ -181,33 +188,23 @@ fn plane_of_object_menu(
     p: &mut MirrorParams,
     out: &mut Outcome,
 ) {
-    let menu = ui
-        .menu_button(strings::properties(PropText::PlaneOfObject), |ui| {
-            let others = other_objects(scene, node);
-            if others.is_empty() {
-                ui.label(strings::properties(PropText::NoOtherObject));
-            }
-            for (id, label) in others {
-                ui.horizontal(|ui| {
-                    ui.label(label);
-                    for axis in Axis::ALL {
-                        let item = ui.button(axis_name(axis));
-                        out.mark(format!("plane-{index}-{}-{}", id.raw(), axis.id()), &item);
-                        if item.clicked() {
-                            if let Some((normal, distance)) =
-                                scene.plane_in_local_space(node, id, axis)
-                            {
-                                out.commit |= p.normal != Some(normal) || p.offset != distance;
-                                p.normal = Some(normal);
-                                p.offset = distance;
-                            }
-                            ui.close();
-                        }
-                    }
-                });
-            }
-        })
-        .response
-        .on_hover_text(strings::properties(PropText::PlaneOfObjectHint));
-    out.mark(format!("plane-{index}"), &menu);
+    object_axis_menu(
+        ui,
+        (
+            PropText::PlaneOfObject,
+            PropText::PlaneOfObjectHint,
+            "plane",
+        ),
+        (index, scene, node),
+        out,
+        |object, axis| {
+            let Some((normal, distance)) = scene.plane_in_local_space(node, object, axis) else {
+                return false;
+            };
+            let changed = p.normal != Some(normal) || p.offset != distance;
+            p.normal = Some(normal);
+            p.offset = distance;
+            changed
+        },
+    );
 }

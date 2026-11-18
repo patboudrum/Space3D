@@ -47,9 +47,25 @@ impl Axis {
 /// Shortest accepted free normal: below it the direction is lost in rounding.
 const MIN_NORMAL_LENGTH: f64 = 1e-9;
 
+/// A live link from a mirror plane to another object: the plane goes through that object's origin,
+/// perpendicular to one of its local axes, and follows it when it moves.
+///
+/// The mesh crate knows nothing about scenes: `object` is an opaque identifier that the caller
+/// (the scene) resolves into `normal` and `offset` *before* evaluating. [`mirror`] itself ignores it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PlaneLink {
+    /// Raw identifier of the object the plane follows.
+    pub object: u64,
+    /// The local axis of that object the plane is perpendicular to.
+    pub axis: Axis,
+}
+
 /// Parameters of the mirror modifier.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct MirrorParams {
+    /// The object the plane follows, if any. When the object is known, the scene overwrites
+    /// `normal` and `offset` with its plane; they keep the last known plane otherwise.
+    pub link: Option<PlaneLink>,
     /// The axis the mirror plane is perpendicular to.
     pub axis: Axis,
     /// A free plane normal (local space, any length): when set, the plane is no longer
@@ -69,6 +85,7 @@ pub struct MirrorParams {
 impl Default for MirrorParams {
     fn default() -> Self {
         Self {
+            link: None,
             axis: Axis::X,
             normal: None,
             offset: 0.0,

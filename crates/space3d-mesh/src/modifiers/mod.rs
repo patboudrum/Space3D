@@ -11,7 +11,7 @@ mod weld;
 use glam::DVec3;
 
 pub use array::{ArrayParams, MAX_ARRAY_ANGLE, MAX_ARRAY_COUNT};
-pub use mirror::{Axis, MirrorParams};
+pub use mirror::{Axis, MirrorParams, PlaneLink};
 
 use crate::error::MeshError;
 use crate::halfedge::HalfEdgeMesh;

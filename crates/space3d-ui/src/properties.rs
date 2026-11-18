@@ -25,6 +25,7 @@ mod lens;
 mod light;
 mod materials;
 mod mirror;
+mod mirror_link;
 mod outcome;
 mod planet;
 mod post;

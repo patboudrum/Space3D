@@ -2469,3 +2469,15 @@ L'AO du viewport (ADR-0044) est une estimation en espace écran (profondeur seul
 ### Conséquences
 - Toujours **pas de lien vivant** : plan relevé une fois (E2.4g : référence par identifiant + invalidation du cache d'évaluation).
 - Un plan oblique qui passe par des sommets sans les couvrir toute une face peut donner un maillage refusé (arête non variété) : le modificateur est alors sauté avec le message habituel.
+
+## ADR-0132 — Lien vivant du plan de miroir (extra E2.4g, issu de P2.4)
+### Décision
+- **Le lien est un paramètre du miroir** : `MirrorParams.link: Option<PlaneLink { object: u64, axis }>` (le plan passe par l'origine de l'objet, perpendiculaire à l'un de ses axes locaux). Le crate maillage ne connaît pas les scènes : `object` est un identifiant opaque qu'il ignore ; l'évaluation reçoit toujours un plan déjà résolu (`normal` + `offset`).
+- **Le plan enregistré est un cache du lien.** `Scene::resolve_links` recalcule le plan de chaque miroir lié (`linked_plane` = `plane_in_local_space`, règle de la transposée comprise) et, **seulement si le plan a changé**, réécrit `normal` / `offset` dans la pile et ré-évalue le nœud. Aucun pas d'annulation propre : annuler la modification qui a déplacé l'objet suivi replace aussi le plan. Si l'objet n'existe plus (supprimé, ou le nœud lui-même), ou si les transformations ne donnent pas de plan, le **dernier plan connu reste** et le lien est conservé (annuler la suppression le rétablit).
+- **Quand** : `History::execute`, `undo` et `redo` appellent `resolve_links` après chaque succès, et le chargement d'un projet aussi. Toute modification passant par une commande (transformation, reparentage, suppression, annulation) est donc suivie sans que chaque commande y pense. Rien n'est touché (identité GPU du maillage gardée) tant que l'objet suivi ne bouge pas.
+- **Interface** : menu « Suivre un objet » (X / Y / Z par objet, comme « Plan d'un objet ») ; ligne « Suit Mur (X) » + « Délier » (le plan reste où il est) ; tant que le lien existe, la liste d'axes, la normale, la position et les deux menus ponctuels sont désactivés (ils seraient écrasés au prochain déplacement).
+- **Format 26** : `link { object, axis }` optionnel sur `mirror` ; migration 25 → 26 vide. Un lien vers un nœud absent du fichier se charge (plan enregistré conservé) ; un axe inconnu est refusé.
+### Conséquences
+- **Pendant le glisser** d'un gizmo, le miroir ne suit qu'au relâchement (la transformation n'entre dans la scène qu'avec la commande). À revoir avec un aperçu de transformation si ça gêne.
+- Un lien est un identifiant de nœud : dupliquer l'objet miroité garde le lien vers l'objet d'origine ; dupliquer les deux ne relie pas la copie à la copie.
+- Coût : un parcours de la scène après chaque commande + une résolution par nœud lié (rien pour une scène sans lien).

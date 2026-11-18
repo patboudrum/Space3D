@@ -23,6 +23,7 @@ mod material_presets;
 mod mesh_ops;
 mod modifiers;
 mod pick;
+mod plane_link;
 mod planet_command;
 mod post_command;
 mod primitive;
@@ -84,7 +85,7 @@ pub use space3d_gen::{Preset, presets_for};
 pub use space3d_mesh::{
     ArrayParams, Axis, BevelShape, BooleanOp, FaceId, HalfEdgeId, HalfEdgeMesh, MAX_ARRAY_ANGLE,
     MAX_ARRAY_COUNT, MAX_BEVEL_SEGMENTS, MeshError, MirrorParams, Modifier, ModifierKind,
-    RegionMode, VertexId,
+    PlaneLink, RegionMode, VertexId,
 };
 pub use space3d_spacekit::{AO_QUALITIES, AoError, AoParams, MAX_AO_INTENSITY, MAX_AO_RADIUS};
 pub use space3d_spacekit::{

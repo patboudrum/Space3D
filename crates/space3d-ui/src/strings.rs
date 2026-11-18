@@ -141,6 +141,11 @@ pub fn op_modal_help(bevel: bool) -> String {
     })
 }
 
+/// Properties panel: the object a mirror plane follows, and which of its axes.
+pub fn mirror_link(name: &str, axis: &str) -> String {
+    t_args("modifier-link", &[("name", name), ("axis", axis)])
+}
+
 /// Viewport overlay naming the selected face.
 pub fn face_info(name: &str, face: u32) -> String {
     t_args(
@@ -518,6 +523,11 @@ pub enum PropText {
     NormalHint,
     PlaneOfObject,
     PlaneOfObjectHint,
+    FollowObject,
+    FollowObjectHint,
+    Unlink,
+    UnlinkHint,
+    LinkMissing,
     MoveUp,
     MoveDown,
     Remove,
@@ -568,6 +578,11 @@ pub fn properties(text: PropText) -> String {
         PropText::NormalHint => "modifier-normal-hint",
         PropText::PlaneOfObject => "modifier-plane-of-object",
         PropText::PlaneOfObjectHint => "modifier-plane-of-object-hint",
+        PropText::FollowObject => "modifier-follow-object",
+        PropText::FollowObjectHint => "modifier-follow-object-hint",
+        PropText::Unlink => "modifier-unlink",
+        PropText::UnlinkHint => "modifier-unlink-hint",
+        PropText::LinkMissing => "modifier-link-missing",
         PropText::MoveUp => "modifier-move-up",
         PropText::MoveDown => "modifier-move-down",
         PropText::Remove => "modifier-remove",

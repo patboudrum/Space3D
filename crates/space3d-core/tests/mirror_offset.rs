@@ -36,7 +36,7 @@ fn the_offset_is_stored_only_when_it_is_not_zero_and_round_trips() {
         .unwrap();
     let text = scene_to_json(&scene).unwrap();
     let doc: Value = serde_json::from_str(&text).unwrap();
-    assert_eq!(doc["version"], 25);
+    assert_eq!(doc["version"], space3d_core::PROJECT_VERSION);
     assert_eq!(doc["scene"]["nodes"][0]["modifiers"][0]["offset"], -3.5);
     let loaded = scene_from_json(&text).unwrap();
     assert_eq!(

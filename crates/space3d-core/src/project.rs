@@ -33,7 +33,7 @@ use crate::shared_mesh::SharedMesh;
 /// Value of the `format` field of every project file.
 pub const PROJECT_FORMAT: &str = "space3d-project";
 /// Version written by this build.
-pub const PROJECT_VERSION: u32 = 25;
+pub const PROJECT_VERSION: u32 = 26;
 /// Oldest version this build can still read (older ones are rejected, see [`ProjectError::TooOld`]).
 pub const MIN_SUPPORTED_VERSION: u32 = 1;
 
@@ -475,6 +475,7 @@ fn build_scene(data: SceneDoc) -> Result<Scene, ProjectError> {
             .map_err(|e| ProjectError::Invalid(e.to_string()))?;
     }
     scene.raise_next_id(data.next_id);
+    scene.resolve_links();
     Ok(scene)
 }
 

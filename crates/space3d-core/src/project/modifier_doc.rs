@@ -1,9 +1,9 @@
-//! On-disk form of a modifier stack (format version 3; array rotation added in version 22, array merge in 23, mirror offset in 24, mirror normal in 25).
+//! On-disk form of a modifier stack (format version 3; array rotation added in version 22, array merge in 23, mirror offset in 24, mirror normal in 25, mirror link in 26).
 
 use glam::DVec3;
 use serde::{Deserialize, Serialize};
 
-use space3d_mesh::{ArrayParams, Axis, MirrorParams, Modifier, ModifierKind};
+use space3d_mesh::{ArrayParams, Axis, MirrorParams, Modifier, ModifierKind, PlaneLink};
 
 use super::ProjectError;
 
@@ -39,6 +39,15 @@ fn is_origin(v: &[f64; 3]) -> bool {
     *v == [0.0; 3]
 }
 
+/// The object a mirror plane follows (format version 26).
+#[derive(Serialize, Deserialize)]
+pub(super) struct LinkDoc {
+    /// Raw id of the followed node.
+    object: u64,
+    /// `"x"`, `"y"` or `"z"`: the axis of that node the plane is perpendicular to.
+    axis: String,
+}
+
 /// One modifier of a node, tagged by `type`.
 #[derive(Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -54,6 +63,9 @@ pub(super) enum ModifierDoc {
         /// Free plane normal instead of the axis (format version 25).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         normal: Option<[f64; 3]>,
+        /// Live link to another object (format version 26).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        link: Option<LinkDoc>,
         merge: bool,
         merge_distance: f64,
     },
@@ -92,6 +104,10 @@ impl ModifierDoc {
                 axis: p.axis.id().to_owned(),
                 offset: p.offset,
                 normal: p.normal.map(|n| n.to_array()),
+                link: p.link.map(|l| LinkDoc {
+                    object: l.object,
+                    axis: l.axis.id().to_owned(),
+                }),
                 merge: p.merge,
                 merge_distance: p.merge_distance,
             },
@@ -118,6 +134,7 @@ impl ModifierDoc {
                 axis,
                 offset,
                 normal,
+                link,
                 merge,
                 merge_distance,
             } => Modifier {
@@ -127,6 +144,17 @@ impl ModifierDoc {
                         .ok_or_else(|| invalid(format!("unknown mirror axis `{axis}`")))?,
                     offset: *offset,
                     normal: normal.map(DVec3::from_array),
+                    link: link
+                        .as_ref()
+                        .map(|l| {
+                            Axis::from_id(&l.axis)
+                                .map(|axis| PlaneLink {
+                                    object: l.object,
+                                    axis,
+                                })
+                                .ok_or_else(|| invalid(format!("unknown link axis `{}`", l.axis)))
+                        })
+                        .transpose()?,
                     merge: *merge,
                     merge_distance: *merge_distance,
                 }),

@@ -54,6 +54,7 @@ impl History {
         mut command: impl Command + 'static,
     ) -> Result<(), SceneError> {
         command.apply(scene)?;
+        scene.resolve_links();
         self.redo.clear();
         self.undo.push(Box::new(command));
         if self.undo.len() > self.max_depth {
@@ -71,6 +72,7 @@ impl History {
         let key = command.label_key();
         match command.undo(scene) {
             Ok(()) => {
+                scene.resolve_links();
                 self.redo.push(command);
                 Ok(Some(key))
             }
@@ -89,6 +91,7 @@ impl History {
         let key = command.label_key();
         match command.apply(scene) {
             Ok(()) => {
+                scene.resolve_links();
                 self.undo.push(command);
                 Ok(Some(key))
             }
