@@ -169,6 +169,11 @@ modifier-pivot = Pivot
 modifier-pivot-hint = Point de l'axe de rotation, en unités de l'objet (l'origine par défaut)
 modifier-merge-copies = Fusionner les copies
 modifier-merge-copies-hint = Soude les sommets de copies différentes plus proches que la distance et retire les faces qui se touchent dos à dos : les copies qui se touchent (ou la dernière qui ferme un anneau sur la première) ne forment plus qu'un volume
+modifier-plane-offset = Position du plan
+modifier-plane-offset-hint = Endroit où le plan du miroir coupe l'axe, en unités de l'objet (0 = par l'origine)
+modifier-center-on-object = Centrer sur un objet
+modifier-center-on-object-hint = Place le plan sur l'origine d'un autre objet (sa coordonnée le long de l'axe, relevée maintenant : le plan ne suit pas l'objet ensuite)
+modifier-no-other-object = Aucun autre objet dans la scène
 modifier-move-up = Monter dans la pile
 modifier-move-down = Descendre dans la pile
 modifier-remove = Supprimer le modificateur

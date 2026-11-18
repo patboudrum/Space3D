@@ -2447,3 +2447,13 @@ L'AO du viewport (ADR-0044) est une estimation en espace écran (profondeur seul
 - Une chaîne de sommets proches (A–B–C) est soudée en un seul point même si A et C dépassent la distance ; si elle écrase une face de la même copie, la face disparaît.
 - Coût : une passe sur tous les sommets avec 27 cellules voisines ; la limite de 1 000 000 de faces s'applique avant.
 
+
+## ADR-0130 — Miroir autour d'un centre ou d'un autre objet (extra E2.4e, issu de P2.4)
+### Décision
+- **Position du plan** : le modificateur « Miroir » reçoit `offset` (unités locales, fini, 0 par défaut = plan par l'origine). Le plan reste **perpendiculaire à un axe** X / Y / Z de l'objet et coupe cet axe en `offset` : un sommet `x` devient `2·offset − x`, et la soudure / le retrait des faces dans le plan se font à `|x − offset| ≤ distance`. Un centre en trois coordonnées n'aurait rien changé (seule la coordonnée sur l'axe compte) ; si un plan oblique est ajouté plus tard, `offset` deviendra la distance le long de la normale.
+- **Autour d'un autre objet** : bouton « Centrer sur un objet » (menu des autres objets, homonymes distingués par `#id`). Il lit **une fois** l'origine de l'objet choisi dans l'espace local du miroité (`Scene::origin_in_local_space` : inverse de la matrice monde × position monde, échelle et rotation comprises) et en recopie la coordonnée sur l'axe dans `offset`. Un seul pas d'annulation ; rien si la valeur ne change pas ; rien si la transformation n'est pas inversible.
+- **Pas de lien vivant** : le plan ne suit pas l'objet s'il bouge ensuite. Un lien dynamique obligerait à réévaluer la pile (maillage en cache du nœud) de chaque objet qui en référence un autre à chaque déplacement ; reporté (voir conséquences).
+- **Format 24** : `offset` ajouté au modificateur `mirror`, absent quand il vaut 0 ; migration 23 → 24 vide. Valeur non finie : refusée à l'écriture (`SetModifiers`) et au chargement.
+### Conséquences
+- Pas encore de plan oblique ni de miroir qui suive un autre objet (référence par identifiant + invalidation du cache d'évaluation) : à faire si le besoin se confirme.
+- Le champ d'interface est dans `properties/mirror.rs` (champs de la carte déplacés depuis `properties.rs`).

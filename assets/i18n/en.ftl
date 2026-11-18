@@ -169,6 +169,11 @@ modifier-pivot = Pivot
 modifier-pivot-hint = A point of the rotation axis, in object units (the origin by default)
 modifier-merge-copies = Merge copies
 modifier-merge-copies-hint = Welds vertices of different copies closer than the distance and removes the faces that touch back to back: copies that touch (or the last one closing a ring on the first) become one solid
+modifier-plane-offset = Plane position
+modifier-plane-offset-hint = Where the mirror plane cuts the axis, in object units (0 = through the origin)
+modifier-center-on-object = Center on object
+modifier-center-on-object-hint = Puts the plane on the origin of another object (its coordinate along the axis, taken now: the plane does not follow the object afterwards)
+modifier-no-other-object = No other object in the scene
 modifier-move-up = Move up in the stack
 modifier-move-down = Move down in the stack
 modifier-remove = Remove modifier

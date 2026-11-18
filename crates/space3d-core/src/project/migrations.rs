@@ -10,7 +10,7 @@ pub(super) type Migration = fn(&mut Value) -> Result<(), String>;
 pub(super) const MIGRATIONS: &[Migration] = &[
     v1_to_v2, v2_to_v3, v3_to_v4, v4_to_v5, v5_to_v6, v6_to_v7, v7_to_v8, v8_to_v9, v9_to_v10,
     v10_to_v11, v11_to_v12, v12_to_v13, v13_to_v14, v14_to_v15, v15_to_v16, v16_to_v17, v17_to_v18,
-    v18_to_v19, v19_to_v20, v20_to_v21, v21_to_v22, v22_to_v23,
+    v18_to_v19, v19_to_v20, v20_to_v21, v21_to_v22, v22_to_v23, v23_to_v24,
 ];
 
 /// Version 2 added the optional `mesh` field of a node (an edited mesh). Version 1 documents are
@@ -160,5 +160,12 @@ fn v21_to_v22(_doc: &mut Value) -> Result<(), String> {
 /// saved before has none: no welding, so version 22 documents are valid version 23 documents as
 /// they are.
 fn v22_to_v23(_doc: &mut Value) -> Result<(), String> {
+    Ok(())
+}
+
+/// Version 24 added the optional `offset` of a mirror modifier (the plane's position along its
+/// axis). A document saved before has none: the plane through the origin, so version 23
+/// documents are valid version 24 documents as they are.
+fn v23_to_v24(_doc: &mut Value) -> Result<(), String> {
     Ok(())
 }

@@ -18,6 +18,7 @@ mod greebles;
 mod lens;
 mod light;
 mod materials;
+mod mirror;
 mod planet;
 mod post;
 mod shadows;

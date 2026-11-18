@@ -1,4 +1,4 @@
-//! On-disk form of a modifier stack (format version 3; array rotation added in version 22, array merge in 23).
+//! On-disk form of a modifier stack (format version 3; array rotation added in version 22, array merge in 23, mirror offset in 24).
 
 use glam::DVec3;
 use serde::{Deserialize, Serialize};
@@ -48,6 +48,9 @@ pub(super) enum ModifierDoc {
         enabled: bool,
         /// `"x"`, `"y"` or `"z"`.
         axis: String,
+        /// Position of the plane along the axis (format version 24).
+        #[serde(default, skip_serializing_if = "is_zero")]
+        offset: f64,
         merge: bool,
         merge_distance: f64,
     },
@@ -84,6 +87,7 @@ impl ModifierDoc {
             ModifierKind::Mirror(p) => Self::Mirror {
                 enabled: m.enabled,
                 axis: p.axis.id().to_owned(),
+                offset: p.offset,
                 merge: p.merge,
                 merge_distance: p.merge_distance,
             },
@@ -108,6 +112,7 @@ impl ModifierDoc {
             Self::Mirror {
                 enabled,
                 axis,
+                offset,
                 merge,
                 merge_distance,
             } => Modifier {
@@ -115,6 +120,7 @@ impl ModifierDoc {
                 kind: ModifierKind::Mirror(MirrorParams {
                     axis: Axis::from_id(axis)
                         .ok_or_else(|| invalid(format!("unknown mirror axis `{axis}`")))?,
+                    offset: *offset,
                     merge: *merge,
                     merge_distance: *merge_distance,
                 }),

@@ -5,9 +5,7 @@
 //! are sent at once as one [`EditRequest::SetModifiers`]; a number being dragged or typed is kept
 //! in a draft and sent when the drag ends or the field loses focus, so one edit is one undo step.
 
-use egui::{
-    Align, CollapsingHeader, ComboBox, DragValue, Frame, Layout, Margin, RichText, ScrollArea, Ui,
-};
+use egui::{Align, CollapsingHeader, Frame, Layout, Margin, RichText, ScrollArea, Ui};
 use space3d_core::{ArrayParams, Axis, MirrorParams, Modifier, ModifierKind, Node, NodeId, Scene};
 
 use crate::outliner::EditRequest;
@@ -26,6 +24,7 @@ mod hull;
 mod lens;
 mod light;
 mod materials;
+mod mirror;
 mod outcome;
 mod planet;
 mod post;
@@ -184,7 +183,7 @@ impl PropertiesPanel {
             self.material(ui, scene, (node, faces), requests);
             ui.add_space(6.0);
             ui.separator();
-            self.modifiers(ui, node, requests);
+            self.modifiers(ui, scene, node, requests);
             ui.add_space(6.0);
             ui.separator();
             self.greebles(ui, node, faces, requests);
@@ -241,7 +240,13 @@ impl PropertiesPanel {
         });
     }
 
-    fn modifiers(&mut self, ui: &mut Ui, node: &Node, requests: &mut Vec<EditRequest>) {
+    fn modifiers(
+        &mut self,
+        ui: &mut Ui,
+        scene: &Scene,
+        node: &Node,
+        requests: &mut Vec<EditRequest>,
+    ) {
         let mut stack = match &self.draft {
             Some((id, draft)) if *id == node.id => draft.clone(),
             _ => node.modifiers.clone(),
@@ -308,7 +313,13 @@ impl PropertiesPanel {
                 .inner_margin(Margin::same(8))
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());
-                    if let Some(step) = self.card(ui, index, last, modifier, failed, &mut out) {
+                    if let Some(step) = self.card(
+                        ui,
+                        (index, last),
+                        (scene, node.id),
+                        (modifier, failed),
+                        &mut out,
+                    ) {
                         action = Some((index, step));
                     }
                 });
@@ -354,10 +365,9 @@ impl PropertiesPanel {
     fn card(
         &mut self,
         ui: &mut Ui,
-        index: usize,
-        last: usize,
-        modifier: &mut Modifier,
-        failed: bool,
+        (index, last): (usize, usize),
+        ctx: (&Scene, NodeId),
+        (modifier, failed): (&mut Modifier, bool),
         out: &mut Outcome,
     ) -> Option<Move> {
         let mut step = None;
@@ -391,7 +401,7 @@ impl PropertiesPanel {
             );
         }
         ui.add_enabled_ui(modifier.enabled, |ui| match &mut modifier.kind {
-            ModifierKind::Mirror(p) => mirror_fields(ui, index, p, out),
+            ModifierKind::Mirror(p) => mirror::fields(ui, index, ctx, p, out),
             ModifierKind::Array(p) => array::fields(ui, index, p, out),
         });
         step
@@ -437,38 +447,6 @@ fn icon_button(label: &str) -> impl egui::Widget + '_ {
         ));
         response
     }
-}
-
-fn mirror_fields(ui: &mut Ui, index: usize, p: &mut MirrorParams, out: &mut Outcome) {
-    ui.horizontal(|ui| {
-        ui.label(strings::properties(PropText::Axis));
-        let before = p.axis;
-        ComboBox::from_id_salt(("mirror-axis", index))
-            .width(48.0)
-            .selected_text(axis_name(p.axis))
-            .show_ui(ui, |ui| {
-                for axis in Axis::ALL {
-                    ui.selectable_value(&mut p.axis, axis, axis_name(axis));
-                }
-            });
-        out.commit |= p.axis != before;
-    });
-    let merge = ui
-        .checkbox(&mut p.merge, strings::properties(PropText::Merge))
-        .on_hover_text(strings::properties(PropText::MergeHint));
-    out.commit |= merge.changed();
-    ui.add_enabled_ui(p.merge, |ui| {
-        ui.horizontal(|ui| {
-            ui.label(strings::properties(PropText::MergeDistance));
-            let field = ui.add(
-                DragValue::new(&mut p.merge_distance)
-                    .speed(0.0005)
-                    .fixed_decimals(4)
-                    .range(0.0..=1000.0),
-            );
-            out.field(format!("distance-{index}"), &field);
-        });
-    });
 }
 
 fn axis_name(axis: Axis) -> &'static str {

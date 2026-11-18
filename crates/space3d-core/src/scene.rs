@@ -408,6 +408,15 @@ impl Scene {
         }
     }
 
+    /// The origin of node `other` expressed in the local space of node `node` (where `node`'s
+    /// mesh lives): what a mirror around another object needs. `None` if either node is unknown
+    /// or `node`'s scale makes its transform non-invertible.
+    pub fn origin_in_local_space(&self, node: NodeId, other: NodeId) -> Option<DVec3> {
+        let to_local = self.world_matrix(node)?.inverse();
+        let local = to_local.transform_point3(self.world_matrix(other)?.w_axis.truncate());
+        local.is_finite().then_some(local)
+    }
+
     /// Reserves a fresh id. Ids are never reused, so calling this without using the id is harmless.
     pub fn allocate_id(&mut self) -> NodeId {
         let id = NodeId(self.next_id);

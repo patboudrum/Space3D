@@ -47,8 +47,11 @@ impl Axis {
 /// Parameters of the mirror modifier.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct MirrorParams {
-    /// The axis whose coordinate is negated (the plane passes through the local origin).
+    /// The axis the mirror plane is perpendicular to.
     pub axis: Axis,
+    /// Where the plane cuts that axis, in local units (0 = through the local origin): the
+    /// coordinate along `axis` of the point the mesh is mirrored around.
+    pub offset: f64,
     /// Weld vertices within `merge_distance` of the plane to their reflection, and remove the
     /// faces lying in the plane (they would be doubled inside the joined solid).
     pub merge: bool,
@@ -60,6 +63,7 @@ impl Default for MirrorParams {
     fn default() -> Self {
         Self {
             axis: Axis::X,
+            offset: 0.0,
             merge: true,
             merge_distance: 0.001,
         }
@@ -68,6 +72,12 @@ impl Default for MirrorParams {
 
 impl MirrorParams {
     pub(super) fn check(&self) -> Result<(), MeshError> {
+        if !self.offset.is_finite() {
+            return Err(MeshError::InvalidParameter {
+                name: "offset",
+                reason: "must be finite",
+            });
+        }
         if !self.merge_distance.is_finite() || self.merge_distance < 0.0 {
             return Err(MeshError::InvalidParameter {
                 name: "merge_distance",
@@ -92,13 +102,13 @@ pub(super) fn mirror(mesh: &HalfEdgeMesh, p: &MirrorParams) -> Result<ModifiedMe
     let mut twin = Vec::with_capacity(positions.len());
     let mut on_plane = Vec::with_capacity(positions.len());
     for (i, pos) in positions.iter().enumerate() {
-        let welded = p.merge && pos[axis].abs() <= p.merge_distance;
+        let welded = p.merge && (pos[axis] - p.offset).abs() <= p.merge_distance;
         on_plane.push(welded);
         if welded {
             twin.push(i as u32);
         } else {
             let mut reflected: DVec3 = *pos;
-            reflected[axis] = -reflected[axis];
+            reflected[axis] = 2.0 * p.offset - reflected[axis];
             twin.push(out.len() as u32);
             out.push(reflected);
         }
