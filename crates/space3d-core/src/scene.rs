@@ -428,8 +428,13 @@ impl Scene {
         other: NodeId,
         axis: Axis,
     ) -> Option<(DVec3, f64)> {
-        let to_world = self.world_matrix(node)?;
-        let other_world = self.world_matrix(other)?;
+        Self::plane_between(self.world_matrix(node)?, self.world_matrix(other)?, axis)
+    }
+
+    /// [`Scene::plane_in_local_space`] from the two world matrices (`to_world` of the mirrored
+    /// node, `other_world` of the followed object), so a live preview can pass matrices that are
+    /// not in the scene yet.
+    pub fn plane_between(to_world: DMat4, other_world: DMat4, axis: Axis) -> Option<(DVec3, f64)> {
         let world_normal = other_world.transform_vector3(axis.unit());
         let normal = (DMat3::from_mat4(to_world).transpose() * world_normal).try_normalize()?;
         let origin = to_world

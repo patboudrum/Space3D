@@ -7,7 +7,7 @@
 //! cache of the link, not an edit: it is rewritten without an undo step of its own (undoing the
 //! edit that moved the followed object moves it back as well).
 
-use glam::DVec3;
+use glam::{DMat4, DVec3};
 use space3d_mesh::{MirrorParams, Modifier, ModifierKind, PlaneLink};
 
 use crate::scene::{NodeId, Scene};
@@ -30,6 +30,18 @@ impl Scene {
     /// `stack` with the plane of every linked mirror replaced by the plane of its object as the
     /// scene is now. A link that cannot be resolved keeps the plane stored in the modifier.
     pub fn resolved_modifiers(&self, node: NodeId, stack: &[Modifier]) -> Vec<Modifier> {
+        self.resolved_modifiers_with(node, stack, &|id| self.world_matrix(id))
+    }
+
+    /// [`Scene::resolved_modifiers`] with the world matrices given by `world` instead of the
+    /// scene's own: what the viewport uses while a gizmo drags a transform that is not recorded
+    /// yet (ADR-0137).
+    pub fn resolved_modifiers_with(
+        &self,
+        node: NodeId,
+        stack: &[Modifier],
+        world: &dyn Fn(NodeId) -> Option<DMat4>,
+    ) -> Vec<Modifier> {
         stack
             .iter()
             .map(|m| match m.kind {
@@ -37,8 +49,12 @@ impl Scene {
                     link: Some(link), ..
                 }) => {
                     let mut resolved = *m;
+                    let plane = self
+                        .linked_object(link)
+                        .filter(|&o| o != node)
+                        .and_then(|o| Self::plane_between(world(node)?, world(o)?, link.axis));
                     if let (ModifierKind::Mirror(p), Some((normal, offset))) =
-                        (&mut resolved.kind, self.linked_plane(node, link))
+                        (&mut resolved.kind, plane)
                     {
                         p.normal = Some(normal);
                         p.offset = offset;

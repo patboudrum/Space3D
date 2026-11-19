@@ -283,3 +283,60 @@ fn a_link_to_a_missing_object_loads_and_a_bad_axis_is_refused() {
         Err(ProjectError::Invalid(_))
     ));
 }
+
+#[test]
+fn resolving_with_other_matrices_leaves_the_scene_and_the_stack_alone() {
+    let w = world();
+    let stored = w.scene.node(w.cube).unwrap().modifiers.clone();
+    let moved = glam::DMat4::from_translation(DVec3::new(9.0, 0.0, 0.0));
+    let live = w.scene.resolved_modifiers_with(w.cube, &stored, &|id| {
+        if id == w.wall {
+            Some(moved)
+        } else {
+            w.scene.world_matrix(id)
+        }
+    });
+    let ModifierKind::Mirror(p) = live[0].kind else {
+        panic!("a mirror")
+    };
+    assert_eq!(p.offset, 9.0, "the plane is where the wall would be");
+    assert_eq!(p.normal, Some(DVec3::X));
+    assert_eq!(w.scene.node(w.cube).unwrap().modifiers, stored);
+    assert_eq!(mirror_of(&w.scene, w.cube).offset, 5.0);
+    // The same matrices as the scene's give the scene's own answer.
+    assert_eq!(
+        w.scene
+            .resolved_modifiers_with(w.cube, &stored, &|id| w.scene.world_matrix(id)),
+        w.scene.resolved_modifiers(w.cube, &stored)
+    );
+}
+
+#[test]
+fn a_link_that_cannot_be_resolved_keeps_the_stored_plane_with_other_matrices() {
+    let w = world();
+    let stored = w.scene.node(w.cube).unwrap().modifiers.clone();
+    let live = w.scene.resolved_modifiers_with(w.cube, &stored, &|_| None);
+    assert_eq!(live, stored);
+    let ModifierKind::Mirror(p) = live[0].kind else {
+        panic!("a mirror")
+    };
+    assert_eq!(p.offset, 5.0);
+}
+
+#[test]
+fn the_plane_between_two_matrices_is_the_plane_in_local_space() {
+    let w = world();
+    let direct = w.scene.plane_in_local_space(w.cube, w.wall, Axis::X);
+    let between = Scene::plane_between(
+        w.scene.world_matrix(w.cube).unwrap(),
+        w.scene.world_matrix(w.wall).unwrap(),
+        Axis::X,
+    );
+    assert_eq!(direct, between);
+    assert_eq!(between, Some((DVec3::X, 5.0)));
+    assert_eq!(
+        Scene::plane_between(glam::DMat4::ZERO, glam::DMat4::IDENTITY, Axis::X),
+        None,
+        "a collapsed transform gives no plane"
+    );
+}

@@ -265,13 +265,24 @@ pub(crate) fn collect(
             // The base faces the editor selected, as the faces of the drawn mesh that show them.
             // A dragged face shows its moved base mesh; a dragged modifier parameter shows the
             // node's base mesh with the stack being edited. Either way the stack is re-run.
-            let stack: &[Modifier] = match modifier_preview {
+            let chosen: &[Modifier] = match modifier_preview {
                 Some((previewed, live)) if *previewed == id => live,
                 _ => &node.modifiers,
             };
+            // While a gizmo drags a transform, a mirror that follows an object (or sits on the
+            // dragged one) shows the plane as the drag leaves it, not the recorded one.
+            let followed = preview
+                .map(|_| {
+                    scene.resolved_modifiers_with(id, chosen, &|n| {
+                        world_with_preview(scene, n, preview)
+                    })
+                })
+                .filter(|resolved| resolved.as_slice() != chosen);
+            let stack: &[Modifier] = followed.as_deref().unwrap_or(chosen);
             let live_base = match (mesh_preview, modifier_preview) {
                 (Some((previewed, base)), _) if *previewed == id => Some(base),
                 (_, Some((previewed, _))) if *previewed == id => node.base_shared_mesh(),
+                _ if followed.is_some() => node.base_shared_mesh(),
                 _ => None,
             };
             let (mesh, shown, face_materials) = match live_base {
@@ -315,6 +326,9 @@ pub(crate) fn collect(
         })
         .collect()
 }
+
+#[cfg(test)]
+mod link_tests;
 
 #[cfg(test)]
 mod tests {

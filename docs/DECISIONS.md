@@ -2529,3 +2529,12 @@ L'AO du viewport (ADR-0044) est une estimation en espace écran (profondeur seul
 ### Conséquences
 - Pas de défilement automatique du panneau quand on glisse vers le bord d'une longue pile.
 - Le glisser ne marche qu'à l'intérieur d'une pile (un seul objet à la fois).
+
+## ADR-0137 — Aperçu du lien de miroir pendant le glisser du gizmo (extra E2.4l, suite de l'ADR-0132)
+### Décision
+- **Le plan se résout à l'affichage, pas dans la scène.** Pendant qu'un gizmo glisse une transformation (`Preview`), `scene_objects::collect` re-résout la pile de **chaque** nœud avec les matrices du glisser (`world_with_preview`) : `Scene::resolved_modifiers_with(node, pile, &world)`, la variante de `resolved_modifiers` qui reçoit les matrices monde au lieu de lire la scène. `Scene::plane_between(to_world, other_world, axis)` est le calcul du plan (règle de la transposée) extrait de `plane_in_local_space`, qui l'appelle : une seule formule pour l'enregistrement et l'aperçu.
+- **Qui suit** : un miroir lié à l'objet glissé, à un de ses descendants, ou le nœud miroité lui-même (le plan change d'espace local quand lui bouge). Si la pile re-résolue est égale à celle enregistrée (rien n'a bougé, autre objet glissé), le maillage enregistré est gardé : **même identité, mêmes tampons GPU**. Sinon la pile est ré-évaluée sur le maillage de base, comme l'aperçu des paramètres (E2.4a) ; une pile en cours d'édition ou un maillage de face glissée sont re-résolus de même.
+- **Rien n'est écrit** : la scène, le plan en cache et l'historique ne changent pas pendant le glisser ; au relâchement la commande entre dans l'historique et `resolve_links` (ADR-0132) écrit le même plan. Lien non résoluble : plan enregistré gardé, comme avant.
+### Conséquences
+- Coût : un parcours + la ré-évaluation des seuls nœuds liés, à chaque image du glisser (rien sans glisser ni sans lien).
+- Reste hors aperçu : le glisser d'un **sommet / arête / face** de l'objet suivi (ce n'est pas une transformation de nœud) ; le plan n'est pas dessiné dans le viewport.
