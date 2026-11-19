@@ -61,6 +61,7 @@ impl Harness {
             faces: &self.faces,
             elements: &self.elements,
             mesh_preview: &None,
+            modifier_preview: &None,
             preview: None,
             view: Some(test_view()),
         };
@@ -500,5 +501,6 @@ fn face_mode_without_a_face_still_moves_the_object() {
 }
 
 mod elements;
+mod mirror_plane;
 mod multi;
 mod operators;

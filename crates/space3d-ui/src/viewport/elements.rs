@@ -21,7 +21,7 @@ const VERTEX_PICK_RADIUS: f32 = 16.0;
 const MAX_DRAWN: usize = 20_000;
 
 /// The mesh the selected node is drawn with: the live drag preview, else its base mesh.
-fn shown_mesh<'a>(ctx: &'a ViewportContext, node: NodeId) -> Option<&'a HalfEdgeMesh> {
+pub(super) fn shown_mesh<'a>(ctx: &'a ViewportContext, node: NodeId) -> Option<&'a HalfEdgeMesh> {
     match ctx.mesh_preview {
         Some((previewed, mesh)) if *previewed == node => Some(mesh),
         _ => ctx.scene.node(node)?.base_mesh(),

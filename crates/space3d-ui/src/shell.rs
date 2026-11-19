@@ -320,6 +320,7 @@ impl Shell {
                         faces: &self.faces,
                         elements: &self.elements,
                         mesh_preview: &self.face_preview,
+                        modifier_preview: &self.modifier_preview,
                         preview: self.preview,
                         view: self.view,
                         log_path: self.log_path.as_deref(),
@@ -343,6 +344,7 @@ struct PanelViewer<'a> {
     faces: &'a [u32],
     elements: &'a space3d_core::ElementSelection,
     mesh_preview: &'a crate::scene_objects::MeshPreview,
+    modifier_preview: &'a crate::scene_objects::ModifierPreview,
     preview: Preview,
     view: Option<ViewportView>,
     log_path: Option<&'a std::path::Path>,
@@ -372,6 +374,7 @@ impl TabViewer for PanelViewer<'_> {
                 faces: self.faces,
                 elements: self.elements,
                 mesh_preview: self.mesh_preview,
+                modifier_preview: self.modifier_preview,
                 preview: self.preview,
                 view: self.view,
             };

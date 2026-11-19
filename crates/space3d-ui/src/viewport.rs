@@ -17,6 +17,7 @@ mod face_tools;
 mod gizmo;
 mod gizmo_drive;
 mod light_markers;
+mod mirror_plane;
 mod modal;
 mod view;
 mod volume_outlines;
@@ -67,6 +68,8 @@ pub(crate) struct ViewportContext<'a> {
     /// The mesh shown instead of the selected node's own while a gizmo drags faces or elements.
     pub mesh_preview: &'a crate::scene_objects::MeshPreview,
     pub preview: Preview,
+    /// The modifier stack shown instead of the selected node's own while a parameter is dragged.
+    pub modifier_preview: &'a crate::scene_objects::ModifierPreview,
     /// Camera of the last rendered frame (`None` before the first render).
     pub view: Option<ViewportView>,
 }
@@ -180,6 +183,7 @@ impl ViewportPanel {
             );
         }
         if let Some(v) = ctx.view {
+            mirror_plane::draw(ui.painter(), &v, rect, ctx);
             volume_outlines::draw(
                 ui.painter(),
                 &v,

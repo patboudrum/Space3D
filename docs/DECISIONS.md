@@ -2548,3 +2548,13 @@ L'AO du viewport (ADR-0044) est une estimation en espace écran (profondeur seul
 - Les arêtes et sommets reflétés (surcouche egui, ADR-0135) gardent leur teinte pâle de la sélection ; seules les faces changent de couleur.
 - Le chemin tracé (path tracer) n'allume pas de faces : rien à changer.
 
+## ADR-0139 — Plan de miroir visible dans le viewport (extra E2.4n)
+### Décision
+- **Un quadrilatère translucide + contour** (couleur d'accent, remplissage 14 %, trait 70 %) est dessiné par la surcouche egui (`viewport/mirror_plane.rs`) pour **chaque miroir actif de l'objet sélectionné**. Rien n'est stocké ni envoyé au moteur ; pas de test de profondeur (le plan se voit à travers l'objet, comme les contours de volumes).
+- **Géométrie** : plan = (normale unitaire, décalage) du modificateur, normale libre ou axe ; le quad est centré sur le point du plan le plus proche du milieu de la boîte du maillage affiché, de demi-côté = demi-diagonale de la boîte × 1,15, puis passé par la matrice monde du nœud (échelle non uniforme comprise). Normale nulle ou non finie : rien.
+- **Ce qui est suivi en direct** : la pile en cours d'édition (`ViewportContext.modifier_preview`, nouveau), les liens résolus avec les matrices du glisser (`Scene::resolved_modifiers_with`, ADR-0137, donc le plan d'un miroir lié suit l'objet glissé), le maillage glissé pour la taille.
+- Un quad dont un coin passe derrière la caméra n'est pas dessiné (pas de découpe au plan proche).
+### Conséquences
+- Pas de réglage pour masquer le plan : il disparaît avec la sélection ou en désactivant le modificateur. Un interrupteur d'affichage pourra venir si le plan gêne.
+- Pas de poignée : le plan se règle toujours dans le panneau des modificateurs.
+
