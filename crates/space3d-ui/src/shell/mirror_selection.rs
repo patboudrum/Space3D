@@ -6,19 +6,20 @@ use space3d_core::{
     Axis, Element, ElementSelection, NodeId, Scene, mirrored_elements, mirrored_faces,
 };
 
-/// The faces to highlight: the selected ones, then their mirror images.
-pub(super) fn highlighted_faces(
+/// The faces to highlight in the second tint: the mirror images of the selected `faces` that are
+/// not themselves selected (a face on the plane is its own image, and shows as selected).
+pub(super) fn mirror_images(
     scene: &Scene,
     node: Option<NodeId>,
     faces: &[u32],
     axis: Option<Axis>,
 ) -> Vec<u32> {
-    match node {
-        Some(node) if !faces.is_empty() => {
-            mirrored_faces(scene, node, faces, axis).unwrap_or_else(|_| faces.to_vec())
-        }
-        _ => faces.to_vec(),
-    }
+    let Some(node) = node.filter(|_| !faces.is_empty()) else {
+        return Vec::new();
+    };
+    mirrored_faces(scene, node, faces, axis)
+        .map(|both| both.into_iter().filter(|f| !faces.contains(f)).collect())
+        .unwrap_or_default()
 }
 
 /// The face a ctrl-click on `clicked` toggles: `clicked`, unless it is the (unselected) mirror image

@@ -141,6 +141,52 @@ fn several_faces_can_be_highlighted_at_once() {
 }
 
 #[test]
+fn mirror_faces_get_their_own_tint() {
+    let Some((device, queue)) = device() else {
+        return;
+    };
+    let mut renderer = renderer_with_cube(&device, &queue);
+    let mut shoot = |faces: &[u32], mirror: &[u32]| {
+        let object = DrawObject {
+            faces: faces.iter().copied().collect(),
+            mirror_faces: mirror.iter().copied().collect(),
+            ..cube_at(1.0, true, None)
+        };
+        shot(&device, &queue, &mut renderer, &[object])
+    };
+    let outline = shoot(&[], &[]);
+    // Two faces the default camera sees.
+    let seen: Vec<u32> = (0..6)
+        .filter(|&f| changed_pixels(&outline, &shoot(&[f], &[])) > 100)
+        .collect();
+    let [a, b, ..] = seen[..] else {
+        panic!("the camera should see two faces: {seen:?}");
+    };
+    // A mirror face is tinted, with no selected face at all (the first set is then empty)...
+    let only = shoot(&[], &[a]);
+    assert!(
+        changed_pixels(&outline, &only) > 100,
+        "mirror face not tinted"
+    );
+    // ... in another tint than a selected face, which the orange test sees.
+    let base = count_orange(&outline); // the selection outline is orange too
+    let added = |img: &[u8]| count_orange(img).saturating_sub(base);
+    assert!(added(&only) < 20, "the mirror tint reads as orange");
+    assert!(added(&shoot(&[a], &[])) > 100);
+    assert_ne!(only, shoot(&[a], &[]));
+    // Both sets at once tint different faces: swapping them swaps the tints.
+    let ab = shoot(&[a], &[b]);
+    assert_ne!(ab, shoot(&[b], &[a]));
+    assert!(added(&ab) > 100 && added(&ab) < 3 * added(&shoot(&[a], &[])));
+    assert!(
+        changed_pixels(&ab, &shoot(&[a], &[])) > 100,
+        "face b not tinted"
+    );
+    // A face in both sets shows the selected tint.
+    assert_eq!(shoot(&[a], &[a]), shoot(&[a], &[]));
+}
+
+#[test]
 fn highlighted_faces_are_told_apart_across_the_words_of_the_bit_set() {
     let Some((device, queue)) = device() else {
         return;

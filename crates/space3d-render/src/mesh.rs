@@ -64,6 +64,9 @@ pub struct DrawObject {
     pub selected: bool,
     /// Faces (indices in the source mesh) to highlight; empty = none.
     pub faces: Arc<[u32]>,
+    /// Faces to highlight in a second, distinct tint (the mirror images of `faces` in modeling
+    /// symmetry); empty = none. A face in both sets shows the first tint.
+    pub mirror_faces: Arc<[u32]>,
     /// Palette index of the object's material (0 = the built-in default, `i` = the `i`-th of
     /// [`ViewportRenderer::set_materials`](crate::ViewportRenderer::set_materials), counted from 1).
     pub material: u32,
@@ -88,6 +91,7 @@ impl DrawObject {
             world,
             selected: false,
             faces: Arc::from([]),
+            mirror_faces: Arc::from([]),
             material: 0,
             face_materials: None,
             planet: None,
@@ -125,10 +129,24 @@ pub fn highlight_words(faces: &[u32]) -> Vec<u32> {
     words
 }
 
+/// The two bit sets of the highlighted faces as the shader reads them from the face table: the
+/// bit set of `faces` (see [`highlight_words`]) followed by the one of `mirror`. Empty when both are.
+pub fn highlight_table(faces: &[u32], mirror: &[u32]) -> Vec<u32> {
+    if faces.is_empty() && mirror.is_empty() {
+        return Vec::new();
+    }
+    let mut table = highlight_words(faces);
+    if table.is_empty() {
+        table.push(0);
+    }
+    table.extend(highlight_words(mirror));
+    table
+}
+
 /// Per-object uniforms: camera-relative model matrix, normal matrix (inverse transpose of the
 /// linear part, one column per `vec4`), `(selected, highlight, open, altitude)` and the integers
 /// `(material, face table offset, face table length, id)`. `highlight` is the offset, in the face
-/// table, of the bit set of the highlighted faces (see [`highlight_words`]), `None` for no highlight.
+/// table, of the bit sets of the highlighted faces (see [`highlight_table`]), `None` for no highlight.
 pub fn object_bytes(
     object: &DrawObject,
     eye: DVec3,
@@ -327,6 +345,15 @@ mod tests {
             highlight_words(&[70, 0, 32, 31, 31]),
             [3, 1 | (1 << 31), 1, 1 << 6]
         );
+    }
+
+    #[test]
+    fn highlight_table_holds_the_selected_set_then_the_mirror_set() {
+        assert!(highlight_table(&[], &[]).is_empty());
+        assert_eq!(highlight_table(&[0], &[]), [1, 1]);
+        assert_eq!(highlight_table(&[0], &[33]), [1, 1, 2, 0, 2]);
+        // Without selected faces the first set is there, empty, so the shader finds the second.
+        assert_eq!(highlight_table(&[], &[1]), [0, 1, 2]);
     }
 
     #[test]

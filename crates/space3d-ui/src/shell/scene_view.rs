@@ -11,8 +11,9 @@ use crate::scene_objects::{self, SceneCity, SceneField, SceneLight, SceneObject,
 impl Shell {
     /// Mesh nodes to draw in the 3D viewport (with the live gizmo preview applied).
     pub fn scene_objects(&self) -> Vec<SceneObject> {
-        // With a modeling symmetry the mirror images of the selected faces are lit too.
-        let lit = super::mirror_selection::highlighted_faces(
+        // With a modeling symmetry the mirror images of the selected faces are lit too, in
+        // another tint.
+        let images = super::mirror_selection::mirror_images(
             &self.scene,
             self.selection,
             &self.faces,
@@ -21,7 +22,7 @@ impl Shell {
         let mut objects = scene_objects::collect(
             &self.scene,
             self.selection,
-            &lit,
+            (&self.faces, &images),
             self.preview,
             (&self.face_preview, &self.modifier_preview),
         );

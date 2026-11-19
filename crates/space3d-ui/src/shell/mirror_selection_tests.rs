@@ -38,16 +38,13 @@ fn vertex_at(p: DVec3) -> u32 {
         .index() as u32
 }
 
-fn lit(shell: &Shell, id: NodeId) -> Vec<u32> {
-    let mut faces: Vec<u32> = shell
+fn drawn(shell: &Shell, id: NodeId) -> (Vec<u32>, Vec<u32>) {
+    let object = shell
         .scene_objects()
         .into_iter()
         .find(|o| o.node == id)
-        .unwrap()
-        .faces
-        .to_vec();
-    faces.sort_unstable();
-    faces
+        .unwrap();
+    (object.faces.to_vec(), object.mirror_faces.to_vec())
 }
 
 #[test]
@@ -58,10 +55,30 @@ fn the_mirror_image_of_a_selected_face_is_lit_but_not_selected() {
         face_at(&shell, id, -DVec3::X),
     );
     shell.apply(EditRequest::SelectFace(id, right));
-    let mut both = vec![right, left];
-    both.sort_unstable();
-    assert_eq!(lit(&shell, id), both);
+    // The selected face keeps the first tint, its image gets the second one.
+    assert_eq!(drawn(&shell, id), (vec![right], vec![left]));
     assert_eq!(shell.faces, [right], "the selection itself stays one-sided");
+}
+
+#[test]
+fn a_face_on_the_plane_is_its_own_image_and_shows_as_selected_only() {
+    let (mut shell, id) = shell_with_cube(Some(Axis::X), SelectMode::Face);
+    let top = face_at(&shell, id, DVec3::Y);
+    shell.apply(EditRequest::SelectFace(id, top));
+    assert_eq!(drawn(&shell, id), (vec![top], vec![]));
+}
+
+#[test]
+fn both_sides_selected_leaves_no_second_tint() {
+    let (mut shell, id) = shell_with_cube(None, SelectMode::Face);
+    let (right, left) = (
+        face_at(&shell, id, DVec3::X),
+        face_at(&shell, id, -DVec3::X),
+    );
+    shell.apply(EditRequest::SelectFace(id, right));
+    shell.apply(EditRequest::ToggleFace(id, left));
+    shell.viewport.use_symmetry(SelectMode::Face, Some(Axis::X));
+    assert_eq!(drawn(&shell, id).1, Vec::<u32>::new());
 }
 
 #[test]
@@ -73,7 +90,7 @@ fn nothing_extra_is_lit_without_symmetry_or_in_object_mode() {
         let (mut shell, id) = shell_with_cube(axis, mode);
         let right = face_at(&shell, id, DVec3::X);
         shell.apply(EditRequest::SelectFace(id, right));
-        assert_eq!(lit(&shell, id), [right]);
+        assert_eq!(drawn(&shell, id), (vec![right], vec![]));
     }
 }
 

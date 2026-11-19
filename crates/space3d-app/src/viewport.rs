@@ -158,6 +158,7 @@ impl ViewportBridge {
                     world: object.world,
                     selected: object.selected,
                     faces: object.faces.clone(),
+                    mirror_faces: object.mirror_faces.clone(),
                     material: object_material,
                     planet: object.planet,
                     star: object.star,

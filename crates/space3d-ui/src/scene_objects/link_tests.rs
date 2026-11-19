@@ -74,7 +74,7 @@ fn mesh_id(objects: &[SceneObject], node: NodeId) -> u64 {
 }
 
 fn collect_with(f: &Fixture, preview: Preview) -> Vec<SceneObject> {
-    collect(&f.scene, None, &[], preview, (&None, &None))
+    collect(&f.scene, None, (&[], &[]), preview, (&None, &None))
 }
 
 #[test]
@@ -159,7 +159,7 @@ fn a_stack_being_edited_follows_the_drag_too() {
     let objects = collect(
         &f.scene,
         None,
-        &[],
+        (&[], &[]),
         Some((f.wall, at(8.0))),
         (&None, &Some((f.cube, live))),
     );

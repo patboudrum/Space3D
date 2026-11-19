@@ -2538,3 +2538,13 @@ L'AO du viewport (ADR-0044) est une estimation en espace écran (profondeur seul
 ### Conséquences
 - Coût : un parcours + la ré-évaluation des seuls nœuds liés, à chaque image du glisser (rien sans glisser ni sans lien).
 - Reste hors aperçu : le glisser d'un **sommet / arête / face** de l'objet suivi (ce n'est pas une transformation de nœud) ; le plan n'est pas dessiné dans le viewport.
+
+## ADR-0138 — Teinte distincte des faces reflétées (extra E2.4m, suite de l'ADR-0135)
+### Décision
+- **Second jeu de faces allumées dans le shader** : `DrawObject.mirror_faces` (les reflets des faces choisies qui ne le sont pas eux-mêmes). Dans la table des faces, le jeu des faces choisies est suivi du jeu des reflets (`highlight_table` : compte, mots, compte, mots ; le premier est présent même vide). **Le bloc uniforme ne change pas** (`OBJECT_SIZE` identique) : le décalage du second jeu se déduit du compte du premier. `mesh_lit.wgsl::face_highlight` rend 0 / 1 (choisie) / 2 (reflet) ; une face dans les deux jeux garde la teinte de la sélection.
+- **Teinte** : orange de la sélection inchangé ; reflets en **bleu clair** (0,25 / 0,65 / 1,0, mélange 0,6), moins appuyé que la sélection. Un jaune a été écarté : lu comme orange.
+- **Côté interface** : `SceneObject.faces` = faces choisies seules (plus les reflets), `SceneObject.mirror_faces` = leurs reflets ; `scene_objects::collect` reçoit `(choisies, reflets)` et applique à chacun la même correspondance face de base → face dessinée. `mirror_selection::mirror_images` remplace `highlighted_faces`.
+### Conséquences
+- Les arêtes et sommets reflétés (surcouche egui, ADR-0135) gardent leur teinte pâle de la sélection ; seules les faces changent de couleur.
+- Le chemin tracé (path tracer) n'allume pas de faces : rien à changer.
+

@@ -8,7 +8,7 @@ struct Object {
     nrm0: vec4<f32>,    // normal matrix columns
     nrm1: vec4<f32>,
     nrm2: vec4<f32>,
-    params: vec4<f32>,  // x = selected (0/1), y = offset in `face_materials` of the highlighted faces' bit set (-1 = none: word count, then the words), z = open surface (0/1), w = eye altitude above the node's sphere / ellipsoid, in its unit space
+    params: vec4<f32>,  // x = selected (0/1), y = offset in `face_materials` of the highlighted faces' bit sets (-1 = none: word count, then the words, for the selected faces then again for their mirror images), z = open surface (0/1), w = eye altitude above the node's sphere / ellipsoid, in its unit space
     slots: vec4<u32>,   // x = material index, y = offset in `face_materials`, z = its length
     planet0: vec4<f32>, // x = planet kind (0 = not a planet), yzw = seed offset
     planet1: vec4<f32>, // x = scale, y = relief, z = coverage, w = polar caps
@@ -120,13 +120,23 @@ fn vs_instanced(in: VsIn, inst: InstIn) -> VsOut {
     return o;
 }
 
-fn face_highlighted(face: u32) -> bool {
+// 0 = not highlighted, 1 = a selected face, 2 = the mirror image of one (a face in both sets is 1).
+fn face_highlight(face: u32) -> u32 {
     if obj.params.y < 0.0 {
-        return false;
+        return 0u;
     }
     let at = u32(obj.params.y);
     let word = face >> 5u;
-    return word < face_materials[at] && ((face_materials[at + 1u + word] >> (face & 31u)) & 1u) == 1u;
+    let bit = face & 31u;
+    let count = face_materials[at];
+    if word < count && ((face_materials[at + 1u + word] >> bit) & 1u) == 1u {
+        return 1u;
+    }
+    let at_mirror = at + 1u + count;
+    if word < face_materials[at_mirror] && ((face_materials[at_mirror + 1u + word] >> bit) & 1u) == 1u {
+        return 2u;
+    }
+    return 0u;
 }
 
 fn material_of_face(face: u32) -> Material {
@@ -422,8 +432,11 @@ fn fs_main(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f
         emitted = emitted * e.mask;
     }
     var rgb = shade_pbr(n, surface, in.rel) + emission_soft(emitted);
-    if face_highlighted(in.face) {
+    let lit = face_highlight(in.face);
+    if lit == 1u {
         rgb = mix(rgb, vec3<f32>(1.0, 0.55, 0.12), 0.75);
+    } else if lit == 2u {
+        rgb = mix(rgb, vec3<f32>(0.25, 0.65, 1.0), 0.6);
     }
     return vec4<f32>(rgb, 1.0);
 }
