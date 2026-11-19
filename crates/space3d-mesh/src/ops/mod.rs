@@ -7,6 +7,7 @@
 
 mod bevel;
 mod boolean;
+mod boolean_control;
 mod cap;
 mod extrude;
 mod inset;
@@ -17,7 +18,8 @@ mod vertex_bevel;
 use glam::DVec3;
 
 pub use bevel::{bevel_edges, bevel_edges_shaped};
-pub use boolean::{BooleanOp, MAX_BOOLEAN_TRIANGLES, boolean};
+pub use boolean::{BooleanOp, MAX_BOOLEAN_TRIANGLES, boolean, boolean_with_control};
+pub use boolean_control::BooleanControl;
 pub use extrude::extrude_faces;
 pub use inset::inset_faces;
 pub use profile::{BevelShape, MAX_BEVEL_SEGMENTS};

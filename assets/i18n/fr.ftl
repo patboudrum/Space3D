@@ -903,3 +903,8 @@ image-format-exr32 = EXR 32 bits (flottant)
 image-format-png8 = PNG 8 bits
 image-format-png16 = PNG 16 bits
 image-format-jpeg = JPEG
+
+boolean-run-title = Booléen
+boolean-run-progress = Calcul du booléen : { $percent } %
+boolean-run-cancelled = Booléen annulé : la scène n'a pas changé.
+boolean-run-busy = Un booléen est déjà en cours de calcul.

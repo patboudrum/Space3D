@@ -9,6 +9,7 @@ use space3d_i18n::{t, t_args};
 use crate::workspace::{Panel, Workspace};
 
 mod ao;
+mod boolean;
 mod composite;
 mod composite_export;
 mod fog;
@@ -25,6 +26,10 @@ mod star;
 mod volume;
 mod world;
 pub use ao::{AoText, ao};
+pub use boolean::{
+    busy as boolean_busy, cancelled as boolean_cancelled, progress as boolean_progress,
+    title as boolean_title,
+};
 pub use composite::{
     CompositeText, blend_mode, composite, composite_look, composite_look_hint, composite_node,
     composite_source, glare_mode, gradient_shape,

@@ -22,8 +22,8 @@ pub use modifiers::{
     MirrorParams, ModifiedMesh, Modifier, ModifierKind, PlaneLink, evaluate,
 };
 pub use ops::{
-    BevelShape, BooleanOp, MAX_BEVEL_SEGMENTS, MAX_BOOLEAN_TRIANGLES, OpResult, RegionMode,
-    bevel_edges, bevel_edges_shaped, bevel_vertices, boolean, extrude_faces, inset_faces,
-    region_border,
+    BevelShape, BooleanControl, BooleanOp, MAX_BEVEL_SEGMENTS, MAX_BOOLEAN_TRIANGLES, OpResult,
+    RegionMode, bevel_edges, bevel_edges_shaped, bevel_vertices, boolean, boolean_with_control,
+    extrude_faces, inset_faces, region_border,
 };
 pub use uv::triplanar_uv;

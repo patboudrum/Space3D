@@ -62,6 +62,9 @@ pub enum MeshError {
         /// Vertex index.
         vertex: u32,
     },
+    /// The operation was stopped on request (see `BooleanControl`); nothing was built.
+    #[error("the operation was cancelled")]
+    Cancelled,
     /// The mesh has more elements than 32-bit indices can address.
     #[error("mesh too large for 32-bit indices")]
     TooLarge,

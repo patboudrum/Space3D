@@ -10,8 +10,9 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use glam::{DMat4, DVec3};
 use manifold_rust::manifold::Manifold;
-use manifold_rust::types::{BooleanEngine, Error, MeshGL64};
+use manifold_rust::types::{BooleanEngine, Error, MeshGL64, OpType};
 
+use super::boolean_control::BooleanControl;
 use super::finish;
 use crate::error::MeshError;
 use crate::halfedge::HalfEdgeMesh;
@@ -50,6 +51,21 @@ pub fn boolean(
     b_to_a: DMat4,
     op: BooleanOp,
 ) -> Result<HalfEdgeMesh, MeshError> {
+    boolean_with_control(a, b, b_to_a, op, None)
+}
+
+/// [`boolean`] that can be stopped and watched from another thread through `control`.
+///
+/// Cancelling returns [`MeshError::Cancelled`] and builds nothing. With `None` this is exactly
+/// [`boolean`].
+pub fn boolean_with_control(
+    a: &HalfEdgeMesh,
+    b: &HalfEdgeMesh,
+    b_to_a: DMat4,
+    op: BooleanOp,
+    control: Option<&BooleanControl>,
+) -> Result<HalfEdgeMesh, MeshError> {
+    let cancelled = || control.is_some_and(BooleanControl::is_cancelled);
     let det = b_to_a.determinant();
     if !b_to_a.is_finite() || !det.is_finite() || det.abs() < 1e-300 {
         return Err(MeshError::InvalidParameter {
@@ -85,6 +101,13 @@ pub fn boolean(
         gl
     };
     let (ga, gb) = (soup(a, &ta, None), soup(b, &tb, Some(b_to_a)));
+    if cancelled() {
+        return Err(MeshError::Cancelled);
+    }
+    if let Some(control) = control {
+        control.prepared();
+    }
+    let reporter = control.map(BooleanControl::reporter);
 
     // The library is not supposed to panic, but a crash of the editor is never acceptable.
     let computed = catch_unwind(AssertUnwindSafe(|| {
@@ -94,16 +117,24 @@ pub fn boolean(
         // `Auto` switches to the exact-arithmetic engine when an operand intersects itself
         // (overlapping copies of an array modifier, a face dragged through another).
         let engine = BooleanEngine::Auto;
-        let out = match op {
-            BooleanOp::Union => ma.union_with_engine(&mb, engine),
-            BooleanOp::Difference => ma.difference_with_engine(&mb, engine),
-            BooleanOp::Intersection => ma.intersection_with_engine(&mb, engine),
+        let op = match op {
+            BooleanOp::Union => OpType::Add,
+            BooleanOp::Difference => OpType::Subtract,
+            BooleanOp::Intersection => OpType::Intersect,
         };
+        let token = control.map(BooleanControl::token);
+        let out = ma.boolean_with_engine_and_progress(&mb, op, engine, token, reporter.as_ref());
         check(out.status())?;
         Ok(out.get_mesh_gl64(0))
     }))
     .map_err(|_| MeshError::Corrupt("the boolean engine failed on this geometry".into()))??;
 
+    if cancelled() {
+        return Err(MeshError::Cancelled);
+    }
+    if let Some(control) = control {
+        control.engine_done();
+    }
     let stride = computed.num_prop as usize;
     if computed.tri_verts.is_empty() || stride < 3 {
         return Err(unsupported("the result of the boolean is empty"));
@@ -127,12 +158,16 @@ pub fn boolean(
         _ => finish(positions, &triangles)?,
     };
     mesh.validate()?;
+    if let Some(control) = control {
+        control.set(1.0);
+    }
     Ok(mesh)
 }
 
 fn check(status: Error) -> Result<(), MeshError> {
     match status {
         Error::NoError => Ok(()),
+        Error::Cancelled => Err(MeshError::Cancelled),
         Error::NonFiniteVertex => Err(MeshError::InvalidParameter {
             name: "b_to_a",
             reason: "moves the mesh to a non-finite position",

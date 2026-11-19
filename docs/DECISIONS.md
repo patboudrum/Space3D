@@ -2558,3 +2558,16 @@ L'AO du viewport (ADR-0044) est une estimation en espace écran (profondeur seul
 - Pas de réglage pour masquer le plan : il disparaît avec la sélection ou en désactivant le modificateur. Un interrupteur d'affichage pourra venir si le plan gêne.
 - Pas de poignée : le plan se règle toujours dans le panneau des modificateurs.
 
+
+## ADR-0140 — Booléens hors du thread de l'interface, avec progression et annulation (extra issu de P2.5)
+### Contexte
+Un booléen sur de gros maillages (jusqu'à 2 M de triangles, `MAX_BOOLEAN_TRIANGLES`) peut durer plusieurs secondes ; exécuté dans `apply`, il gelait l'interface. `manifold-rust` fournit déjà annulation (`CancelToken`) et progression (`ProgressReporter`) (ADR-0013).
+### Décision
+- **`space3d-mesh`** : `BooleanControl` (poignée clonable, partagée entre le thread de calcul et celui qui regarde : `cancel()`, `is_cancelled()`, `progress()` dans 0..=1) et `boolean_with_control(…, Option<&BooleanControl>)` ; `boolean` en est le cas sans poignée. **La bibliothèque reste invisible dans l'API** (jeton et rapporteur sont enveloppés). Nouvelle erreur `MeshError::Cancelled` (le moteur répond `Error::Cancelled`, rien n'est construit). Progression : 5 % la conversion des opérandes, 85 % le moteur (phases du moteur robuste à parts égales, 9 phases), 10 % la conversion du résultat ; monotone (`fetch_max` sur les bits d'un `f32`). Le moteur exact (`ExactBoolean`) ne donne pas de longueur : la barre reste à 5 % puis saute à 90 % (barre animée dans l'interface).
+- **`space3d-core`** : `BooleanJob` = instantané des deux maillages **affichés** (`SharedMesh`, partagés, pas copiés) + matrice outil → cible + opération ; `run(control)` calcule hors de la scène, `same_inputs` compare identités de maillages, matrice et opération. `BooleanNodes::with_result(cible, outil, job, maillage)` applique un résultat précalculé **après avoir relu la scène** : si les entrées ne sont plus identiques (outil déplacé, pile de la cible changée, nœud supprimé), refus sans effet. Un seul pas d'annulation, comme avant.
+- **`space3d-ui`** (`shell/boolean_job.rs`) : `EditRequest::Boolean` démarre un thread `boolean` ; chaque image le shell interroge le canal sans attendre (`try_recv`, redessin toutes les 50 ms) et affiche une **fenêtre de progression** (barre animée, pourcentage, **Annuler** ou **Échap**). Annuler abandonne la tâche tout de suite (le thread reçoit l'annulation, son résultat éventuel est jeté) ; message « Booléen annulé : la scène n'a pas changé ». Un seul booléen à la fois (sinon refus traduit). **Remplacer le projet (Nouveau / Ouvrir) annule la tâche** : les primitives ont des identités fixes, un résultat ne doit pas atterrir sur une scène neuve.
+- La scène reste **modifiable pendant le calcul** (pas de fenêtre modale) : c'est la relecture des entrées à l'arrivée qui garantit la cohérence, plutôt qu'un verrou.
+### Conséquences
+- Rien n'est écrit dans la scène avant la fin : annuler ne laisse aucune trace (ni historique, ni indicateur de modifications).
+- Les erreurs du moteur restent des textes anglais de la bibliothèque (`edit-failed`) : leur traduction relève de l'extra « messages d'erreur traduits ».
+- Reste hors de cette étape : aperçu avant d'appliquer, booléen non destructif, import hors du thread (extras séparés de la roadmap).

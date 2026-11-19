@@ -39,7 +39,7 @@ mod world_command;
 
 pub use ao_command::SetAo;
 pub use apply_modifiers::ApplyModifiers;
-pub use boolean::{BooleanNodes, boolean_nodes};
+pub use boolean::{BooleanJob, BooleanNodes, boolean_nodes};
 pub use command::{Command, DEFAULT_MAX_DEPTH, History};
 pub use commands::{
     AddNode, RemoveNode, RenameNode, ReparentNode, SetMesh, SetModifiers, SetTransform,
@@ -87,9 +87,9 @@ pub use space3d_gen::{Generator, ParamDef, ParamKind, ParamValue, Params, Recipe
 pub use space3d_gen::{GreebleStyle, MAX_PARTS, ScatterParams};
 pub use space3d_gen::{Preset, presets_for};
 pub use space3d_mesh::{
-    ArrayParams, Axis, BevelShape, BooleanOp, ClipSide, FaceId, HalfEdgeId, HalfEdgeMesh,
-    MAX_ARRAY_ANGLE, MAX_ARRAY_COUNT, MAX_BEVEL_SEGMENTS, MeshError, MirrorParams, Modifier,
-    ModifierKind, PlaneLink, RegionMode, VertexId,
+    ArrayParams, Axis, BevelShape, BooleanControl, BooleanOp, ClipSide, FaceId, HalfEdgeId,
+    HalfEdgeMesh, MAX_ARRAY_ANGLE, MAX_ARRAY_COUNT, MAX_BEVEL_SEGMENTS, MeshError, MirrorParams,
+    Modifier, ModifierKind, PlaneLink, RegionMode, VertexId,
 };
 pub use space3d_spacekit::{AO_QUALITIES, AoError, AoParams, MAX_AO_INTENSITY, MAX_AO_RADIUS};
 pub use space3d_spacekit::{

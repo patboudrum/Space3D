@@ -7,13 +7,81 @@
 
 use std::collections::BTreeMap;
 
-use space3d_mesh::{BooleanOp, Modifier, boolean};
+use glam::DMat4;
+use space3d_mesh::{BooleanControl, BooleanOp, MeshError, Modifier, boolean_with_control};
 
 use crate::command::Command;
 use crate::material::MaterialId;
 use crate::modifiers::Evaluated;
 use crate::scene::{NodeId, Scene, SceneError, Subtree};
 use crate::shared_mesh::SharedMesh;
+
+/// Everything a boolean between two nodes reads, taken from the scene so that the computation can
+/// run on another thread (the meshes are shared, not copied) and be checked against the scene
+/// afterwards.
+#[derive(Debug, Clone)]
+pub struct BooleanJob {
+    target: SharedMesh,
+    tool: SharedMesh,
+    tool_to_target: DMat4,
+    op: BooleanOp,
+}
+
+impl BooleanJob {
+    /// Reads `target op tool` from the scene, which is not modified.
+    ///
+    /// Both nodes must be meshes; their displayed geometry (after modifiers) and their world
+    /// transforms are used.
+    pub fn new(
+        scene: &Scene,
+        target: NodeId,
+        tool: NodeId,
+        op: BooleanOp,
+    ) -> Result<Self, SceneError> {
+        if target == tool {
+            return Err(SceneError::MeshEdit(
+                "a boolean needs two different objects".into(),
+            ));
+        }
+        let mesh_of = |id: NodeId| {
+            let node = scene.node(id).ok_or(SceneError::NotFound(id))?;
+            let mesh = node.shared_mesh().ok_or(SceneError::NotAMesh(id))?;
+            let world = scene.world_matrix(id).ok_or(SceneError::NotFound(id))?;
+            Ok::<_, SceneError>((mesh.clone(), world))
+        };
+        let ((target, target_world), (tool, tool_world)) = (mesh_of(target)?, mesh_of(tool)?);
+        Ok(Self {
+            target,
+            tool,
+            // A flattened target (zero scale) has no inverse: `boolean` refuses the non-finite
+            // matrix.
+            tool_to_target: target_world.inverse() * tool_world,
+            op,
+        })
+    }
+
+    /// Computes the result. Slow on big meshes: meant for a worker thread, stopped and watched
+    /// through `control` ([`MeshError::Cancelled`] when stopped).
+    pub fn run(&self, control: Option<&BooleanControl>) -> Result<SharedMesh, MeshError> {
+        boolean_with_control(
+            &self.target,
+            &self.tool,
+            self.tool_to_target,
+            self.op,
+            control,
+        )
+        .map(SharedMesh::new)
+    }
+
+    /// `true` if `other` would give the same result: same meshes (by identity), same relative
+    /// transform, same operation. Used to tell whether a result computed earlier is still valid.
+    pub fn same_inputs(&self, other: &Self) -> bool {
+        self.target.id() == other.target.id()
+            && self.tool.id() == other.tool.id()
+            && self.tool_to_target == other.tool_to_target
+            && self.op == other.op
+    }
+}
 
 /// The mesh of `target op tool`, in the local space of `target`. The scene is not modified.
 ///
@@ -25,22 +93,8 @@ pub fn boolean_nodes(
     tool: NodeId,
     op: BooleanOp,
 ) -> Result<SharedMesh, SceneError> {
-    if target == tool {
-        return Err(SceneError::MeshEdit(
-            "a boolean needs two different objects".into(),
-        ));
-    }
-    let mesh_of = |id: NodeId| {
-        let node = scene.node(id).ok_or(SceneError::NotFound(id))?;
-        let mesh = node.mesh().ok_or(SceneError::NotAMesh(id))?;
-        let world = scene.world_matrix(id).ok_or(SceneError::NotFound(id))?;
-        Ok::<_, SceneError>((mesh, world))
-    };
-    let ((a, a_world), (b, b_world)) = (mesh_of(target)?, mesh_of(tool)?);
-    // A flattened target (zero scale) has no inverse: `boolean` refuses the non-finite matrix.
-    let b_to_a = a_world.inverse() * b_world;
-    boolean(a, b, b_to_a, op)
-        .map(SharedMesh::new)
+    BooleanJob::new(scene, target, tool, op)?
+        .run(None)
         .map_err(|e| SceneError::MeshEdit(e.to_string()))
 }
 
@@ -67,17 +121,44 @@ pub struct BooleanNodes {
     target: NodeId,
     tool: NodeId,
     op: BooleanOp,
+    /// A result computed beforehand (off the UI thread) from these inputs.
+    precomputed: Option<(BooleanJob, SharedMesh)>,
     replaced: Option<Replaced>,
 }
 
 impl BooleanNodes {
-    /// `target` becomes `target op tool`.
+    /// `target` becomes `target op tool`, computed when the command is applied.
     pub fn new(target: NodeId, tool: NodeId, op: BooleanOp) -> Self {
         Self {
             target,
             tool,
             op,
+            precomputed: None,
             replaced: None,
+        }
+    }
+
+    /// `target` becomes `mesh`, which `job` (made by [`BooleanJob::new`] for these two nodes)
+    /// computed earlier. Applying is refused if the scene no longer gives the same inputs as
+    /// `job`, so a result can never land on geometry it was not computed from.
+    pub fn with_result(target: NodeId, tool: NodeId, job: BooleanJob, mesh: SharedMesh) -> Self {
+        Self {
+            op: job.op,
+            precomputed: Some((job, mesh)),
+            ..Self::new(target, tool, BooleanOp::Union)
+        }
+    }
+
+    fn result(&self, scene: &Scene) -> Result<SharedMesh, SceneError> {
+        let Some((job, mesh)) = &self.precomputed else {
+            return boolean_nodes(scene, self.target, self.tool, self.op);
+        };
+        if BooleanJob::new(scene, self.target, self.tool, self.op)?.same_inputs(job) {
+            Ok(mesh.clone())
+        } else {
+            Err(SceneError::MeshEdit(
+                "the objects changed while the boolean was computed".into(),
+            ))
         }
     }
 }
@@ -88,7 +169,7 @@ impl Command for BooleanNodes {
     }
 
     fn apply(&mut self, scene: &mut Scene) -> Result<(), SceneError> {
-        let mesh = boolean_nodes(scene, self.target, self.tool, self.op)?;
+        let mesh = self.result(scene)?;
         if !scene.children(Some(self.tool)).is_empty() {
             return Err(SceneError::MeshEdit(
                 "the second object has children: move them out first".into(),

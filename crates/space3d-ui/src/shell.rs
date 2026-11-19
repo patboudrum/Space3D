@@ -76,6 +76,8 @@ pub struct Shell {
     edit_error: Option<String>,
     /// Neutral message of the last import / export, shown in the status bar until the next edit.
     notice: Option<String>,
+    /// Boolean being computed on a worker thread (see `boolean_job`).
+    boolean_run: Option<boolean_job::Run>,
 }
 
 impl Shell {
@@ -118,6 +120,7 @@ impl Shell {
             log_path: None,
             edit_error: None,
             notice: None,
+            boolean_run: None,
         }
     }
 
@@ -158,6 +161,8 @@ impl Shell {
         }
         let ctx = root.ctx().clone();
         self.commit_composite(ctx.input(|i| i.pointer.any_down()));
+        self.poll_boolean(&ctx);
+        self.show_boolean_run(&ctx);
         self.show_dialogs(&ctx);
         self.settings_window(&ctx);
         self.recovery_dialog(&ctx);
@@ -412,6 +417,7 @@ impl TabViewer for PanelViewer<'_> {
     }
 }
 
+mod boolean_job;
 mod composite;
 #[cfg(test)]
 mod composite_tests;

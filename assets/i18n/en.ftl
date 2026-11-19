@@ -903,3 +903,8 @@ image-format-exr32 = EXR 32-bit (float)
 image-format-png8 = PNG 8-bit
 image-format-png16 = PNG 16-bit
 image-format-jpeg = JPEG
+
+boolean-run-title = Boolean
+boolean-run-progress = Computing the boolean: { $percent }%
+boolean-run-cancelled = Boolean cancelled: the scene is unchanged.
+boolean-run-busy = A boolean is already being computed.
