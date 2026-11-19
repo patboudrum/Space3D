@@ -24,6 +24,7 @@ mod mirror_link;
 mod mirror_plane;
 mod planet;
 mod post;
+mod reorder;
 mod shadows;
 mod star;
 mod volume;

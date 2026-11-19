@@ -2519,3 +2519,13 @@ L'AO du viewport (ADR-0044) est une estimation en espace écran (profondeur seul
 ### Conséquences
 - Les faces reflétées ne se distinguent pas de la sélection à l'écran (même couleur) ; les arêtes et sommets, si.
 - Pas de rectangle / lasso : seul le clic existe.
+
+## ADR-0136 — Glisser-déposer pour réordonner la pile de modificateurs (extra E2.4k)
+### Décision
+- **Poignée à gauche de chaque carte** (deux colonnes de points) ; on la saisit, on glisse, on relâche. Pendant le glisser : la carte saisie est assombrie et un **trait d'insertion** montre l'emplacement visé ; **rien n'est envoyé ni prévisualisé** (la pile n'est pas modifiée tant qu'on n'a pas lâché). Au relâchement : **un seul `SetModifiers`**, donc un seul pas d'annulation. Échap, un relâchement sur la place d'origine ou un clic sans mouvement ne font rien.
+- **Emplacement** = nombre de cartes dont le milieu est au-dessus du pointeur (0 = avant la première, `n` = après la dernière) ; la carte va à `slot - 1` si on l'a descendue, `slot` sinon. Fonctions pures `drop_slot` / `destination` / `moved` dans `properties/reorder.rs`, testées seules.
+- **Pas de `dnd_drag_source` d'egui** : sa charge utile est partagée avec tout le programme et il ne sait pas dessiner un trait entre deux cartes de hauteur variable ; l'état de saisie (`Grab { node, from }`) reste local au panneau. Un état périmé (autre objet, pile raccourcie, bouton déjà relâché) est oublié, jamais appliqué.
+- Les boutons ^ / v et × restent (clavier / précision).
+### Conséquences
+- Pas de défilement automatique du panneau quand on glisse vers le bord d'une longue pile.
+- Le glisser ne marche qu'à l'intérieur d'une pile (un seul objet à la fois).

@@ -2,6 +2,14 @@
 
 Une session neuve doit pouvoir reprendre avec `CLAUDE.md` + ce fichier. Ajouter une entrée après chaque phase.
 
+## E2.4k — Glisser-déposer pour réordonner les modificateurs (2026-11-18) — branche `step-9-ux`
+- **Fait** : dernière sous-phase de l'extra « Modificateurs » (ADR-0136). Chaque carte de la pile a une **poignée** (points, à gauche) : on la glisse, la carte saisie s'assombrit, un **trait d'insertion** montre la place visée, au relâchement **un seul `SetModifiers`** (un pas d'annulation). Échap, relâchement sur sa propre place ou simple clic = rien. Les boutons ^ / v / × restent. `properties/reorder.rs` (poignée, emplacement, trait, état de saisie) ; câblage dans `properties.rs`. Pas de changement de format.
+- **Vérifié (Linux)** : `check.sh` complet ; tests (14 : descendre en fin de pile + un seul pas annulable, remonter en tête, entre deux cartes, retour sur place, Échap, clic sans mouvement, saisie périmée — objet désélectionné, autre objet bouton enfoncé, bouton déjà relâché —, libellé FR/EN ; 3 unitaires purs sur emplacement / destination / ordre). **8 mutations** : toutes attrapées (2 après ajout de tests sur les saisies périmées).
+- **Non vérifié** : Windows/CI ; Wayland ; **rendu visuel** (poignée, assombrissement, trait) et glisser à la vraie souris (événements egui simulés) ; défilement automatique pendant le glisser (absent).
+- **Problèmes connus** : pas de défilement automatique du panneau sur une longue pile ; `viewport.rs`, `shell.rs`, `strings.rs`, `properties.rs` dépassent toujours 400 lignes.
+- **Suite** : aperçu du lien pendant le glisser du gizmo, teinte distincte des faces reflétées (second jeu dans le shader), ou P9.1. Attendre le « go ».
+- **Reprendre** : `cd /data/Devel/PROJETS_VIBE/Space3D && git switch step-9-ux && ./scripts/check.sh && cargo test -p space3d-ui reorder`.
+
 ## E2.4j — Surbrillance et sélection symétrique des reflets (2026-11-18) — branche `step-9-ux`
 - **Fait** : suite de l'ADR-0134 (ADR-0135). Avec un axe de symétrie actif, les **reflets de la sélection sont allumés** : faces par le moteur (même couleur que la sélection), arêtes et sommets par la surcouche egui (plus fins / plus pâles). **Ctrl-clic sur un reflet = retire l'élément sélectionné** (jamais les deux côtés sélectionnés, sinon le gizmo ne symétriserait plus) ; clic simple = sélection seule. `shell/mirror_selection.rs` ; câblage dans `scene_view.rs`, `edit.rs`, `element_edit.rs`, `viewport/elements.rs`. Pas de changement de format.
 - **Vérifié (Linux)** : `check.sh` complet OK ; appli lancée 20 s sans erreur ni avertissement ; tests shell (7 : reflet allumé mais pas sélectionné, rien sans axe / en mode objet, Ctrl-clic sur le reflet d'une face / sommet / arête, clic simple, sans symétrie, paire déjà sélectionnée, autre objet) et viewport (1 : reflets dessinés plus fins). **5 mutations** : 3 attrapées après ajout de tests, 1 équivalente (`skip(1)` défensif), 1 ne compile pas.

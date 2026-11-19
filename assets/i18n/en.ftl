@@ -194,6 +194,7 @@ modifier-link = Follows { $name } ({ $axis })
 modifier-link-missing = Followed object deleted (last plane kept)
 modifier-move-up = Move up in the stack
 modifier-move-down = Move down in the stack
+modifier-drag = Drag to reorder the stack
 modifier-remove = Remove modifier
 modifier-apply = Apply
 modifier-apply-hint = Bakes the enabled modifiers into the base mesh (they leave the stack; disabled ones stay).

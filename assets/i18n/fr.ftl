@@ -194,6 +194,7 @@ modifier-link = Suit { $name } ({ $axis })
 modifier-link-missing = Objet suivi supprimé (dernier plan gardé)
 modifier-move-up = Monter dans la pile
 modifier-move-down = Descendre dans la pile
+modifier-drag = Glisser pour réordonner la pile
 modifier-remove = Supprimer le modificateur
 modifier-apply = Appliquer
 modifier-apply-hint = Cuit les modificateurs actifs dans le maillage de base (ils quittent la pile ; les désactivés restent).

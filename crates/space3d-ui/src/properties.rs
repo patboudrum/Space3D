@@ -29,6 +29,7 @@ mod mirror_link;
 mod outcome;
 mod planet;
 mod post;
+mod reorder;
 mod shadows;
 mod star;
 mod volume;
@@ -39,6 +40,8 @@ mod world;
 pub(crate) struct PropertiesPanel {
     /// Stack being edited by a drag or typing, not yet sent.
     draft: Option<(NodeId, Vec<Modifier>)>,
+    /// Modifier card being dragged to another place in the stack.
+    reorder: Option<reorder::Grab>,
     /// Operation and second object picked in the boolean section.
     boolean: boolean::BooleanChoice,
     /// Recipe being edited by a drag or typing, not yet sent.
@@ -305,10 +308,11 @@ impl PropertiesPanel {
         }
 
         let mut action: Option<(usize, Move)> = None;
+        let mut cards = Vec::with_capacity(stack.len());
         let last = stack.len().saturating_sub(1);
         for (index, modifier) in stack.iter_mut().enumerate() {
             let failed = skipped.is_some_and(|s| s.contains(&index));
-            Frame::new()
+            let card = Frame::new()
                 .fill(theme::BG_RAISED)
                 .corner_radius(4)
                 .inner_margin(Margin::same(8))
@@ -324,6 +328,7 @@ impl PropertiesPanel {
                         action = Some((index, step));
                     }
                 });
+            cards.push(card.response.rect);
             ui.add_space(4.0);
         }
         if let Some((index, step)) = action {
@@ -331,9 +336,18 @@ impl PropertiesPanel {
                 Move::Up if index > 0 => stack.swap(index, index - 1),
                 Move::Down if index < last => stack.swap(index, index + 1),
                 Move::Remove => drop(stack.remove(index)),
+                Move::Grab => {
+                    self.reorder = Some(reorder::Grab {
+                        node: node.id,
+                        from: index,
+                    });
+                }
                 _ => {}
             }
-            out.commit = true;
+            out.commit |= step != Move::Grab;
+        }
+        if let Some((from, slot)) = reorder::track(ui, &mut self.reorder, node.id, &cards) {
+            out.commit |= reorder::moved(&mut stack, from, slot);
         }
 
         #[cfg(test)]
@@ -373,6 +387,11 @@ impl PropertiesPanel {
     ) -> Option<Move> {
         let mut step = None;
         ui.horizontal(|ui| {
+            let grip = reorder::grip(ui).on_hover_text(strings::properties(PropText::DragReorder));
+            self.mark(&format!("grip-{index}"), &grip);
+            if grip.drag_started() {
+                step = Some(Move::Grab);
+            }
             let toggle = ui
                 .checkbox(&mut modifier.enabled, "")
                 .on_hover_text(strings::properties(PropText::Enabled));
@@ -423,6 +442,8 @@ enum Move {
     Up,
     Down,
     Remove,
+    /// The grip was picked up: a drag-and-drop reorder starts.
+    Grab,
 }
 
 /// A small square button; the labels `^` and `v` are drawn as chevrons (the arrow glyphs are
