@@ -227,6 +227,10 @@ texts! {
     mode_edge => "mode-edge";
     /// Viewport toolbar: vertex selection mode.
     mode_vertex => "mode-vertex";
+    /// Viewport toolbar: label of the modeling symmetry axes.
+    symmetry_label => "symmetry-label";
+    /// Viewport toolbar: tooltip of a modeling symmetry axis button.
+    symmetry_hint => "symmetry-hint";
     /// Prefix of the bevel segments field.
     op_segments_prefix => "op-segments-prefix";
     /// Tooltip of the bevel segments field.

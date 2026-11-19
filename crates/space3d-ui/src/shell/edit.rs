@@ -5,7 +5,7 @@ use space3d_core::{
     AddNode, ApplyModifiers, AssignMaterial, BooleanNodes, NodeKind, RemoveMaterial, RemoveNode,
     RenameNode, ReparentNode, SceneError, SetGenerated, SetMaterial, SetMesh, SetModifiers,
     SetPlanet, SetStar, SetTransform, SetWorld, Transform, edit_faces_shaped, generate_mesh,
-    scatter_greebles_on, transform_faces,
+    mirrored_faces, scatter_greebles_on, transform_faces_symmetric,
 };
 
 use space3d_core::{PlanetParams, PrimitiveKind, Recipe, StarParams};
@@ -42,6 +42,7 @@ impl Shell {
 
     /// Applies one request from the UI through the command system.
     pub(super) fn apply(&mut self, request: EditRequest) {
+        let axis = self.viewport.model_symmetry();
         let scene = &mut self.scene;
         let result = match request {
             EditRequest::Select(selection) => {
@@ -77,7 +78,7 @@ impl Shell {
                 return;
             }
             EditRequest::PreviewFace { node, faces, delta } => {
-                match transform_faces(scene, node, &faces, delta) {
+                match transform_faces_symmetric(scene, node, &faces, delta, axis) {
                     Ok(mesh) => self.face_preview = Some((node, mesh)),
                     Err(err) => {
                         tracing::error!("face preview failed: {err}");
@@ -208,7 +209,7 @@ impl Shell {
             }
             EditRequest::CommitFace { node, faces, delta } => {
                 self.face_preview = None;
-                match transform_faces(scene, node, &faces, delta) {
+                match transform_faces_symmetric(scene, node, &faces, delta, axis) {
                     Ok(mesh) => self.history.execute(scene, SetMesh::new(node, mesh)),
                     Err(err) => Err(err),
                 }
@@ -252,7 +253,9 @@ impl Shell {
                 amount,
                 mode,
                 shape,
-            } => match edit_faces_shaped(scene, node, &faces, op, amount, mode, shape) {
+            } => match mirrored_faces(scene, node, &faces, axis)
+                .and_then(|faces| edit_faces_shaped(scene, node, &faces, op, amount, mode, shape))
+            {
                 Ok(edit) => {
                     self.face_preview = None;
                     let result = self.history.execute(scene, SetMesh::new(node, edit.mesh));

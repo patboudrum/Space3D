@@ -35,7 +35,7 @@ pub struct MeshEdit {
 }
 
 /// The mesh of base-mesh node `node` and the selection as mesh faces, checked.
-fn selected_faces<'a>(
+pub(crate) fn selected_faces<'a>(
     scene: &'a Scene,
     node: NodeId,
     faces: &[u32],
@@ -146,7 +146,10 @@ pub fn transform_face(
 }
 
 /// The vertices of `faces`, each once, in index order (a vertex shared by two faces moves once).
-fn unique_vertices(mesh: &HalfEdgeMesh, faces: &[FaceId]) -> Vec<space3d_mesh::VertexId> {
+pub(crate) fn unique_vertices(
+    mesh: &HalfEdgeMesh,
+    faces: &[FaceId],
+) -> Vec<space3d_mesh::VertexId> {
     let set: BTreeSet<_> = faces.iter().flat_map(|&f| mesh.face_vertices(f)).collect();
     set.into_iter().collect()
 }

@@ -2495,3 +2495,17 @@ L'AO du viewport (ADR-0044) est une estimation en espace écran (profondeur seul
 - Pas de bouchon sur les faces coupées si la soudure est désactivée.
 - Un maillage entièrement du côté écarté ne laisse aucune face : le modificateur est sauté avec le message habituel.
 - Les polygones non plans ou non convexes sont rognés sommet par sommet (le résultat peut être non plan, comme avant pour un miroir) ; un polygone concave coupé en plusieurs morceaux par le plan donne un seul polygone (limite du rognage simple).
+
+## ADR-0134 — Symétrie appliquée à la modélisation (extra E2.4i, issu de P2.4)
+### Décision
+- **Sens retenu** : un réglage d'éditeur « Symétrie X / Y / Z » (barre du viewport, en haut à gauche sous l'info de face, visible en modes face / arête / sommet) fait que **déplacer, extruder, insérer ou biseauter** une face, une arête ou un sommet agit aussi sur **son reflet**. Plan = perpendiculaire à l'axe, **par l'origine locale de l'objet** (le plan d'un « Miroir » appliqué avec « Appliquer »).
+- **État d'interface, pas de format** : l'axe vit dans `ViewportPanel` (comme le mode de sélection), n'est pas enregistré dans le projet et ne change pas la version du format. Hors mode objet il est ignoré. Rien n'est stocké sur le maillage : les reflets sont **retrouvés par position**.
+- **Appariement** (`space3d-core/model_symmetry.rs`) : pour chaque sommet, le sommet le plus proche de sa position reflétée à moins de `1e-6 × diagonale` (min 1e-9) ; grille de hachage, parcours des 27 cellules voisines, égalité départagée par le plus petit indice (déterministe, indépendant de l'ordre des sommets). Une face a pour reflet la face qui a exactement les sommets reflétés (elle-même si elle est sur le plan) ; une arête, l'arête entre les reflets de ses bouts si elle existe (jamais inventée).
+- **Opérateurs** (extrusion, insertion, biseau) : la sélection est **étendue** à ses reflets (`mirrored_faces`, `mirrored_elements`) puis passée telle quelle aux opérateurs existants, sans changement de leur code. La sélection gardée après l'opération contient les deux côtés.
+- **Gizmo** (`transform_faces_symmetric`, `transform_elements_symmetric`) : les sommets choisis suivent `delta`, leurs reflets **non choisis** suivent `R·delta·R` (R = réflexion du plan : un décalage vers +X du côté droit donne −X du côté gauche, une rotation tourne dans l'autre sens). Un sommet choisi **dont le reflet est aussi choisi** suit `delta` comme les autres (c'était voulu). Un sommet **sur le plan** y reste (sa composante le long de l'axe est remise à 0), ce qui évite de déchirer le maillage au centre.
+- **Un seul pas d'annulation**, aperçu en direct inclus (les mêmes fonctions servent l'aperçu et la validation). Un maillage non symétrique n'a pas de reflets : l'édition se comporte comme sans symétrie.
+### Conséquences
+- Pas de surbrillance des faces / sommets reflétés dans le viewport (seule la sélection de l'utilisateur est dessinée) ; le résultat se voit au déplacement.
+- Pas d'axe libre ni de plan décalé : seulement X / Y / Z par l'origine locale. Réglage non enregistré dans le projet, remis à « aucune » au prochain lancement.
+- Coût d'un appariement par aperçu (O(n) avec grille) : non mesuré sur de très gros maillages.
+- Pas de sélection symétrique au clic (cliquer une face ne sélectionne pas son reflet) ; seule l'édition est symétrisée.

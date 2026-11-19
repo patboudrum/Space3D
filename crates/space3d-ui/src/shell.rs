@@ -449,6 +449,8 @@ mod planet_tests;
 #[cfg(test)]
 mod star_tests;
 #[cfg(test)]
+mod symmetry_tests;
+#[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod volume_tests;

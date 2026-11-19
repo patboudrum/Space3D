@@ -131,7 +131,7 @@ pub fn halfedge_key(mesh: &HalfEdgeMesh, h: HalfEdgeId) -> EdgeKey {
 
 /// The base mesh of `node` and the vertices the selection moves (each once, in index order: the
 /// selected vertices and the ends of the selected edges), checked.
-fn moved_vertices<'a>(
+pub(crate) fn moved_vertices<'a>(
     scene: &'a Scene,
     node: NodeId,
     sel: &ElementSelection,

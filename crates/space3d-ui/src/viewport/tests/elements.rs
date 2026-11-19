@@ -411,3 +411,50 @@ fn the_bevel_shape_travels_with_the_edge_and_face_requests() {
     );
     assert_eq!(h.panel.tool_rects.len(), 3, "still one button per operator");
 }
+
+#[test]
+fn symmetry_buttons_show_in_element_modes_pick_one_axis_and_toggle_off() {
+    let mut h = Harness::new();
+    h.selection = Some(h.cube);
+    h.frame(vec![], Modifiers::NONE);
+    assert!(
+        h.panel.symmetry_rects.is_empty(),
+        "object mode: no symmetry"
+    );
+    h.panel.use_symmetry(SelectMode::Vertex, Some(Axis::Y));
+    assert_eq!(h.panel.model_symmetry(), Some(Axis::Y));
+    h.hover();
+    let rect_of = |h: &Harness, axis: Axis| {
+        h.panel
+            .symmetry_rects
+            .iter()
+            .find(|(a, _)| *a == axis)
+            .map(|(_, r)| *r)
+            .expect("a button per axis")
+    };
+    assert_eq!(h.panel.symmetry_rects.len(), 3);
+    let x = rect_of(&h, Axis::X);
+    assert!(h.click(x.center()).is_empty(), "UI state: nothing recorded");
+    assert_eq!(
+        h.panel.model_symmetry(),
+        Some(Axis::X),
+        "one axis at a time"
+    );
+    h.frame(vec![], Modifiers::NONE);
+    let x = rect_of(&h, Axis::X);
+    h.click(x.center());
+    assert_eq!(
+        h.panel.model_symmetry(),
+        None,
+        "a second click turns it off"
+    );
+}
+
+#[test]
+fn symmetry_does_not_apply_in_object_mode() {
+    let mut h = Harness::new();
+    h.panel.use_symmetry(SelectMode::Object, Some(Axis::X));
+    assert_eq!(h.panel.model_symmetry(), None);
+    h.panel.use_symmetry(SelectMode::Face, Some(Axis::X));
+    assert_eq!(h.panel.model_symmetry(), Some(Axis::X));
+}

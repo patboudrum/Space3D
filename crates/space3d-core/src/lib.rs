@@ -21,6 +21,7 @@ mod material;
 mod material_commands;
 mod material_presets;
 mod mesh_ops;
+mod model_symmetry;
 mod modifiers;
 mod pick;
 mod plane_link;
@@ -65,6 +66,9 @@ pub use material_presets::{MaterialPreset, PRESETS, PresetCategory, preset, pres
 pub use mesh_ops::{
     GreebleEdit, MeshEdit, MeshOp, edit_face, edit_faces, edit_faces_shaped, faces_centroid,
     scatter_greebles, scatter_greebles_on, transform_face, transform_faces,
+};
+pub use model_symmetry::{
+    mirrored_elements, mirrored_faces, transform_elements_symmetric, transform_faces_symmetric,
 };
 pub use modifiers::{Evaluated, evaluate_modifiers};
 pub use pick::{Pick, Ray, pick};

@@ -6,7 +6,7 @@ use egui::{
     Align, Align2, Button, FontId, Key, Layout, Modifiers, PointerButton, Rect, RichText, Sense,
     TextureId, Ui, UiBuilder, Vec2, pos2,
 };
-use space3d_core::{NodeId, Scene, Transform, pick};
+use space3d_core::{Axis, NodeId, Scene, Transform, pick};
 
 use crate::outliner::EditRequest;
 use crate::scene_objects::Preview;
@@ -85,9 +85,15 @@ pub(crate) struct ViewportPanel {
     /// Where the region / individual switch was drawn last frame (tests click it).
     #[cfg(test)]
     mode_rect: Option<Rect>,
+    /// Where the symmetry buttons were drawn last frame (tests click them).
+    #[cfg(test)]
+    symmetry_rects: Vec<(Axis, Rect)>,
     texture: Option<TextureId>,
     frame: Option<ViewportFrame>,
     mode: SelectMode,
+    /// Modeling symmetry: the axis whose mirror plane (through the object's origin) makes an edit
+    /// of faces, edges or vertices apply to their mirror image too. UI state, not saved.
+    symmetry: Option<Axis>,
     tool: GizmoMode,
     drag: Option<gizmo::Drag>,
     /// Last transform previewed by the drag in progress.
@@ -108,6 +114,18 @@ impl ViewportPanel {
     /// Forgets last frame's input (call once at the start of each shell frame).
     pub fn begin_frame(&mut self) {
         self.frame = None;
+    }
+
+    /// The modeling symmetry axis in force: `None` in object mode, where nothing is mirrored.
+    pub fn model_symmetry(&self) -> Option<Axis> {
+        self.symmetry.filter(|_| self.mode != SelectMode::Object)
+    }
+
+    /// Puts the panel in `mode` with the symmetry `axis` (shell tests).
+    #[cfg(test)]
+    pub fn use_symmetry(&mut self, mode: SelectMode, axis: Option<Axis>) {
+        self.mode = mode;
+        self.symmetry = axis;
     }
 
     /// Current selection mode (objects or faces).
@@ -310,6 +328,8 @@ impl ViewportPanel {
         out: &mut Vec<EditRequest>,
     ) {
         self.overlay_rects.clear();
+        #[cfg(test)]
+        self.symmetry_rects.clear();
         let mut rects = Vec::new();
         let builder = UiBuilder::new()
             .max_rect(rect.shrink(8.0))
@@ -344,6 +364,28 @@ impl ViewportPanel {
             mode_button(ui, SelectMode::Face, strings::mode_face(), "2");
             mode_button(ui, SelectMode::Object, strings::mode_object(), "1");
         });
+        if self.mode != SelectMode::Object {
+            // Under the face info (top left), where it cannot run into the tools on the right.
+            let builder = UiBuilder::new()
+                .max_rect(rect.shrink(8.0).translate(Vec2::new(0.0, 34.0)))
+                .layout(Layout::left_to_right(Align::TOP));
+            ui.scope_builder(builder, |ui| {
+                ui.label(strings::symmetry_label());
+                for axis in Axis::ALL {
+                    let selected = self.symmetry == Some(axis);
+                    let label = axis.id().to_uppercase();
+                    let response = ui
+                        .add(Button::selectable(selected, RichText::new(label)))
+                        .on_hover_text(strings::symmetry_hint());
+                    rects.push(response.rect);
+                    #[cfg(test)]
+                    self.symmetry_rects.push((axis, response.rect));
+                    if response.clicked() {
+                        self.symmetry = if selected { None } else { Some(axis) };
+                    }
+                }
+            });
+        }
         self.overlay_rects.extend(rects);
     }
 
