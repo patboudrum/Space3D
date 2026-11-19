@@ -246,12 +246,23 @@ fn without_elements_the_gizmo_moves_the_object() {
 
 /// What `elements::draw` paints for `ctx` in `mode`.
 fn paint(ctx: &ViewportContext, mode: SelectMode) -> Vec<egui::Shape> {
+    paint_with(ctx, mode, None)
+}
+
+/// [`paint`] with a modeling symmetry `axis`.
+fn paint_with(ctx: &ViewportContext, mode: SelectMode, axis: Option<Axis>) -> Vec<egui::Shape> {
     let input = RawInput {
         screen_rect: Some(Harness::rect()),
         ..Default::default()
     };
     let mut output = egui::Context::default().run_ui(input, |ui| {
-        crate::viewport::elements::draw(ui.painter(), &test_view(), Harness::rect(), ctx, mode);
+        crate::viewport::elements::draw(
+            ui.painter(),
+            &test_view(),
+            Harness::rect(),
+            ctx,
+            (mode, axis),
+        );
     });
     output.textures_delta.clear(); // no GPU in tests
     output.shapes.into_iter().map(|s| s.shape).collect()
@@ -457,4 +468,31 @@ fn symmetry_does_not_apply_in_object_mode() {
     assert_eq!(h.panel.model_symmetry(), None);
     h.panel.use_symmetry(SelectMode::Face, Some(Axis::X));
     assert_eq!(h.panel.model_symmetry(), Some(Axis::X));
+}
+
+#[test]
+fn the_mirror_images_of_selected_elements_are_drawn_fainter() {
+    let mut h = in_mode(Key::Num4);
+    let (right, left) = (DVec3::new(1.0, 1.0, 1.0), DVec3::new(-1.0, 1.0, 1.0));
+    h.elements.set(h.cube, Element::Vertex(vertex_at(right)));
+    let big = |shapes: &[egui::Shape], at: DVec3, radius: f32| {
+        circles(shapes)
+            .iter()
+            .any(|&(p, r)| (p - screen(at)).length() < 0.5 && r == radius)
+    };
+    let plain = paint_with(&context(&h), SelectMode::Vertex, None);
+    assert!(big(&plain, right, 5.0));
+    assert!(!big(&plain, left, 3.5), "no symmetry: no image");
+    let mirrored = paint_with(&context(&h), SelectMode::Vertex, Some(Axis::X));
+    assert!(big(&mirrored, right, 5.0), "the selection keeps its dot");
+    assert!(big(&mirrored, left, 3.5), "its image gets a smaller one");
+
+    // An edge: the image is a thinner line than the selection.
+    let mut h = in_mode(Key::Num3);
+    let edge = (right, DVec3::new(1.0, 1.0, -1.0));
+    select_edges(&mut h, &[edge]);
+    let drawn = segments(&paint_with(&context(&h), SelectMode::Edge, Some(Axis::X)));
+    let widths = |w: f32| drawn.iter().filter(|&&(_, width)| width == w).count();
+    assert_eq!(widths(3.0), 1, "the selected edge");
+    assert_eq!(widths(2.0), 1, "its image");
 }

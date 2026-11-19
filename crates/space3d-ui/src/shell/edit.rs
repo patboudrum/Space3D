@@ -65,6 +65,8 @@ impl Shell {
                 }
                 self.elements.clear();
                 self.selection = Some(node);
+                let face =
+                    super::mirror_selection::toggled_face(scene, node, &self.faces, face, axis);
                 match self.faces.iter().position(|&f| f == face) {
                     Some(at) => {
                         self.faces.remove(at);

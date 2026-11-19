@@ -24,6 +24,13 @@ impl Shell {
             EditRequest::ToggleElement(node, element) => {
                 self.selection = Some(node);
                 self.faces.clear();
+                let element = super::mirror_selection::toggled_element(
+                    scene,
+                    node,
+                    &self.elements,
+                    element,
+                    axis,
+                );
                 self.elements.toggle(node, element);
                 return None;
             }

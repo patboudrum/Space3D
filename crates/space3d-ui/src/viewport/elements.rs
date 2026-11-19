@@ -3,7 +3,8 @@
 
 use egui::{Painter, Pos2, Rect, Stroke};
 use space3d_core::{
-    Element, FaceId, HalfEdgeId, HalfEdgeMesh, NodeId, VertexId, edge_key, find_halfedge,
+    Axis, Element, FaceId, HalfEdgeId, HalfEdgeMesh, NodeId, VertexId, edge_key, find_halfedge,
+    mirrored_elements,
 };
 
 use super::{SelectMode, ViewportContext, ViewportView};
@@ -88,7 +89,7 @@ pub(super) fn draw(
     view: &ViewportView,
     rect: Rect,
     ctx: &ViewportContext,
-    mode: SelectMode,
+    (mode, symmetry): (SelectMode, Option<Axis>),
 ) {
     if !matches!(mode, SelectMode::Edge | SelectMode::Vertex) {
         return;
@@ -134,6 +135,30 @@ pub(super) fn draw(
         }
     }
     let Some(selected) = selected else { return };
+    // The mirror images of the selection (modeling symmetry), fainter than the selection itself.
+    if mesh.halfedge_count() <= MAX_DRAWN
+        && let Ok(both) = mirrored_elements(ctx.scene, node, selected, symmetry)
+    {
+        let image = lit.gamma_multiply(0.55);
+        for &key in both.edges.iter().filter(|k| !selected.edges.contains(k)) {
+            if let Some(h) = find_halfedge(mesh, key)
+                && let (Some(a), Some(b)) = (screen(mesh.origin(h)), screen(mesh.target(h)))
+            {
+                painter.line_segment([a, b], Stroke::new(2.0, image));
+            }
+        }
+        for &v in both
+            .vertices
+            .iter()
+            .filter(|v| !selected.vertices.contains(v))
+        {
+            if (v as usize) < mesh.vertex_count()
+                && let Some(p) = screen(VertexId::from_index(v as usize))
+            {
+                painter.circle_filled(p, 3.5, image);
+            }
+        }
+    }
     for &key in &selected.edges {
         if let Some(h) = find_halfedge(mesh, key)
             && let (Some(a), Some(b)) = (screen(mesh.origin(h)), screen(mesh.target(h)))

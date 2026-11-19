@@ -2509,3 +2509,13 @@ L'AO du viewport (ADR-0044) est une estimation en espace écran (profondeur seul
 - Pas d'axe libre ni de plan décalé : seulement X / Y / Z par l'origine locale. Réglage non enregistré dans le projet, remis à « aucune » au prochain lancement.
 - Coût d'un appariement par aperçu (O(n) avec grille) : non mesuré sur de très gros maillages.
 - Pas de sélection symétrique au clic (cliquer une face ne sélectionne pas son reflet) ; seule l'édition est symétrisée.
+
+## ADR-0135 — Surbrillance et sélection symétrique des reflets (extra E2.4j, suite de l'ADR-0134)
+### Décision
+- **La sélection reste d'un seul côté** : si les deux côtés d'une paire étaient sélectionnés, le gizmo les ferait suivre la même transformation (règle de l'ADR-0134 : un sommet choisi dont le reflet l'est aussi suit `delta`), et la symétrie serait perdue au déplacement. Les reflets sont donc *affichés* comme sélectionnés, pas *stockés* dans la sélection.
+- **Surbrillance** : avec un axe actif (modes face / arête / sommet), les faces reflétées sont allumées par le moteur comme les faces choisies (même couleur : le rendu n'a qu'un seul jeu de faces allumées, une teinte distincte demanderait un second jeu dans le shader) ; les arêtes et sommets reflétés sont dessinés par la surcouche egui, **plus fins / plus petits et plus pâles** que la sélection (trait 2 contre 3, point 3,5 contre 5).
+- **Clic sur un reflet** : Ctrl-clic sur le reflet d'un élément sélectionné **retire l'élément sélectionné** (le reflet a l'air sélectionné, le clic le désélectionne) ; Ctrl-clic ailleurs ajoute comme avant ; un clic simple sélectionne l'élément cliqué seul. Une paire déjà sélectionnée des deux côtés (avant d'activer la symétrie) se retire côté cliqué. Un élément d'un autre objet n'est jamais pris pour un reflet.
+- Logique dans `shell/mirror_selection.rs` (hors `edit.rs`, déjà trop long) ; le dessin des reflets d'arêtes / sommets est calculé à chaque image (appariement O(n)), limité aux maillages de moins de 20 000 demi-arêtes comme le reste de la surcouche.
+### Conséquences
+- Les faces reflétées ne se distinguent pas de la sélection à l'écran (même couleur) ; les arêtes et sommets, si.
+- Pas de rectangle / lasso : seul le clic existe.

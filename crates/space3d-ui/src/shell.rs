@@ -440,6 +440,9 @@ mod greeble_tests;
 mod light_tests;
 #[cfg(test)]
 mod material_tests;
+mod mirror_selection;
+#[cfg(test)]
+mod mirror_selection_tests;
 #[cfg(test)]
 mod modifier_preview_tests;
 #[cfg(test)]

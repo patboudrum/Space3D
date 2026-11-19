@@ -163,7 +163,13 @@ impl ViewportPanel {
             gizmo::draw(ui.painter(), &v, rect, self.tool, t, lit);
         }
         if let Some(v) = ctx.view {
-            elements::draw(ui.painter(), &v, rect, ctx, self.mode);
+            elements::draw(
+                ui.painter(),
+                &v,
+                rect,
+                ctx,
+                (self.mode, self.model_symmetry()),
+            );
             light_markers::draw(
                 ui.painter(),
                 &v,
