@@ -2,8 +2,8 @@
 
 use glam::{DVec3, Vec3Swizzles};
 use space3d_mesh::{
-    BevelShape, FaceId, HalfEdgeId, HalfEdgeMesh, MeshError, VertexId, bevel_edges_shaped,
-    bevel_vertices, primitives,
+    BevelShape, FaceId, HalfEdgeId, HalfEdgeMesh, MeshError, UnsupportedCase, VertexId,
+    bevel_edges_shaped, bevel_vertices, primitives,
 };
 
 fn shape(segments: u32, profile: f64) -> BevelShape {
@@ -376,7 +376,9 @@ fn an_edge_that_continues_a_boundary_edge_in_a_line_is_refused() {
     let edge = edge_between(&m, DVec3::ZERO, DVec3::new(0.0, 0.0, 1.0));
     assert!(matches!(
         bevel_edges_shaped(&m, &[edge], 0.2, shape(1, 1.0)),
-        Err(MeshError::Unsupported { .. })
+        Err(MeshError::Unsupported {
+            case: UnsupportedCase::BevelGrazesBoundary
+        })
     ));
 }
 

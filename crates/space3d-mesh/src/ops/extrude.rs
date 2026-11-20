@@ -6,6 +6,7 @@ use super::sectors::sectors;
 use super::{OpResult, RegionMode, check_amount, face_set, finish};
 use crate::error::MeshError;
 use crate::halfedge::{FaceId, HalfEdgeId, HalfEdgeMesh};
+use crate::problem::{Param, SelectionProblem};
 
 /// Extrudes `faces` by `distance` along their normal (negative = inwards).
 ///
@@ -19,7 +20,7 @@ pub fn extrude_faces(
     distance: f64,
     mode: RegionMode,
 ) -> Result<OpResult, MeshError> {
-    check_amount(distance, "distance")?;
+    check_amount(distance, Param::Distance)?;
     let selected = face_set(mesh, faces)?;
     let individual = mode == RegionMode::Individual;
     let in_set = |f: FaceId| selected[f.index()];
@@ -103,7 +104,7 @@ fn region_normals(
             .normalize_or_zero();
         if normal == DVec3::ZERO {
             return Err(MeshError::InvalidSelection {
-                reason: "selection has no defined normal",
+                problem: SelectionProblem::NoNormal,
             });
         }
         for f in region {

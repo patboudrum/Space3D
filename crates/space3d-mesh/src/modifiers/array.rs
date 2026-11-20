@@ -7,6 +7,7 @@ use super::{Axis, MAX_MODIFIED_FACES, ModifiedMesh, check_vec};
 use crate::error::MeshError;
 use crate::halfedge::HalfEdgeMesh;
 use crate::ops::finish;
+use crate::problem::{Param, ParamProblem, UnsupportedCase};
 
 /// Largest number of copies.
 pub const MAX_ARRAY_COUNT: u32 = 256;
@@ -60,23 +61,26 @@ impl ArrayParams {
     pub(super) fn check(&self) -> Result<(), MeshError> {
         if !(1..=MAX_ARRAY_COUNT).contains(&self.count) {
             return Err(MeshError::InvalidParameter {
-                name: "count",
-                reason: "must be between 1 and 256",
+                param: Param::Count,
+                problem: ParamProblem::OutOfRange { min: 1, max: 256 },
             });
         }
-        check_vec(self.relative, "relative")?;
-        check_vec(self.constant, "constant")?;
-        check_vec(self.pivot, "pivot")?;
+        check_vec(self.relative, Param::Relative)?;
+        check_vec(self.constant, Param::Constant)?;
+        check_vec(self.pivot, Param::Pivot)?;
         if !self.merge_distance.is_finite() || self.merge_distance < 0.0 {
             return Err(MeshError::InvalidParameter {
-                name: "merge_distance",
-                reason: "must be finite and not negative",
+                param: Param::MergeDistance,
+                problem: ParamProblem::Negative,
             });
         }
         if !self.angle.is_finite() || self.angle.abs() > MAX_ARRAY_ANGLE {
             return Err(MeshError::InvalidParameter {
-                name: "angle",
-                reason: "must be between -360 and 360",
+                param: Param::Angle,
+                problem: ParamProblem::OutOfRange {
+                    min: -360,
+                    max: 360,
+                },
             });
         }
         Ok(())
@@ -101,8 +105,8 @@ pub(super) fn array(mesh: &HalfEdgeMesh, p: &ArrayParams) -> Result<ModifiedMesh
     let step = p.relative * size + p.constant;
     if !step.is_finite() {
         return Err(MeshError::InvalidParameter {
-            name: "relative",
-            reason: "the offset is too large",
+            param: Param::Relative,
+            problem: ParamProblem::OffsetTooLarge,
         });
     }
     let (positions, faces) = mesh.to_polygons();
@@ -129,7 +133,7 @@ pub(super) fn array(mesh: &HalfEdgeMesh, p: &ArrayParams) -> Result<ModifiedMesh
         let (welded, from) = weld_faces(&polygons, &weld);
         if welded.is_empty() {
             return Err(MeshError::Unsupported {
-                reason: "the array would leave no face",
+                case: UnsupportedCase::ArrayEmpty,
             });
         }
         source_faces = from.into_iter().map(|i| source_faces[i]).collect();

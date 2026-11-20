@@ -4,6 +4,7 @@ use glam::DVec3;
 
 use crate::error::MeshError;
 use crate::halfedge::{FaceId, HalfEdgeMesh, VertexId};
+use crate::problem::SelectionProblem;
 
 impl HalfEdgeMesh {
     /// Area vector of a face (normal scaled by the polygon area), robust for non-planar polygons.
@@ -93,7 +94,7 @@ impl HalfEdgeMesh {
                 .positions
                 .get_mut(v.index())
                 .ok_or(MeshError::InvalidSelection {
-                    reason: "vertex does not exist",
+                    problem: SelectionProblem::VertexMissing,
                 })?;
             *slot = map(*slot);
             if !slot.is_finite() {

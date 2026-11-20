@@ -7,6 +7,7 @@ use super::{MAX_MODIFIED_FACES, ModifiedMesh};
 use crate::error::MeshError;
 use crate::halfedge::HalfEdgeMesh;
 use crate::ops::finish;
+use crate::problem::{Param, ParamProblem, UnsupportedCase};
 
 /// A coordinate axis of the mesh's local space.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -110,20 +111,20 @@ impl MirrorParams {
             && (!n.is_finite() || n.length() < MIN_NORMAL_LENGTH)
         {
             return Err(MeshError::InvalidParameter {
-                name: "normal",
-                reason: "must be finite and not (nearly) zero",
+                param: Param::Normal,
+                problem: ParamProblem::NoDirection,
             });
         }
         if !self.offset.is_finite() {
             return Err(MeshError::InvalidParameter {
-                name: "offset",
-                reason: "must be finite",
+                param: Param::Offset,
+                problem: ParamProblem::NotFinite,
             });
         }
         if !self.merge_distance.is_finite() || self.merge_distance < 0.0 {
             return Err(MeshError::InvalidParameter {
-                name: "merge_distance",
-                reason: "must be finite and not negative",
+                param: Param::MergeDistance,
+                problem: ParamProblem::Negative,
             });
         }
         Ok(())
@@ -198,7 +199,7 @@ pub(super) fn mirror(mesh: &HalfEdgeMesh, p: &MirrorParams) -> Result<ModifiedMe
     }
     if polygons.is_empty() {
         return Err(MeshError::Unsupported {
-            reason: "the mirror would leave no face",
+            case: UnsupportedCase::MirrorEmpty,
         });
     }
     polygons.append(&mut mirrored);

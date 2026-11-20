@@ -10,6 +10,7 @@ use std::collections::BTreeMap;
 use glam::DVec3;
 
 use crate::error::MeshError;
+use crate::problem::{Param, ParamProblem};
 
 /// Largest number of segments a bevel accepts.
 pub const MAX_BEVEL_SEGMENTS: u32 = 32;
@@ -37,14 +38,14 @@ impl BevelShape {
     pub(super) fn check(self) -> Result<(), MeshError> {
         if !(1..=MAX_BEVEL_SEGMENTS).contains(&self.segments) {
             return Err(MeshError::InvalidParameter {
-                name: "segments",
-                reason: "must be between 1 and 32",
+                param: Param::Segments,
+                problem: ParamProblem::OutOfRange { min: 1, max: 32 },
             });
         }
         if !(0.0..=1.0).contains(&self.profile) {
             return Err(MeshError::InvalidParameter {
-                name: "profile",
-                reason: "must be between 0 and 1",
+                param: Param::Profile,
+                problem: ParamProblem::OutOfRange { min: 0, max: 1 },
             });
         }
         Ok(())

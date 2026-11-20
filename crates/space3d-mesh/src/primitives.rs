@@ -9,28 +9,32 @@ use glam::DVec3;
 
 use crate::error::MeshError;
 use crate::halfedge::HalfEdgeMesh;
+use crate::problem::{Param, ParamProblem};
 
 /// Upper bound on any segment/ring count (keeps a typo from allocating gigabytes).
 pub const MAX_SEGMENTS: u32 = 1024;
 
-fn positive(name: &'static str, value: f64) -> Result<(), MeshError> {
+fn positive(param: Param, value: f64) -> Result<(), MeshError> {
     if value.is_finite() && value > 0.0 {
         Ok(())
     } else {
         Err(MeshError::InvalidParameter {
-            name,
-            reason: "must be a finite number > 0",
+            param,
+            problem: ParamProblem::NotPositive,
         })
     }
 }
 
-fn count(name: &'static str, value: u32, min: u32) -> Result<(), MeshError> {
+fn count(param: Param, value: u32, min: u32) -> Result<(), MeshError> {
     if (min..=MAX_SEGMENTS).contains(&value) {
         Ok(())
     } else {
         Err(MeshError::InvalidParameter {
-            name,
-            reason: "outside the supported range",
+            param,
+            problem: ParamProblem::OutOfRange {
+                min: i64::from(min),
+                max: i64::from(MAX_SEGMENTS),
+            },
         })
     }
 }
@@ -48,10 +52,10 @@ pub fn plane(
     x_segments: u32,
     z_segments: u32,
 ) -> Result<HalfEdgeMesh, MeshError> {
-    positive("width", width)?;
-    positive("depth", depth)?;
-    count("x_segments", x_segments, 1)?;
-    count("z_segments", z_segments, 1)?;
+    positive(Param::Width, width)?;
+    positive(Param::Depth, depth)?;
+    count(Param::XSegments, x_segments, 1)?;
+    count(Param::ZSegments, z_segments, 1)?;
     let mut positions = Vec::new();
     for i in 0..=x_segments {
         for j in 0..=z_segments {
@@ -74,9 +78,9 @@ pub fn plane(
 
 /// Box with the given edge lengths along X, Y, Z: 8 vertices, 6 quads.
 pub fn cuboid(size: DVec3) -> Result<HalfEdgeMesh, MeshError> {
-    positive("size.x", size.x)?;
-    positive("size.y", size.y)?;
-    positive("size.z", size.z)?;
+    positive(Param::SizeX, size.x)?;
+    positive(Param::SizeY, size.y)?;
+    positive(Param::SizeZ, size.z)?;
     // Vertex index = x + 2y + 4z (each bit selects the max side).
     let positions: Vec<DVec3> = (0..8u32)
         .map(|i| {
@@ -102,9 +106,9 @@ pub fn cube(size: f64) -> Result<HalfEdgeMesh, MeshError> {
 
 /// Cylinder along Y with two n-gon caps.
 pub fn cylinder(radius: f64, height: f64, segments: u32) -> Result<HalfEdgeMesh, MeshError> {
-    positive("radius", radius)?;
-    positive("height", height)?;
-    count("segments", segments, 3)?;
+    positive(Param::Radius, radius)?;
+    positive(Param::Height, height)?;
+    count(Param::Segments, segments, 3)?;
     let n = segments;
     let mut positions = Vec::new();
     for y in [-0.5 * height, 0.5 * height] {
@@ -122,9 +126,9 @@ pub fn cylinder(radius: f64, height: f64, segments: u32) -> Result<HalfEdgeMesh,
 
 /// Cone along Y: n-gon base at `-height/2`, apex at `+height/2`.
 pub fn cone(radius: f64, height: f64, segments: u32) -> Result<HalfEdgeMesh, MeshError> {
-    positive("radius", radius)?;
-    positive("height", height)?;
-    count("segments", segments, 3)?;
+    positive(Param::Radius, radius)?;
+    positive(Param::Height, height)?;
+    count(Param::Segments, segments, 3)?;
     let n = segments;
     let mut positions: Vec<DVec3> = (0..n)
         .map(|i| on_circle(radius, -0.5 * height, i, n))
@@ -137,9 +141,9 @@ pub fn cone(radius: f64, height: f64, segments: u32) -> Result<HalfEdgeMesh, Mes
 
 /// Sphere with pole triangles and `rings - 2` bands of quads between them.
 pub fn uv_sphere(radius: f64, segments: u32, rings: u32) -> Result<HalfEdgeMesh, MeshError> {
-    positive("radius", radius)?;
-    count("segments", segments, 3)?;
-    count("rings", rings, 2)?;
+    positive(Param::Radius, radius)?;
+    count(Param::Segments, segments, 3)?;
+    count(Param::Rings, rings, 2)?;
     let n = segments;
     let mut positions = vec![DVec3::new(0.0, radius, 0.0)];
     for k in 1..rings {
@@ -178,16 +182,16 @@ pub fn torus(
     major_segments: u32,
     minor_segments: u32,
 ) -> Result<HalfEdgeMesh, MeshError> {
-    positive("major_radius", major_radius)?;
-    positive("minor_radius", minor_radius)?;
+    positive(Param::MajorRadius, major_radius)?;
+    positive(Param::MinorRadius, minor_radius)?;
     if minor_radius >= major_radius {
         return Err(MeshError::InvalidParameter {
-            name: "minor_radius",
-            reason: "must be smaller than major_radius",
+            param: Param::MinorRadius,
+            problem: ParamProblem::NotSmallerThanMajor,
         });
     }
-    count("major_segments", major_segments, 3)?;
-    count("minor_segments", minor_segments, 3)?;
+    count(Param::MajorSegments, major_segments, 3)?;
+    count(Param::MinorSegments, minor_segments, 3)?;
     let (nu, nv) = (major_segments, minor_segments);
     let mut positions = Vec::new();
     for i in 0..nu {

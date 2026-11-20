@@ -11,6 +11,7 @@ mod halfedge;
 mod modifiers;
 mod ops;
 pub mod primitives;
+mod problem;
 mod uv;
 mod validate;
 
@@ -27,4 +28,5 @@ pub use ops::{
     RegionMode, bevel_edges, bevel_edges_shaped, bevel_vertices, boolean, boolean_with_control,
     extrude_faces, inset_faces, region_border,
 };
+pub use problem::{Param, ParamProblem, SelectionProblem, UnsupportedCase};
 pub use uv::triplanar_uv;

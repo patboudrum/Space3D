@@ -20,6 +20,7 @@ pub use mirror::{Axis, MirrorParams, PlaneLink};
 use crate::error::MeshError;
 use crate::halfedge::HalfEdgeMesh;
 use crate::ops::BooleanControl;
+use crate::problem::{Param, ParamProblem};
 
 /// Largest face count a modifier may produce (keeps a typo in a count from freezing the editor).
 pub const MAX_MODIFIED_FACES: usize = 1_000_000;
@@ -184,13 +185,13 @@ pub fn evaluate_controlled<'a>(
     })
 }
 
-fn check_vec(v: DVec3, name: &'static str) -> Result<(), MeshError> {
+fn check_vec(v: DVec3, param: Param) -> Result<(), MeshError> {
     if v.is_finite() {
         Ok(())
     } else {
         Err(MeshError::InvalidParameter {
-            name,
-            reason: "must be finite",
+            param,
+            problem: ParamProblem::NotFinite,
         })
     }
 }

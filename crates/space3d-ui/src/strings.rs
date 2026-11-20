@@ -23,6 +23,7 @@ mod light;
 mod materials;
 mod planet;
 mod post;
+mod problems;
 mod render;
 mod render_errors;
 mod scene_errors;

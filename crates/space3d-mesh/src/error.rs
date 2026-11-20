@@ -1,5 +1,6 @@
 //! Error type shared by mesh construction, validation and primitives.
 
+use crate::problem::{Param, ParamProblem, SelectionProblem, UnsupportedCase};
 use thiserror::Error;
 
 /// Why a mesh (or a primitive's parameters) was rejected.
@@ -68,25 +69,25 @@ pub enum MeshError {
     /// The mesh has more elements than 32-bit indices can address.
     #[error("mesh too large for 32-bit indices")]
     TooLarge,
-    /// A primitive parameter is out of its valid range.
-    #[error("invalid parameter `{name}`: {reason}")]
+    /// A parameter of a primitive, an operator or a modifier is out of its valid range.
+    #[error("invalid parameter `{param}`: {problem}")]
     InvalidParameter {
-        /// Parameter name.
-        name: &'static str,
-        /// Why it is invalid.
-        reason: &'static str,
+        /// The parameter.
+        param: Param,
+        /// What is wrong with it.
+        problem: ParamProblem,
     },
     /// The selection given to an operator cannot be used.
-    #[error("invalid selection: {reason}")]
+    #[error("invalid selection: {problem}")]
     InvalidSelection {
         /// Why it was rejected.
-        reason: &'static str,
+        problem: SelectionProblem,
     },
     /// The geometry is valid but the operator does not handle this configuration.
-    #[error("unsupported configuration: {reason}")]
+    #[error("unsupported configuration: {case}")]
     Unsupported {
         /// What is not supported.
-        reason: &'static str,
+        case: UnsupportedCase,
     },
     /// A boolean could not be computed; the reason is a variant, so an interface can translate it.
     #[error(transparent)]

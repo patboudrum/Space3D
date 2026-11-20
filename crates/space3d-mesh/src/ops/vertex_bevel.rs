@@ -15,6 +15,7 @@ use super::profile::{BevelShape, Rails};
 use super::{OpResult, check_amount, check_not_flipped, finish};
 use crate::error::MeshError;
 use crate::halfedge::{FaceId, HalfEdgeMesh, VertexId};
+use crate::problem::{Param, ParamProblem, SelectionProblem};
 
 /// Bevels the given vertices by `width` > 0 along their edges, with `shape.segments` segments
 /// following `shape.profile`.
@@ -28,17 +29,17 @@ pub fn bevel_vertices(
     width: f64,
     shape: BevelShape,
 ) -> Result<OpResult, MeshError> {
-    check_amount(width, "width")?;
+    check_amount(width, Param::Width)?;
     shape.check()?;
     if width < 0.0 {
         return Err(MeshError::InvalidParameter {
-            name: "width",
-            reason: "must be positive",
+            param: Param::Width,
+            problem: ParamProblem::NotPositive,
         });
     }
     if vertices.is_empty() {
         return Err(MeshError::InvalidSelection {
-            reason: "no vertex selected",
+            problem: SelectionProblem::NoVertex,
         });
     }
     let mut selected = vec![false; mesh.vertex_count()];
@@ -47,7 +48,7 @@ pub fn bevel_vertices(
             Some(slot) => *slot = true,
             None => {
                 return Err(MeshError::InvalidSelection {
-                    reason: "vertex does not exist",
+                    problem: SelectionProblem::VertexMissing,
                 });
             }
         }
@@ -65,8 +66,8 @@ pub fn bevel_vertices(
         let reach = if selected[to.index()] { 0.5 } else { 1.0 } * (b - a).length();
         if width >= reach * (1.0 - 1e-9) {
             return Err(MeshError::InvalidParameter {
-                name: "width",
-                reason: "too large: it exceeds the length of an edge",
+                param: Param::Width,
+                problem: ParamProblem::ExceedsEdge,
             });
         }
         positions.push(a + (b - a).normalize_or_zero() * width);
@@ -125,12 +126,12 @@ pub fn bevel_vertices(
     polygons.extend(caps);
     let result = finish(positions, &polygons)?;
     let original: Vec<FaceId> = mesh.faces().collect();
-    check_not_flipped(mesh, &result, &original)?;
+    check_not_flipped(mesh, &result, &original, Param::Width)?;
     for i in first_new..polygons.len() {
         if result.face_area(FaceId(i as u32)) < 1e-18 {
             return Err(MeshError::InvalidParameter {
-                name: "width",
-                reason: "too large: a face would collapse",
+                param: Param::Width,
+                problem: ParamProblem::CollapsesFace,
             });
         }
     }

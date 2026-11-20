@@ -16,6 +16,7 @@ use super::sectors::{Sector, sectors};
 use super::{OpResult, check_amount, check_not_flipped, finish, offset_corner};
 use crate::error::MeshError;
 use crate::halfedge::{FaceId, HalfEdgeId, HalfEdgeMesh, VertexId};
+use crate::problem::{Param, ParamProblem, SelectionProblem, UnsupportedCase};
 
 /// Bevels the given edges (either half-edge of an edge may be given) by `width` > 0.
 ///
@@ -43,17 +44,17 @@ pub fn bevel_edges_shaped(
     width: f64,
     shape: BevelShape,
 ) -> Result<OpResult, MeshError> {
-    check_amount(width, "width")?;
+    check_amount(width, Param::Width)?;
     shape.check()?;
     if width < 0.0 {
         return Err(MeshError::InvalidParameter {
-            name: "width",
-            reason: "must be positive",
+            param: Param::Width,
+            problem: ParamProblem::NotPositive,
         });
     }
     if edges.is_empty() {
         return Err(MeshError::InvalidSelection {
-            reason: "no edge selected",
+            problem: SelectionProblem::NoEdge,
         });
     }
     let mut selected = vec![false; mesh.halfedge_count()];
@@ -61,11 +62,11 @@ pub fn bevel_edges_shaped(
     for &h in edges {
         if h.index() >= selected.len() {
             return Err(MeshError::InvalidSelection {
-                reason: "edge does not exist",
+                problem: SelectionProblem::EdgeMissing,
             });
         }
         let twin = mesh.twin(h).ok_or(MeshError::InvalidSelection {
-            reason: "boundary edges cannot be bevelled",
+            problem: SelectionProblem::BoundaryEdge,
         })?;
         if !selected[h.index()] {
             selected[h.index()] = true;
@@ -206,12 +207,12 @@ pub fn bevel_edges_shaped(
 
     let result = finish(positions, &polygons)?;
     let original: Vec<FaceId> = mesh.faces().collect();
-    check_not_flipped(mesh, &result, &original)?;
+    check_not_flipped(mesh, &result, &original, Param::Width)?;
     for f in (first_new..polygons.len()).map(|i| FaceId(i as u32)) {
         if result.face_area(f) < 1e-18 {
             return Err(MeshError::InvalidParameter {
-                name: "width",
-                reason: "too large: a face would collapse",
+                param: Param::Width,
+                problem: ParamProblem::CollapsesFace,
             });
         }
     }
@@ -245,7 +246,7 @@ fn sector_point(
         let s = dir.dot(across);
         if s < 0.05 {
             return Err(MeshError::Unsupported {
-                reason: "bevel meets a boundary edge at a grazing angle",
+                case: UnsupportedCase::BevelGrazesBoundary,
             });
         }
         Ok(at + dir * (width / s))
@@ -264,7 +265,7 @@ fn sector_point(
             slide(dir, super::inward_perpendicular(mesh, mesh.prev(first))?)
         }
         (true, true) => Err(MeshError::Unsupported {
-            reason: "no bevelled edge reaches this boundary vertex",
+            case: UnsupportedCase::BevelMissesBoundaryVertex,
         }),
     }
 }
@@ -279,7 +280,7 @@ fn single_edge_points(
 ) -> Result<(DVec3, DVec3), MeshError> {
     if sector.corners.len() < 3 {
         return Err(MeshError::Unsupported {
-            reason: "a lone bevelled edge needs a vertex of valence 3 or more",
+            case: UnsupportedCase::BevelLoneEdgeValence,
         });
     }
     let at = mesh.position(v);
@@ -291,7 +292,7 @@ fn single_edge_points(
     let (s1, s3) = (d1.dot(n1), d3.dot(n3));
     if s1 < 0.05 || s3 < 0.05 {
         return Err(MeshError::Unsupported {
-            reason: "bevel meets an edge at a grazing angle",
+            case: UnsupportedCase::BevelGrazesEdge,
         });
     }
     Ok((at + d1 * (width / s1), at + d3 * (width / s3)))

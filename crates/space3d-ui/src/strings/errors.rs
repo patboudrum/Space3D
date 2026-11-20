@@ -4,7 +4,11 @@
 //! where a variant becomes a sentence in the selected language.
 
 use space3d_core::{BooleanError, BooleanRefusal, MeshError};
+#[cfg(test)]
+use space3d_core::{MeshParam, ParamProblem, SelectionProblem, UnsupportedCase};
 use space3d_i18n::{t, t_args};
+
+use super::problems;
 
 /// The reason a boolean was refused or failed.
 pub(super) fn boolean_refusal(refusal: BooleanRefusal) -> String {
@@ -30,8 +34,7 @@ fn boolean_error(error: &BooleanError) -> String {
     })
 }
 
-/// A mesh error in the selected language (a reason an operator gives for itself stays as the
-/// operator wrote it, inside a translated sentence).
+/// A mesh error in the selected language.
 pub fn mesh_error(error: &MeshError) -> String {
     let n = |value: &dyn ToString| value.to_string();
     match error {
@@ -71,16 +74,21 @@ pub fn mesh_error(error: &MeshError) -> String {
         }
         MeshError::Cancelled => t("error-mesh-cancelled"),
         MeshError::TooLarge => t("error-mesh-too-large"),
-        MeshError::InvalidParameter { name, reason } => t_args(
+        MeshError::InvalidParameter { param, problem } => t_args(
             "error-mesh-invalid-parameter",
-            &[("name", name), ("reason", reason)],
+            &[
+                ("name", &problems::param(*param)),
+                ("problem", &problems::param_problem(*problem)),
+            ],
         ),
-        MeshError::InvalidSelection { reason } => {
-            t_args("error-mesh-invalid-selection", &[("reason", reason)])
-        }
-        MeshError::Unsupported { reason } => {
-            t_args("error-mesh-unsupported", &[("reason", reason)])
-        }
+        MeshError::InvalidSelection { problem } => t_args(
+            "error-mesh-invalid-selection",
+            &[("problem", &problems::selection_problem(*problem))],
+        ),
+        MeshError::Unsupported { case } => t_args(
+            "error-mesh-unsupported",
+            &[("case", &problems::unsupported_case(*case))],
+        ),
         MeshError::Corrupt(detail) => t_args("error-mesh-corrupt", &[("detail", detail)]),
     }
 }
@@ -123,11 +131,15 @@ mod tests {
             MeshError::Cancelled,
             MeshError::TooLarge,
             MeshError::InvalidParameter {
-                name: "radius",
-                reason: "too big",
+                param: MeshParam::Radius,
+                problem: ParamProblem::NotPositive,
             },
-            MeshError::InvalidSelection { reason: "nothing" },
-            MeshError::Unsupported { reason: "this" },
+            MeshError::InvalidSelection {
+                problem: SelectionProblem::NoFace,
+            },
+            MeshError::Unsupported {
+                case: UnsupportedCase::ArrayEmpty,
+            },
             MeshError::Corrupt("detail".into()),
             BooleanError::OpenMesh.into(),
             BooleanError::BadTransform.into(),
@@ -158,9 +170,6 @@ mod tests {
     fn the_french_text_is_not_the_english_message() {
         space3d_i18n::set_language(Language::Fr);
         for error in every_error() {
-            if matches!(error, MeshError::InvalidParameter { .. }) {
-                continue; // the operator's own reason stays in the sentence
-            }
             assert_ne!(mesh_error(&error), error.to_string(), "{error:?}");
         }
         space3d_i18n::set_language(Language::En);

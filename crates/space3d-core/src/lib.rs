@@ -96,6 +96,7 @@ pub use space3d_mesh::{
     MAX_BEVEL_SEGMENTS, MeshError, MirrorParams, Modifier, ModifierKind, PlaneLink, RegionMode,
     VertexId,
 };
+pub use space3d_mesh::{Param as MeshParam, ParamProblem, SelectionProblem, UnsupportedCase};
 pub use space3d_spacekit::{AO_QUALITIES, AoError, AoParams, MAX_AO_INTENSITY, MAX_AO_RADIUS};
 pub use space3d_spacekit::{
     F_STOP_RANGE, FOCAL_RANGE, FOCUS_RANGE, FOG_BASE_RANGE, FOG_HEIGHT_RANGE, FogError, FogParams,

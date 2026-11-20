@@ -6,6 +6,7 @@ use super::{
 };
 use crate::error::MeshError;
 use crate::halfedge::{FaceId, HalfEdgeId, HalfEdgeMesh};
+use crate::problem::{Param, ParamProblem};
 
 /// Insets `faces` by `thickness` (> 0): the selection shrinks inside its own border and a ring of
 /// quads fills the gap. With [`RegionMode::Region`] only the border of each region is inset (inner
@@ -17,11 +18,11 @@ pub fn inset_faces(
     thickness: f64,
     mode: RegionMode,
 ) -> Result<OpResult, MeshError> {
-    check_amount(thickness, "thickness")?;
+    check_amount(thickness, Param::Thickness)?;
     if thickness < 0.0 {
         return Err(MeshError::InvalidParameter {
-            name: "thickness",
-            reason: "must be positive",
+            param: Param::Thickness,
+            problem: ParamProblem::NotPositive,
         });
     }
     let selected = face_set(mesh, faces)?;
@@ -54,8 +55,8 @@ pub fn inset_faces(
                 - positions[corner_vertex[h.index()] as usize];
             if new.dot(old) <= 1e-9 * old.length_squared() {
                 return Err(MeshError::InvalidParameter {
-                    name: "thickness",
-                    reason: "too large: a face would collapse or flip",
+                    param: Param::Thickness,
+                    problem: ParamProblem::CollapsesOrFlipsFace,
                 });
             }
         }
@@ -78,7 +79,7 @@ pub fn inset_faces(
     }
     polygons.extend(ring);
     let result = finish(positions, &polygons)?;
-    check_not_flipped(mesh, &result, faces)?;
+    check_not_flipped(mesh, &result, faces, Param::Thickness)?;
     result.validate()?;
     let mut inner = faces.to_vec();
     inner.sort_unstable();

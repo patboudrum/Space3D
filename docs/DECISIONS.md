@@ -2765,3 +2765,16 @@ L'ADR-0149 regroupe les triangles d'un booléen par régions coplanaires, mais u
 - Mesuré : deux perçages dans un cube, 142 → 139 faces ; la plupart des trous « simples » (un cercle dans une face) étaient déjà à l'optimum du glouton (une face par arête du trou) et ne changent pas.
 - Toujours **pas de partition convexe minimale prouvée** (Hertel–Mehlhorn ≤ 4 × l'optimum) ; le choix du pont est local (le plus court), pas optimisé globalement.
 - Les contrôles « sort vers l'intérieur côté trou » et « aucun sommet sur le segment » n'existent pas : ils sont impliqués par le test d'intersection avec les arêtes (vérifié par mutation, équivalents).
+
+## ADR-0156 — Raisons des vérifications `Invalid*` / `Unsupported` typées (extra E2.5q, suite de l'ADR-0150)
+### Contexte
+`MeshError::{InvalidParameter, InvalidSelection, Unsupported}` portaient des `&'static str` anglais (« must be positive », « face does not exist »…) que l'interface citait telles quelles dans une phrase traduite : texte à moitié anglais, et rien n'obligeait à traduire une nouvelle raison.
+### Décision
+- `space3d-mesh/src/problem.rs` : `Param` (27 paramètres de primitives, d'opérateurs et de modificateurs), `ParamProblem` (`NotPositive`, `NotFinite`, `Zero`, `Negative`, `NoDirection`, `OutOfRange { min, max }`, `NotSmallerThanMajor`, `CollapsesFace`, `CollapsesOrFlipsFace`, `ExceedsEdge`, `OffsetTooLarge`), `SelectionProblem` (9 variantes), `UnsupportedCase` (8 variantes). Chaque variante garde un message anglais (`thiserror`) pour le journal.
+- `MeshError::InvalidParameter { param, problem }`, `InvalidSelection { problem }`, `Unsupported { case }`. Les assistants `positive`, `count`, `check_amount`, `check_vec` prennent un `Param` ; `check_not_flipped` reçoit le vrai paramètre (épaisseur ou largeur) au lieu d'un « amount » générique.
+- Interface : `strings/problems.rs`, `match` **exhaustif** sur les quatre types (clés `error-param-*`, `error-problem-*`, `error-sel-*`, `error-case-*`, FR + EN) ; `mesh_error` n'insère plus aucun texte du moteur. `space3d-core` réexporte `Param` sous le nom `MeshParam`.
+### Conséquences
+- Un nouveau paramètre, une nouvelle raison ou un nouveau cas **ne compile plus** sans texte dans l'interface.
+- Les bornes d'un `OutOfRange` sont des entiers (`i64`) : la plage du profil de chanfrein s'affiche « entre 0 et 1 ».
+- Les raisons de `Corrupt(String)` et `BooleanError::Engine(String)` restent des chaînes (détails de diagnostic, journal seulement).
+- Aucun changement de format ni de dépendance.

@@ -28,6 +28,7 @@ pub use vertex_bevel::bevel_vertices;
 
 use crate::error::MeshError;
 use crate::halfedge::{FaceId, HalfEdgeId, HalfEdgeMesh, VertexId};
+use crate::problem::{Param, ParamProblem, SelectionProblem, UnsupportedCase};
 
 /// How a face selection is grouped by [`extrude_faces`] and [`inset_faces`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -51,7 +52,7 @@ pub struct OpResult {
 fn face_set(mesh: &HalfEdgeMesh, faces: &[FaceId]) -> Result<Vec<bool>, MeshError> {
     if faces.is_empty() {
         return Err(MeshError::InvalidSelection {
-            reason: "no face selected",
+            problem: SelectionProblem::NoFace,
         });
     }
     let mut set = vec![false; mesh.face_count()];
@@ -59,12 +60,12 @@ fn face_set(mesh: &HalfEdgeMesh, faces: &[FaceId]) -> Result<Vec<bool>, MeshErro
         match set.get_mut(f.index()) {
             None => {
                 return Err(MeshError::InvalidSelection {
-                    reason: "face does not exist",
+                    problem: SelectionProblem::FaceMissing,
                 });
             }
             Some(slot) if *slot => {
                 return Err(MeshError::InvalidSelection {
-                    reason: "face selected twice",
+                    problem: SelectionProblem::FaceTwice,
                 });
             }
             Some(slot) => *slot = true,
@@ -97,17 +98,17 @@ pub fn region_border(mesh: &HalfEdgeMesh, faces: &[FaceId]) -> Vec<HalfEdgeId> {
     out
 }
 
-fn check_amount(value: f64, name: &'static str) -> Result<(), MeshError> {
+fn check_amount(value: f64, param: Param) -> Result<(), MeshError> {
     if !value.is_finite() {
         return Err(MeshError::InvalidParameter {
-            name,
-            reason: "must be finite",
+            param,
+            problem: ParamProblem::NotFinite,
         });
     }
     if value.abs() < 1e-9 {
         return Err(MeshError::InvalidParameter {
-            name,
-            reason: "must not be zero",
+            param,
+            problem: ParamProblem::Zero,
         });
     }
     Ok(())
@@ -122,7 +123,7 @@ fn inward_perpendicular(mesh: &HalfEdgeMesh, edge: HalfEdgeId) -> Result<DVec3, 
     let perp = normal.cross(dir).normalize_or_zero();
     if perp == DVec3::ZERO {
         return Err(MeshError::Unsupported {
-            reason: "degenerate face",
+            case: UnsupportedCase::DegenerateFace,
         });
     }
     Ok(perp)
@@ -143,7 +144,7 @@ fn offset_corner(
     let denom = 1.0 + left.dot(right);
     if denom < 1e-6 {
         return Err(MeshError::Unsupported {
-            reason: "edges fold back on themselves",
+            case: UnsupportedCase::EdgesFoldBack,
         });
     }
     Ok(mesh.position(v) + (left + right) * (amount / denom))
@@ -175,14 +176,15 @@ fn check_not_flipped(
     before: &HalfEdgeMesh,
     after: &HalfEdgeMesh,
     faces: &[FaceId],
+    param: Param,
 ) -> Result<(), MeshError> {
     for &f in faces {
         let old = before.face_area_vector(f);
         let new = after.face_area_vector(f);
         if new.dot(old) <= 1e-12 * old.length_squared().max(1e-300) {
             return Err(MeshError::InvalidParameter {
-                name: "amount",
-                reason: "too large: a face would collapse or flip",
+                param,
+                problem: ParamProblem::CollapsesOrFlipsFace,
             });
         }
     }
