@@ -323,3 +323,46 @@ fn snapshots_compare_by_what_they_read() {
     let c = w.cube(5.0);
     assert!(!job.same_inputs(&w.scene.preview_stack_job(c, &base, &stack)));
 }
+
+#[test]
+fn a_preview_result_is_installed_as_the_recorded_one_when_nothing_changed() {
+    let (mut w, target, tool) = carved();
+    let base = w
+        .scene
+        .node(target)
+        .unwrap()
+        .base_shared_mesh()
+        .unwrap()
+        .clone();
+    let stack = vec![with(BooleanOp::Difference, tool)];
+    let preview = w.scene.preview_stack_job(target, &base, &stack);
+    let evaluated = preview.evaluated(preview.run(None).unwrap());
+    let computed = evaluated.mesh.id();
+    // The recorded stack reads what the preview read: its result is taken as is, no worker.
+    let job = w.scene.next_stack_job().expect("out of date");
+    assert!(preview.same_inputs(&job));
+    assert!(w.scene.apply_stack_evaluated(&job, evaluated));
+    assert_eq!(w.mesh_id(target), computed);
+    assert!((w.volume(target) - 4.0).abs() < 1e-9);
+    assert!(w.scene.next_stack_job().is_none(), "up to date");
+}
+
+#[test]
+fn a_preview_result_is_refused_once_the_scene_moved_on() {
+    let (mut w, target, tool) = carved();
+    let base = w
+        .scene
+        .node(target)
+        .unwrap()
+        .base_shared_mesh()
+        .unwrap()
+        .clone();
+    let stack = vec![with(BooleanOp::Difference, tool)];
+    let preview = w.scene.preview_stack_job(target, &base, &stack);
+    let evaluated = preview.evaluated(preview.run(None).unwrap());
+    w.mv(tool, 3.0);
+    assert!(!w.scene.apply_stack_evaluated(&preview, evaluated));
+    // Still shown as before, and still out of date.
+    assert!((w.volume(target) - 8.0).abs() < 1e-9);
+    assert!(w.scene.next_stack_job().is_some());
+}

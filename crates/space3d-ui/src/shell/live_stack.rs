@@ -4,22 +4,16 @@
 //! is left. A run is never interrupted by a newer request (so a long drag shows intermediate
 //! results); it is stopped when the previews end.
 
-use std::sync::mpsc::{self, Receiver, TryRecvError};
+use std::sync::mpsc::{self, TryRecvError};
 use std::time::Duration;
 
-use space3d_core::{BooleanControl, Evaluation, MeshError, StackJob};
+use space3d_core::{BooleanControl, MeshError, StackJob};
 
 use super::Shell;
+use super::stack_job::Run;
 
 /// How often the interface is redrawn while previews wait for a worker.
 const REFRESH: Duration = Duration::from_millis(50);
-
-/// A live stack being computed.
-pub(super) struct LiveRun {
-    job: StackJob,
-    control: BooleanControl,
-    receiver: Receiver<Result<Evaluation, MeshError>>,
-}
 
 impl Shell {
     /// `true` while something previewed (a dragged gizmo, face or modifier) can ask for a boolean.
@@ -31,7 +25,7 @@ impl Shell {
     /// drops everything when no preview is left. Never waits.
     pub(super) fn poll_live_stacks(&mut self, ctx: &egui::Context) {
         if !self.live_preview_active() {
-            self.cancel_live_stacks();
+            self.end_live_stacks();
             return;
         }
         self.collect_live_result();
@@ -55,7 +49,7 @@ impl Shell {
             .spawn(move || {
                 let _ = sender.send(worker_job.run(Some(&worker_control)));
             })?;
-        self.live_run = Some(LiveRun {
+        self.live_run = Some(Run {
             job,
             control,
             receiver,
@@ -87,11 +81,46 @@ impl Shell {
         }
     }
 
-    /// Stops the worker and forgets what the previews asked for and got.
+    /// The previews are over: stops the worker and stops showing what they got. Their results
+    /// stay available to the recording of the stack (ADR-0147).
+    fn end_live_stacks(&mut self) {
+        if let Some(run) = self.live_run.take() {
+            run.control.cancel();
+        }
+        self.live_stacks.end();
+    }
+
+    /// Stops the worker and forgets what the previews asked for and got (project replaced).
     pub(super) fn cancel_live_stacks(&mut self) {
         if let Some(run) = self.live_run.take() {
             run.control.cancel();
         }
         self.live_stacks.clear();
     }
+
+    /// What the live preview already did for the recorded stack `job` (same inputs): a delivered
+    /// result is installed in the scene, a run still going is handed over, otherwise nothing.
+    /// A result with a skipped modifier is not reused: recomputing gives the reason to show.
+    pub(super) fn reuse_live(&mut self, job: &StackJob) -> Reuse {
+        if let Some(evaluated) = self.live_stacks.reusable(job)
+            && evaluated.skipped.is_empty()
+            && self.scene.apply_stack_evaluated(job, evaluated)
+        {
+            return Reuse::Installed;
+        }
+        match self.live_run.take_if(|run| run.job.same_inputs(job)) {
+            Some(run) => Reuse::Running(run),
+            None => Reuse::No,
+        }
+    }
+}
+
+/// What [`Shell::reuse_live`] found.
+pub(super) enum Reuse {
+    /// The result was installed: nothing to compute.
+    Installed,
+    /// The preview's worker computes exactly this stack: it carries on as the stack's own.
+    Running(Run),
+    /// Nothing to reuse.
+    No,
 }

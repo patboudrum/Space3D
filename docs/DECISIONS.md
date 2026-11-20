@@ -2647,3 +2647,16 @@ Restaient synchrones, dans le fil de l'interface : la **lecture d'un projet** (a
 - Après l'ouverture d'un projet avec booléens, les objets apparaissent d'abord **sans** le booléen puis se creusent quand les threads ont fini ; « Appliquer » juste après est refusé tant que ce n'est pas fini.
 - Si l'on a édité pendant l'« Appliquer », le résultat est refusé (message en anglais, comme l'ADR-0140).
 - Restent synchrones : la récupération d'autosauvegarde au démarrage et l'ouverture par variable d'environnement (outils de développement).
+
+## ADR-0147 — Réutiliser l'aperçu en direct à l'enregistrement d'une pile avec booléen (extra E2.5h, suite des ADR-0144 / 0145)
+### Contexte
+Au relâchement d'un glisser, la pile est enregistrée : le thread de la scène (ADR-0144) recalculait le booléen alors que le thread d'aperçu (ADR-0145) venait de le calculer pour les mêmes entrées, ou le calculait encore. Un calcul inutile, long sur de gros maillages.
+### Décision
+- **Cœur** : `Scene::apply_stack_evaluated(job, evaluated)` installe une évaluation déjà calculée pour un instantané, avec le même refus que `apply_stack_result` si la scène ne contient plus ce que l'instantané a lu (`stack_job_current`).
+- **Cache** (`LiveStacks`) : à la fin des aperçus, `end()` n'oublie plus les résultats mais les **garde** (un par nœud, le dernier) à part, **sans les afficher** (un aperçu suivant repart du maillage enregistré, comme avant) ; `reusable(job)` cherche le résultat dont les entrées (`same_inputs`) sont exactement celles de la pile enregistrée. Le projet remplacé vide tout (`clear`).
+- **Shell** : avant de lancer le thread `modifier-boolean` pour une pile périmée, `reuse_live` (1) installe le résultat gardé s'il correspond, (2) sinon **reprend à son compte le thread d'aperçu en cours** s'il lit les mêmes entrées (il n'est ni annulé ni recommencé : `Run` partagé entre les deux threads), (3) sinon rien : calcul normal. Un résultat qui a **sauté un modificateur** (booléen vide) n'est pas réutilisé : `Evaluated` ne garde pas la raison, le recalcul la donne au message d'erreur.
+- Mêmes entrées ⇒ même résultat (calcul déterministe) : la réutilisation ne change aucune sortie. Pas de changement de format.
+### Conséquences
+- Relâcher après une pause du curseur n'attend plus rien ; relâcher pendant un calcul d'aperçu ne le perd plus.
+- Un relâchement sur une valeur différente de la dernière calculée recalcule comme avant (le résultat partiel d'un autre jeu d'entrées n'est jamais utilisé).
+- Un résultat gardé reste en mémoire (un maillage par nœud) jusqu'au prochain aperçu du nœud ou au changement de projet.

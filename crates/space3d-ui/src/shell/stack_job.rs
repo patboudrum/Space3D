@@ -10,6 +10,7 @@ use std::time::Duration;
 use space3d_core::{BooleanControl, Evaluation, MeshError, StackJob};
 
 use super::Shell;
+use super::live_stack::Reuse;
 use crate::strings;
 
 /// How often the interface is redrawn while a worker runs.
@@ -17,9 +18,9 @@ const REFRESH: Duration = Duration::from_millis(50);
 
 /// A stack being computed.
 pub(super) struct Run {
-    job: StackJob,
-    control: BooleanControl,
-    receiver: Receiver<Result<Evaluation, MeshError>>,
+    pub(super) job: StackJob,
+    pub(super) control: BooleanControl,
+    pub(super) receiver: Receiver<Result<Evaluation, MeshError>>,
 }
 
 impl Shell {
@@ -34,9 +35,17 @@ impl Shell {
         self.collect_stack_result();
         if self.stack_run.is_none()
             && let Some(job) = self.scene.next_stack_job()
-            && let Err(err) = self.spawn_stack_job(job)
         {
-            self.edit_error = Some(err.to_string());
+            // The live preview may already have what this recorded stack needs (ADR-0147).
+            match self.reuse_live(&job) {
+                Reuse::Installed => ctx.request_repaint(),
+                Reuse::Running(run) => self.stack_run = Some(run),
+                Reuse::No => {
+                    if let Err(err) = self.spawn_stack_job(job) {
+                        self.edit_error = Some(err.to_string());
+                    }
+                }
+            }
         }
         if self.stack_run.is_some() {
             ctx.request_repaint_after(REFRESH);

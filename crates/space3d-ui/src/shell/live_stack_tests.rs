@@ -150,3 +150,148 @@ fn recording_the_stack_hands_over_to_the_scene_worker() {
         .signed_volume();
     assert!((recorded - 7.0).abs() < 1e-9);
 }
+
+fn drawn_mesh_id(shell: &Shell, node: NodeId) -> u64 {
+    let objects = shell.scene_objects();
+    objects.iter().find(|o| o.node == node).unwrap().mesh.id()
+}
+
+fn record(shell: &mut Shell, node: NodeId, op: BooleanOp, tool: NodeId) {
+    shell.apply(EditRequest::SetModifiers {
+        node,
+        modifiers: vec![boolean_with(op, tool)],
+    });
+}
+
+#[test]
+fn recording_reuses_the_result_the_preview_delivered() {
+    let (mut shell, a, b) = two_cubes(DVec3::ONE);
+    shell.apply(preview(a, BooleanOp::Difference, b));
+    wait_for(&mut shell, a, 7.0);
+    let computed = drawn_mesh_id(&shell, a);
+    record(&mut shell, a, BooleanOp::Difference, b);
+    let ctx = egui::Context::default();
+    crate::apply_theme(&ctx);
+    frame(&ctx, &mut shell, None);
+    // No worker for the recorded stack: the scene holds the very mesh the preview computed.
+    assert!(shell.stack_run.is_none());
+    assert!(!shell.stack_job_pending());
+    let recorded = shell.scene().node(a).unwrap().mesh().unwrap().clone();
+    assert!((recorded.signed_volume() - 7.0).abs() < 1e-9);
+    assert_eq!(drawn_mesh_id(&shell, a), computed);
+    assert!(shell.edit_error.is_none(), "{:?}", shell.edit_error);
+}
+
+#[test]
+fn recording_takes_over_a_preview_still_running() {
+    let (mut shell, a, b) = two_cubes(DVec3::ONE);
+    let ctx = egui::Context::default();
+    crate::apply_theme(&ctx);
+    shell.apply(preview(a, BooleanOp::Difference, b));
+    drawn_volume(&shell, a);
+    frame(&ctx, &mut shell, None);
+    let control = shell.live_run.as_ref().unwrap().control.clone();
+    record(&mut shell, a, BooleanOp::Difference, b);
+    frame(&ctx, &mut shell, None);
+    // The worker went on as the recorded stack's own: not cancelled, not replaced.
+    assert!(shell.live_run.is_none());
+    assert!(!control.is_cancelled());
+    assert!(shell.stack_run.is_some());
+    wait_for(&mut shell, a, 7.0);
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while shell.stack_job_pending() {
+        assert!(Instant::now() < deadline, "the stack never settled");
+        frame(&ctx, &mut shell, None);
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    let recorded = shell.scene().node(a).unwrap().mesh().unwrap().clone();
+    assert!((recorded.signed_volume() - 7.0).abs() < 1e-9);
+}
+
+#[test]
+fn recording_another_stack_is_computed_again() {
+    let (mut shell, a, b) = two_cubes(DVec3::ONE);
+    shell.apply(preview(a, BooleanOp::Difference, b));
+    wait_for(&mut shell, a, 7.0);
+    // The user recorded something else than what was previewed.
+    record(&mut shell, a, BooleanOp::Intersection, b);
+    let ctx = egui::Context::default();
+    crate::apply_theme(&ctx);
+    frame(&ctx, &mut shell, None);
+    assert!(shell.stack_run.is_some(), "a worker computes the new stack");
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while shell.stack_job_pending() {
+        assert!(Instant::now() < deadline, "the stack never settled");
+        frame(&ctx, &mut shell, None);
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    let recorded = shell.scene().node(a).unwrap().mesh().unwrap().clone();
+    assert!((recorded.signed_volume() - 1.0).abs() < 1e-9);
+}
+
+#[test]
+fn a_kept_result_is_forgotten_when_the_project_is_replaced() {
+    let (mut shell, a, b) = two_cubes(DVec3::ONE);
+    shell.apply(preview(a, BooleanOp::Difference, b));
+    wait_for(&mut shell, a, 7.0);
+    let job = shell.scene.preview_stack_job(
+        a,
+        shell.scene().node(a).unwrap().base_shared_mesh().unwrap(),
+        &[boolean_with(BooleanOp::Difference, b)],
+    );
+    shell.apply(EditRequest::CancelPreview);
+    let ctx = egui::Context::default();
+    crate::apply_theme(&ctx);
+    frame(&ctx, &mut shell, None);
+    // The preview ended; its result is kept for the recording only.
+    assert!(shell.live_stacks.reusable(&job).is_some());
+    shell.cancel_live_stacks();
+    assert!(shell.live_stacks.reusable(&job).is_none());
+}
+
+#[test]
+fn an_empty_preview_result_is_computed_again_to_report_why() {
+    // The tool covers the target: the difference is empty, the modifier is skipped.
+    let (mut shell, a, b) = two_cubes(DVec3::ZERO);
+    shell.apply(preview(a, BooleanOp::Difference, b));
+    let ctx = egui::Context::default();
+    crate::apply_theme(&ctx);
+    let job = shell.scene.preview_stack_job(
+        a,
+        shell.scene().node(a).unwrap().base_shared_mesh().unwrap(),
+        &[boolean_with(BooleanOp::Difference, b)],
+    );
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while shell.live_stacks.reusable(&job).is_none() {
+        assert!(Instant::now() < deadline, "the preview never finished");
+        drawn_volume(&shell, a);
+        frame(&ctx, &mut shell, None);
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    record(&mut shell, a, BooleanOp::Difference, b);
+    frame(&ctx, &mut shell, None);
+    // Reusing it would lose the reason: a worker runs and the message is shown.
+    assert!(shell.stack_run.is_some());
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while shell.stack_job_pending() {
+        assert!(Instant::now() < deadline, "the stack never settled");
+        frame(&ctx, &mut shell, None);
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    assert!(shell.edit_error.is_some());
+}
+
+#[test]
+fn a_preview_still_running_for_something_else_is_stopped_at_recording() {
+    let (mut shell, a, b) = two_cubes(DVec3::ONE);
+    let ctx = egui::Context::default();
+    crate::apply_theme(&ctx);
+    shell.apply(preview(a, BooleanOp::Difference, b));
+    drawn_volume(&shell, a);
+    frame(&ctx, &mut shell, None);
+    let control = shell.live_run.as_ref().unwrap().control.clone();
+    record(&mut shell, a, BooleanOp::Intersection, b);
+    frame(&ctx, &mut shell, None);
+    assert!(control.is_cancelled(), "its result would be the wrong one");
+    wait_for(&mut shell, a, 1.0);
+}

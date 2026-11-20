@@ -18,6 +18,8 @@ type Done = (StackJob, Evaluated);
 struct State {
     wanted: Vec<StackJob>,
     done: Vec<Done>,
+    /// Results of previews that ended, kept so recording the stack can reuse them.
+    kept: Vec<Done>,
 }
 
 /// What the live previews ask for and what the worker delivered.
@@ -72,7 +74,30 @@ impl LiveStacks {
         state.done.push((job, evaluated));
     }
 
-    /// Forgets everything: the previews are over, or the project was replaced.
+    /// The previews are over: forgets what they asked for and stops showing their results, but
+    /// keeps the results for [`Self::reusable`] (one per node, the latest).
+    pub(crate) fn end(&self) {
+        let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        state.wanted.clear();
+        let done = std::mem::take(&mut state.done);
+        for entry in done {
+            state.kept.retain(|(kept, _)| kept.node() != entry.0.node());
+            state.kept.push(entry);
+        }
+    }
+
+    /// The result already computed for exactly what `job` reads, if a preview delivered one.
+    pub(crate) fn reusable(&self, job: &StackJob) -> Option<Evaluated> {
+        let state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        state
+            .done
+            .iter()
+            .chain(&state.kept)
+            .find(|(done, _)| done.same_inputs(job))
+            .map(|(_, evaluated)| evaluated.clone())
+    }
+
+    /// Forgets everything: the project was replaced.
     pub(crate) fn clear(&self) {
         *self.state.lock().unwrap_or_else(|e| e.into_inner()) = State::default();
     }

@@ -86,7 +86,7 @@ pub struct Shell {
     stack_run: Option<stack_job::Run>,
     /// Booleans of the stacks being previewed, asked by the drawing and computed by a worker.
     live_stacks: crate::scene_objects::LiveStacks,
-    live_run: Option<live_stack::LiveRun>,
+    live_run: Option<stack_job::Run>,
     /// Boolean result computed and shown but not applied (see `boolean_preview`).
     boolean_preview: Option<boolean_preview::Preview>,
 }

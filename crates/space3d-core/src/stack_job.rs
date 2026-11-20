@@ -285,4 +285,20 @@ impl Scene {
         self.node_mut(job.node).ok()?.evaluated = Some(evaluated);
         Some(skipped)
     }
+
+    /// Installs an already computed evaluation of `job` (what [`StackJob::evaluated`] made of a
+    /// live preview of the same inputs). `false` (nothing changed) if the scene no longer holds
+    /// what the job read.
+    pub fn apply_stack_evaluated(&mut self, job: &StackJob, evaluated: Evaluated) -> bool {
+        if !self.stack_job_current(job) {
+            return false;
+        }
+        match self.node_mut(job.node) {
+            Ok(node) => {
+                node.evaluated = Some(evaluated);
+                true
+            }
+            Err(_) => false,
+        }
+    }
 }
