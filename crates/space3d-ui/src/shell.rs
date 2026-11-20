@@ -78,6 +78,8 @@ pub struct Shell {
     notice: Option<String>,
     /// Boolean being computed on a worker thread (see `boolean_job`).
     boolean_run: Option<boolean_job::Run>,
+    /// Boolean result computed and shown but not applied (see `boolean_preview`).
+    boolean_preview: Option<boolean_preview::Preview>,
 }
 
 impl Shell {
@@ -121,6 +123,7 @@ impl Shell {
             edit_error: None,
             notice: None,
             boolean_run: None,
+            boolean_preview: None,
         }
     }
 
@@ -155,6 +158,9 @@ impl Shell {
         self.handle_shortcuts(root);
         self.top_bar(root);
         self.status_bar(root);
+        self.refresh_boolean_preview();
+        self.properties
+            .set_boolean_preview(self.boolean_preview_key());
         let requests = self.docks(root);
         for request in requests {
             self.apply(request);
@@ -418,6 +424,7 @@ impl TabViewer for PanelViewer<'_> {
 }
 
 mod boolean_job;
+mod boolean_preview;
 mod composite;
 #[cfg(test)]
 mod composite_tests;
@@ -435,6 +442,8 @@ mod render;
 mod scene_view;
 mod session;
 
+#[cfg(test)]
+mod boolean_preview_tests;
 #[cfg(test)]
 mod boolean_tests;
 #[cfg(test)]

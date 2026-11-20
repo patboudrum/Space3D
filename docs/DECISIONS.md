@@ -2580,3 +2580,16 @@ Un booléen sur de gros maillages (jusqu'à 2 M de triangles, `MAX_BOOLEAN_TRIAN
 ### Conséquences
 - Le cas courant « découper plusieurs fois avec le même outil » n'exige plus de le dupliquer d'abord.
 - L'outil gardé reste visible et se superpose à la cible : à l'utilisateur de le masquer ou de le déplacer (il n'y a pas encore de visibilité par objet).
+
+## ADR-0142 — Aperçu d'un booléen avant de l'appliquer (extra issu de P2.5, suite des ADR-0140 / 0141)
+### Décision
+- Bouton **« Aperçu »** (bascule) à côté d'« Appliquer » : `EditRequest::PreviewBoolean` lance le **même calcul hors du thread** que l'application (fenêtre de progression, Annuler / Échap, un seul booléen à la fois), mais à l'arrivée le résultat est **gardé dans le shell** (`shell/boolean_preview.rs`) au lieu d'être enregistré. **La scène, l'historique et l'indicateur « modifié » ne bougent pas.**
+- **Affichage** : `Shell::scene_objects` remplace le maillage de la cible par le résultat, retire l'outil de la liste dessinée (sauf s'il est gardé) et vide les faces sélectionnées / peintes (celles de l'ancien maillage). Pas de nouveau chemin de rendu : le `SharedMesh` du résultat est envoyé au GPU une seule fois.
+- **Appliquer** avec le même choix et un aperçu encore valide **enregistre ce maillage tel quel** (`BooleanNodes::with_result`, un seul pas d'annulation) : aucun recalcul. Un autre choix calcule comme avant et abandonne l'aperçu.
+- **Péremption** : l'aperçu garde le `BooleanJob` de son calcul ; chaque image, `BooleanJob::new(scène) .same_inputs(job)` (identités de maillages, matrice relative, opération : peu coûteux) et « la cible est sélectionnée ». Sinon l'aperçu est abandonné avec un message (« les objets ont changé »). Nouvelle ouverture / nouveau projet l'abandonne aussi. Le cœur est inchangé : `with_result` relit de toute façon la scène (garde-fou ultime).
+- **Synchronisation avec le panneau** : le shell indique au panneau le choix prévisualisé (`set_boolean_preview`) ; si l'opération, l'objet ou la case changent, le panneau demande `CancelBooleanPreview` (l'image affichée ne correspondrait plus à « Appliquer »). Le panneau reste propriétaire du choix.
+### Conséquences
+- Pas d'aperçu en direct pendant qu'on change l'opération (chaque changement redemande un clic sur « Aperçu ») : un calcul par clic, par prudence sur les gros maillages.
+- Un aperçu coûte un calcul complet ; appliquer ensuite est immédiat.
+- Pas de changement de format ni de moteur.
+

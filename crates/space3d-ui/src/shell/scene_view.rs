@@ -38,6 +38,7 @@ impl Shell {
                 .filter(|o| o.node == node)
                 .for_each(|o| o.star = Some(star));
         }
+        self.show_boolean_preview(&mut objects);
         objects
     }
 

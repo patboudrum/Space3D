@@ -10,7 +10,7 @@ use space3d_core::{BooleanOp, MeshError, NodeKind, PrimitiveKind, Transform};
 use super::*;
 
 /// Draws one frame (the shell polls the worker there), pressing `key` if given.
-fn frame(ctx: &egui::Context, shell: &mut Shell, key: Option<Key>) {
+pub(super) fn frame(ctx: &egui::Context, shell: &mut Shell, key: Option<Key>) {
     let mut input = RawInput::default();
     if let Some(key) = key {
         input.events.push(Event::Key {
@@ -26,7 +26,7 @@ fn frame(ctx: &egui::Context, shell: &mut Shell, key: Option<Key>) {
 }
 
 /// Draws frames until the worker has delivered its result and the shell has applied it.
-fn settle(shell: &mut Shell) {
+pub(super) fn settle(shell: &mut Shell) {
     let ctx = egui::Context::default();
     crate::apply_theme(&ctx);
     let deadline = Instant::now() + Duration::from_secs(30);
@@ -49,7 +49,7 @@ fn run(shell: &mut Shell, target: NodeId, tool: NodeId, op: BooleanOp) {
 }
 
 /// A shell whose scene is two cubes, the second one moved by `offset`; returns their ids.
-fn two_cubes(offset: DVec3) -> (Shell, NodeId, NodeId) {
+pub(super) fn two_cubes(offset: DVec3) -> (Shell, NodeId, NodeId) {
     let gpu = GpuSummary {
         name: "test".into(),
         backend: "Vulkan".into(),

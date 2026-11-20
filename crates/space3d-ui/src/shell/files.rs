@@ -153,6 +153,7 @@ impl Shell {
     pub(super) fn install(&mut self, scene: Scene, path: Option<PathBuf>) {
         // A result computed for the old scene must not land on the new one.
         self.cancel_boolean();
+        self.clear_boolean_preview();
         self.selection = scene.children(None).first().copied();
         self.faces.clear();
         self.preview = None;

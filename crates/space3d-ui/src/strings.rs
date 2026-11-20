@@ -27,8 +27,8 @@ mod volume;
 mod world;
 pub use ao::{AoText, ao};
 pub use boolean::{
-    busy as boolean_busy, cancelled as boolean_cancelled, progress as boolean_progress,
-    title as boolean_title,
+    busy as boolean_busy, cancelled as boolean_cancelled, preview_ready as boolean_preview_ready,
+    preview_stale as boolean_preview_stale, progress as boolean_progress, title as boolean_title,
 };
 pub use composite::{
     CompositeText, blend_mode, composite, composite_look, composite_look_hint, composite_node,
@@ -554,6 +554,8 @@ pub enum PropText {
     BooleanWith,
     BooleanChoose,
     BooleanApply,
+    BooleanPreview,
+    BooleanPreviewHint,
     BooleanNoTool,
     BooleanKeep,
     BooleanKeepHint,
@@ -617,6 +619,8 @@ pub fn properties(text: PropText) -> String {
         PropText::BooleanWith => "props-boolean-with",
         PropText::BooleanChoose => "props-boolean-choose",
         PropText::BooleanApply => "props-boolean-apply",
+        PropText::BooleanPreview => "props-boolean-preview",
+        PropText::BooleanPreviewHint => "props-boolean-preview-hint",
         PropText::BooleanNoTool => "props-boolean-no-tool",
         PropText::BooleanKeep => "props-boolean-keep",
         PropText::BooleanKeepHint => "props-boolean-keep-hint",

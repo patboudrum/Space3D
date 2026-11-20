@@ -21,3 +21,13 @@ pub fn cancelled() -> String {
 pub fn busy() -> String {
     t("boolean-run-busy")
 }
+
+/// Status bar: the result is on display, nothing is applied yet.
+pub fn preview_ready() -> String {
+    t("boolean-preview-ready")
+}
+
+/// Status bar: the preview was dropped because the objects changed.
+pub fn preview_stale() -> String {
+    t("boolean-preview-stale")
+}

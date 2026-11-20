@@ -12,6 +12,7 @@ use super::*;
 
 mod ao;
 mod boolean;
+mod boolean_preview;
 mod fog;
 mod generator;
 mod greebles;

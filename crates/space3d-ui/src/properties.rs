@@ -44,6 +44,8 @@ pub(crate) struct PropertiesPanel {
     reorder: Option<reorder::Grab>,
     /// Operation and second object picked in the boolean section.
     boolean: boolean::BooleanChoice,
+    /// The boolean whose result the viewport shows, as the shell reports it.
+    boolean_preview: Option<boolean::PreviewKey>,
     /// Recipe being edited by a drag or typing, not yet sent.
     gen_draft: Option<(NodeId, space3d_core::Recipe)>,
     /// What the Greebles section is set to.

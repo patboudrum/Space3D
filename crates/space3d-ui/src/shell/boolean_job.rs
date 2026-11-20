@@ -20,10 +20,13 @@ const REFRESH: Duration = Duration::from_millis(50);
 
 /// A boolean being computed.
 pub(super) struct Run {
-    target: NodeId,
-    tool: NodeId,
-    job: BooleanJob,
-    keep_tool: bool,
+    pub(super) target: NodeId,
+    pub(super) tool: NodeId,
+    pub(super) op: BooleanOp,
+    pub(super) job: BooleanJob,
+    pub(super) keep_tool: bool,
+    /// Show the result instead of applying it (`boolean_preview`).
+    preview: bool,
     control: BooleanControl,
     receiver: Receiver<Result<SharedMesh, MeshError>>,
 }
@@ -42,6 +45,7 @@ impl Shell {
     }
 
     /// Starts `target op tool` on a worker thread. The scene is not modified until it finishes.
+    /// A preview of the same choice that is still valid is applied as it is, without computing.
     pub(super) fn start_boolean(
         &mut self,
         target: NodeId,
@@ -49,6 +53,11 @@ impl Shell {
         op: BooleanOp,
         keep_tool: bool,
     ) -> Result<(), SceneError> {
+        if let Some(held) = self.take_boolean_preview(target, tool, op, keep_tool) {
+            return self.commit_boolean(target, tool, held.job, held.mesh, keep_tool);
+        }
+        // A preview of something else is of no use any more (and would hide the result).
+        self.clear_boolean_preview();
         self.start_boolean_with(target, tool, op, keep_tool, |job, control| {
             job.run(Some(control))
         })
@@ -61,6 +70,22 @@ impl Shell {
         tool: NodeId,
         op: BooleanOp,
         keep_tool: bool,
+        work: F,
+    ) -> Result<(), SceneError>
+    where
+        F: FnOnce(&BooleanJob, &BooleanControl) -> Result<SharedMesh, MeshError> + Send + 'static,
+    {
+        self.spawn_boolean(target, tool, op, keep_tool, false, work)
+    }
+
+    /// Runs the computation on a worker; `preview` tells what to do with the result.
+    pub(super) fn spawn_boolean<F>(
+        &mut self,
+        target: NodeId,
+        tool: NodeId,
+        op: BooleanOp,
+        keep_tool: bool,
+        preview: bool,
         work: F,
     ) -> Result<(), SceneError>
     where
@@ -83,8 +108,10 @@ impl Shell {
         self.boolean_run = Some(Run {
             target,
             tool,
+            op,
             job,
             keep_tool,
+            preview,
             control,
             receiver,
         });
@@ -117,21 +144,37 @@ impl Shell {
             return;
         };
         match outcome {
+            Ok(mesh) if run.preview => {
+                self.hold_boolean_preview(run, mesh);
+            }
             Ok(mesh) => {
-                let command = BooleanNodes::with_result(run.target, run.tool, run.job, mesh)
-                    .keeping_tool(run.keep_tool);
-                let result = self.history.execute(&mut self.scene, command);
-                if result.is_ok() {
-                    // The face indices of the result are unrelated to the old ones.
-                    self.selection = Some(run.target);
-                    self.faces.clear();
-                    self.elements.clear();
-                }
+                let result =
+                    self.commit_boolean(run.target, run.tool, run.job, mesh, run.keep_tool);
                 self.finish_edit(result);
             }
             Err(MeshError::Cancelled) => self.boolean_cancelled(),
             Err(err) => self.finish_edit(Err(SceneError::MeshEdit(err.to_string()))),
         }
+    }
+
+    /// Records `target op tool` as one undo step, from a result computed beforehand.
+    fn commit_boolean(
+        &mut self,
+        target: NodeId,
+        tool: NodeId,
+        job: BooleanJob,
+        mesh: SharedMesh,
+        keep_tool: bool,
+    ) -> Result<(), SceneError> {
+        let command = BooleanNodes::with_result(target, tool, job, mesh).keeping_tool(keep_tool);
+        let result = self.history.execute(&mut self.scene, command);
+        if result.is_ok() {
+            // The face indices of the result are unrelated to the old ones.
+            self.selection = Some(target);
+            self.faces.clear();
+            self.elements.clear();
+        }
+        result
     }
 
     fn boolean_cancelled(&mut self) {

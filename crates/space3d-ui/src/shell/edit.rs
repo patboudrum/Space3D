@@ -243,6 +243,17 @@ impl Shell {
                 op,
                 keep_tool,
             } => self.start_boolean(target, tool, op, keep_tool),
+            // Computed on a worker, shown in the viewport, scene untouched (`boolean_preview`).
+            EditRequest::PreviewBoolean {
+                target,
+                tool,
+                op,
+                keep_tool,
+            } => self.start_boolean_preview(target, tool, op, keep_tool),
+            EditRequest::CancelBooleanPreview => {
+                self.clear_boolean_preview();
+                return;
+            }
             EditRequest::MeshOp {
                 node,
                 faces,

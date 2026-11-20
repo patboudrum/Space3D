@@ -212,6 +212,21 @@ pub(crate) enum EditRequest {
         /// Leave the second operand in the scene.
         keep_tool: bool,
     },
+    /// Compute `target op tool` off the UI thread and show it in the viewport in place of
+    /// `target`, without touching the scene. A later [`EditRequest::Boolean`] with the same
+    /// choice applies that result without computing it again.
+    PreviewBoolean {
+        /// The node that would receive the result.
+        target: NodeId,
+        /// The second operand.
+        tool: NodeId,
+        /// Which boolean.
+        op: BooleanOp,
+        /// Whether the second operand would stay in the scene.
+        keep_tool: bool,
+    },
+    /// Drop the boolean preview, if any.
+    CancelBooleanPreview,
     /// Run a mesh operator on faces of a mesh node (one undo-able step).
     MeshOp {
         /// The edited node.

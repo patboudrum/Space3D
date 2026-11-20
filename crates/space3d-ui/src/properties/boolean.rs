@@ -3,6 +3,7 @@
 //! The choice (operation, second object) is UI state kept between frames; "Apply" sends one
 //! [`EditRequest::Boolean`], which the shell runs off the UI thread and records as a single
 //! undo-able command (ADR-0013, ADR-0140). The second object is deleted unless "Keep" is ticked.
+//! "Preview" shows the result in the viewport first; "Apply" then records it as it is (ADR-0142).
 
 use egui::{ComboBox, RichText, Ui};
 use space3d_core::{BooleanOp, Node, NodeId, Scene};
@@ -11,6 +12,9 @@ use super::PropertiesPanel;
 use crate::outliner::EditRequest;
 use crate::strings::{self, PropText};
 use crate::theme;
+
+/// The choice a boolean preview was computed for: target, second object, operation, keep.
+pub(super) type PreviewKey = (NodeId, NodeId, BooleanOp, bool);
 
 /// What the user picked in the section so far.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -58,6 +62,11 @@ fn candidates(scene: &Scene, node: &Node, keep: bool) -> Vec<(NodeId, String)> {
 }
 
 impl PropertiesPanel {
+    /// Tells the panel which boolean the viewport is previewing (none when it is not).
+    pub(crate) fn set_boolean_preview(&mut self, key: Option<PreviewKey>) {
+        self.boolean_preview = key;
+    }
+
     pub(super) fn boolean(
         &mut self,
         ui: &mut Ui,
@@ -127,10 +136,42 @@ impl PropertiesPanel {
         for (name, item) in &items {
             self.mark(name, item);
         }
-        let apply = ui.add_enabled(
-            choice.tool.is_some(),
-            egui::Button::new(text(PropText::BooleanApply)),
-        );
+        // A preview of another choice (or of nothing chosen) is of no use: drop it.
+        let key = choice
+            .tool
+            .map(|tool| (node.id, tool, choice.op, choice.keep));
+        let previewing = key.is_some() && self.boolean_preview == key;
+        if self.boolean_preview.is_some_and(|held| held.0 == node.id) && !previewing {
+            requests.push(EditRequest::CancelBooleanPreview);
+            self.boolean_preview = None;
+        }
+        let apply = ui
+            .horizontal(|ui| {
+                let preview = ui
+                    .add_enabled(
+                        choice.tool.is_some(),
+                        egui::Button::new(text(PropText::BooleanPreview)).selected(previewing),
+                    )
+                    .on_hover_text(text(PropText::BooleanPreviewHint));
+                self.mark("boolean-preview", &preview);
+                if let (true, Some((target, tool, op, keep_tool))) = (preview.clicked(), key) {
+                    requests.push(if previewing {
+                        EditRequest::CancelBooleanPreview
+                    } else {
+                        EditRequest::PreviewBoolean {
+                            target,
+                            tool,
+                            op,
+                            keep_tool,
+                        }
+                    });
+                }
+                ui.add_enabled(
+                    choice.tool.is_some(),
+                    egui::Button::new(text(PropText::BooleanApply)),
+                )
+            })
+            .inner;
         self.mark("boolean-apply", &apply);
         if let (true, Some(tool)) = (apply.clicked(), choice.tool) {
             requests.push(EditRequest::Boolean {
