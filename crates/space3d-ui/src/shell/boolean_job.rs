@@ -137,9 +137,10 @@ impl Shell {
                 ctx.request_repaint_after(REFRESH);
                 return;
             }
-            Err(TryRecvError::Disconnected) => Err(MeshError::Corrupt(
-                "the boolean worker stopped unexpectedly".into(),
-            )),
+            Err(TryRecvError::Disconnected) => Err(space3d_core::BooleanError::Engine(
+                "the worker stopped unexpectedly".into(),
+            )
+            .into()),
         };
         let Some(run) = self.boolean_run.take() else {
             return;
@@ -154,7 +155,7 @@ impl Shell {
                 self.finish_edit(result);
             }
             Err(MeshError::Cancelled) => self.boolean_cancelled(),
-            Err(err) => self.finish_edit(Err(SceneError::MeshEdit(err.to_string()))),
+            Err(err) => self.finish_edit(Err(SceneError::Mesh(err))),
         }
     }
 

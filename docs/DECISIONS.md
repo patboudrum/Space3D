@@ -2688,3 +2688,16 @@ Le résultat du moteur booléen est une soupe de triangles. L'ancienne fusion (g
 - Un coin de cube découpé passe de 14 à 12 faces (tous des quadrilatères) ; les sommets intérieurs d'une région plane et les sommets d'arête inutiles disparaissent.
 - Ce n'est **pas** une partition convexe minimale prouvée (problème coûteux) : Hertel–Mehlhorn borne à 4× l'optimum, et les régions avec trous (un trou percé dans une face) restent au glouton.
 - La tolérance est cumulative sur une longue suite de sommets presque alignés (≈ `n × 1e-9` d'écart relatif au pire).
+
+## ADR-0150 — Erreurs du moteur de maillage et du booléen portées par des variantes, traduites dans l'interface (extra E2.5k, suite des ADR-0013 / 0140 / 0143 / 0148)
+### Contexte
+Les erreurs d'un booléen arrivaient à la barre d'état sous forme de **texte anglais du moteur** (`MeshError::Unsupported { reason }`, `SceneError::MeshEdit(String)`) : « the result of the boolean is empty », « modifier 2: … », « the second object has children… ». Impossible de les traduire sans comparer des chaînes.
+### Décision
+- **Maillage** : `MeshError::Boolean(BooleanError)` avec `OpenMesh`, `BadTransform`, `MissingTool`, `EmptyResult`, `Engine(String)` (le détail est pour le journal). Les anciens `Unsupported` / `InvalidParameter` / `Corrupt` du moteur booléen disparaissent ; les messages anglais (`Display`) sont conservés pour le journal.
+- **Cœur** : `SceneError::Boolean(BooleanRefusal)` (`NeedsTool`, `SameObject`, `DuplicateTool`, `ToolHasChildren`, `Stale`), `SceneError::Mesh(MeshError)` (échec du moteur dans une édition) et `SceneError::Modifier { index, error }` (modificateur de pile inutilisable, indice à partir de 0). `Scene::apply_stack_result` rend les `MeshError` (et non plus des chaînes). Les autres `SceneError::MeshEdit(String)` (opérateurs de maillage, éléments, import…) sont **inchangés**.
+- **Interface** : `strings/errors.rs` transforme chaque variante en phrase (clés `error-*`, FR + EN) ; `finish_edit` passe par `scene_edit_failed`, et le message « Modificateur N sauté » traduit sa raison. Les erreurs de thread mort deviennent `BooleanError::Engine`. Toute variante de `MeshError` a un texte (le `match` est exhaustif, un test les liste).
+- Pas de changement de format ni de dépendance.
+### Conséquences
+- Un `MeshError::{InvalidParameter, InvalidSelection, Unsupported}` d'un **autre** opérateur garde sa raison en anglais (`&'static str`) à l'intérieur d'une phrase traduite ; les convertir demanderait des variantes pour chacun.
+- Les erreurs `SceneError` autres que ces trois variantes restent affichées par leur message anglais (lot suivant si besoin).
+- Une nouvelle erreur de booléen = une variante + deux textes, sinon le build échoue.

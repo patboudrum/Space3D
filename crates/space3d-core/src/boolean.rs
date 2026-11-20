@@ -14,6 +14,7 @@ use space3d_mesh::{
     BooleanControl, BooleanOp, HalfEdgeMesh, MeshError, Modifier, boolean_with_control,
 };
 
+use crate::boolean_error::BooleanRefusal;
 use crate::command::Command;
 use crate::material::MaterialId;
 use crate::modifiers::Evaluated;
@@ -60,19 +61,18 @@ impl BooleanJob {
         tools: &[NodeId],
         op: BooleanOp,
     ) -> Result<Self, SceneError> {
-        let invalid = |what: &str| Err(SceneError::MeshEdit(what.into()));
         if tools.is_empty() {
-            return invalid("a boolean needs a second object");
+            return Err(SceneError::Boolean(BooleanRefusal::NeedsTool));
         }
         if tools.contains(&target) {
-            return invalid("a boolean needs two different objects");
+            return Err(SceneError::Boolean(BooleanRefusal::SameObject));
         }
         if tools
             .iter()
             .enumerate()
             .any(|(i, tool)| tools[..i].contains(tool))
         {
-            return invalid("the same object is given twice");
+            return Err(SceneError::Boolean(BooleanRefusal::DuplicateTool));
         }
         let mesh_of = |id: NodeId| {
             let node = scene.node(id).ok_or(SceneError::NotFound(id))?;
@@ -155,7 +155,7 @@ pub fn boolean_nodes_many(
 ) -> Result<SharedMesh, SceneError> {
     BooleanJob::with_tools(scene, target, tools, op)?
         .run(None)
-        .map_err(|e| SceneError::MeshEdit(e.to_string()))
+        .map_err(SceneError::Mesh)
 }
 
 /// What [`BooleanNodes`] replaced, to put it back on undo.
@@ -244,9 +244,7 @@ impl BooleanNodes {
         if BooleanJob::with_tools(scene, self.target, &self.tools, self.op)?.same_inputs(job) {
             Ok(mesh.clone())
         } else {
-            Err(SceneError::MeshEdit(
-                "the objects changed while the boolean was computed".into(),
-            ))
+            Err(SceneError::Boolean(BooleanRefusal::Stale))
         }
     }
 }
@@ -265,9 +263,7 @@ impl Command for BooleanNodes {
                 .iter()
                 .any(|&tool| !scene.children(Some(tool)).is_empty())
             {
-                return Err(SceneError::MeshEdit(
-                    "the second object has children: move them out first".into(),
-                ));
+                return Err(SceneError::Boolean(BooleanRefusal::ToolHasChildren));
             }
             // The tools are leaves, so removing them cannot take the target (or each other) with
             // them. `result` found every one of them, so none of these can fail halfway.

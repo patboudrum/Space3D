@@ -136,10 +136,10 @@ impl Scene {
     ) -> Result<(Evaluation, Vec<ToolStamp>), SceneError> {
         let evaluation = evaluate_with(base, stack, &|raw| self.tool_for(node, raw));
         match evaluation.skipped.first() {
-            Some((index, err)) => Err(SceneError::MeshEdit(format!(
-                "modifier {}: {err}",
-                index + 1
-            ))),
+            Some((index, error)) => Err(SceneError::Modifier {
+                index: *index,
+                error: error.clone(),
+            }),
             None => Ok((evaluation, self.tool_stamps(node, stack))),
         }
     }

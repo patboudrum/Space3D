@@ -64,9 +64,10 @@ impl Shell {
         let outcome = match run.receiver.try_recv() {
             Ok(outcome) => outcome,
             Err(TryRecvError::Empty) => return,
-            Err(TryRecvError::Disconnected) => Err(MeshError::Corrupt(
-                "the live boolean worker stopped unexpectedly".into(),
-            )),
+            Err(TryRecvError::Disconnected) => Err(space3d_core::BooleanError::Engine(
+                "the worker stopped unexpectedly".into(),
+            )
+            .into()),
         };
         let Some(run) = self.live_run.take() else {
             return;

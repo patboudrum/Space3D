@@ -12,6 +12,7 @@ mod ao;
 mod boolean;
 mod composite;
 mod composite_export;
+mod errors;
 mod fog;
 mod generators;
 mod greebles;
@@ -38,6 +39,7 @@ pub use composite::{
     composite_source, glare_mode, gradient_shape,
 };
 pub use composite_export::{ExportText, composite_export, image_format};
+pub use errors::{edit_failed as scene_edit_failed, mesh_error};
 pub use fog::{FogText, fog};
 pub use generators::{
     GenText, generator_name, generator_text, option_label, param_label, preset_label,

@@ -2,8 +2,9 @@
 
 use glam::DVec3;
 use space3d_core::{
-    AddNode, BooleanControl, BooleanJob, BooleanNodes, BooleanOp, History, MeshError, NodeId,
-    NodeKind, PrimitiveKind, Scene, SceneError, SetTransform, Transform,
+    AddNode, BooleanControl, BooleanError, BooleanJob, BooleanNodes, BooleanOp, BooleanRefusal,
+    History, MeshError, NodeId, NodeKind, PrimitiveKind, Scene, SceneError, SetTransform,
+    Transform,
 };
 
 struct World {
@@ -143,7 +144,10 @@ fn a_tool_with_children_refuses_the_whole_operation() {
         .unwrap();
     let (nodes, steps) = (w.scene.walk().len(), w.history.undo_len());
     let result = w.run(target, &[right, left], BooleanOp::Difference);
-    assert!(matches!(result, Err(SceneError::MeshEdit(_))));
+    assert_eq!(
+        result,
+        Err(SceneError::Boolean(BooleanRefusal::ToolHasChildren))
+    );
     // The first tool, which could have been deleted, is still there: nothing happened.
     assert!(w.scene.node(right).is_some());
     assert_eq!(w.scene.walk().len(), nodes);
@@ -160,13 +164,35 @@ fn a_bad_list_of_tools_is_refused() {
         .unwrap();
     let op = BooleanOp::Union;
     let job = |tools: &[NodeId]| BooleanJob::with_tools(&w.scene, target, tools, op);
-    assert!(job(&[]).is_err(), "no tool");
-    assert!(job(&[right, target]).is_err(), "the target as a tool");
-    assert!(job(&[right, right]).is_err(), "the same tool twice");
+    let refusal = |r| Some(SceneError::Boolean(r));
+    assert_eq!(job(&[]).err(), refusal(BooleanRefusal::NeedsTool));
+    assert_eq!(
+        job(&[right, target]).err(),
+        refusal(BooleanRefusal::SameObject)
+    );
+    assert_eq!(
+        job(&[right, right]).err(),
+        refusal(BooleanRefusal::DuplicateTool)
+    );
     assert!(matches!(job(&[right, group]), Err(SceneError::NotAMesh(_))));
     assert!(w.run(target, &[], op).is_err());
     assert!(w.run(target, &[right, right], op).is_err());
     assert!(w.scene.node(right).is_some(), "refused, nothing deleted");
+}
+
+#[test]
+fn an_engine_failure_keeps_its_reason_as_a_variant() {
+    // The tool covers the target: nothing is left. The reason is data, not a sentence.
+    let mut w = World::new();
+    let (target, tool) = (w.cube(0.0), w.cube(0.0));
+    let result = w.run(target, &[tool], BooleanOp::Difference);
+    assert_eq!(
+        result,
+        Err(SceneError::Mesh(MeshError::Boolean(
+            BooleanError::EmptyResult
+        )))
+    );
+    assert!(w.scene.node(tool).is_some(), "refused, nothing deleted");
 }
 
 #[test]

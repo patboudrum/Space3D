@@ -9,12 +9,13 @@ use glam::{DMat3, DMat4, DQuat, DVec3};
 use thiserror::Error;
 
 use space3d_gen::{Recipe, Surface};
-use space3d_mesh::{Axis, HalfEdgeMesh, Modifier};
+use space3d_mesh::{Axis, HalfEdgeMesh, MeshError, Modifier};
 use space3d_spacekit::{
     AoParams, FogParams, LensParams, LightParams, PlanetParams, PostParams, ShadowParams,
     StarParams, VolumeParams, WorldParams,
 };
 
+use crate::boolean_error::BooleanRefusal;
 use crate::material::{Material, MaterialId};
 use crate::modifiers::{Evaluated, evaluate_modifiers};
 
@@ -299,6 +300,20 @@ pub enum SceneError {
     /// A mesh operator refused the edit (message from the operator).
     #[error("mesh edit failed: {0}")]
     MeshEdit(String),
+    /// A boolean was refused (see [`BooleanRefusal`]).
+    #[error("{0}")]
+    Boolean(BooleanRefusal),
+    /// The mesh engine failed on a computation done for an edit (a boolean, for instance).
+    #[error("mesh edit failed: {0}")]
+    Mesh(MeshError),
+    /// A modifier of a stack cannot be applied (`index` is 0-based).
+    #[error("modifier {}: {error}", .index + 1)]
+    Modifier {
+        /// Position of the modifier in the stack.
+        index: usize,
+        /// What went wrong.
+        error: MeshError,
+    },
     /// A generator refused its recipe or failed (message from the generator).
     #[error("generation failed: {0}")]
     Generation(String),

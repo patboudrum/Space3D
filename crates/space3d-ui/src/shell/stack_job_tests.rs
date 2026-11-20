@@ -112,7 +112,32 @@ fn an_obsolete_worker_is_dropped_and_the_new_state_wins() {
 }
 
 #[test]
-fn a_boolean_that_leaves_nothing_is_reported() {
+fn a_boolean_that_leaves_nothing_is_reported_in_the_selected_language() {
+    for (language, expected) in [
+        (
+            space3d_i18n::Language::Fr,
+            "Modificateur 1 sauté : Le résultat du booléen est vide",
+        ),
+        (
+            space3d_i18n::Language::En,
+            "Modifier 1 skipped: The boolean result is empty",
+        ),
+    ] {
+        space3d_i18n::set_language(language);
+        let (mut shell, a, b) = two_cubes(DVec3::ZERO);
+        add_boolean(&mut shell, a, BooleanOp::Difference, b);
+        settle(&mut shell);
+        let shown = shell.edit_error.clone().unwrap_or_default();
+        assert!(shown.contains(expected), "{language:?}: {shown}");
+        assert!(!shown.contains("the result of the boolean"), "{shown}");
+        assert!((volume(&shell, a) - 8.0).abs() < 1e-9);
+        assert!(!shell.stack_job_pending());
+    }
+    space3d_i18n::set_language(space3d_i18n::Language::En);
+}
+
+#[test]
+fn a_stack_that_leaves_nothing_keeps_the_volume_of_the_target() {
     let (mut shell, a, b) = two_cubes(DVec3::ZERO);
     add_boolean(&mut shell, a, BooleanOp::Difference, b);
     settle(&mut shell);

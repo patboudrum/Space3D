@@ -14,7 +14,7 @@ pub mod primitives;
 mod uv;
 mod validate;
 
-pub use error::MeshError;
+pub use error::{BooleanError, MeshError};
 pub use flat::{FlatMesh, RayHit};
 pub use halfedge::{FaceId, HalfEdgeId, HalfEdgeMesh, VertexId};
 pub use modifiers::{

@@ -3,9 +3,9 @@
 
 use glam::DVec3;
 use space3d_core::{
-    AddNode, ArrayParams, BooleanControl, BooleanJob, BooleanNodes, BooleanOp, History, MeshError,
-    Modifier, ModifierKind, NodeId, NodeKind, PrimitiveKind, RemoveNode, Scene, SceneError,
-    SetModifiers, SetTransform, Transform,
+    AddNode, ArrayParams, BooleanControl, BooleanJob, BooleanNodes, BooleanOp, BooleanRefusal,
+    History, MeshError, Modifier, ModifierKind, NodeId, NodeKind, PrimitiveKind, RemoveNode, Scene,
+    SceneError, SetModifiers, SetTransform, Transform,
 };
 
 struct World {
@@ -107,7 +107,7 @@ fn moving_the_tool_meanwhile_refuses_the_result_and_changes_nothing() {
         .history
         .execute(&mut w.scene, BooleanNodes::with_result(a, b, job, mesh))
         .unwrap_err();
-    assert!(matches!(err, SceneError::MeshEdit(_)), "{err:?}");
+    assert_eq!(err, SceneError::Boolean(BooleanRefusal::Stale));
     assert!(w.scene.node(b).is_some(), "the tool is still there");
     assert_eq!(w.scene.node(a).unwrap().shared_mesh().unwrap().id(), before);
 }
@@ -131,7 +131,7 @@ fn changing_the_displayed_mesh_of_the_target_meanwhile_refuses_the_result() {
     let result = w
         .history
         .execute(&mut w.scene, BooleanNodes::with_result(a, b, job, mesh));
-    assert!(matches!(result, Err(SceneError::MeshEdit(_))), "{result:?}");
+    assert_eq!(result, Err(SceneError::Boolean(BooleanRefusal::Stale)));
     assert!(w.scene.node(b).is_some());
 }
 
@@ -213,7 +213,10 @@ fn a_kept_tool_stays_untouched_with_its_children_and_undo_changes_only_the_targe
     let refused = w
         .history
         .execute(&mut w.scene, BooleanNodes::new(a, b, BooleanOp::Union));
-    assert!(matches!(refused, Err(SceneError::MeshEdit(_))));
+    assert_eq!(
+        refused,
+        Err(SceneError::Boolean(BooleanRefusal::ToolHasChildren))
+    );
 
     let job = w.job(a, b, BooleanOp::Union);
     let mesh = job.run(None).unwrap();

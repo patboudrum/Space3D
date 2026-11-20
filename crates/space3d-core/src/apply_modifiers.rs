@@ -10,6 +10,7 @@ use std::collections::BTreeMap;
 
 use space3d_mesh::{Evaluation, Modifier};
 
+use crate::boolean_error::BooleanRefusal;
 use crate::command::Command;
 use crate::material::MaterialId;
 use crate::modifiers::Evaluated;
@@ -67,15 +68,13 @@ impl ApplyModifiers {
             return Ok(scene.evaluate_strict(self.id, base, &node.modifiers)?.0);
         };
         if !scene.stack_job_current(job) {
-            return Err(SceneError::MeshEdit(
-                "the objects changed while the modifiers were computed".into(),
-            ));
+            return Err(SceneError::Boolean(BooleanRefusal::Stale));
         }
         match evaluation.skipped.first() {
-            Some((index, err)) => Err(SceneError::MeshEdit(format!(
-                "modifier {}: {err}",
-                index + 1
-            ))),
+            Some((index, error)) => Err(SceneError::Modifier {
+                index: *index,
+                error: error.clone(),
+            }),
             None => Ok(evaluation.clone()),
         }
     }

@@ -98,7 +98,10 @@ impl Scene {
                 Some(raw) => self.tool_for(node, raw).is_none(),
                 None => true,
             };
-            unusable.then(|| SceneError::MeshEdit(format!("modifier {}: {err}", index + 1)))
+            unusable.then(|| SceneError::Modifier {
+                index: *index,
+                error: err.clone(),
+            })
         });
         if let Some(refusal) = refusal {
             return Err(refusal);
@@ -272,15 +275,11 @@ impl Scene {
         &mut self,
         job: &StackJob,
         evaluation: Evaluation,
-    ) -> Option<Vec<(usize, String)>> {
+    ) -> Option<Vec<(usize, MeshError)>> {
         if !self.stack_job_current(job) {
             return None;
         }
-        let skipped = evaluation
-            .skipped
-            .iter()
-            .map(|(i, err)| (*i, err.to_string()))
-            .collect();
+        let skipped = evaluation.skipped.clone();
         let evaluated = Evaluated::new(evaluation).with_tools(job.stamps.clone());
         self.node_mut(job.node).ok()?.evaluated = Some(evaluated);
         Some(skipped)

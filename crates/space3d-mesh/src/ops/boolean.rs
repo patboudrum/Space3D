@@ -14,7 +14,7 @@ use manifold_rust::types::{BooleanEngine, Error, MeshGL64, OpType};
 use super::boolean_control::BooleanControl;
 use super::finish;
 use super::merge::{merge_coplanar, merge_faces};
-use crate::error::MeshError;
+use crate::error::{BooleanError, MeshError};
 use crate::halfedge::HalfEdgeMesh;
 
 /// Most triangles the two operands of a [`boolean`] may have together.
@@ -37,10 +37,6 @@ pub enum BooleanOp {
 impl BooleanOp {
     /// Every operation, in display order.
     pub const ALL: [Self; 3] = [Self::Union, Self::Difference, Self::Intersection];
-}
-
-fn unsupported(reason: &'static str) -> MeshError {
-    MeshError::Unsupported { reason }
 }
 
 /// Computes `a op b`, with `b` first moved by `b_to_a` into the space of `a`.
@@ -71,15 +67,10 @@ pub fn boolean_with_control(
     let cancelled = || control.is_some_and(BooleanControl::is_cancelled);
     let det = b_to_a.determinant();
     if !b_to_a.is_finite() || !det.is_finite() || det.abs() < 1e-300 {
-        return Err(MeshError::InvalidParameter {
-            name: "b_to_a",
-            reason: "must be a finite, invertible transform",
-        });
+        return Err(BooleanError::BadTransform.into());
     }
     if !a.is_closed() || !b.is_closed() || a.face_count() == 0 || b.face_count() == 0 {
-        return Err(unsupported(
-            "booleans need two closed meshes (no open border)",
-        ));
+        return Err(BooleanError::OpenMesh.into());
     }
     let (ta, tb) = (a.triangulate(), b.triangulate());
     if ta.len() + tb.len() > MAX_BOOLEAN_TRIANGLES {
@@ -128,9 +119,9 @@ pub fn boolean_with_control(
         let token = control.map(BooleanControl::token);
         let out = ma.boolean_with_engine_and_progress(&mb, op, engine, token, reporter.as_ref());
         check(out.status())?;
-        Ok(out.get_mesh_gl64(0))
+        Ok::<_, MeshError>(out.get_mesh_gl64(0))
     }))
-    .map_err(|_| MeshError::Corrupt("the boolean engine failed on this geometry".into()))??;
+    .map_err(|_| BooleanError::Engine("panic on this geometry".into()))??;
 
     if cancelled() {
         return Err(MeshError::Cancelled);
@@ -140,7 +131,7 @@ pub fn boolean_with_control(
     }
     let stride = computed.num_prop as usize;
     if computed.tri_verts.is_empty() || stride < 3 {
-        return Err(unsupported("the result of the boolean is empty"));
+        return Err(BooleanError::EmptyResult.into());
     }
     let positions: Vec<DVec3> = computed
         .vert_properties
@@ -175,13 +166,8 @@ fn check(status: Error) -> Result<(), MeshError> {
     match status {
         Error::NoError => Ok(()),
         Error::Cancelled => Err(MeshError::Cancelled),
-        Error::NonFiniteVertex => Err(MeshError::InvalidParameter {
-            name: "b_to_a",
-            reason: "moves the mesh to a non-finite position",
-        }),
+        Error::NonFiniteVertex => Err(BooleanError::BadTransform.into()),
         Error::ResultTooLarge => Err(MeshError::TooLarge),
-        other => Err(MeshError::Corrupt(format!(
-            "the boolean engine refused the mesh ({other:?})"
-        ))),
+        other => Err(BooleanError::Engine(format!("refused the mesh ({other:?})")).into()),
     }
 }

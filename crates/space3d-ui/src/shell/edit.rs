@@ -379,7 +379,7 @@ impl Shell {
             Ok(()) => self.edit_error = None,
             Err(err) => {
                 tracing::error!("scene edit failed: {err}");
-                self.edit_error = Some(strings::edit_failed(&err));
+                self.edit_error = Some(strings::scene_edit_failed(&err));
             }
         }
         if self.selection.is_some_and(|id| !self.scene.contains(id)) {

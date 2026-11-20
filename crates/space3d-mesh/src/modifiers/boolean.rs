@@ -9,7 +9,7 @@
 use glam::DMat4;
 
 use super::ModifiedMesh;
-use crate::error::MeshError;
+use crate::error::{BooleanError, MeshError};
 use crate::halfedge::HalfEdgeMesh;
 use crate::ops::{BooleanControl, BooleanOp, boolean_with_control};
 
@@ -43,10 +43,7 @@ pub(super) fn apply(
     tool: Option<Tool<'_>>,
     control: Option<&BooleanControl>,
 ) -> Result<ModifiedMesh, MeshError> {
-    let tool = tool.ok_or(MeshError::InvalidParameter {
-        name: "tool",
-        reason: "the object is missing, is not a mesh or is the object itself",
-    })?;
+    let tool = tool.ok_or(BooleanError::MissingTool)?;
     let result = boolean_with_control(mesh, tool.mesh, tool.to_target, params.op, control)?;
     Ok(ModifiedMesh {
         source_faces: vec![NO_SOURCE_FACE; result.face_count()],

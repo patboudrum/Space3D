@@ -2,8 +2,8 @@
 
 use glam::{DMat4, DVec3};
 use space3d_mesh::{
-    ArrayParams, BooleanOp, HalfEdgeMesh, MeshError, Modifier, ModifierKind, boolean, evaluate,
-    primitives,
+    ArrayParams, BooleanError, BooleanOp, HalfEdgeMesh, MeshError, Modifier, ModifierKind, boolean,
+    evaluate, primitives,
 };
 
 const OPS: [BooleanOp; 3] = BooleanOp::ALL;
@@ -25,7 +25,7 @@ fn volume(a: &HalfEdgeMesh, b: &HalfEdgeMesh, m: DMat4, op: BooleanOp) -> f64 {
             assert_convex_planar(&mesh);
             mesh.signed_volume()
         }
-        Err(MeshError::Unsupported { reason }) if reason.contains("empty") => 0.0,
+        Err(MeshError::Boolean(BooleanError::EmptyResult)) => 0.0,
         Err(err) => panic!("{op:?} failed: {err}"),
     }
 }
@@ -168,7 +168,7 @@ fn invalid_input_is_refused_without_panicking() {
     let open = primitives::plane(2.0, 2.0, 1, 1).unwrap();
     for (x, y) in [(&a, &open), (&open, &a)] {
         let err = boolean(x, y, DMat4::IDENTITY, BooleanOp::Union).unwrap_err();
-        assert!(matches!(err, MeshError::Unsupported { .. }), "{err}");
+        assert_eq!(err, BooleanError::OpenMesh.into());
     }
     for bad in [
         DMat4::from_scale(DVec3::new(1.0, 0.0, 1.0)),
@@ -176,13 +176,13 @@ fn invalid_input_is_refused_without_panicking() {
         DMat4::from_translation(DVec3::new(f64::INFINITY, 0.0, 0.0)),
     ] {
         let err = boolean(&a, &a, bad, BooleanOp::Union).unwrap_err();
-        assert!(matches!(err, MeshError::InvalidParameter { .. }), "{err}");
+        assert_eq!(err, BooleanError::BadTransform.into());
     }
     // Nothing left: reported, not returned as an empty mesh.
     let err = boolean(&a, &a, DMat4::IDENTITY, BooleanOp::Difference).unwrap_err();
-    assert!(matches!(err, MeshError::Unsupported { .. }), "{err}");
+    assert_eq!(err, BooleanError::EmptyResult.into());
     let err = boolean(&a, &a, shift(5.0, 0.0, 0.0), BooleanOp::Intersection).unwrap_err();
-    assert!(matches!(err, MeshError::Unsupported { .. }), "{err}");
+    assert_eq!(err, BooleanError::EmptyResult.into());
 }
 
 #[test]

@@ -82,9 +82,10 @@ impl Shell {
         let outcome = match run.receiver.try_recv() {
             Ok(outcome) => outcome,
             Err(TryRecvError::Empty) => return,
-            Err(TryRecvError::Disconnected) => Err(MeshError::Corrupt(
-                "the boolean worker stopped unexpectedly".into(),
-            )),
+            Err(TryRecvError::Disconnected) => Err(space3d_core::BooleanError::Engine(
+                "the worker stopped unexpectedly".into(),
+            )
+            .into()),
         };
         let Some(run) = self.stack_run.take() else {
             return;
@@ -93,11 +94,14 @@ impl Shell {
             Ok(evaluation) => {
                 let skipped = self.scene.apply_stack_result(&run.job, evaluation);
                 if let Some((index, reason)) = skipped.as_deref().and_then(<[_]>::first) {
-                    self.edit_error = Some(strings::boolean_stack_skipped(index + 1, reason));
+                    self.edit_error = Some(strings::boolean_stack_skipped(
+                        index + 1,
+                        &strings::mesh_error(reason),
+                    ));
                 }
             }
             Err(MeshError::Cancelled) => {}
-            Err(err) => self.edit_error = Some(err.to_string()),
+            Err(err) => self.edit_error = Some(strings::mesh_error(&err)),
         }
     }
 

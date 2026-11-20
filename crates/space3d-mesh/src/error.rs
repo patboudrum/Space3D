@@ -88,7 +88,31 @@ pub enum MeshError {
         /// What is not supported.
         reason: &'static str,
     },
+    /// A boolean could not be computed; the reason is a variant, so an interface can translate it.
+    #[error(transparent)]
+    Boolean(#[from] BooleanError),
     /// An internal invariant is broken (found by [`crate::HalfEdgeMesh::validate`]).
     #[error("corrupt mesh: {0}")]
     Corrupt(String),
+}
+
+/// Why a boolean could not be computed (the messages are English, for the log; an interface
+/// matches on the variant to show its own text).
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+pub enum BooleanError {
+    /// One of the two meshes has an open border (or no face).
+    #[error("booleans need two closed meshes (no open border)")]
+    OpenMesh,
+    /// The second mesh was moved by a transform that is not finite or not invertible.
+    #[error("the second object has a transform that is not finite or not invertible")]
+    BadTransform,
+    /// The second object cannot be found, is not a mesh, or is the object itself.
+    #[error("the second object is missing, is not a mesh or is the object itself")]
+    MissingTool,
+    /// Nothing is left (`a - a`, two objects that do not touch for an intersection).
+    #[error("the result of the boolean is empty")]
+    EmptyResult,
+    /// The engine failed or refused the geometry (`detail` is for the log).
+    #[error("the boolean engine failed: {0}")]
+    Engine(String),
 }

@@ -111,7 +111,25 @@ fn a_boolean_is_one_undo_step_and_keeps_the_result_selected() {
 
 #[test]
 fn a_boolean_that_leaves_nothing_is_reported_and_changes_nothing() {
-    // Two cubes at the same place: the difference is empty.
+    // Two cubes at the same place: the difference is empty. The reason is shown in the language
+    // of the user, not as the English message of the engine.
+    for (language, expected) in [
+        (
+            space3d_i18n::Language::Fr,
+            "Échec de la modification : Le résultat du booléen est vide",
+        ),
+        (
+            space3d_i18n::Language::En,
+            "Edit failed: The boolean result is empty",
+        ),
+    ] {
+        space3d_i18n::set_language(language);
+        let (mut shell, a, b) = two_cubes(DVec3::ZERO);
+        run(&mut shell, a, b, BooleanOp::Difference);
+        let shown = shell.edit_error.clone().unwrap_or_default();
+        assert!(shown.starts_with(expected), "{language:?}: {shown}");
+    }
+    space3d_i18n::set_language(space3d_i18n::Language::En);
     let (mut shell, a, b) = two_cubes(DVec3::ZERO);
     let before = shell.scene_objects();
     let steps = shell.history.undo_len();

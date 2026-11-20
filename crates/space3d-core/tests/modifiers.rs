@@ -86,7 +86,11 @@ fn a_stack_that_cannot_apply_is_refused_without_a_trace() {
     let err = history
         .execute(&mut scene, SetModifiers::new(id, vec![array3(), bad]))
         .unwrap_err();
-    assert!(matches!(err, SceneError::MeshEdit(m) if m.contains("modifier 2")));
+    assert!(
+        matches!(err, SceneError::Modifier { index: 1, .. }),
+        "{err:?}"
+    );
+    assert!(err.to_string().starts_with("modifier 2:"), "{err}");
     assert_eq!(scene, before);
     assert_eq!(history.undo_len(), steps);
 
