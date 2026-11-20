@@ -7,6 +7,7 @@
 use space3d_mesh::HalfEdgeMesh;
 
 use crate::command::Command;
+use crate::material::{MAX_MATERIALS, Material, MaterialId, invalid};
 use crate::primitive::PrimitiveKind;
 use crate::scene::{Node, NodeId, NodeKind, Scene, SceneError, Transform};
 use crate::shared_mesh::SharedMesh;
@@ -23,6 +24,11 @@ pub struct ImportedNode {
     pub transform: Transform,
     /// Geometry; `None` for a pure container.
     pub mesh: Option<HalfEdgeMesh>,
+    /// Material of the whole object: a position in the list given to [`ImportNodes::new`]
+    /// (a position out of range means no material).
+    pub material: Option<usize>,
+    /// Per-face overrides of `material` as `(face, position)`, faces of `mesh`.
+    pub face_materials: Vec<(u32, usize)>,
     /// Children, in order.
     pub children: Vec<ImportedNode>,
 }
@@ -34,21 +40,28 @@ impl ImportedNode {
     }
 }
 
-/// Adds imported trees as new top-level nodes.
+/// Adds imported trees (and the materials they use) as new top-level nodes.
 ///
-/// Refused, leaving the scene untouched, if the trees hold more than [`MAX_IMPORTED_NODES`] nodes.
+/// Refused, leaving the scene untouched, if the trees hold more than [`MAX_IMPORTED_NODES`] nodes,
+/// if a material is not valid, or if the library would hold more than [`MAX_MATERIALS`].
 #[derive(Debug, Clone)]
 pub struct ImportNodes {
     /// One entry per tree, each in parent-first order with links already set.
     trees: Vec<Vec<Node>>,
+    /// The imported materials, under the ids their nodes already carry.
+    materials: Vec<(MaterialId, Material)>,
     /// Trees inserted by `apply`, to remove on a failed apply and on undo.
     inserted: Vec<NodeId>,
 }
 
 impl ImportNodes {
-    /// Reserves ids in `scene` for every node of `roots`. The scene gains nothing until the
-    /// command is executed.
-    pub fn new(scene: &mut Scene, roots: Vec<ImportedNode>) -> Result<Self, SceneError> {
+    /// Reserves ids in `scene` for every node of `roots` and every material of `materials`. The
+    /// scene gains nothing until the command is executed.
+    pub fn new(
+        scene: &mut Scene,
+        roots: Vec<ImportedNode>,
+        materials: Vec<Material>,
+    ) -> Result<Self, SceneError> {
         let total: usize = roots.iter().map(ImportedNode::count).sum();
         if total > MAX_IMPORTED_NODES {
             return Err(SceneError::TooManyNodes {
@@ -56,16 +69,28 @@ impl ImportNodes {
                 limit: MAX_IMPORTED_NODES,
             });
         }
+        if scene.material_count() + materials.len() > MAX_MATERIALS {
+            return Err(invalid(format!("at most {MAX_MATERIALS} materials")));
+        }
+        if let Some(bad) = materials.iter().find_map(|m| m.validate().err()) {
+            return Err(invalid(bad));
+        }
+        let materials: Vec<(MaterialId, Material)> = materials
+            .into_iter()
+            .map(|m| (scene.allocate_material_id(), m))
+            .collect();
+        let ids: Vec<MaterialId> = materials.iter().map(|&(id, _)| id).collect();
         let trees = roots
             .into_iter()
             .map(|root| {
                 let mut nodes = Vec::with_capacity(root.count());
-                flatten(scene, root, None, &mut nodes);
+                flatten(scene, root, None, &ids, &mut nodes);
                 nodes
             })
             .collect();
         Ok(Self {
             trees,
+            materials,
             inserted: Vec::new(),
         })
     }
@@ -85,14 +110,31 @@ impl ImportNodes {
     }
 }
 
-/// Appends `node` and its descendants to `out` (parent first), with ids and links set.
-fn flatten(scene: &mut Scene, node: ImportedNode, parent: Option<NodeId>, out: &mut Vec<Node>) {
+/// Appends `node` and its descendants to `out` (parent first), with ids and links set. `ids` are
+/// the new material ids, by position.
+fn flatten(
+    scene: &mut Scene,
+    node: ImportedNode,
+    parent: Option<NodeId>,
+    ids: &[MaterialId],
+    out: &mut Vec<Node>,
+) {
     let id = scene.allocate_id();
     let mut built = Node::new(id, node.name, NodeKind::Mesh(PrimitiveKind::Cube));
     built.transform = node.transform;
     built.parent = parent;
     match node.mesh {
-        Some(mesh) => built.edited = Some(SharedMesh::new(mesh)),
+        Some(mesh) => {
+            let faces = mesh.face_count();
+            built.edited = Some(SharedMesh::new(mesh));
+            built.material = node.material.and_then(|i| ids.get(i)).copied();
+            built.face_materials = node
+                .face_materials
+                .into_iter()
+                .filter(|&(face, _)| (face as usize) < faces)
+                .filter_map(|(face, i)| Some((face, *ids.get(i)?)))
+                .collect();
+        }
         None => built.kind = NodeKind::Group,
     }
     let slot = out.len();
@@ -100,7 +142,7 @@ fn flatten(scene: &mut Scene, node: ImportedNode, parent: Option<NodeId>, out: &
     let mut children = Vec::with_capacity(node.children.len());
     for child in node.children {
         children.push(out.len());
-        flatten(scene, child, Some(id), out);
+        flatten(scene, child, Some(id), ids, out);
     }
     out[slot].children = children.into_iter().map(|i| out[i].id).collect();
 }
@@ -112,6 +154,13 @@ impl Command for ImportNodes {
 
     fn apply(&mut self, scene: &mut Scene) -> Result<(), SceneError> {
         self.inserted.clear();
+        if scene.materials.len() + self.materials.len() > MAX_MATERIALS {
+            return Err(invalid(format!("at most {MAX_MATERIALS} materials")));
+        }
+        for (id, material) in &self.materials {
+            scene.materials.insert(*id, material.clone());
+            scene.raise_next_material(id.raw() + 1);
+        }
         for tree in &self.trees {
             let result = scene.insert_subtree(None, usize::MAX, tree.clone());
             match (result, tree.first()) {
@@ -129,6 +178,9 @@ impl Command for ImportNodes {
     fn undo(&mut self, scene: &mut Scene) -> Result<(), SceneError> {
         for id in self.inserted.drain(..).rev() {
             scene.remove_subtree(id)?;
+        }
+        for (id, _) in &self.materials {
+            scene.materials.remove(id);
         }
         Ok(())
     }

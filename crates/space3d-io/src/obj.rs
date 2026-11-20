@@ -98,6 +98,8 @@ pub(crate) fn import_obj(
             name: name.to_owned(),
             transform: Transform::IDENTITY,
             mesh: Some(mesh),
+            material: None,
+            face_materials: Vec::new(),
             children: Vec::new(),
         });
     }
@@ -105,7 +107,11 @@ pub(crate) fn import_obj(
         return Err(ModelIoError::NothingToImport);
     }
     summary.nodes = roots.len();
-    Ok(ImportedModel { roots, summary })
+    Ok(ImportedModel {
+        roots,
+        materials: Vec::new(),
+        summary,
+    })
 }
 
 /// A name that fits on one OBJ line.

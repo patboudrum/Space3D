@@ -2778,3 +2778,18 @@ L'ADR-0149 regroupe les triangles d'un booléen par régions coplanaires, mais u
 - Les bornes d'un `OutOfRange` sont des entiers (`i64`) : la plage du profil de chanfrein s'affiche « entre 0 et 1 ».
 - Les raisons de `Corrupt(String)` et `BooleanError::Engine(String)` restent des chaînes (détails de diagnostic, journal seulement).
 - Aucun changement de format ni de dépendance.
+
+## ADR-0157 — Matériaux, normales et UV dans glTF (extra E2.6a, suite des ADR-0014 / 0015)
+### Contexte
+L'ADR-0014 ne faisait voyager que les positions ; les matériaux (ADR-0015, étendus au PBR en P5.1) restaient dans le projet. Un modèle exporté perdait sa peinture, un modèle importé arrivait gris.
+### Décision
+- **Export** : les sommets viennent de `HalfEdgeMesh::flat_mesh()` (ce que dessine le viewport) : un sommet glTF **par coin**, `NORMAL` = normale plate de la face, `TEXCOORD_0` = UV triplanaires. Les triangles sont groupés en **une primitive par matériau** (face affichée → face de base → surcharge, sinon matériau de l'objet ; les faces qu'un booléen construit prennent celui de l'objet). Un maillage glTF est écrit une fois par couple (maillage partagé, matériaux de l'objet et surcharges) : deux objets ne le partagent que si leur aspect est identique.
+- **Matériau** (`gltf_material.rs`) : `pbrMetallicRoughness` (couleur, métal, rugosité), `emissiveFactor` + `KHR_materials_emissive_strength`, `KHR_materials_specular` (`specularFactor` = 2 × le niveau de la scène, le défaut glTF 1 = notre 0,5), `KHR_materials_clearcoat`. Une extension n'est écrite (et déclarée dans `extensionsUsed`) que si elle change quelque chose. Les couches de coque, la carte d'émission et le damier UV ne voyagent pas (pas d'équivalent glTF).
+- **Import** : chaque matériau glTF **utilisé** devient un `Material` valide (valeurs bornées, nom ≤ 120 caractères, extension mal formée = défaut glTF, au plus `MAX_MATERIALS`). `build_mesh` renvoie pour chaque face le polygone d'origine (`kept`), donc la soudure et les faces dégénérées écartées ne décalent pas les matériaux. Règle exacte : si **toutes** les faces ont un matériau, le plus fréquent va à l'objet et les autres en surcharges ; sinon l'objet n'en a pas et chaque face peinte est surchargée (une face sans matériau ne peut pas se dire par surcharge).
+- **Commande** : `ImportNodes::new(scene, roots, materials)` réserve les ids des matériaux, les ajoute à `apply`, les retire à `undo` (mêmes ids au rétablissement) : un seul pas d'annulation. `ImportedNode` gagne `material` et `face_materials` (positions dans la liste). Refus sans trace si un matériau est invalide ou si la bibliothèque dépasserait `MAX_MATERIALS`.
+- Dépendance : fonction `extensions` de la caisse `gltf` déjà présente (lecture des extensions brutes) ; aucune nouvelle caisse.
+### Conséquences
+- Les fichiers exportés sont plus gros (un sommet par coin) ; relus par notre importeur, la soudure par position rend le maillage identique.
+- Normales et UV **importées** sont ignorées : le modèle de maillage ne les stocke pas (ombrage plat, UV calculées). Les textures d'image ne sont ni lues ni écrites (la scène n'a pas d'images) : extra séparé.
+- Un matériau importé est toujours **ajouté** (pas de fusion avec un matériau de même nom).
+- OBJ n'a toujours ni normales, ni UV, ni matériaux (`.mtl` : extra séparé).

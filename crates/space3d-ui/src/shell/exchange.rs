@@ -15,7 +15,7 @@ impl Shell {
     /// Adds a model read from `path` to the scene as one undo step and selects its first object.
     pub fn model_imported(&mut self, model: ImportedModel, path: &Path) {
         let summary = model.summary;
-        let command = match ImportNodes::new(&mut self.scene, model.roots) {
+        let command = match ImportNodes::new(&mut self.scene, model.roots, model.materials) {
             Ok(command) => command,
             Err(err) => return self.finish_import(Err(err)),
         };

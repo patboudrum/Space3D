@@ -2,8 +2,10 @@
 //!
 //! The node hierarchy and local transforms are kept. The triangles of all the primitives of a
 //! glTF mesh are merged into one mesh whose equal positions are welded (glTF duplicates vertices
-//! wherever normals or UVs differ). Materials, UVs, normals, skins, animations, cameras and
-//! lights are ignored: they come with later phases.
+//! wherever normals or UVs differ). The materials of the primitives become scene materials
+//! (see `gltf_material`), assigned to the whole object or to its faces. Normals and UVs (the mesh
+//! model stores neither: shading is flat, UVs are computed), textures, skins, animations, cameras
+//! and lights are ignored: they come with later phases.
 
 use std::collections::HashMap;
 use std::path::{Component, Path, PathBuf};
@@ -11,13 +13,14 @@ use std::path::{Component, Path, PathBuf};
 use glam::{DQuat, DVec3};
 use gltf::buffer::Source;
 use gltf::mesh::Mode;
-use space3d_core::{HalfEdgeMesh, ImportedNode, Transform};
+use space3d_core::{HalfEdgeMesh, ImportedNode, MAX_MATERIALS, Material, Transform};
 
 use crate::base64;
 use crate::exchange::{
     ImportSummary, ImportedModel, MAX_IMPORTED_FACES, ModelIoError, ModelLimit, build_mesh,
     read_limited,
 };
+use crate::gltf_material;
 
 /// Deepest node hierarchy followed.
 const MAX_DEPTH: usize = 256;
@@ -27,6 +30,9 @@ struct Converted {
     mesh: Option<HalfEdgeMesh>,
     split: bool,
     dropped: usize,
+    /// For each face of `mesh`, the position (in the imported materials) of its primitive's
+    /// material.
+    face_materials: Vec<Option<usize>>,
 }
 
 struct Importer<'a> {
@@ -37,6 +43,9 @@ struct Importer<'a> {
     visited: Vec<bool>,
     triangles: usize,
     summary: ImportSummary,
+    /// Scene materials built so far, and where each glTF material went in that list.
+    materials: Vec<Material>,
+    material_slot: HashMap<usize, Option<usize>>,
 }
 
 /// Reads a glTF or GLB document. Panics inside the parser (it is third-party code fed with
@@ -70,6 +79,8 @@ fn import(path: &Path, bytes: &[u8], fallback_name: &str) -> Result<ImportedMode
         visited: vec![false; document.nodes().len()],
         triangles: 0,
         summary: ImportSummary::default(),
+        materials: Vec::new(),
+        material_slot: HashMap::new(),
     };
     let start: Vec<gltf::Node> = match document
         .default_scene()
@@ -97,8 +108,10 @@ fn import(path: &Path, bytes: &[u8], fallback_name: &str) -> Result<ImportedMode
     if importer.summary.meshes == 0 {
         return Err(ModelIoError::NothingToImport);
     }
+    importer.summary.materials = importer.materials.len();
     Ok(ImportedModel {
         roots,
+        materials: importer.materials,
         summary: importer.summary,
     })
 }
@@ -140,11 +153,15 @@ impl Importer<'_> {
         }
         let mut name = node.name().unwrap_or("").to_owned();
         let mut mesh = None;
+        let (mut material, mut face_materials) = (None, Vec::new());
         if let Some(source) = node.mesh() {
             if name.is_empty() {
                 name = source.name().unwrap_or("").to_owned();
             }
-            mesh = self.mesh(&source)?;
+            if let Some((built, per_face)) = self.mesh(&source)? {
+                mesh = Some(built);
+                (material, face_materials) = gltf_material::assign(&per_face);
+            }
         }
         if name.is_empty() {
             name = self.fallback_name.to_owned();
@@ -160,12 +177,19 @@ impl Importer<'_> {
             name,
             transform,
             mesh,
+            material,
+            face_materials,
             children,
         }))
     }
 
-    /// The mesh of a glTF mesh (converted once, then copied for every node that uses it).
-    fn mesh(&mut self, source: &gltf::Mesh) -> Result<Option<HalfEdgeMesh>, ModelIoError> {
+    /// The mesh of a glTF mesh (converted once, then copied for every node that uses it) with the
+    /// scene material of each face (a position in the list of imported materials).
+    #[allow(clippy::type_complexity)]
+    fn mesh(
+        &mut self,
+        source: &gltf::Mesh,
+    ) -> Result<Option<(HalfEdgeMesh, Vec<Option<usize>>)>, ModelIoError> {
         if !self.converted.contains_key(&source.index()) {
             let converted = self.convert(source)?;
             self.converted.insert(source.index(), converted);
@@ -176,16 +200,18 @@ impl Importer<'_> {
         let Some(mesh) = converted.mesh.clone() else {
             return Ok(None);
         };
+        let per_face = converted.face_materials.clone();
         self.summary.meshes += 1;
         self.summary.faces += mesh.face_count();
         self.summary.split_meshes += usize::from(converted.split);
         self.summary.dropped_faces += converted.dropped;
-        Ok(Some(mesh))
+        Ok(Some((mesh, per_face)))
     }
 
     fn convert(&mut self, source: &gltf::Mesh) -> Result<Option<Converted>, ModelIoError> {
         let mut positions: Vec<DVec3> = Vec::new();
         let mut polygons: Vec<Vec<u32>> = Vec::new();
+        let mut polygon_material: Vec<Option<usize>> = Vec::new();
         for primitive in source.primitives() {
             let reader = primitive.reader(|b| self.buffers.get(b.index()).map(Vec::as_slice));
             let Some(read) = reader.read_positions() else {
@@ -225,6 +251,8 @@ impl Importer<'_> {
             if self.triangles > MAX_IMPORTED_FACES {
                 return Err(ModelIoError::TooLarge(ModelLimit::Faces));
             }
+            let material = self.material(&primitive.material());
+            polygon_material.extend(std::iter::repeat_n(material, triangles.len()));
             polygons.extend(triangles.into_iter().map(Vec::from));
         }
         if polygons.is_empty() {
@@ -232,10 +260,29 @@ impl Importer<'_> {
         }
         let built = build_mesh(&positions, &polygons)?;
         Ok(Some(Converted {
+            face_materials: built.kept.iter().map(|&p| polygon_material[p]).collect(),
             mesh: built.mesh,
             split: built.split,
             dropped: built.dropped,
         }))
+    }
+
+    /// Position in the imported materials of a primitive's material, converting it the first
+    /// time it is seen. `None` for the default material (and past [`MAX_MATERIALS`]).
+    fn material(&mut self, source: &gltf::Material) -> Option<usize> {
+        let index = source.index()?;
+        if let Some(&slot) = self.material_slot.get(&index) {
+            return slot;
+        }
+        let slot = (self.materials.len() < MAX_MATERIALS).then(|| {
+            self.materials.push(gltf_material::from_gltf(
+                source,
+                &format!("Material {index}"),
+            ));
+            self.materials.len() - 1
+        });
+        self.material_slot.insert(index, slot);
+        slot
     }
 }
 

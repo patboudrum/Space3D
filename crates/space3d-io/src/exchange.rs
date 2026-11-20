@@ -6,7 +6,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use glam::DVec3;
-use space3d_core::{HalfEdgeMesh, ImportedNode, MeshError};
+use space3d_core::{HalfEdgeMesh, ImportedNode, Material, MeshError};
 use thiserror::Error;
 
 /// Largest model file read (a hostile or corrupt file cannot exhaust memory).
@@ -145,6 +145,8 @@ pub struct ImportSummary {
     pub split_meshes: usize,
     /// Faces left out because they are degenerate (fewer than 3 distinct corners).
     pub dropped_faces: usize,
+    /// Materials read from the file and added to the scene's library.
+    pub materials: usize,
 }
 
 /// A model read from a file, ready for [`space3d_core::ImportNodes`].
@@ -152,6 +154,8 @@ pub struct ImportSummary {
 pub struct ImportedModel {
     /// Top-level nodes.
     pub roots: Vec<ImportedNode>,
+    /// Materials the nodes refer to by position (see [`ImportedNode::material`]).
+    pub materials: Vec<Material>,
     /// What was found.
     pub summary: ImportSummary,
 }
@@ -171,6 +175,8 @@ pub(crate) struct BuiltMesh {
     /// The faces could not share vertices (non-manifold input): each stands alone.
     pub split: bool,
     pub dropped: usize,
+    /// For each face of `mesh`, the index of the polygon it was built from.
+    pub kept: Vec<usize>,
 }
 
 /// Welds equal positions, drops degenerate faces and builds a half-edge mesh.
@@ -187,8 +193,9 @@ pub(crate) fn build_mesh(
     let mut by_position: HashMap<[u64; 3], u32> = HashMap::new();
     let mut by_source: HashMap<u32, u32> = HashMap::new();
     let mut faces: Vec<Vec<u32>> = Vec::with_capacity(polygons.len());
+    let mut kept: Vec<usize> = Vec::with_capacity(polygons.len());
     let mut dropped = 0;
-    for polygon in polygons {
+    for (source_polygon, polygon) in polygons.iter().enumerate() {
         let mut face: Vec<u32> = Vec::with_capacity(polygon.len());
         for &source in polygon {
             let index = match by_source.get(&source) {
@@ -225,6 +232,7 @@ pub(crate) fn build_mesh(
             dropped += 1;
         } else {
             faces.push(face);
+            kept.push(source_polygon);
         }
     }
     if faces.is_empty() {
@@ -232,6 +240,7 @@ pub(crate) fn build_mesh(
             mesh: None,
             split: false,
             dropped,
+            kept,
         });
     }
     let too_large = ModelIoError::Mesh;
@@ -240,6 +249,7 @@ pub(crate) fn build_mesh(
             mesh: Some(mesh),
             split: false,
             dropped,
+            kept,
         }),
         Err(MeshError::TooLarge) => Err(too_large(MeshError::TooLarge)),
         Err(_) => {
@@ -261,6 +271,7 @@ pub(crate) fn build_mesh(
                 mesh: Some(mesh),
                 split: true,
                 dropped,
+                kept,
             })
         }
     }

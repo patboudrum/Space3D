@@ -368,7 +368,7 @@ fn imported_models_become_one_undoable_step_and_save_with_the_project() {
     let mut scene = Scene::new();
     let mut history = History::default();
     let before = scene.clone();
-    let command = ImportNodes::new(&mut scene, model.roots).unwrap();
+    let command = ImportNodes::new(&mut scene, model.roots, model.materials).unwrap();
     let first = command.first_root().unwrap();
     history.execute(&mut scene, command).unwrap();
     assert_eq!(scene.len(), source.len());

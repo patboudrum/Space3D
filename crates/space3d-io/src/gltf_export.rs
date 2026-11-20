@@ -1,17 +1,20 @@
 //! glTF 2.0 writing (`.glb` and `.gltf` with the geometry embedded).
 //!
-//! The scene hierarchy and local transforms are kept, one glTF node per scene node. Each mesh is
-//! written once even when several objects share it. Positions are `f32` (what glTF stores), faces
-//! are fan-triangulated and no normals are written, which glTF defines as flat shading: exactly
-//! what the editor shows. Materials and UVs arrive with P2.7.
+//! The scene hierarchy and local transforms are kept, one glTF node per scene node. A mesh is
+//! written once per distinct look: objects that share a mesh *and* its materials share the glTF
+//! mesh. Positions, normals and UVs are `f32` (what glTF stores) and come from the same
+//! flat-shaded triangle soup the viewport draws, so every corner is its own vertex: the normals
+//! are the faces' (flat shading, as in the editor) and the UVs the triplanar ones. Faces are
+//! fan-triangulated and grouped into one primitive per material (see `gltf_material`).
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use serde_json::{Value, json};
-use space3d_core::{NodeId, Scene};
+use space3d_core::{MaterialId, Node, NodeId, Scene};
 
 use crate::base64;
 use crate::exchange::{ExportSummary, ModelIoError, ModelLimit};
+use crate::gltf_material;
 
 const GLB_MAGIC: u32 = 0x4654_6C67; // "glTF"
 const CHUNK_JSON: u32 = 0x4E4F_534A; // "JSON"
@@ -40,11 +43,10 @@ pub(crate) fn export_gltf(
         .enumerate()
         .map(|(i, &(id, _))| (id, i))
         .collect();
-    let mut bin: Vec<u8> = Vec::new();
-    let mut views: Vec<Value> = Vec::new();
-    let mut accessors: Vec<Value> = Vec::new();
+    let mut out = Buffers::default();
     let mut meshes: Vec<Value> = Vec::new();
-    let mut mesh_of: HashMap<u64, usize> = HashMap::new();
+    let mut mesh_of: HashMap<MeshKey, usize> = HashMap::new();
+    let mut materials = Materials::default();
     let mut nodes: Vec<Value> = Vec::with_capacity(order.len());
     let mut summary = ExportSummary::default();
 
@@ -79,64 +81,14 @@ pub(crate) fn export_gltf(
         if !children.is_empty() {
             entry.insert("children".into(), json!(children));
         }
-        if let (Some(shared), Some(mesh)) = (node.shared_mesh(), node.mesh()) {
-            let slot = match mesh_of.get(&shared.id()) {
+        if let (Some(shared), Some(_)) = (node.shared_mesh(), node.mesh()) {
+            let key = (shared.id(), node.material, node.face_materials.clone());
+            let slot = match mesh_of.get(&key) {
                 Some(&slot) => slot,
                 None => {
-                    let positions: Vec<[f32; 3]> = mesh
-                        .positions()
-                        .iter()
-                        .map(|p| p.to_array().map(|v| v as f32))
-                        .collect();
-                    if positions.iter().flatten().any(|v| !v.is_finite()) {
-                        return Err(not_finite(&node.name));
-                    }
-                    let triangles = mesh.triangulate();
-                    let (lo, hi) = positions.iter().fold(
-                        ([f32::MAX; 3], [f32::MIN; 3]),
-                        |(mut lo, mut hi), p| {
-                            for k in 0..3 {
-                                lo[k] = lo[k].min(p[k]);
-                                hi[k] = hi[k].max(p[k]);
-                            }
-                            (lo, hi)
-                        },
-                    );
-                    let position_view = push_view(
-                        &mut bin,
-                        &mut views,
-                        positions.iter().flatten().flat_map(|v| v.to_le_bytes()),
-                        TARGET_ARRAY_BUFFER,
-                    );
-                    accessors.push(json!({
-                        "bufferView": position_view, "componentType": COMPONENT_F32,
-                        "count": positions.len(), "type": "VEC3", "min": lo, "max": hi,
-                    }));
-                    let position_accessor = accessors.len() - 1;
-                    let index_view = push_view(
-                        &mut bin,
-                        &mut views,
-                        triangles
-                            .iter()
-                            .flatten()
-                            .flat_map(|v| (v.index() as u32).to_le_bytes()),
-                        TARGET_ELEMENT_ARRAY_BUFFER,
-                    );
-                    accessors.push(json!({
-                        "bufferView": index_view, "componentType": COMPONENT_U32,
-                        "count": triangles.len() * 3, "type": "SCALAR",
-                    }));
-                    meshes.push(json!({
-                        "name": node.name,
-                        "primitives": [{
-                            "attributes": {"POSITION": position_accessor},
-                            "indices": accessors.len() - 1,
-                            "mode": MODE_TRIANGLES,
-                        }],
-                    }));
-                    summary.meshes += 1;
-                    summary.faces += triangles.len();
-                    mesh_of.insert(shared.id(), meshes.len() - 1);
+                    let mesh = write_mesh(scene, node, &mut out, &mut materials, &mut summary)?;
+                    meshes.push(mesh);
+                    mesh_of.insert(key, meshes.len() - 1);
                     meshes.len() - 1
                 }
             };
@@ -147,6 +99,11 @@ pub(crate) fn export_gltf(
     if meshes.is_empty() {
         return Err(ModelIoError::NothingToExport);
     }
+    let Buffers {
+        bin,
+        views,
+        accessors,
+    } = out;
     if bin.len() >= (u32::MAX / 2) as usize {
         return Err(ModelIoError::TooLarge(ModelLimit::Geometry));
     }
@@ -163,7 +120,7 @@ pub(crate) fn export_gltf(
             base64::encode(&bin)
         ));
     }
-    let document = json!({
+    let mut document = json!({
         "asset": {"version": "2.0", "generator": "Space3D"},
         "scene": 0,
         "scenes": [{"nodes": roots}],
@@ -173,6 +130,12 @@ pub(crate) fn export_gltf(
         "bufferViews": views,
         "buffers": [buffer],
     });
+    if !materials.json.is_empty() {
+        document["materials"] = json!(materials.json);
+    }
+    if !materials.extensions.is_empty() {
+        document["extensionsUsed"] = json!(materials.extensions);
+    }
     let json_bytes =
         serde_json::to_vec(&document).map_err(|e| ModelIoError::Encode(e.to_string()))?;
     let bytes = if binary {
@@ -183,20 +146,142 @@ pub(crate) fn export_gltf(
     Ok((bytes, summary))
 }
 
-/// Appends `data` to the buffer (4-byte aligned) and declares a view of it; returns its index.
-fn push_view(
-    bin: &mut Vec<u8>,
-    views: &mut Vec<Value>,
-    data: impl Iterator<Item = u8>,
-    target: u32,
-) -> usize {
-    let offset = bin.len();
-    bin.extend(data);
-    views.push(json!({
-        "buffer": 0, "byteOffset": offset, "byteLength": bin.len() - offset, "target": target,
-    }));
-    // Every view holds 4-byte values, so the next one starts aligned.
-    views.len() - 1
+/// Identity of a glTF mesh: the scene mesh and every material choice that shapes its primitives.
+type MeshKey = (u64, Option<MaterialId>, BTreeMap<u32, MaterialId>);
+
+/// The binary buffer being filled, with the views and accessors that describe it.
+#[derive(Default)]
+struct Buffers {
+    bin: Vec<u8>,
+    views: Vec<Value>,
+    accessors: Vec<Value>,
+}
+
+impl Buffers {
+    /// Appends `data` (4-byte values: the next view starts aligned) and declares a view of it.
+    fn view(&mut self, data: impl Iterator<Item = u8>, target: u32) -> usize {
+        let offset = self.bin.len();
+        self.bin.extend(data);
+        self.views.push(json!({
+            "buffer": 0, "byteOffset": offset, "byteLength": self.bin.len() - offset,
+            "target": target,
+        }));
+        self.views.len() - 1
+    }
+
+    /// Declares an accessor over a new view; returns its index.
+    fn accessor(
+        &mut self,
+        data: impl Iterator<Item = u8>,
+        target: u32,
+        mut description: Value,
+    ) -> usize {
+        let view = self.view(data, target);
+        description["bufferView"] = json!(view);
+        self.accessors.push(description);
+        self.accessors.len() - 1
+    }
+}
+
+/// The glTF materials written so far, and the extensions they need.
+#[derive(Default)]
+struct Materials {
+    json: Vec<Value>,
+    index: HashMap<MaterialId, usize>,
+    extensions: BTreeSet<&'static str>,
+}
+
+impl Materials {
+    /// The glTF index of library material `id`, writing it the first time. `None` if the scene
+    /// has no such material.
+    fn slot(&mut self, scene: &Scene, id: MaterialId) -> Option<usize> {
+        if let Some(&slot) = self.index.get(&id) {
+            return Some(slot);
+        }
+        let material = scene.material(id)?;
+        self.json
+            .push(gltf_material::to_json(material, &mut self.extensions));
+        self.index.insert(id, self.json.len() - 1);
+        Some(self.json.len() - 1)
+    }
+}
+
+/// Writes the displayed mesh of `node`: one vertex buffer, one primitive per material.
+fn write_mesh(
+    scene: &Scene,
+    node: &Node,
+    out: &mut Buffers,
+    materials: &mut Materials,
+    summary: &mut ExportSummary,
+) -> Result<Value, ModelIoError> {
+    let mesh = node.mesh().ok_or_else(|| not_finite(&node.name))?;
+    let flat = mesh.flat_mesh();
+    let finite = [&flat.positions[..], &flat.normals[..]]
+        .iter()
+        .all(|part| part.iter().flatten().all(|v| v.is_finite()))
+        && flat.uvs.iter().flatten().all(|v| v.is_finite());
+    if !finite {
+        return Err(not_finite(&node.name));
+    }
+    let (lo, hi) =
+        flat.positions
+            .iter()
+            .fold(([f32::MAX; 3], [f32::MIN; 3]), |(mut lo, mut hi), p| {
+                for k in 0..3 {
+                    lo[k] = lo[k].min(p[k]);
+                    hi[k] = hi[k].max(p[k]);
+                }
+                (lo, hi)
+            });
+    let count = flat.positions.len();
+    let positions = out.accessor(
+        flat.positions.iter().flatten().flat_map(|v| v.to_le_bytes()),
+        TARGET_ARRAY_BUFFER,
+        json!({"componentType": COMPONENT_F32, "count": count, "type": "VEC3", "min": lo, "max": hi}),
+    );
+    let normals = out.accessor(
+        flat.normals.iter().flatten().flat_map(|v| v.to_le_bytes()),
+        TARGET_ARRAY_BUFFER,
+        json!({"componentType": COMPONENT_F32, "count": count, "type": "VEC3"}),
+    );
+    let uvs = out.accessor(
+        flat.uvs.iter().flatten().flat_map(|v| v.to_le_bytes()),
+        TARGET_ARRAY_BUFFER,
+        json!({"componentType": COMPONENT_F32, "count": count, "type": "VEC2"}),
+    );
+
+    // Triangles by material; `None` (the default look) sorts first.
+    let mut by_material: BTreeMap<Option<MaterialId>, Vec<u32>> = BTreeMap::new();
+    for triangle in flat.indices.as_chunks::<3>().0 {
+        let face = flat.face_ids[triangle[0] as usize];
+        let material = node
+            .base_face(face)
+            .map_or(node.material, |base| node.material_of_face(base));
+        by_material
+            .entry(material)
+            .or_default()
+            .extend_from_slice(triangle);
+    }
+    let mut primitives = Vec::with_capacity(by_material.len());
+    for (material, indices) in by_material {
+        let accessor = out.accessor(
+            indices.iter().flat_map(|v| v.to_le_bytes()),
+            TARGET_ELEMENT_ARRAY_BUFFER,
+            json!({"componentType": COMPONENT_U32, "count": indices.len(), "type": "SCALAR"}),
+        );
+        let mut primitive = json!({
+            "attributes": {"POSITION": positions, "NORMAL": normals, "TEXCOORD_0": uvs},
+            "indices": accessor,
+            "mode": MODE_TRIANGLES,
+        });
+        if let Some(slot) = material.and_then(|id| materials.slot(scene, id)) {
+            primitive["material"] = json!(slot);
+        }
+        primitives.push(primitive);
+    }
+    summary.meshes += 1;
+    summary.faces += flat.indices.len() / 3;
+    Ok(json!({"name": node.name, "primitives": primitives}))
 }
 
 /// Wraps the JSON and the binary buffer in a GLB container.

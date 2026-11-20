@@ -6,6 +6,7 @@ mod base64;
 mod exchange;
 mod gltf_export;
 mod gltf_import;
+mod gltf_material;
 mod image_file;
 mod obj;
 mod project;
