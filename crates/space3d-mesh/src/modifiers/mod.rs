@@ -5,6 +5,7 @@
 //! (ADR-0012). Evaluation is deterministic: the same mesh and parameters give the same polygons.
 
 mod array;
+mod boolean;
 mod clip;
 mod mirror;
 mod weld;
@@ -12,6 +13,7 @@ mod weld;
 use glam::DVec3;
 
 pub use array::{ArrayParams, MAX_ARRAY_ANGLE, MAX_ARRAY_COUNT};
+pub use boolean::{BooleanParams, NO_SOURCE_FACE, Tool};
 pub use clip::ClipSide;
 pub use mirror::{Axis, MirrorParams, PlaneLink};
 
@@ -28,6 +30,8 @@ pub enum ModifierKind {
     Mirror(MirrorParams),
     /// Repeats the mesh along an offset.
     Array(ArrayParams),
+    /// Combines the mesh with another object's mesh.
+    Boolean(BooleanParams),
 }
 
 /// One entry of a modifier stack.
@@ -53,14 +57,36 @@ impl Modifier {
         match &self.kind {
             ModifierKind::Mirror(p) => p.check(),
             ModifierKind::Array(p) => p.check(),
+            // Nothing to check without the tool: an unusable one is reported when applying.
+            ModifierKind::Boolean(_) => Ok(()),
         }
     }
 
-    /// Applies this modifier (ignoring [`Modifier::enabled`]).
+    /// Applies this modifier (ignoring [`Modifier::enabled`]). A boolean fails here: it needs a
+    /// tool, see [`Modifier::apply_with`].
     pub fn apply(&self, mesh: &HalfEdgeMesh) -> Result<ModifiedMesh, MeshError> {
+        self.apply_with(mesh, &|_| None)
+    }
+
+    /// [`Modifier::apply`] with `tools` finding the geometry of the object a boolean refers to
+    /// (by raw node id).
+    pub fn apply_with<'a>(
+        &self,
+        mesh: &HalfEdgeMesh,
+        tools: &dyn Fn(u64) -> Option<Tool<'a>>,
+    ) -> Result<ModifiedMesh, MeshError> {
         match &self.kind {
             ModifierKind::Mirror(p) => mirror::mirror(mesh, p),
             ModifierKind::Array(p) => array::array(mesh, p),
+            ModifierKind::Boolean(p) => boolean::apply(mesh, p, tools(p.tool)),
+        }
+    }
+
+    /// The raw id of the object this modifier reads, if it is a boolean.
+    pub fn tool(&self) -> Option<u64> {
+        match &self.kind {
+            ModifierKind::Boolean(p) => Some(p.tool),
+            _ => None,
         }
     }
 }
@@ -71,7 +97,8 @@ impl Modifier {
 pub struct ModifiedMesh {
     /// The new mesh (validated).
     pub mesh: HalfEdgeMesh,
-    /// `source_faces[i]` is the input face that produced face `i` of `mesh`.
+    /// `source_faces[i]` is the input face that produced face `i` of `mesh`, or
+    /// [`NO_SOURCE_FACE`] when it comes from no single input face (a boolean).
     pub source_faces: Vec<u32>,
 }
 
@@ -89,16 +116,34 @@ pub struct Evaluation {
 /// Runs `modifiers` in order on `base`. A modifier that fails (bad parameters, or a mesh it cannot
 /// handle) is skipped and reported in [`Evaluation::skipped`], so a stack always yields a mesh.
 pub fn evaluate(base: &HalfEdgeMesh, modifiers: &[Modifier]) -> Evaluation {
+    evaluate_with(base, modifiers, &|_| None)
+}
+
+/// [`evaluate`] with `tools` finding the geometry of the objects the booleans of the stack refer
+/// to. Without it (or when it finds nothing) a boolean is skipped like any failing modifier.
+pub fn evaluate_with<'a>(
+    base: &HalfEdgeMesh,
+    modifiers: &[Modifier],
+    tools: &dyn Fn(u64) -> Option<Tool<'a>>,
+) -> Evaluation {
     let mut mesh = base.clone();
     let mut source_faces: Vec<u32> = (0..base.face_count() as u32).collect();
     let mut skipped = Vec::new();
     for (index, modifier) in modifiers.iter().enumerate().filter(|(_, m)| m.enabled) {
-        match modifier.check().and_then(|()| modifier.apply(&mesh)) {
+        match modifier
+            .check()
+            .and_then(|()| modifier.apply_with(&mesh, tools))
+        {
             Ok(out) => {
                 source_faces = out
                     .source_faces
                     .iter()
-                    .map(|&f| source_faces[f as usize])
+                    .map(|&f| {
+                        source_faces
+                            .get(f as usize)
+                            .copied()
+                            .unwrap_or(NO_SOURCE_FACE)
+                    })
                     .collect();
                 mesh = out.mesh;
             }

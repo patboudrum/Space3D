@@ -16,6 +16,7 @@ use outcome::Outcome;
 mod ao;
 mod array;
 mod boolean;
+mod boolean_modifier;
 mod emission;
 mod fog;
 mod generator;
@@ -279,6 +280,11 @@ impl PropertiesPanel {
                             ui.close();
                         }
                     }
+                    if let Some(p) = boolean_modifier::add_menu(ui, scene, node.id, &mut out) {
+                        stack.push(Modifier::new(ModifierKind::Boolean(p)));
+                        out.commit = true;
+                        ui.close();
+                    }
                 });
                 self.mark("add", &add.response);
                 // Only what is recorded can be baked: not while a drag is pending.
@@ -425,6 +431,7 @@ impl PropertiesPanel {
         ui.add_enabled_ui(modifier.enabled, |ui| match &mut modifier.kind {
             ModifierKind::Mirror(p) => mirror::fields(ui, index, ctx, p, out),
             ModifierKind::Array(p) => array::fields(ui, index, p, out),
+            ModifierKind::Boolean(p) => boolean_modifier::fields(ui, index, ctx, p, out),
         });
         step
     }

@@ -7,7 +7,7 @@ use glam::DMat4;
 use space3d_core::{
     Evaluated, LightKind, LightParams, MAX_LIGHT_SIZE, MAX_LOCAL_INTENSITY, MaterialId, Modifier,
     Node, NodeId, PlanetParams, Recipe, Scene, SharedMesh, StarParams, Surface, Transform,
-    VolumeParams, evaluate_modifiers,
+    VolumeParams,
 };
 
 /// A transform being dragged: shown immediately, committed to the history on release.
@@ -289,7 +289,7 @@ pub(crate) fn collect(
                 _ => None,
             };
             let (mesh, shown, face_materials) = match live_base {
-                Some(base) => match evaluate_modifiers(base, stack) {
+                Some(base) => match scene.evaluate_stack(id, base, stack) {
                     Some(evaluated) => {
                         let shown = |list: &[u32]| -> Arc<[u32]> {
                             list.iter()
@@ -341,6 +341,8 @@ pub(crate) fn collect(
         .collect()
 }
 
+#[cfg(test)]
+mod boolean_tests;
 #[cfg(test)]
 mod link_tests;
 

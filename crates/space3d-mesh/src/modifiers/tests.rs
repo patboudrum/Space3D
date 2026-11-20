@@ -409,6 +409,7 @@ fn axis_ids_round_trip() {
     assert_eq!(Axis::from_id("w"), None);
 }
 
+mod boolean;
 mod merge;
 mod mirror_clip;
 mod mirror_offset;

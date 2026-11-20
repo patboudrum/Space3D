@@ -202,11 +202,12 @@ impl Node {
             .then(|| mesh.face_centroid(space3d_mesh::FaceId::from_index(face as usize)))
     }
 
-    /// Face of the base mesh behind face `face` of [`Node::mesh`].
-    pub fn base_face(&self, face: u32) -> u32 {
+    /// Face of the base mesh behind face `face` of [`Node::mesh`]; `None` for a face no base face
+    /// produced (what a boolean builds).
+    pub fn base_face(&self, face: u32) -> Option<u32> {
         match &self.evaluated {
-            Some(evaluated) => evaluated.base_face(face).unwrap_or(face),
-            None => face,
+            Some(evaluated) => evaluated.base_face(face),
+            None => Some(face),
         }
     }
 

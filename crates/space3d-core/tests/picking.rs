@@ -44,7 +44,7 @@ fn picks_the_nearest_mesh_and_the_top_face() {
     assert!((hit.t - 4.0).abs() < 1e-9, "top of the high cube at y = 6");
     assert_ne!(hit.node, low);
     let mesh = PrimitiveKind::Cube.mesh();
-    assert!(mesh.face_normal(hit.face).dot(DVec3::Y) > 0.99);
+    assert!(mesh.face_normal(hit.face.unwrap()).dot(DVec3::Y) > 0.99);
     assert!(pick(&scene, down_ray(7.0, 0.0)).is_none());
 }
 

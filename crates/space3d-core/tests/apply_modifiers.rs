@@ -131,7 +131,7 @@ fn per_face_materials_follow_their_faces_into_the_copies() {
     let shown = |scene: &Scene| -> Vec<bool> {
         let node = scene.node(id).unwrap();
         (0..node.mesh().unwrap().face_count() as u32)
-            .map(|f| node.material_of_face(node.base_face(f)) == Some(m))
+            .map(|f| node.material_of_face(node.base_face(f).unwrap()) == Some(m))
             .collect()
     };
     assert_eq!(shown(&w.scene), shown(&before));

@@ -253,7 +253,7 @@ fn modifier_copies_share_the_material_of_their_source_face() {
     let shown = node.mesh().unwrap().face_count();
     assert_eq!(shown, 18, "3 copies of a cube");
     let painted = (0..shown as u32)
-        .filter(|&f| node.material_of_face(node.base_face(f)) == Some(m))
+        .filter(|&f| node.material_of_face(node.base_face(f).unwrap()) == Some(m))
         .count();
     assert_eq!(painted, 3, "face 0 of each copy");
 }

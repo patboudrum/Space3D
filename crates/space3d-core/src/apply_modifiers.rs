@@ -8,7 +8,7 @@
 
 use std::collections::BTreeMap;
 
-use space3d_mesh::{Modifier, evaluate};
+use space3d_mesh::Modifier;
 
 use crate::command::Command;
 use crate::material::MaterialId;
@@ -49,18 +49,13 @@ impl Command for ApplyModifiers {
     }
 
     fn apply(&mut self, scene: &mut Scene) -> Result<(), SceneError> {
-        let node = scene.node_mut(self.id)?;
+        let node = scene.node(self.id).ok_or(SceneError::NotFound(self.id))?;
         let base = node.base_mesh().ok_or(SceneError::NotAMesh(self.id))?;
         if !node.modifiers.iter().any(|m| m.enabled) {
             return Err(SceneError::MeshEdit("no enabled modifier to apply".into()));
         }
-        let evaluation = evaluate(base, &node.modifiers);
-        if let Some((index, err)) = evaluation.skipped.first() {
-            return Err(SceneError::MeshEdit(format!(
-                "modifier {}: {err}",
-                index + 1
-            )));
-        }
+        let (evaluation, _) = scene.evaluate_strict(self.id, base, &node.modifiers)?;
+        let node = scene.node_mut(self.id)?;
         let face_materials = evaluation
             .source_faces
             .iter()

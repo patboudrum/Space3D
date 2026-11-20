@@ -467,6 +467,7 @@ pub fn modifier_name(kind: &ModifierKind) -> String {
     t(match kind {
         ModifierKind::Mirror(_) => "modifier-mirror",
         ModifierKind::Array(_) => "modifier-array",
+        ModifierKind::Boolean(_) => "modifier-boolean",
     })
 }
 
@@ -475,6 +476,7 @@ pub fn modifier_hint(kind: &ModifierKind) -> String {
     t(match kind {
         ModifierKind::Mirror(_) => "modifier-mirror-hint",
         ModifierKind::Array(_) => "modifier-array-hint",
+        ModifierKind::Boolean(_) => "modifier-boolean-hint",
     })
 }
 
@@ -559,6 +561,7 @@ pub enum PropText {
     BooleanNoTool,
     BooleanKeep,
     BooleanKeepHint,
+    BooleanToolMissing,
 }
 
 /// A Properties-panel text in the current language.
@@ -624,5 +627,6 @@ pub fn properties(text: PropText) -> String {
         PropText::BooleanNoTool => "props-boolean-no-tool",
         PropText::BooleanKeep => "props-boolean-keep",
         PropText::BooleanKeepHint => "props-boolean-keep-hint",
+        PropText::BooleanToolMissing => "props-boolean-tool-missing",
     })
 }

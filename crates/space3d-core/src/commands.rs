@@ -1,7 +1,7 @@
 //! The built-in scene commands.
 
 use space3d_gen::Recipe;
-use space3d_mesh::{Modifier, evaluate};
+use space3d_mesh::Modifier;
 use space3d_spacekit::{LightParams, PlanetParams, StarParams, VolumeParams};
 
 use crate::command::Command;
@@ -401,20 +401,16 @@ impl Command for SetModifiers {
     }
 
     fn apply(&mut self, scene: &mut Scene) -> Result<(), SceneError> {
-        let node = scene.node_mut(self.id)?;
+        let node = scene.node(self.id).ok_or(SceneError::NotFound(self.id))?;
         let base = node.base_mesh().ok_or(SceneError::NotAMesh(self.id))?;
-        let evaluation = evaluate(base, &self.new);
-        if let Some((index, err)) = evaluation.skipped.first() {
-            return Err(SceneError::MeshEdit(format!(
-                "modifier {}: {err}",
-                index + 1
-            )));
-        }
+        // Booleans read the other objects of the scene: it is evaluated before the node is borrowed.
+        let (evaluation, tools) = scene.evaluate_strict(self.id, base, &self.new)?;
         let evaluated = self
             .new
             .iter()
             .any(|m| m.enabled)
-            .then(|| Evaluated::new(evaluation));
+            .then(|| Evaluated::new(evaluation).with_tools(tools));
+        let node = scene.node_mut(self.id)?;
         let old_modifiers = std::mem::replace(&mut node.modifiers, self.new.clone());
         let old_evaluated = std::mem::replace(&mut node.evaluated, evaluated);
         self.old = Some((old_modifiers, old_evaluated));

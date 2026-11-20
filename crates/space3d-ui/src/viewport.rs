@@ -6,7 +6,7 @@ use egui::{
     Align, Align2, Button, FontId, Key, Layout, Modifiers, PointerButton, Rect, RichText, Sense,
     TextureId, Ui, UiBuilder, Vec2, pos2,
 };
-use space3d_core::{Axis, NodeId, Scene, Transform, pick};
+use space3d_core::{Axis, NodeId, Pick, Scene, Transform, pick};
 
 use crate::outliner::EditRequest;
 use crate::scene_objects::Preview;
@@ -304,23 +304,34 @@ impl ViewportPanel {
             return;
         }
         match pick(ctx.scene, view.ray(pos, rect)) {
-            Some(hit) if self.mode == SelectMode::Face => {
-                let face = hit.face.index() as u32;
+            // A face built by a boolean modifier belongs to no base face: it selects the object.
+            Some(Pick {
+                node, face: None, ..
+            }) => out.push(EditRequest::Select(Some(node))),
+            Some(Pick {
+                node,
+                face: Some(face),
+                ..
+            }) if self.mode == SelectMode::Face => {
+                let face = face.index() as u32;
                 // Shift+click adds a face to the selection (or removes it).
                 out.push(if response.ctx.input(|i| i.modifiers.shift) {
-                    EditRequest::ToggleFace(hit.node, face)
+                    EditRequest::ToggleFace(node, face)
                 } else {
-                    EditRequest::SelectFace(hit.node, face)
+                    EditRequest::SelectFace(node, face)
                 });
             }
-            Some(hit) if matches!(self.mode, SelectMode::Edge | SelectMode::Vertex) => {
+            Some(Pick {
+                node,
+                face: Some(face),
+                ..
+            }) if matches!(self.mode, SelectMode::Edge | SelectMode::Vertex) => {
                 let shift = response.ctx.input(|i| i.modifiers.shift);
-                match elements::pick_element(ctx, &view, rect, pos, (hit.node, hit.face), self.mode)
-                {
-                    Some(e) if shift => out.push(EditRequest::ToggleElement(hit.node, e)),
-                    Some(e) => out.push(EditRequest::SelectElement(hit.node, e)),
+                match elements::pick_element(ctx, &view, rect, pos, (node, face), self.mode) {
+                    Some(e) if shift => out.push(EditRequest::ToggleElement(node, e)),
+                    Some(e) => out.push(EditRequest::SelectElement(node, e)),
                     // Nothing close enough: a plain click clears the selection, Shift+click keeps it.
-                    None if !shift => out.push(EditRequest::Select(Some(hit.node))),
+                    None if !shift => out.push(EditRequest::Select(Some(node))),
                     None => {}
                 }
             }

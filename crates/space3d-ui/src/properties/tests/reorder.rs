@@ -11,7 +11,7 @@ fn counts(stack: &[Modifier]) -> Vec<u32> {
         .iter()
         .map(|m| match &m.kind {
             ModifierKind::Array(p) => p.count,
-            ModifierKind::Mirror(_) => 0,
+            ModifierKind::Mirror(_) | ModifierKind::Boolean(_) => 0,
         })
         .collect()
 }

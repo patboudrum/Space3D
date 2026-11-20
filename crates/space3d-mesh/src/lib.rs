@@ -18,8 +18,9 @@ pub use error::MeshError;
 pub use flat::{FlatMesh, RayHit};
 pub use halfedge::{FaceId, HalfEdgeId, HalfEdgeMesh, VertexId};
 pub use modifiers::{
-    ArrayParams, Axis, ClipSide, Evaluation, MAX_ARRAY_ANGLE, MAX_ARRAY_COUNT, MAX_MODIFIED_FACES,
-    MirrorParams, ModifiedMesh, Modifier, ModifierKind, PlaneLink, evaluate,
+    ArrayParams, Axis, BooleanParams, ClipSide, Evaluation, MAX_ARRAY_ANGLE, MAX_ARRAY_COUNT,
+    MAX_MODIFIED_FACES, MirrorParams, ModifiedMesh, Modifier, ModifierKind, NO_SOURCE_FACE,
+    PlaneLink, Tool, evaluate, evaluate_with,
 };
 pub use ops::{
     BevelShape, BooleanControl, BooleanOp, MAX_BEVEL_SEGMENTS, MAX_BOOLEAN_TRIANGLES, OpResult,

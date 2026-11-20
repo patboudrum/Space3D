@@ -20,8 +20,9 @@ pub struct Pick {
     /// The mesh node that was hit.
     pub node: NodeId,
     /// The face of the node's *base* mesh that was hit (a face of a mirror or array copy reports
-    /// the face it was copied from), i.e. the face an editor selects.
-    pub face: FaceId,
+    /// the face it was copied from), i.e. the face an editor selects. `None` when the face was
+    /// built by a boolean modifier and belongs to no base face.
+    pub face: Option<FaceId>,
     /// Distance along the (world) ray, in units of `dir`.
     pub t: f64,
 }
@@ -50,7 +51,9 @@ pub fn pick(scene: &Scene, ray: Ray) -> Option<Pick> {
         {
             best = Some(Pick {
                 node: id,
-                face: FaceId::from_index(node.base_face(hit.face.index() as u32) as usize),
+                face: node
+                    .base_face(hit.face.index() as u32)
+                    .map(|f| FaceId::from_index(f as usize)),
                 t: hit.t,
             });
         }

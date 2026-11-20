@@ -1,9 +1,12 @@
-//! On-disk form of a modifier stack (format version 3; array rotation added in version 22, array merge in 23, mirror offset in 24, mirror normal in 25, mirror link in 26, mirror clip in 27).
+//! On-disk form of a modifier stack (format version 3; array rotation added in version 22, array merge in 23, mirror offset in 24, mirror normal in 25, mirror link in 26, mirror clip in 27, boolean in 28).
 
 use glam::DVec3;
 use serde::{Deserialize, Serialize};
 
-use space3d_mesh::{ArrayParams, Axis, ClipSide, MirrorParams, Modifier, ModifierKind, PlaneLink};
+use space3d_mesh::{
+    ArrayParams, Axis, BooleanOp, BooleanParams, ClipSide, MirrorParams, Modifier, ModifierKind,
+    PlaneLink,
+};
 
 use super::ProjectError;
 
@@ -106,6 +109,24 @@ pub(super) enum ModifierDoc {
         )]
         merge_distance: f64,
     },
+    /// A boolean with another object (format version 28).
+    Boolean {
+        #[serde(default = "enabled")]
+        enabled: bool,
+        /// `"union"`, `"difference"` or `"intersection"`.
+        op: String,
+        /// Raw id of the tool node (a node absent from the file loads, and is reported when the
+        /// stack is evaluated).
+        tool: u64,
+    },
+}
+
+fn op_id(op: BooleanOp) -> &'static str {
+    match op {
+        BooleanOp::Union => "union",
+        BooleanOp::Difference => "difference",
+        BooleanOp::Intersection => "intersection",
+    }
 }
 
 impl ModifierDoc {
@@ -134,6 +155,11 @@ impl ModifierDoc {
                 pivot: p.pivot.to_array(),
                 merge: p.merge,
                 merge_distance: p.merge_distance,
+            },
+            ModifierKind::Boolean(p) => Self::Boolean {
+                enabled: m.enabled,
+                op: op_id(p.op).to_owned(),
+                tool: p.tool,
             },
         }
     }
@@ -198,6 +224,16 @@ impl ModifierDoc {
                     pivot: DVec3::from_array(*pivot),
                     merge: *merge,
                     merge_distance: *merge_distance,
+                }),
+            },
+            Self::Boolean { enabled, op, tool } => Modifier {
+                enabled: *enabled,
+                kind: ModifierKind::Boolean(BooleanParams {
+                    op: BooleanOp::ALL
+                        .into_iter()
+                        .find(|&o| op_id(o) == op)
+                        .ok_or_else(|| invalid(format!("unknown boolean operation `{op}`")))?,
+                    tool: *tool,
                 }),
             },
         };

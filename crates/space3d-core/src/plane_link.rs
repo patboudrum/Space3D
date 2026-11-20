@@ -1,4 +1,5 @@
-//! Live links of mirror planes (ADR-0132): a mirror whose plane follows another object.
+//! Live links of mirror planes (ADR-0132): a mirror whose plane follows another object. The same
+//! pass also keeps booleans up to date with their tool (ADR-0143).
 //!
 //! A linked mirror stores its last known plane (`normal`, `offset`) like any other, so a file or
 //! an evaluation never needs the link to be resolvable. [`Scene::resolve_links`] brings those
@@ -91,8 +92,9 @@ impl Scene {
         for (id, resolved) in stale {
             if let Ok(node) = self.node_mut(id) {
                 node.modifiers = resolved;
-                node.refresh_evaluation();
             }
+            self.reevaluate(id);
         }
+        self.resolve_booleans();
     }
 }

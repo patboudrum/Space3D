@@ -108,7 +108,7 @@ fn picking_hits_the_copies_and_reports_the_base_face() {
     let node = scene.node(id).unwrap();
     for x in [0.0, 2.0, 4.0] {
         let hit = pick(&scene, ray_down_at(x)).unwrap_or_else(|| panic!("nothing at x = {x}"));
-        let base_face = hit.face.index() as u32;
+        let base_face = hit.face.unwrap().index() as u32;
         assert!(
             base_face < 6,
             "a base face index, not a copy's: {base_face}"
@@ -120,9 +120,13 @@ fn picking_hits_the_copies_and_reports_the_base_face() {
         assert!(normal.y > 0.99, "the top face of the base cube");
     }
     // The original instance is what `display_face` highlights.
-    let top = pick(&scene, ray_down_at(4.0)).unwrap().face.index() as u32;
+    let top = pick(&scene, ray_down_at(4.0))
+        .unwrap()
+        .face
+        .unwrap()
+        .index() as u32;
     let shown = node.display_face(top).unwrap();
-    assert_eq!(node.base_face(shown), top);
+    assert_eq!(node.base_face(shown), Some(top));
     assert!(shown < 6, "the original, not the last copy");
 }
 
@@ -138,7 +142,11 @@ fn editing_the_base_mesh_updates_the_modifiers_and_undo_restores_both() {
         .unwrap();
     let before = scene.node(id).unwrap().shared_mesh().unwrap().clone();
 
-    let top = pick(&scene, ray_down_at(0.0)).unwrap().face.index() as u32;
+    let top = pick(&scene, ray_down_at(0.0))
+        .unwrap()
+        .face
+        .unwrap()
+        .index() as u32;
     let edit = edit_face(&scene, id, top, MeshOp::Extrude, 1.0).unwrap();
     history
         .execute(&mut scene, SetMesh::new(id, edit.mesh))
