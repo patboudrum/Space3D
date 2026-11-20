@@ -78,6 +78,10 @@ pub struct Shell {
     notice: Option<String>,
     /// Boolean being computed on a worker thread (see `boolean_job`).
     boolean_run: Option<boolean_job::Run>,
+    /// Modifier stack being baked on a worker (see `apply_job`).
+    apply_run: Option<apply_job::Run>,
+    /// Project being read on a worker (see `opening`).
+    opening: Option<opening::Opening>,
     /// Boolean of a modifier stack being computed on a worker (see `stack_job`).
     stack_run: Option<stack_job::Run>,
     /// Booleans of the stacks being previewed, asked by the drawing and computed by a worker.
@@ -129,6 +133,8 @@ impl Shell {
             edit_error: None,
             notice: None,
             boolean_run: None,
+            apply_run: None,
+            opening: None,
             stack_run: None,
             live_stacks: crate::scene_objects::LiveStacks::default(),
             live_run: None,
@@ -164,7 +170,9 @@ impl Shell {
     /// Draws the whole shell for one frame.
     pub fn show(&mut self, root: &mut egui::Ui) {
         self.viewport.begin_frame();
-        self.handle_shortcuts(root);
+        if self.opening.is_none() {
+            self.handle_shortcuts(root);
+        }
         self.top_bar(root);
         self.status_bar(root);
         self.refresh_boolean_preview();
@@ -179,7 +187,11 @@ impl Shell {
         self.poll_boolean(&ctx);
         self.poll_stack_jobs(&ctx);
         self.poll_live_stacks(&ctx);
+        self.poll_apply(&ctx);
+        self.poll_opening(&ctx);
         self.show_boolean_run(&ctx);
+        self.show_apply_run(&ctx);
+        self.show_opening(&ctx);
         self.show_dialogs(&ctx);
         self.settings_window(&ctx);
         self.recovery_dialog(&ctx);
@@ -440,6 +452,7 @@ impl TabViewer for PanelViewer<'_> {
     }
 }
 
+mod apply_job;
 mod boolean_job;
 mod boolean_preview;
 mod composite;
@@ -456,11 +469,14 @@ mod light_edit;
 mod live_stack;
 mod material_add;
 mod op_preview;
+mod opening;
 mod render;
 mod scene_view;
 mod session;
 mod stack_job;
 
+#[cfg(test)]
+mod apply_job_tests;
 #[cfg(test)]
 mod boolean_preview_tests;
 #[cfg(test)]
@@ -486,6 +502,8 @@ mod mirror_selection_tests;
 mod modifier_preview_tests;
 #[cfg(test)]
 mod op_preview_tests;
+#[cfg(test)]
+mod opening_tests;
 #[cfg(test)]
 mod planet_tests;
 #[cfg(test)]

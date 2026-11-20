@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use space3d_io::{export_model, import_model, load_project, save_project};
+use space3d_io::{export_model, import_model, load_project, load_project_deferred, save_project};
 use space3d_ui::{FileOp, FileRequest, Shell};
 
 /// Environment variable naming a project to open at startup (dev tool, screenshots).
@@ -17,7 +17,7 @@ pub fn handle_requests(shell: &mut Shell) -> bool {
         return false;
     };
     match request {
-        FileRequest::Open(path) => open(shell, path),
+        FileRequest::Open(path) => open_in_background(shell, path),
         FileRequest::Save(path) => save(shell, path),
         FileRequest::Import(path) => import(shell, &path),
         FileRequest::Export(path) => export(shell, &path),
@@ -39,6 +39,33 @@ pub fn import_from_env(shell: &mut Shell) {
     }
 }
 
+/// Reads the project on a worker thread: the shell shows a cancellable window meanwhile and
+/// installs the scene when it arrives. Booleans are left to the stack workers (deferred scene).
+fn open_in_background(shell: &mut Shell, path: PathBuf) {
+    let (sender, receiver) = std::sync::mpsc::channel();
+    let worker_path = path.clone();
+    let spawned = std::thread::Builder::new()
+        .name("open-project".into())
+        .spawn(move || {
+            let outcome = load_project_deferred(&worker_path)
+                .inspect(|scene| {
+                    tracing::info!(
+                        "project opened: {} ({} nodes)",
+                        worker_path.display(),
+                        scene.len()
+                    );
+                })
+                .map_err(|err| err.to_string());
+            // The receiver is gone when the user cancelled: nobody to tell.
+            let _ = sender.send(outcome);
+        });
+    match spawned {
+        Ok(_) => shell.project_loading(path, receiver),
+        Err(err) => shell.file_failed(FileOp::Open, &err),
+    }
+}
+
+/// Reads the project at once (startup, dev tools): booleans are computed before it returns.
 fn open(shell: &mut Shell, path: PathBuf) {
     match load_project(&path) {
         Ok(scene) => {

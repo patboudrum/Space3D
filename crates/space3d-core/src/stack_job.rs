@@ -185,6 +185,58 @@ impl Scene {
         Evaluated::new(evaluation)
     }
 
+    /// Shows, for every node whose stack holds a boolean, the stack without it (deferred mode
+    /// only): what a freshly loaded scene displays until the workers have run. A stack that
+    /// cannot even be shown that way keeps the evaluation it has.
+    pub(crate) fn show_pending_booleans(&mut self) {
+        if !self.deferred_booleans.0 {
+            return;
+        }
+        let ids: Vec<NodeId> = self.walk().into_iter().map(|(id, _)| id).collect();
+        for id in ids {
+            let shown = self
+                .node(id)
+                .filter(|n| n.tool_ids().next().is_some())
+                .and_then(|n| {
+                    self.evaluated_deferred(id, n.base_mesh()?, &n.modifiers)
+                        .ok()
+                });
+            if let (Some(shown), Ok(node)) = (shown, self.node_mut(id)) {
+                node.evaluated = shown;
+            }
+        }
+    }
+
+    /// `true` when the evaluation of `id` and of every tool it reads, tools of tools included,
+    /// is up to date: nothing is waiting for a worker.
+    pub fn stack_settled(&self, id: NodeId) -> bool {
+        let mut todo = vec![id];
+        let mut seen = BTreeSet::new();
+        while let Some(id) = todo.pop() {
+            let Some(node) = self.node(id).filter(|_| seen.insert(id)) else {
+                continue;
+            };
+            if self.stack_stale(node, id) {
+                return false;
+            }
+            todo.extend(
+                node.tool_ids()
+                    .filter(|t| self.tool_for(id, t.raw()).is_some()),
+            );
+        }
+        true
+    }
+
+    /// A snapshot of the stack of `id` to bake it ([`crate::ApplyModifiers::with_result`]) when an
+    /// enabled boolean makes that slow; `None` when there is none (apply it directly, at once).
+    pub fn apply_stack_job(&self, id: NodeId) -> Option<StackJob> {
+        let node = self.node(id)?;
+        node.modifiers
+            .iter()
+            .any(|m| m.enabled && m.tool().is_some())
+            .then(|| self.stack_job(id))?
+    }
+
     fn stack_job(&self, id: NodeId) -> Option<StackJob> {
         let node = self.node(id)?;
         let stack = node.modifiers.clone();

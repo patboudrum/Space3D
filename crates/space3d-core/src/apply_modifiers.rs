@@ -8,13 +8,14 @@
 
 use std::collections::BTreeMap;
 
-use space3d_mesh::Modifier;
+use space3d_mesh::{Evaluation, Modifier};
 
 use crate::command::Command;
 use crate::material::MaterialId;
 use crate::modifiers::Evaluated;
 use crate::scene::{NodeId, Scene, SceneError};
 use crate::shared_mesh::SharedMesh;
+use crate::stack_job::StackJob;
 
 /// What [`ApplyModifiers`] replaced, to put it back on undo.
 #[derive(Debug, Clone)]
@@ -33,13 +34,50 @@ struct Replaced {
 #[derive(Debug, Clone)]
 pub struct ApplyModifiers {
     id: NodeId,
+    /// A result computed beforehand (off the UI thread) from this snapshot of the stack.
+    precomputed: Option<(StackJob, Evaluation)>,
     replaced: Option<Replaced>,
 }
 
 impl ApplyModifiers {
     /// Bakes the stack of node `id`.
     pub fn new(id: NodeId) -> Self {
-        Self { id, replaced: None }
+        Self {
+            id,
+            precomputed: None,
+            replaced: None,
+        }
+    }
+
+    /// Bakes the stack of `job`'s node into `evaluation`, which [`StackJob::run`] computed from
+    /// it. Applying is refused if the scene no longer holds what the job read (same base mesh,
+    /// stack and tools) or if a modifier failed.
+    pub fn with_result(job: StackJob, evaluation: Evaluation) -> Self {
+        Self {
+            id: job.node(),
+            precomputed: Some((job, evaluation)),
+            replaced: None,
+        }
+    }
+
+    fn evaluation(&self, scene: &Scene) -> Result<Evaluation, SceneError> {
+        let node = scene.node(self.id).ok_or(SceneError::NotFound(self.id))?;
+        let base = node.base_mesh().ok_or(SceneError::NotAMesh(self.id))?;
+        let Some((job, evaluation)) = &self.precomputed else {
+            return Ok(scene.evaluate_strict(self.id, base, &node.modifiers)?.0);
+        };
+        if !scene.stack_job_current(job) {
+            return Err(SceneError::MeshEdit(
+                "the objects changed while the modifiers were computed".into(),
+            ));
+        }
+        match evaluation.skipped.first() {
+            Some((index, err)) => Err(SceneError::MeshEdit(format!(
+                "modifier {}: {err}",
+                index + 1
+            ))),
+            None => Ok(evaluation.clone()),
+        }
     }
 }
 
@@ -50,11 +88,13 @@ impl Command for ApplyModifiers {
 
     fn apply(&mut self, scene: &mut Scene) -> Result<(), SceneError> {
         let node = scene.node(self.id).ok_or(SceneError::NotFound(self.id))?;
-        let base = node.base_mesh().ok_or(SceneError::NotAMesh(self.id))?;
+        if node.base_mesh().is_none() {
+            return Err(SceneError::NotAMesh(self.id));
+        }
         if !node.modifiers.iter().any(|m| m.enabled) {
             return Err(SceneError::MeshEdit("no enabled modifier to apply".into()));
         }
-        let (evaluation, _) = scene.evaluate_strict(self.id, base, &node.modifiers)?;
+        let evaluation = self.evaluation(scene)?;
         let node = scene.node_mut(self.id)?;
         let face_materials = evaluation
             .source_faces

@@ -79,7 +79,7 @@ pub use post_command::SetPost;
 pub use primitive::PrimitiveKind;
 pub use project::{
     MIN_SUPPORTED_VERSION, PROJECT_FORMAT, PROJECT_VERSION, ProjectError, scene_from_json,
-    scene_to_json,
+    scene_from_json_deferred, scene_to_json,
 };
 pub use scene::{Node, NodeId, NodeKind, Scene, SceneError, Subtree, Transform};
 pub use shadow_command::SetShadows;

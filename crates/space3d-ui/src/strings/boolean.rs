@@ -47,3 +47,33 @@ pub fn stack_skipped(index: usize, reason: &str) -> String {
         &[("index", &index.to_string()), ("reason", reason)],
     )
 }
+
+/// Title of the window shown while a modifier stack is baked.
+pub fn apply_title() -> String {
+    t("apply-run-title")
+}
+
+/// Status bar: the user stopped the bake, the scene is unchanged.
+pub fn apply_cancelled() -> String {
+    t("apply-run-cancelled")
+}
+
+/// Refusal: a boolean of the stack has not been computed yet.
+pub fn apply_waiting() -> String {
+    t("apply-run-waiting")
+}
+
+/// Title of the window shown while a project is read.
+pub fn opening_title() -> String {
+    t("open-run-title")
+}
+
+/// Message of that window.
+pub fn opening_progress(name: &str) -> String {
+    t_args("open-run-progress", &[("name", name)])
+}
+
+/// Status bar: the user stopped the opening, the project is unchanged.
+pub fn opening_cancelled() -> String {
+    t("open-run-cancelled")
+}

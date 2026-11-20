@@ -228,13 +228,22 @@ impl Shell {
             }
             EditRequest::ApplyModifiers { node } => {
                 self.modifier_preview = None;
-                let result = self.history.execute(scene, ApplyModifiers::new(node));
-                if result.is_ok() && self.selection == Some(node) {
-                    // The faces of the baked mesh are not the faces that were selected.
-                    self.faces.clear();
-                    self.elements.clear();
+                // An enabled boolean is baked on a worker (`apply_job`), the rest at once.
+                match self.start_apply(node) {
+                    Ok(true) => Ok(()),
+                    Err(err) => Err(err),
+                    Ok(false) => {
+                        let result = self
+                            .history
+                            .execute(&mut self.scene, ApplyModifiers::new(node));
+                        if result.is_ok() && self.selection == Some(node) {
+                            // The faces of the baked mesh are not the faces that were selected.
+                            self.faces.clear();
+                            self.elements.clear();
+                        }
+                        result
+                    }
                 }
-                result
             }
             // Computed on a worker: the scene changes when it finishes (`boolean_job`).
             EditRequest::Boolean {

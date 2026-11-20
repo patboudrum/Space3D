@@ -153,6 +153,7 @@ impl Shell {
     pub(super) fn install(&mut self, mut scene: Scene, path: Option<PathBuf>) {
         // A result computed for the old scene must not land on the new one.
         self.cancel_boolean();
+        self.cancel_apply();
         self.cancel_stack_job();
         self.cancel_live_stacks();
         scene.set_deferred_booleans(true);

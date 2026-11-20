@@ -290,12 +290,23 @@ pub fn scene_to_json(scene: &Scene) -> Result<String, ProjectError> {
 
 /// Parses a project file, migrating it to the current format first.
 pub fn scene_from_json(text: &str) -> Result<Scene, ProjectError> {
+    scene_from_json_with(text, false)
+}
+
+/// [`scene_from_json`] for a scene whose booleans are computed by workers (ADR-0146): the stacks
+/// that hold one are shown without it and wait for [`Scene::next_stack_job`], so reading a file
+/// never runs a boolean. The scene comes back in deferred mode.
+pub fn scene_from_json_deferred(text: &str) -> Result<Scene, ProjectError> {
+    scene_from_json_with(text, true)
+}
+
+fn scene_from_json_with(text: &str, deferred: bool) -> Result<Scene, ProjectError> {
     let mut doc: Value =
         serde_json::from_str(text).map_err(|e| ProjectError::Malformed(e.to_string()))?;
     migrate(&mut doc, PROJECT_VERSION, MIN_SUPPORTED_VERSION, MIGRATIONS)?;
     let file: File =
         serde_json::from_value(doc).map_err(|e| ProjectError::Malformed(e.to_string()))?;
-    build_scene(file.scene)
+    build_scene(file.scene, deferred)
 }
 
 /// Checks `format` / `version` and applies the migration steps leading to `current`.
@@ -336,8 +347,9 @@ fn migrate(
     Ok(())
 }
 
-fn build_scene(data: SceneDoc) -> Result<Scene, ProjectError> {
+fn build_scene(data: SceneDoc, deferred: bool) -> Result<Scene, ProjectError> {
     let mut scene = Scene::new();
+    scene.set_deferred_booleans(deferred);
     if data.materials.len() > crate::material::MAX_MATERIALS {
         return Err(ProjectError::Invalid("too many materials".into()));
     }
@@ -475,6 +487,7 @@ fn build_scene(data: SceneDoc) -> Result<Scene, ProjectError> {
             .map_err(|e| ProjectError::Invalid(e.to_string()))?;
     }
     scene.raise_next_id(data.next_id);
+    scene.show_pending_booleans();
     scene.resolve_links();
     Ok(scene)
 }

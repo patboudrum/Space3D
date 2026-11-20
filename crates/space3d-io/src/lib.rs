@@ -21,7 +21,9 @@ pub use exchange::{
 pub use image_file::{
     ImageFormat, ImageIoError, ImageOptions, MAX_IMAGE_SIDE, Transfer, read_exr, write_image,
 };
-pub use project::{PROJECT_EXTENSION, ProjectIoError, load_project, save_project};
+pub use project::{
+    PROJECT_EXTENSION, ProjectIoError, load_project, load_project_deferred, save_project,
+};
 
 /// Reads a model file (`.glb`, `.gltf` or `.obj`, chosen by extension) into nodes that
 /// [`space3d_core::ImportNodes`] can add to a scene. Nothing is trusted: sizes, indices, paths
