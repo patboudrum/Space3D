@@ -2,7 +2,7 @@
 //!
 //! Destructive by design (ADR-0013): the *target* node receives the result as its new base mesh,
 //! computed from what is shown (modifiers included, which are therefore baked and removed), and
-//! the *tool* node is deleted. Everything is one undo step. The target keeps its object material
+//! the *tool* node is deleted (unless asked to keep it). Everything is one undo step. The target keeps its object material
 //! but loses its per-face ones (the faces of the result are new).
 
 use std::collections::BTreeMap;
@@ -108,10 +108,12 @@ struct Replaced {
     face_materials: BTreeMap<u32, MaterialId>,
     /// The generator the target came from: a boolean detaches it.
     generator: Option<space3d_gen::Recipe>,
-    tool: Subtree,
+    /// The deleted tool; `None` when it was kept.
+    tool: Option<Subtree>,
 }
 
-/// Replaces the mesh of `target` with `target op tool` and deletes `tool`.
+/// Replaces the mesh of `target` with `target op tool` and deletes `tool` (unless it is kept, see
+/// [`BooleanNodes::keeping_tool`]).
 ///
 /// Refused, leaving the scene untouched, if a node is missing or not a mesh, if the tool has
 /// children (they would be deleted with it), or if the boolean itself fails (open mesh, empty
@@ -121,6 +123,8 @@ pub struct BooleanNodes {
     target: NodeId,
     tool: NodeId,
     op: BooleanOp,
+    /// Leave the tool in the scene instead of deleting it.
+    keep_tool: bool,
     /// A result computed beforehand (off the UI thread) from these inputs.
     precomputed: Option<(BooleanJob, SharedMesh)>,
     replaced: Option<Replaced>,
@@ -133,9 +137,17 @@ impl BooleanNodes {
             target,
             tool,
             op,
+            keep_tool: false,
             precomputed: None,
             replaced: None,
         }
+    }
+
+    /// Keeps `tool` in the scene, untouched, instead of deleting it (it may then have children).
+    #[must_use]
+    pub fn keeping_tool(mut self, keep: bool) -> Self {
+        self.keep_tool = keep;
+        self
     }
 
     /// `target` becomes `mesh`, which `job` (made by [`BooleanJob::new`] for these two nodes)
@@ -170,13 +182,17 @@ impl Command for BooleanNodes {
 
     fn apply(&mut self, scene: &mut Scene) -> Result<(), SceneError> {
         let mesh = self.result(scene)?;
-        if !scene.children(Some(self.tool)).is_empty() {
-            return Err(SceneError::MeshEdit(
-                "the second object has children: move them out first".into(),
-            ));
-        }
-        // The tool is a leaf, so removing it cannot take the target with it.
-        let tool = scene.remove_subtree(self.tool)?;
+        let tool = if self.keep_tool {
+            None
+        } else {
+            if !scene.children(Some(self.tool)).is_empty() {
+                return Err(SceneError::MeshEdit(
+                    "the second object has children: move them out first".into(),
+                ));
+            }
+            // The tool is a leaf, so removing it cannot take the target with it.
+            Some(scene.remove_subtree(self.tool)?)
+        };
         let node = scene.node_mut(self.target)?;
         self.replaced = Some(Replaced {
             edited: node.edited.replace(mesh),
@@ -191,7 +207,9 @@ impl Command for BooleanNodes {
 
     fn undo(&mut self, scene: &mut Scene) -> Result<(), SceneError> {
         let replaced = self.replaced.as_ref().ok_or(SceneError::NotApplied)?;
-        scene.restore_subtree(&replaced.tool)?;
+        if let Some(tool) = &replaced.tool {
+            scene.restore_subtree(tool)?;
+        }
         let replaced = self.replaced.take().ok_or(SceneError::NotApplied)?;
         let node = scene.node_mut(self.target)?;
         node.edited = replaced.edited;

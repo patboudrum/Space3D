@@ -2571,3 +2571,12 @@ Un booléen sur de gros maillages (jusqu'à 2 M de triangles, `MAX_BOOLEAN_TRIAN
 - Rien n'est écrit dans la scène avant la fin : annuler ne laisse aucune trace (ni historique, ni indicateur de modifications).
 - Les erreurs du moteur restent des textes anglais de la bibliothèque (`edit-failed`) : leur traduction relève de l'extra « messages d'erreur traduits ».
 - Reste hors de cette étape : aperçu avant d'appliquer, booléen non destructif, import hors du thread (extras séparés de la roadmap).
+
+## ADR-0141 — Garder le second objet d'un booléen (extra issu de P2.5, suite de l'ADR-0140)
+### Décision
+- **Case « Garder le second objet »** dans la section Booléen (`EditRequest::Boolean.keep_tool`, `BooleanNodes::keeping_tool(bool)`). Cochée, l'outil **n'est ni supprimé ni modifié** (nœud, transformation, matériaux, enfants) ; seule la cible reçoit le résultat. Toujours **un seul pas d'annulation** : annuler rend le maillage de la cible (et sa pile, ses matériaux, son générateur) sans toucher à l'outil.
+- **Candidats** : sans la case, un outil avec enfants n'est pas proposé (il les emporterait dans sa suppression, ADR-0013) ; avec la case, tout autre maillage convient. Décocher retire de la sélection un outil qui ne serait plus permis.
+- Le calcul, la progression, l'annulation et le contrôle de fraîcheur du résultat (ADR-0140) sont inchangés : l'outil est lu au départ et relu à l'arrivée, qu'il soit gardé ou non. La case est **mémorisée** d'une opération à l'autre (état d'interface, pas enregistré dans le projet). Pas de changement de format.
+### Conséquences
+- Le cas courant « découper plusieurs fois avec le même outil » n'exige plus de le dupliquer d'abord.
+- L'outil gardé reste visible et se superpose à la cible : à l'utilisateur de le masquer ou de le déplacer (il n'y a pas encore de visibilité par objet).

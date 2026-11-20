@@ -23,6 +23,7 @@ pub(super) struct Run {
     target: NodeId,
     tool: NodeId,
     job: BooleanJob,
+    keep_tool: bool,
     control: BooleanControl,
     receiver: Receiver<Result<SharedMesh, MeshError>>,
 }
@@ -46,8 +47,11 @@ impl Shell {
         target: NodeId,
         tool: NodeId,
         op: BooleanOp,
+        keep_tool: bool,
     ) -> Result<(), SceneError> {
-        self.start_boolean_with(target, tool, op, |job, control| job.run(Some(control)))
+        self.start_boolean_with(target, tool, op, keep_tool, |job, control| {
+            job.run(Some(control))
+        })
     }
 
     /// [`Self::start_boolean`] with the computation given, so that tests can hold the worker back.
@@ -56,6 +60,7 @@ impl Shell {
         target: NodeId,
         tool: NodeId,
         op: BooleanOp,
+        keep_tool: bool,
         work: F,
     ) -> Result<(), SceneError>
     where
@@ -79,6 +84,7 @@ impl Shell {
             target,
             tool,
             job,
+            keep_tool,
             control,
             receiver,
         });
@@ -112,7 +118,8 @@ impl Shell {
         };
         match outcome {
             Ok(mesh) => {
-                let command = BooleanNodes::with_result(run.target, run.tool, run.job, mesh);
+                let command = BooleanNodes::with_result(run.target, run.tool, run.job, mesh)
+                    .keeping_tool(run.keep_tool);
                 let result = self.history.execute(&mut self.scene, command);
                 if result.is_ok() {
                     // The face indices of the result are unrelated to the old ones.

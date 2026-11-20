@@ -1,7 +1,8 @@
 //! The "Boolean" section of the Properties panel: combine the selected mesh with another one.
 //!
 //! The choice (operation, second object) is UI state kept between frames; "Apply" sends one
-//! [`EditRequest::Boolean`], which the shell runs as a single undo-able command (ADR-0013).
+//! [`EditRequest::Boolean`], which the shell runs off the UI thread and records as a single
+//! undo-able command (ADR-0013, ADR-0140). The second object is deleted unless "Keep" is ticked.
 
 use egui::{ComboBox, RichText, Ui};
 use space3d_core::{BooleanOp, Node, NodeId, Scene};
@@ -16,6 +17,8 @@ use crate::theme;
 pub(super) struct BooleanChoice {
     op: BooleanOp,
     tool: Option<NodeId>,
+    /// Leave the second object in the scene (kept between operations).
+    keep: bool,
 }
 
 impl Default for BooleanChoice {
@@ -23,18 +26,21 @@ impl Default for BooleanChoice {
         Self {
             op: BooleanOp::Difference,
             tool: None,
+            keep: false,
         }
     }
 }
 
-/// Mesh nodes `node` can be combined with: any other mesh without children (the second object is
-/// deleted by the operation, and its children would go with it).
-fn candidates(scene: &Scene, node: &Node) -> Vec<(NodeId, String)> {
+/// Mesh nodes `node` can be combined with: any other mesh. Unless the second object is kept, it
+/// must have no children (it is deleted by the operation, and they would go with it).
+fn candidates(scene: &Scene, node: &Node, keep: bool) -> Vec<(NodeId, String)> {
     let others: Vec<&Node> = scene
         .walk()
         .into_iter()
         .filter_map(|(id, _)| scene.node(id))
-        .filter(|n| n.id != node.id && n.base_shared_mesh().is_some() && n.children.is_empty())
+        .filter(|n| {
+            n.id != node.id && n.base_shared_mesh().is_some() && (keep || n.children.is_empty())
+        })
         .collect();
     others
         .iter()
@@ -60,11 +66,7 @@ impl PropertiesPanel {
         requests: &mut Vec<EditRequest>,
     ) {
         let text = |t| strings::properties(t);
-        let options = candidates(scene, node);
         let mut choice = self.boolean;
-        if !options.iter().any(|(id, _)| Some(*id) == choice.tool) {
-            choice.tool = None;
-        }
 
         ui.label(RichText::new(text(PropText::Boolean)).strong());
         ui.label(
@@ -73,6 +75,14 @@ impl PropertiesPanel {
                 .color(theme::TEXT_DIM),
         );
         ui.add_space(4.0);
+        let keep = ui
+            .checkbox(&mut choice.keep, text(PropText::BooleanKeep))
+            .on_hover_text(text(PropText::BooleanKeepHint));
+        self.mark("boolean-keep", &keep);
+        let options = candidates(scene, node, choice.keep);
+        if !options.iter().any(|(id, _)| Some(*id) == choice.tool) {
+            choice.tool = None;
+        }
         if options.is_empty() {
             ui.label(
                 RichText::new(text(PropText::BooleanNoTool))
@@ -127,6 +137,7 @@ impl PropertiesPanel {
                 target: node.id,
                 tool,
                 op: choice.op,
+                keep_tool: choice.keep,
             });
             choice.tool = None;
         }

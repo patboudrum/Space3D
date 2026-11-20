@@ -200,14 +200,17 @@ pub(crate) enum EditRequest {
         /// The edited node.
         node: NodeId,
     },
-    /// Replace the mesh of `target` with `target op tool` and delete `tool` (one undo-able step).
+    /// Replace the mesh of `target` with `target op tool` and delete `tool` unless `keep_tool`
+    /// (one undo-able step, computed off the UI thread).
     Boolean {
         /// The node that receives the result.
         target: NodeId,
-        /// The second operand, consumed by the operation.
+        /// The second operand, consumed by the operation unless kept.
         tool: NodeId,
         /// Which boolean.
         op: BooleanOp,
+        /// Leave the second operand in the scene.
+        keep_tool: bool,
     },
     /// Run a mesh operator on faces of a mesh node (one undo-able step).
     MeshOp {

@@ -555,6 +555,8 @@ pub enum PropText {
     BooleanChoose,
     BooleanApply,
     BooleanNoTool,
+    BooleanKeep,
+    BooleanKeepHint,
 }
 
 /// A Properties-panel text in the current language.
@@ -616,5 +618,7 @@ pub fn properties(text: PropText) -> String {
         PropText::BooleanChoose => "props-boolean-choose",
         PropText::BooleanApply => "props-boolean-apply",
         PropText::BooleanNoTool => "props-boolean-no-tool",
+        PropText::BooleanKeep => "props-boolean-keep",
+        PropText::BooleanKeepHint => "props-boolean-keep-hint",
     })
 }

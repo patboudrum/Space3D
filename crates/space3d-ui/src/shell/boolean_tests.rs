@@ -39,7 +39,12 @@ fn settle(shell: &mut Shell) {
 
 /// Asks for `op` between two cubes and waits for the result.
 fn run(shell: &mut Shell, target: NodeId, tool: NodeId, op: BooleanOp) {
-    shell.apply(EditRequest::Boolean { target, tool, op });
+    shell.apply(EditRequest::Boolean {
+        target,
+        tool,
+        op,
+        keep_tool: false,
+    });
     settle(shell);
 }
 
@@ -126,6 +131,7 @@ fn the_scene_is_untouched_until_the_worker_is_polled() {
         target: a,
         tool: b,
         op: BooleanOp::Union,
+        keep_tool: false,
     });
     assert!(shell.boolean_running());
     assert!(shell.edit_error.is_none(), "{:?}", shell.edit_error);
@@ -172,7 +178,7 @@ fn a_progress_window_shows_while_it_runs_and_goes_when_it_is_done() {
     // The worker waits for the gate: the run is certainly in progress.
     let (open, gate) = std::sync::mpsc::channel::<()>();
     shell
-        .start_boolean_with(a, b, BooleanOp::Union, move |job, control| {
+        .start_boolean_with(a, b, BooleanOp::Union, false, move |job, control| {
             let _ = gate.recv_timeout(Duration::from_secs(30));
             job.run(Some(control))
         })
@@ -203,7 +209,7 @@ fn escape_cancels_the_boolean_reaches_the_worker_and_leaves_the_scene_alone() {
     // A worker that only ends when told to stop, and says so.
     let (stopped, heard) = std::sync::mpsc::channel::<()>();
     shell
-        .start_boolean_with(a, b, BooleanOp::Difference, move |_, control| {
+        .start_boolean_with(a, b, BooleanOp::Difference, false, move |_, control| {
             let deadline = Instant::now() + Duration::from_secs(30);
             while !control.is_cancelled() && Instant::now() < deadline {
                 std::thread::sleep(Duration::from_millis(1));
@@ -232,7 +238,9 @@ fn escape_cancels_the_boolean_reaches_the_worker_and_leaves_the_scene_alone() {
 fn a_worker_that_reports_cancelled_on_its_own_is_not_an_error() {
     let (mut shell, a, b) = two_cubes(DVec3::ONE);
     shell
-        .start_boolean_with(a, b, BooleanOp::Union, |_, _| Err(MeshError::Cancelled))
+        .start_boolean_with(a, b, BooleanOp::Union, false, |_, _| {
+            Err(MeshError::Cancelled)
+        })
         .unwrap();
     settle(&mut shell);
     assert_eq!(shell.edit_error, None);
@@ -246,7 +254,7 @@ fn a_worker_that_fails_or_dies_is_reported() {
         let (mut shell, a, b) = two_cubes(DVec3::ONE);
         let steps = shell.history.undo_len();
         shell
-            .start_boolean_with(a, b, BooleanOp::Union, move |_, _| {
+            .start_boolean_with(a, b, BooleanOp::Union, false, move |_, _| {
                 assert!(!dies, "the worker dies");
                 Err(MeshError::TooLarge)
             })
@@ -267,6 +275,7 @@ fn cancelling_a_run_drops_its_result() {
         target: a,
         tool: b,
         op: BooleanOp::Union,
+        keep_tool: false,
     });
     shell.cancel_boolean();
     assert!(!shell.boolean_running());
@@ -284,11 +293,13 @@ fn a_second_boolean_is_refused_while_one_runs() {
         target: a,
         tool: b,
         op: BooleanOp::Union,
+        keep_tool: false,
     });
     shell.apply(EditRequest::Boolean {
         target: a,
         tool: b,
         op: BooleanOp::Intersection,
+        keep_tool: false,
     });
     assert_eq!(
         shell.edit_error,
@@ -316,6 +327,7 @@ fn objects_changed_meanwhile_make_the_result_refused() {
         target: a,
         tool: b,
         op: BooleanOp::Difference,
+        keep_tool: false,
     });
     // The tool is moved while the worker computes.
     let from = shell.scene().node(b).unwrap().transform;
@@ -347,6 +359,7 @@ fn replacing_the_project_cancels_the_run() {
         target: a,
         tool: b,
         op: BooleanOp::Union,
+        keep_tool: false,
     });
     shell.project_loaded(space3d_core::Scene::new(), "other.s3d".into());
     assert!(!shell.boolean_running());
@@ -371,4 +384,68 @@ fn the_texts_exist_in_both_languages() {
         }
     }
     space3d_i18n::set_language(space3d_i18n::Language::Fr);
+}
+
+#[test]
+fn a_kept_second_object_stays_untouched_and_undo_gives_back_the_target_only() {
+    let (mut shell, a, b) = two_cubes(DVec3::ONE);
+    let objects = shell.scene_objects().len();
+    let tool_before = shell.scene().node(b).unwrap().clone();
+    let volume = |shell: &Shell, id| {
+        shell
+            .scene()
+            .node(id)
+            .unwrap()
+            .mesh()
+            .unwrap()
+            .signed_volume()
+    };
+
+    shell.apply(EditRequest::Boolean {
+        target: a,
+        tool: b,
+        op: BooleanOp::Difference,
+        keep_tool: true,
+    });
+    settle(&mut shell);
+    assert!(shell.edit_error.is_none(), "{:?}", shell.edit_error);
+    assert_eq!(shell.selection(), Some(a));
+    assert_eq!(shell.scene_objects().len(), objects, "nothing was deleted");
+    assert_eq!(*shell.scene().node(b).unwrap(), tool_before);
+    assert!((volume(&shell, a) - 7.0).abs() < 1e-9);
+    assert!(shell.has_unsaved_changes());
+
+    shell.undo();
+    assert_eq!(shell.scene_objects().len(), objects);
+    assert!((volume(&shell, a) - 8.0).abs() < 1e-9);
+    assert_eq!(*shell.scene().node(b).unwrap(), tool_before);
+    shell.redo();
+    assert!((volume(&shell, a) - 7.0).abs() < 1e-9);
+    assert_eq!(*shell.scene().node(b).unwrap(), tool_before);
+}
+
+#[test]
+fn a_kept_second_object_may_have_children() {
+    let (mut shell, a, b) = two_cubes(DVec3::ONE);
+    shell.apply(EditRequest::Add {
+        kind: NodeKind::Group,
+        parent: Some(b),
+    });
+    let child = shell.selection().unwrap();
+    assert!(shell.scene().contains(child));
+
+    // Deleted, the tool would take the child with it: refused.
+    run(&mut shell, a, b, BooleanOp::Union);
+    assert!(shell.edit_error.is_some());
+    assert!(shell.scene().contains(b) && shell.scene().contains(child));
+
+    shell.apply(EditRequest::Boolean {
+        target: a,
+        tool: b,
+        op: BooleanOp::Union,
+        keep_tool: true,
+    });
+    settle(&mut shell);
+    assert!(shell.edit_error.is_none(), "{:?}", shell.edit_error);
+    assert!(shell.scene().contains(b) && shell.scene().contains(child));
 }

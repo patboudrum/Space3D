@@ -195,3 +195,55 @@ fn a_job_can_run_on_another_thread() {
         .unwrap();
     assert!((mesh.signed_volume() - 11.0).abs() < 1e-9);
 }
+
+#[test]
+fn a_kept_tool_stays_untouched_with_its_children_and_undo_changes_only_the_target() {
+    let (mut w, a, b) = overlapping();
+    let child = w.scene.allocate_id();
+    w.history
+        .execute(
+            &mut w.scene,
+            AddNode::new(child, "Child", NodeKind::Group).under(Some(b)),
+        )
+        .unwrap();
+    let tool_before = w.scene.node(b).unwrap().clone();
+    let (nodes, steps) = (w.scene.walk().len(), w.history.undo_len());
+
+    // Deleting the tool would take its child along: refused without the option.
+    let refused = w
+        .history
+        .execute(&mut w.scene, BooleanNodes::new(a, b, BooleanOp::Union));
+    assert!(matches!(refused, Err(SceneError::MeshEdit(_))));
+
+    let job = w.job(a, b, BooleanOp::Union);
+    let mesh = job.run(None).unwrap();
+    let command = BooleanNodes::with_result(a, b, job, mesh).keeping_tool(true);
+    w.history.execute(&mut w.scene, command).unwrap();
+    assert!((w.volume(a) - 11.0).abs() < 1e-9);
+    assert_eq!(w.scene.walk().len(), nodes, "nothing was deleted");
+    assert_eq!(*w.scene.node(b).unwrap(), tool_before);
+    assert_eq!(w.history.undo_len(), steps + 1, "one undo step");
+
+    assert_eq!(w.history.undo(&mut w.scene).unwrap(), Some("scene.boolean"));
+    assert!((w.volume(a) - 8.0).abs() < 1e-9);
+    assert_eq!(w.scene.walk().len(), nodes);
+    assert_eq!(*w.scene.node(b).unwrap(), tool_before);
+    w.history.redo(&mut w.scene).unwrap();
+    assert!((w.volume(a) - 11.0).abs() < 1e-9);
+    assert_eq!(*w.scene.node(b).unwrap(), tool_before);
+}
+
+#[test]
+fn keeping_the_tool_still_refuses_what_a_boolean_refuses() {
+    let (mut w, a, _) = overlapping();
+    let far = w.cube(50.0);
+    for (target, tool) in [(a, a), (a, far)] {
+        let result = w.history.execute(
+            &mut w.scene,
+            BooleanNodes::new(target, tool, BooleanOp::Intersection).keeping_tool(true),
+        );
+        assert!(result.is_err(), "{target:?} / {tool:?}");
+    }
+    assert!((w.volume(a) - 8.0).abs() < 1e-9);
+    assert!(w.scene.node(far).is_some());
+}

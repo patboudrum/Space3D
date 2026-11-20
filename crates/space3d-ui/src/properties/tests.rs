@@ -134,9 +134,17 @@ impl Harness {
                     .history
                     .execute(&mut self.scene, space3d_core::ApplyModifiers::new(*node))
                     .unwrap(),
-                EditRequest::Boolean { target, tool, op } => self
+                EditRequest::Boolean {
+                    target,
+                    tool,
+                    op,
+                    keep_tool,
+                } => self
                     .history
-                    .execute(&mut self.scene, BooleanNodes::new(*target, *tool, *op))
+                    .execute(
+                        &mut self.scene,
+                        BooleanNodes::new(*target, *tool, *op).keeping_tool(*keep_tool),
+                    )
                     .unwrap(),
                 EditRequest::AddMaterial(targets) => {
                     let id = self.scene.allocate_material_id();

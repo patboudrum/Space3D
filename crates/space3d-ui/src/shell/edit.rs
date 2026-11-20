@@ -237,7 +237,12 @@ impl Shell {
                 result
             }
             // Computed on a worker: the scene changes when it finishes (`boolean_job`).
-            EditRequest::Boolean { target, tool, op } => self.start_boolean(target, tool, op),
+            EditRequest::Boolean {
+                target,
+                tool,
+                op,
+                keep_tool,
+            } => self.start_boolean(target, tool, op, keep_tool),
             EditRequest::MeshOp {
                 node,
                 faces,
