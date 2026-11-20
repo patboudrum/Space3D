@@ -1,0 +1,70 @@
+//! The import message names what came with the file.
+
+use std::path::Path;
+
+use space3d_i18n::{Language, set_language};
+use space3d_io::ImportSummary;
+
+use super::import_done;
+
+fn summary() -> ImportSummary {
+    ImportSummary {
+        nodes: 2,
+        meshes: 2,
+        faces: 12,
+        ..ImportSummary::default()
+    }
+}
+
+#[test]
+fn a_plain_import_has_no_note() {
+    set_language(Language::En);
+    assert_eq!(
+        import_done(&summary(), Path::new("/x/ship.obj")),
+        "Imported ship.obj: 2 objects, 12 faces."
+    );
+}
+
+#[test]
+fn materials_and_unresolved_materials_are_counted_in_both_languages() {
+    let summary = ImportSummary {
+        materials: 3,
+        unresolved_materials: 2,
+        ..summary()
+    };
+    set_language(Language::En);
+    assert_eq!(
+        import_done(&summary, Path::new("ship.obj")),
+        "Imported ship.obj: 2 objects, 12 faces. 3 material(s) added. \
+         2 material(s) not found: default look."
+    );
+    set_language(Language::Fr);
+    assert_eq!(
+        import_done(&summary, Path::new("ship.obj")),
+        "ship.obj importé : 2 objets, 12 faces. 3 matériau(x) ajouté(s). \
+         2 matériau(x) introuvable(s) : aspect par défaut."
+    );
+    set_language(Language::En);
+}
+
+#[test]
+fn every_note_shows_up_once_and_in_order() {
+    set_language(Language::En);
+    let text = import_done(
+        &ImportSummary {
+            materials: 1,
+            unresolved_materials: 1,
+            split_meshes: 1,
+            dropped_faces: 1,
+            ..summary()
+        },
+        Path::new("a.glb"),
+    );
+    let at = |needle: &str| {
+        text.find(needle)
+            .unwrap_or_else(|| panic!("{needle} in {text}"))
+    };
+    assert!(at("added") < at("not found") && at("not found") < at("non-manifold"));
+    assert!(at("non-manifold") < at("degenerate"));
+    assert!(!text.contains("import-note"), "{text}");
+}

@@ -13,6 +13,7 @@ mod boolean;
 mod composite;
 mod composite_export;
 mod errors;
+mod exchange;
 mod file_errors;
 mod fog;
 mod generators;
@@ -45,6 +46,7 @@ pub use composite::{
 };
 pub use composite_export::{ExportText, composite_export, image_format};
 pub use errors::mesh_error;
+pub use exchange::{export_done, import_done};
 pub use file_errors::{export_failed, import_failed, open_failed, save_failed};
 pub use fog::{FogText, fog};
 pub use generators::{
@@ -401,53 +403,6 @@ pub fn window_title(name: &str, dirty: bool) -> String {
     t_args(
         "window-title",
         &[("name", name), ("mark", if dirty { "*" } else { "" })],
-    )
-}
-
-fn file_name(path: &std::path::Path) -> String {
-    path.file_name()
-        .unwrap_or_default()
-        .to_string_lossy()
-        .into_owned()
-}
-
-/// Status bar message after a successful import, with what was unusual about the file.
-pub fn import_done(summary: &space3d_io::ImportSummary, path: &std::path::Path) -> String {
-    let count = |n: usize| n.to_string();
-    let mut text = t_args(
-        "import-done",
-        &[
-            ("file", &file_name(path)),
-            ("meshes", &count(summary.meshes)),
-            ("faces", &count(summary.faces)),
-        ],
-    );
-    if summary.split_meshes > 0 {
-        text += " ";
-        text += &t_args(
-            "import-note-split",
-            &[("count", &count(summary.split_meshes))],
-        );
-    }
-    if summary.dropped_faces > 0 {
-        text += " ";
-        text += &t_args(
-            "import-note-dropped",
-            &[("count", &count(summary.dropped_faces))],
-        );
-    }
-    text
-}
-
-/// Status bar message after a successful export.
-pub fn export_done(summary: &space3d_io::ExportSummary, path: &std::path::Path) -> String {
-    t_args(
-        "export-done",
-        &[
-            ("file", &file_name(path)),
-            ("meshes", &summary.meshes.to_string()),
-            ("faces", &summary.faces.to_string()),
-        ],
     )
 }
 
