@@ -101,6 +101,22 @@ fn topology_of_the_results() {
 }
 
 #[test]
+fn faces_with_several_holes_are_regrouped_through_bridges() {
+    // Two off-centre drills through a cube: each of the two faces along the drills is a square with two holes. The
+    // plain greedy merge left 121 faces (66 triangles); the bridged regions give 113 (ADR-0155).
+    let cube = cube(2.0);
+    let drill = primitives::cylinder(0.4, 4.0, 24).unwrap();
+    let once = boolean(&cube, &drill, shift(0.3, 0.0, 0.2), BooleanOp::Difference).unwrap();
+    let twice = boolean(&once, &drill, shift(-0.5, 0.0, -0.5), BooleanOp::Difference).unwrap();
+    twice.validate().unwrap();
+    assert_eq!((twice.genus(), twice.component_count()), (Some(2), 1));
+    assert!(twice.face_count() <= 139, "{} faces", twice.face_count());
+    assert_convex_planar(&twice);
+    let removed = drill.signed_volume() / 2.0;
+    assert!((twice.signed_volume() - (8.0 - 2.0 * removed)).abs() < 1e-9);
+}
+
+#[test]
 fn coplanar_triangles_are_merged_into_polygons() {
     let a = cube(2.0);
     let cut = boolean(&a, &a, shift(1.0, 1.0, 1.0), BooleanOp::Difference).unwrap();

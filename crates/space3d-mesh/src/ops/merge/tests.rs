@@ -290,27 +290,3 @@ fn concave_split_refuses_what_it_cannot_clip() {
     assert!(concave::split(&positions, &[0, 1], DVec3::Z).is_none());
     assert!(concave::split(&positions, &[0, 2, 1, 3], DVec3::Z).is_none());
 }
-
-#[test]
-fn a_region_with_a_hole_keeps_the_greedy_result() {
-    // A square frame (outer 4x4, hole 2x2) in 8 triangles: no single loop, so no re-clipping.
-    let positions = vec![
-        p(0.0, 0.0, 0.0),
-        p(4.0, 0.0, 0.0),
-        p(4.0, 4.0, 0.0),
-        p(0.0, 4.0, 0.0),
-        p(1.0, 1.0, 0.0),
-        p(3.0, 1.0, 0.0),
-        p(3.0, 3.0, 0.0),
-        p(1.0, 3.0, 0.0),
-    ];
-    let mut tris = Vec::new();
-    for k in 0..4u32 {
-        let l = (k + 1) % 4;
-        tris.push(vec![k, l, 4 + l]);
-        tris.push(vec![k, 4 + l, 4 + k]);
-    }
-    let faces = merge_faces(&positions, &tris);
-    assert_eq!(faces, merge_coplanar(&positions, &tris));
-    assert_eq!(faces.len(), 4, "four trapezoids");
-}

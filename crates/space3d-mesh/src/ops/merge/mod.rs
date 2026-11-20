@@ -4,13 +4,14 @@
 //! Three steps, each one exact up to a relative tolerance of `1e-9`:
 //! 1. [`regions`] cuts the triangles into maximal coplanar regions and gives a region whose
 //!    outline is one convex loop a **single** polygon (its interior vertices disappear);
-//! 2. a concave region without hole is re-triangulated from its outline (ear clipping) and cut
-//!    into few convex pieces ([`concave`]); a region with a hole or pinched goes through
-//!    [`greedy`], which merges neighbours as long as the result stays convex. The better of the
-//!    two is kept;
+//! 2. a concave region is re-triangulated from its outline (ear clipping) and cut into few convex
+//!    pieces ([`concave`]); a region with holes first joins them to the outline by bridges
+//!    ([`bridge`], ADR-0155); a region pinched on itself goes through [`greedy`], which merges
+//!    neighbours as long as the result stays convex. The better of the two is kept;
 //! 3. [`straight`] drops the vertices lying on a straight line between their two neighbours, when
 //!    only two faces meet there (so no T-junction can appear).
 
+mod bridge;
 mod concave;
 mod greedy;
 mod regions;
@@ -19,6 +20,8 @@ mod straight;
 mod tests;
 #[cfg(test)]
 mod tests_corners;
+#[cfg(test)]
+mod tests_holes;
 
 use glam::DVec3;
 

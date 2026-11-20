@@ -4,9 +4,9 @@ use std::collections::HashMap;
 
 use glam::DVec3;
 
-use super::concave;
 use super::greedy::merge_coplanar;
 use super::{TOL, area_vector};
+use super::{bridge, concave};
 
 const NONE: usize = usize::MAX;
 
@@ -32,12 +32,9 @@ pub(super) fn merge(positions: &[DVec3], triangles: &[Vec<u32>]) -> Vec<Vec<u32>
             continue;
         }
         let members = grow(positions, triangles, &owner, &mut region_of, seed, normal);
-        let outline = outline(triangles, &members, &owner, &region_of)
-            .filter(|poly| same_area(positions, triangles, &members, poly));
-        let pieces = outline.and_then(|poly| match is_convex(positions, &poly, normal) {
-            true => Some(vec![poly]),
-            false => concave::split(positions, &poly, normal),
-        });
+        let loops = loops(triangles, &members, &owner, &region_of)
+            .filter(|loops| same_area(positions, triangles, &members, loops));
+        let pieces = loops.and_then(|loops| convex_pieces(positions, loops, normal));
         // The greedy merge of the original triangles is the reference: it also handles holes.
         let subset: Vec<Vec<u32>> = members.iter().map(|&t| triangles[t].clone()).collect();
         let greedy = || merge_coplanar(positions, &subset);
@@ -94,17 +91,17 @@ fn coplanar(positions: &[DVec3], tri: &[u32], normal: DVec3, origin: DVec3) -> b
         && area_vector(positions, tri).dot(normal) > 0.0
 }
 
-/// The single closed loop bounding the region, counter-clockwise, or `None` when the region
-/// has a hole or touches itself (several boundary edges leave the same vertex).
-fn outline(
+/// The closed loops bounding the region: the outline counter-clockwise and the holes clockwise,
+/// or `None` when the region touches itself (several boundary edges leave the same vertex).
+fn loops(
     triangles: &[Vec<u32>],
     members: &[usize],
     owner: &HashMap<(u32, u32), usize>,
     region_of: &[usize],
-) -> Option<Vec<u32>> {
+) -> Option<Vec<Vec<u32>>> {
     let id = region_of[members[0]];
     let mut next: HashMap<u32, u32> = HashMap::new();
-    let mut first = None;
+    let mut starts = Vec::new();
     for &t in members {
         let tri = &triangles[t];
         for k in 0..3 {
@@ -112,21 +109,47 @@ fn outline(
             let inside = owner.get(&(v, u)).is_some_and(|&o| region_of[o] == id);
             if !inside {
                 next.insert(u, v).is_none().then_some(())?;
-                first.get_or_insert(u);
+                starts.push(u);
             }
         }
     }
-    let start = first?;
-    let mut poly = vec![start];
-    let mut at = *next.get(&start)?;
-    while at != start {
-        if poly.len() > next.len() {
-            return None;
+    let mut seen = std::collections::HashSet::new();
+    let mut loops = Vec::new();
+    for start in starts {
+        if !seen.insert(start) {
+            continue;
         }
-        poly.push(at);
-        at = *next.get(&at)?;
+        let mut poly = vec![start];
+        let mut at = *next.get(&start)?;
+        while at != start {
+            seen.insert(at).then_some(())?;
+            poly.push(at);
+            at = *next.get(&at)?;
+        }
+        (poly.len() >= 3).then_some(())?;
+        loops.push(poly);
     }
-    (poly.len() == next.len() && poly.len() >= 3).then_some(poly)
+    Some(loops)
+}
+
+/// Convex pieces of the region bounded by `loops`: itself when it is one convex loop, else the
+/// clipped outline, or the outline and its holes joined by bridges.
+fn convex_pieces(
+    positions: &[DVec3],
+    loops: Vec<Vec<u32>>,
+    normal: DVec3,
+) -> Option<Vec<Vec<u32>>> {
+    let (outer, holes): (Vec<_>, Vec<_>) = loops
+        .into_iter()
+        .partition(|poly| area_vector(positions, poly).dot(normal) > 0.0);
+    let [outer] = <[Vec<u32>; 1]>::try_from(outer).ok()?;
+    if holes.is_empty() {
+        return match is_convex(positions, &outer, normal) {
+            true => Some(vec![outer]),
+            false => concave::split(positions, &outer, normal),
+        };
+    }
+    bridge::split(positions, &outer, &holes, normal)
 }
 
 /// Every corner of `poly` turns left, or goes straight on (a reversal is refused).
@@ -141,11 +164,18 @@ pub(super) fn is_convex(positions: &[DVec3], poly: &[u32], normal: DVec3) -> boo
     })
 }
 
-/// The outline encloses what the triangles cover (a sanity check against overlaps).
-fn same_area(positions: &[DVec3], triangles: &[Vec<u32>], members: &[usize], poly: &[u32]) -> bool {
+/// The loops enclose what the triangles cover (a sanity check against overlaps): the outline
+/// counts for its area, the holes against it.
+fn same_area(
+    positions: &[DVec3],
+    triangles: &[Vec<u32>],
+    members: &[usize],
+    loops: &[Vec<u32>],
+) -> bool {
     let areas = members
         .iter()
         .map(|&t| area_vector(positions, &triangles[t]));
     let (sum, total) = areas.fold((DVec3::ZERO, 0.0), |(s, t), a| (s + a, t + a.length()));
-    (area_vector(positions, poly) - sum).length() <= TOL * total
+    let enclosed: DVec3 = loops.iter().map(|l| area_vector(positions, l)).sum();
+    (enclosed - sum).length() <= TOL * total
 }

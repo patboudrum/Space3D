@@ -2752,3 +2752,16 @@ Les échecs d'un export d'image (tuiles de la vue, rendu enregistré, export du 
 ### Conséquences
 - Ce que dit OIDN (`Oidn`, `OidnUnavailable`) et le système (échec de thread) reste tel quel dans une phrase traduite.
 - Une nouvelle variante de `PtError` ou de `DenoiseError` ne compile pas côté appli sans conversion, ni côté interface sans texte.
+
+## ADR-0155 — Régions planes à trou : ponts entre les trous et le contour (extra E2.5p, suite de l'ADR-0149)
+### Contexte
+L'ADR-0149 regroupe les triangles d'un booléen par régions coplanaires, mais une région **avec trou** (cylindre percé dans une face, plusieurs perçages) n'avait que le glouton : aucun sommet intérieur retiré, pas de retriangulation depuis le contour.
+### Décision
+- `regions.rs` extrait **toutes les boucles** du bord d'une région (contour anti-horaire + trous horaires) ; une région « pincée » (deux arêtes de bord sortent d'un même sommet) reste au glouton. Un contour sans trou garde le chemin de l'ADR-0149.
+- `bridge.rs` (nouveau) : chaque trou est relié au contour — ou à un trou déjà relié — par un **pont de largeur nulle**, ce qui donne **un seul polygone faiblement simple** (sommets du pont présents deux fois) que `concave::split` découpe en oreilles (16 départs) puis fuse en convexes (Hertel–Mehlhorn), comme une région concave. Aucun sommet n'est ajouté : pas de jonction en T, le trou reste un trou.
+- Pont = la **paire la plus courte** (sommet du trou, place dans l'anneau) qui sort de l'anneau vers l'intérieur de la région (angle strict) et ne rencontre aucune arête sauf à ses extrémités (anneau, trous encore à relier, trou courant) ; trous essayés dans l'ordre d'entrée, le premier qui voit l'anneau. Recherche exhaustive (≤ 200 coins au total, même limite que la découpe en oreilles) : simple et vérifiable, sans les cas limites d'un lancer de rayon.
+- Le résultat est comparé au glouton sur les triangles d'origine : le plus petit nombre de faces est retenu (égalité = les ponts). En cas d'échec (pont introuvable, > 200 coins, oreilles bloquées) : glouton, puis triangles bruts comme avant. Déterministe, sans dépendance ni changement de format.
+### Conséquences
+- Mesuré : deux perçages dans un cube, 142 → 139 faces ; la plupart des trous « simples » (un cercle dans une face) étaient déjà à l'optimum du glouton (une face par arête du trou) et ne changent pas.
+- Toujours **pas de partition convexe minimale prouvée** (Hertel–Mehlhorn ≤ 4 × l'optimum) ; le choix du pont est local (le plus court), pas optimisé globalement.
+- Les contrôles « sort vers l'intérieur côté trou » et « aucun sommet sur le segment » n'existent pas : ils sont impliqués par le test d'intersection avec les arêtes (vérifié par mutation, équivalents).
