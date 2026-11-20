@@ -8,7 +8,8 @@ use std::time::Duration;
 
 use egui::{Key, Modifiers, ProgressBar};
 use space3d_core::{
-    BooleanControl, BooleanJob, BooleanNodes, BooleanOp, MeshError, NodeId, SceneError, SharedMesh,
+    BooleanControl, BooleanError, BooleanJob, BooleanNodes, BooleanOp, BooleanRefusal, MeshError,
+    NodeId, SceneError, SharedMesh,
 };
 
 use super::Shell;
@@ -93,7 +94,7 @@ impl Shell {
         F: FnOnce(&BooleanJob, &BooleanControl) -> Result<SharedMesh, MeshError> + Send + 'static,
     {
         if self.boolean_run.is_some() {
-            return Err(SceneError::MeshEdit(strings::boolean_busy()));
+            return Err(SceneError::Boolean(BooleanRefusal::Busy));
         }
         let job = BooleanJob::with_tools(&self.scene, target, &tools, op)?;
         let control = BooleanControl::new();
@@ -105,7 +106,9 @@ impl Shell {
                 // The receiver is gone when the user cancelled: nobody to tell.
                 let _ = sender.send(work(&worker_job, &worker_control));
             })
-            .map_err(|e| SceneError::MeshEdit(e.to_string()))?;
+            .map_err(|e| {
+                SceneError::Mesh(MeshError::Boolean(BooleanError::Engine(e.to_string())))
+            })?;
         self.boolean_run = Some(Run {
             target,
             tools,

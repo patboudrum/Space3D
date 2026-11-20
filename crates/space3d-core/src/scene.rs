@@ -15,7 +15,7 @@ use space3d_spacekit::{
     StarParams, VolumeParams, WorldParams,
 };
 
-use crate::boolean_error::BooleanRefusal;
+use crate::boolean_error::{BooleanRefusal, SelectionError};
 use crate::material::{Material, MaterialId};
 use crate::modifiers::{Evaluated, evaluate_modifiers};
 
@@ -297,9 +297,23 @@ pub enum SceneError {
     /// A material has a value out of range, or the library is full.
     #[error("invalid material: {0}")]
     InvalidMaterial(String),
-    /// A mesh operator refused the edit (message from the operator).
-    #[error("mesh edit failed: {0}")]
-    MeshEdit(String),
+    /// The selection given to a mesh edit is empty or names an element that does not exist.
+    #[error("{0}")]
+    Selection(SelectionError),
+    /// A stack has no enabled modifier to apply.
+    #[error("no enabled modifier to apply")]
+    NoModifierToApply,
+    /// An import holds more nodes than the scene accepts.
+    #[error("the model has {count} nodes (the limit is {limit})")]
+    TooManyNodes {
+        /// Nodes in the model.
+        count: usize,
+        /// Largest accepted number.
+        limit: usize,
+    },
+    /// The node was not made by a generator, so it has no recipe to change.
+    #[error("node {} does not come from a generator", .0.raw())]
+    NotGenerated(NodeId),
     /// A boolean was refused (see [`BooleanRefusal`]).
     #[error("{0}")]
     Boolean(BooleanRefusal),

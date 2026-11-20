@@ -22,24 +22,25 @@ mod materials;
 mod planet;
 mod post;
 mod render;
+mod scene_errors;
 mod shadows;
 mod star;
 mod volume;
 mod world;
 pub use ao::{AoText, ao};
 pub use boolean::{
-    apply_cancelled, apply_title, apply_waiting, busy as boolean_busy,
-    cancelled as boolean_cancelled, opening_cancelled, opening_progress, opening_title,
-    preview_ready as boolean_preview_ready, preview_stale as boolean_preview_stale,
-    progress as boolean_progress, stack_progress as boolean_stack_progress,
-    stack_skipped as boolean_stack_skipped, title as boolean_title,
+    apply_cancelled, apply_title, cancelled as boolean_cancelled, opening_cancelled,
+    opening_progress, opening_title, preview_ready as boolean_preview_ready,
+    preview_stale as boolean_preview_stale, progress as boolean_progress,
+    stack_progress as boolean_stack_progress, stack_skipped as boolean_stack_skipped,
+    title as boolean_title,
 };
 pub use composite::{
     CompositeText, blend_mode, composite, composite_look, composite_look_hint, composite_node,
     composite_source, glare_mode, gradient_shape,
 };
 pub use composite_export::{ExportText, composite_export, image_format};
-pub use errors::{edit_failed as scene_edit_failed, mesh_error};
+pub use errors::mesh_error;
 pub use fog::{FogText, fog};
 pub use generators::{
     GenText, generator_name, generator_text, option_label, param_label, preset_label,
@@ -66,6 +67,7 @@ pub use render::{
     RenderText, denoise_mode, oidn_device, render, render_atrous_name, render_device,
     render_failed, render_limit, render_progress, render_shown, render_view,
 };
+pub use scene_errors::edit_failed as scene_edit_failed;
 pub use shadows::{ShadowText, shadows};
 pub use star::{StarText, star, star_kind_name};
 pub use volume::{VolumeText, volume, volume_shape_name};

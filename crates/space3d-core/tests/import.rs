@@ -62,6 +62,12 @@ fn an_import_that_is_too_big_is_refused_without_trace() {
         .map(|_| node("n", false, vec![]))
         .collect();
     let err = ImportNodes::new(&mut scene, flat).unwrap_err();
-    assert!(matches!(err, SceneError::MeshEdit(_)), "{err}");
+    assert_eq!(
+        err,
+        SceneError::TooManyNodes {
+            count: MAX_IMPORTED_NODES + 1,
+            limit: MAX_IMPORTED_NODES
+        }
+    );
     assert!(scene.is_empty());
 }

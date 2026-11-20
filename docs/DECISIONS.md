@@ -2701,3 +2701,14 @@ Les erreurs d'un booléen arrivaient à la barre d'état sous forme de **texte a
 - Un `MeshError::{InvalidParameter, InvalidSelection, Unsupported}` d'un **autre** opérateur garde sa raison en anglais (`&'static str`) à l'intérieur d'une phrase traduite ; les convertir demanderait des variantes pour chacun.
 - Les erreurs `SceneError` autres que ces trois variantes restent affichées par leur message anglais (lot suivant si besoin).
 - Une nouvelle erreur de booléen = une variante + deux textes, sinon le build échoue.
+
+## ADR-0151 — Toutes les erreurs d'édition de la scène traduites ; `SceneError::MeshEdit(String)` supprimé (extra E2.5l, suite de l'ADR-0150)
+### Contexte
+Après l'ADR-0150, seules trois variantes de `SceneError` étaient traduites ; les autres (refus de sélection, nœud introuvable, génération…) et surtout `MeshEdit(String)` (qui mélangeait phrases du cœur, messages d'opérateurs et textes **déjà traduits** par l'interface) restaient en anglais dans la barre d'état.
+### Décision
+- **Cœur** : `MeshEdit(String)` disparaît. `SceneError::Selection(SelectionError)` (`NoFace`, `FaceMissing`, `NoEdge`, `EdgeMissing`, `NoVertex`, `VertexMissing`, `Nothing`), `NoModifierToApply`, `TooManyNodes { count, limit }`, `NotGenerated(NodeId)` ; les échecs d'opérateur deviennent `SceneError::Mesh(MeshError)` (donc traduits par `mesh_error`) ; `BooleanRefusal::{Busy, Waiting}` remplacent les phrases que l'interface glissait dans `MeshEdit`.
+- **Interface** : `strings/scene_errors.rs` : `scene_error` fait un `match` **exhaustif** sur `SceneError` (clés `error-scene-*` / `error-selection-*`, FR + EN) ; `edit_failed` ne laisse plus de repli sur le message anglais. `errors.rs` ne garde que les erreurs du maillage.
+- Pas de changement de format ni de dépendance.
+### Conséquences
+- Les raisons **textuelles** des vérifications (`Invalid*`, `Generation`) restent telles que la vérification les écrit, dans une phrase traduite (« Monde invalide : … ») ; les typer demanderait une variante par règle dans chaque crate.
+- Une nouvelle `SceneError` ne compile pas côté interface sans texte ; un test en liste une de chaque et vérifie les deux langues.

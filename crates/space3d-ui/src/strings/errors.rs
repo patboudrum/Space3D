@@ -1,19 +1,21 @@
-//! Texts of the errors of the mesh engine and of the scene edits that carry its reasons.
+//! Texts of the errors of the mesh engine (see `scene_errors` for the scene edits).
 //!
 //! The error types (`space3d-mesh`, `space3d-core`) have English messages, for the log; this is
 //! where a variant becomes a sentence in the selected language.
 
-use space3d_core::{BooleanError, BooleanRefusal, MeshError, SceneError};
+use space3d_core::{BooleanError, BooleanRefusal, MeshError};
 use space3d_i18n::{t, t_args};
 
 /// The reason a boolean was refused or failed.
-fn boolean_refusal(refusal: BooleanRefusal) -> String {
+pub(super) fn boolean_refusal(refusal: BooleanRefusal) -> String {
     t(match refusal {
         BooleanRefusal::NeedsTool => "error-boolean-needs-tool",
         BooleanRefusal::SameObject => "error-boolean-same-object",
         BooleanRefusal::DuplicateTool => "error-boolean-duplicate-tool",
         BooleanRefusal::ToolHasChildren => "error-boolean-tool-has-children",
         BooleanRefusal::Stale => "error-stale",
+        BooleanRefusal::Busy => "boolean-run-busy",
+        BooleanRefusal::Waiting => "apply-run-waiting",
     })
 }
 
@@ -84,7 +86,7 @@ pub fn mesh_error(error: &MeshError) -> String {
 }
 
 /// A modifier of a stack that cannot be applied (`index` is the 1-based position).
-fn modifier_error(index: usize, error: &MeshError) -> String {
+pub(super) fn modifier_error(index: usize, error: &MeshError) -> String {
     t_args(
         "error-modifier",
         &[
@@ -92,18 +94,6 @@ fn modifier_error(index: usize, error: &MeshError) -> String {
             ("reason", &mesh_error(error)),
         ],
     )
-}
-
-/// The status-bar text of a failed scene edit: the errors that carry a reason as data are
-/// translated, any other one keeps its own (English) message.
-pub fn edit_failed(error: &SceneError) -> String {
-    let reason = match error {
-        SceneError::Boolean(refusal) => boolean_refusal(*refusal),
-        SceneError::Mesh(error) => mesh_error(error),
-        SceneError::Modifier { index, error } => modifier_error(index + 1, error),
-        other => return super::edit_failed(other),
-    };
-    t_args("edit-failed", &[("error", &reason)])
 }
 
 #[cfg(test)]
@@ -187,35 +177,6 @@ mod tests {
             error.to_string().contains("secret detail"),
             "the log has it"
         );
-        space3d_i18n::set_language(Language::En);
-    }
-
-    #[test]
-    fn every_refusal_has_a_text_and_an_edit_wraps_it() {
-        space3d_i18n::set_language(Language::Fr);
-        for refusal in [
-            BooleanRefusal::NeedsTool,
-            BooleanRefusal::SameObject,
-            BooleanRefusal::DuplicateTool,
-            BooleanRefusal::ToolHasChildren,
-            BooleanRefusal::Stale,
-        ] {
-            let text = edit_failed(&SceneError::Boolean(refusal));
-            assert!(text.starts_with("Échec de la modification : "), "{text}");
-            assert!(!text.contains("error-"), "{text}");
-            assert!(!text.contains(&refusal.to_string()), "{text}");
-        }
-        let modifier = SceneError::Modifier {
-            index: 1,
-            error: BooleanError::EmptyResult.into(),
-        };
-        assert!(
-            edit_failed(&modifier).contains("Modificateur 2 : "),
-            "1-based"
-        );
-        // Anything else keeps its own message.
-        let other = SceneError::MeshEdit("raw".into());
-        assert_eq!(edit_failed(&other), super::super::edit_failed(&other));
         space3d_i18n::set_language(Language::En);
     }
 }

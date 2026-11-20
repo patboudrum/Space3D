@@ -43,7 +43,7 @@ mod world_command;
 pub use ao_command::SetAo;
 pub use apply_modifiers::ApplyModifiers;
 pub use boolean::{BooleanJob, BooleanNodes, boolean_nodes, boolean_nodes_many};
-pub use boolean_error::BooleanRefusal;
+pub use boolean_error::{BooleanRefusal, SelectionError};
 pub use command::{Command, DEFAULT_MAX_DEPTH, History};
 pub use commands::{
     AddNode, RemoveNode, RenameNode, ReparentNode, SetMesh, SetModifiers, SetTransform,

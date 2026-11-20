@@ -11,6 +11,7 @@ use space3d_mesh::{
     region_border,
 };
 
+use crate::boolean_error::SelectionError;
 use crate::scene::{NodeId, Scene, SceneError};
 use crate::shared_mesh::SharedMesh;
 
@@ -46,12 +47,10 @@ pub(crate) fn selected_faces<'a>(
         .base_mesh()
         .ok_or(SceneError::NotAMesh(node))?;
     if faces.is_empty() {
-        return Err(SceneError::MeshEdit("no face is selected".into()));
+        return Err(SceneError::Selection(SelectionError::NoFace));
     }
     if faces.iter().any(|&f| f as usize >= mesh.face_count()) {
-        return Err(SceneError::MeshEdit(
-            "a selected face does not exist".into(),
-        ));
+        return Err(SceneError::Selection(SelectionError::FaceMissing));
     }
     // A face listed twice counts once.
     let mut seen = BTreeSet::new();
@@ -96,7 +95,7 @@ pub fn edit_faces_shaped(
         MeshOp::Inset => inset_faces(mesh, &ids, amount, mode),
         MeshOp::Bevel => bevel_edges_shaped(mesh, &region_border(mesh, &ids), amount, shape),
     }
-    .map_err(|e| SceneError::MeshEdit(e.to_string()))?;
+    .map_err(SceneError::Mesh)?;
     // Extrude and inset report the moved / inner faces; the bevel shrinks the faces in place.
     let kept = match op {
         MeshOp::Bevel => ids.iter().map(|f| f.index() as u32).collect(),
@@ -131,7 +130,7 @@ pub fn transform_faces(
     let (mesh, ids) = selected_faces(scene, node, faces)?;
     let moved = mesh
         .with_moved_vertices(&unique_vertices(mesh, &ids), |p| delta.transform_point3(p))
-        .map_err(|e| SceneError::MeshEdit(e.to_string()))?;
+        .map_err(SceneError::Mesh)?;
     Ok(SharedMesh::new(moved))
 }
 

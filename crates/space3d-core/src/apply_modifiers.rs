@@ -91,7 +91,7 @@ impl Command for ApplyModifiers {
             return Err(SceneError::NotAMesh(self.id));
         }
         if !node.modifiers.iter().any(|m| m.enabled) {
-            return Err(SceneError::MeshEdit("no enabled modifier to apply".into()));
+            return Err(SceneError::NoModifierToApply);
         }
         let evaluation = self.evaluation(scene)?;
         let node = scene.node_mut(self.id)?;

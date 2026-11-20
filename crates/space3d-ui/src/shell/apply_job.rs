@@ -9,7 +9,8 @@ use std::time::Duration;
 
 use egui::{Key, Modifiers, ProgressBar};
 use space3d_core::{
-    ApplyModifiers, BooleanControl, Evaluation, MeshError, NodeId, SceneError, StackJob,
+    ApplyModifiers, BooleanControl, BooleanError, BooleanRefusal, Evaluation, MeshError, NodeId,
+    SceneError, StackJob,
 };
 
 use super::Shell;
@@ -50,11 +51,11 @@ impl Shell {
             return Ok(false);
         };
         if self.boolean_run.is_some() || self.apply_run.is_some() {
-            return Err(SceneError::MeshEdit(strings::boolean_busy()));
+            return Err(SceneError::Boolean(BooleanRefusal::Busy));
         }
         // A tool still waiting for its own worker would be read out of date.
         if !self.scene.stack_settled(node) {
-            return Err(SceneError::MeshEdit(strings::apply_waiting()));
+            return Err(SceneError::Boolean(BooleanRefusal::Waiting));
         }
         let control = BooleanControl::new();
         let (sender, receiver) = mpsc::channel();
@@ -65,7 +66,9 @@ impl Shell {
                 // The receiver is gone when the user cancelled: nobody to tell.
                 let _ = sender.send(work(&worker_job, &worker_control));
             })
-            .map_err(|e| SceneError::MeshEdit(e.to_string()))?;
+            .map_err(|e| {
+                SceneError::Mesh(MeshError::Boolean(BooleanError::Engine(e.to_string())))
+            })?;
         self.apply_run = Some(Run {
             job,
             control,

@@ -11,6 +11,7 @@ use space3d_mesh::{
     BevelShape, HalfEdgeId, HalfEdgeMesh, VertexId, bevel_edges_shaped, bevel_vertices,
 };
 
+use crate::boolean_error::SelectionError;
 use crate::scene::{NodeId, Scene, SceneError};
 use crate::shared_mesh::SharedMesh;
 
@@ -138,22 +139,18 @@ pub(crate) fn moved_vertices<'a>(
 ) -> Result<(&'a HalfEdgeMesh, Vec<VertexId>), SceneError> {
     let mesh = base_mesh(scene, node)?;
     if sel.is_empty() {
-        return Err(SceneError::MeshEdit("nothing is selected".into()));
+        return Err(SceneError::Selection(SelectionError::Nothing));
     }
     let mut set = BTreeSet::new();
     for &v in &sel.vertices {
         if v as usize >= mesh.vertex_count() {
-            return Err(SceneError::MeshEdit(
-                "a selected vertex does not exist".into(),
-            ));
+            return Err(SceneError::Selection(SelectionError::VertexMissing));
         }
         set.insert(v);
     }
     for &key in &sel.edges {
         if find_halfedge(mesh, key).is_none() {
-            return Err(SceneError::MeshEdit(
-                "a selected edge does not exist".into(),
-            ));
+            return Err(SceneError::Selection(SelectionError::EdgeMissing));
         }
         set.insert(key.0);
         set.insert(key.1);
@@ -184,7 +181,7 @@ pub fn transform_elements(
     let (mesh, vertices) = moved_vertices(scene, node, sel)?;
     let moved = mesh
         .with_moved_vertices(&vertices, |p| delta.transform_point3(p))
-        .map_err(|e| SceneError::MeshEdit(e.to_string()))?;
+        .map_err(SceneError::Mesh)?;
     Ok(SharedMesh::new(moved))
 }
 
@@ -208,15 +205,14 @@ pub fn bevel_selected_edges(
 ) -> Result<SharedMesh, SceneError> {
     let mesh = base_mesh(scene, node)?;
     if edges.is_empty() {
-        return Err(SceneError::MeshEdit("no edge is selected".into()));
+        return Err(SceneError::Selection(SelectionError::NoEdge));
     }
     let halfedges = edges
         .iter()
         .map(|&e| find_halfedge(mesh, e))
         .collect::<Option<Vec<_>>>()
-        .ok_or_else(|| SceneError::MeshEdit("a selected edge does not exist".into()))?;
-    let result = bevel_edges_shaped(mesh, &halfedges, width, shape)
-        .map_err(|e| SceneError::MeshEdit(e.to_string()))?;
+        .ok_or(SceneError::Selection(SelectionError::EdgeMissing))?;
+    let result = bevel_edges_shaped(mesh, &halfedges, width, shape).map_err(SceneError::Mesh)?;
     Ok(SharedMesh::new(result.mesh))
 }
 
@@ -232,18 +228,15 @@ pub fn bevel_selected_vertices(
 ) -> Result<SharedMesh, SceneError> {
     let mesh = base_mesh(scene, node)?;
     if vertices.is_empty() {
-        return Err(SceneError::MeshEdit("no vertex is selected".into()));
+        return Err(SceneError::Selection(SelectionError::NoVertex));
     }
     if vertices.iter().any(|&v| v as usize >= mesh.vertex_count()) {
-        return Err(SceneError::MeshEdit(
-            "a selected vertex does not exist".into(),
-        ));
+        return Err(SceneError::Selection(SelectionError::VertexMissing));
     }
     let ids: Vec<VertexId> = vertices
         .iter()
         .map(|&v| VertexId::from_index(v as usize))
         .collect();
-    let result = bevel_vertices(mesh, &ids, width, shape)
-        .map_err(|e| SceneError::MeshEdit(e.to_string()))?;
+    let result = bevel_vertices(mesh, &ids, width, shape).map_err(SceneError::Mesh)?;
     Ok(SharedMesh::new(result.mesh))
 }

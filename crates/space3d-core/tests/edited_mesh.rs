@@ -4,7 +4,7 @@ use glam::DVec3;
 use serde_json::{Value, json};
 use space3d_core::{
     AddNode, History, NodeId, NodeKind, PROJECT_VERSION, PrimitiveKind, Ray, Scene, SceneError,
-    SetMesh, SharedMesh, pick, scene_from_json, scene_to_json,
+    SelectionError, SetMesh, SharedMesh, pick, scene_from_json, scene_to_json,
 };
 use space3d_mesh::{RegionMode, extrude_faces};
 
@@ -204,15 +204,15 @@ fn edit_face_reports_bad_requests_as_errors() {
         .unwrap();
     assert!(matches!(
         edit_face(&scene, id, 99, MeshOp::Extrude, 1.0),
-        Err(SceneError::MeshEdit(_))
+        Err(SceneError::Selection(SelectionError::FaceMissing))
     ));
     assert!(matches!(
         edit_face(&scene, id, 0, MeshOp::Inset, 5.0),
-        Err(SceneError::MeshEdit(_))
+        Err(SceneError::Mesh(_))
     ));
     assert!(matches!(
         edit_face(&scene, id, 0, MeshOp::Bevel, 0.0),
-        Err(SceneError::MeshEdit(_))
+        Err(SceneError::Mesh(_))
     ));
     assert_eq!(
         edit_face(&scene, group, 0, MeshOp::Extrude, 1.0),
@@ -267,11 +267,11 @@ fn transform_face_moves_only_that_faces_vertices() {
     let nan = DMat4::from_translation(DVec3::splat(f64::NAN));
     assert!(matches!(
         transform_face(&scene, id, 0, nan),
-        Err(SceneError::MeshEdit(_))
+        Err(SceneError::Mesh(_))
     ));
     assert!(matches!(
         transform_face(&scene, id, 999, DMat4::IDENTITY),
-        Err(SceneError::MeshEdit(_))
+        Err(SceneError::Selection(SelectionError::FaceMissing))
     ));
 }
 
@@ -321,11 +321,15 @@ fn edit_faces_refuses_empty_unknown_and_unsupported_selections() {
     use space3d_core::{MeshOp, edit_faces};
     let (scene, _, id) = scene_with_cube();
     let top = cube_face(DVec3::Y);
-    for faces in [vec![], vec![top, 99]] {
+    for (faces, expected) in [
+        (vec![], SelectionError::NoFace),
+        (vec![top, 99], SelectionError::FaceMissing),
+    ] {
         for op in [MeshOp::Extrude, MeshOp::Inset, MeshOp::Bevel] {
             let r = edit_faces(&scene, id, &faces, op, 0.2, RegionMode::Region);
-            assert!(
-                matches!(r, Err(SceneError::MeshEdit(_))),
+            assert_eq!(
+                r.err(),
+                Some(SceneError::Selection(expected)),
                 "{faces:?} {op:?}"
             );
         }

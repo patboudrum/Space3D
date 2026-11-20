@@ -109,8 +109,8 @@ fn a_boolean_still_waiting_for_its_worker_is_not_baked_out_of_date() {
     assert!(!shell.apply_running());
     assert_eq!(
         shell.edit_error,
-        Some(strings::edit_failed(&SceneError::MeshEdit(
-            strings::apply_waiting()
+        Some(strings::scene_edit_failed(&SceneError::Boolean(
+            space3d_core::BooleanRefusal::Waiting
         )))
     );
     assert_eq!(shell.history.undo_len(), steps);
@@ -199,8 +199,8 @@ fn a_second_bake_or_boolean_is_refused_while_one_runs() {
     shell.apply(EditRequest::ApplyModifiers { node: a });
     assert_eq!(
         shell.edit_error,
-        Some(strings::edit_failed(&SceneError::MeshEdit(
-            strings::boolean_busy()
+        Some(strings::scene_edit_failed(&SceneError::Boolean(
+            space3d_core::BooleanRefusal::Busy
         )))
     );
     assert!(shell.apply_running(), "the first one goes on");

@@ -327,9 +327,9 @@ fn a_second_boolean_is_refused_while_one_runs() {
     });
     assert_eq!(
         shell.edit_error,
-        Some(strings::edit_failed(&space3d_core::SceneError::MeshEdit(
-            strings::boolean_busy()
-        )))
+        Some(strings::scene_edit_failed(
+            &space3d_core::SceneError::Boolean(space3d_core::BooleanRefusal::Busy)
+        ))
     );
     assert!(shell.boolean_running(), "the first run goes on");
     settle(&mut shell);
@@ -396,11 +396,7 @@ fn the_texts_exist_in_both_languages() {
         space3d_i18n::set_language(language);
         let progress = strings::boolean_progress(42);
         assert!(progress.contains("42"), "{language:?}: {progress}");
-        for text in [
-            strings::boolean_title(),
-            strings::boolean_cancelled(),
-            strings::boolean_busy(),
-        ] {
+        for text in [strings::boolean_title(), strings::boolean_cancelled()] {
             assert!(
                 !text.is_empty() && !text.starts_with("boolean-run"),
                 "{text}"

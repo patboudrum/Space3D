@@ -205,7 +205,7 @@ fn move_with_mirror(
     delta: DMat4,
     axis: Option<Axis>,
 ) -> Result<HalfEdgeMesh, SceneError> {
-    let err = |e: space3d_mesh::MeshError| SceneError::MeshEdit(e.to_string());
+    let err = SceneError::Mesh;
     let Some(axis) = axis else {
         return mesh
             .with_moved_vertices(vertices, |p| delta.transform_point3(p))

@@ -160,7 +160,7 @@ fn refusals_leave_the_scene_untouched() {
     let id = w.cube();
     let before = w.scene.clone();
     assert!(
-        matches!(w.apply(id), Err(SceneError::MeshEdit(_))),
+        matches!(w.apply(id), Err(SceneError::NoModifierToApply)),
         "empty stack"
     );
     let mut off = array(2);
@@ -168,7 +168,7 @@ fn refusals_leave_the_scene_untouched() {
     w.stack(id, vec![off]);
     let before_off = w.scene.clone();
     assert!(
-        matches!(w.apply(id), Err(SceneError::MeshEdit(_))),
+        matches!(w.apply(id), Err(SceneError::NoModifierToApply)),
         "all disabled"
     );
     assert_eq!(w.scene, before_off);

@@ -73,9 +73,10 @@ impl Command for SetGenerated {
         if !matches!(node.kind, NodeKind::Mesh(_)) {
             return Err(SceneError::NotAMesh(self.id));
         }
-        let old_recipe = node.generator.take().ok_or_else(|| {
-            SceneError::Generation("the object does not come from a generator".into())
-        })?;
+        let old_recipe = node
+            .generator
+            .take()
+            .ok_or(SceneError::NotGenerated(self.id))?;
         let old = Replaced {
             recipe: old_recipe,
             mesh: node.edited.replace(self.generated.mesh.clone()),

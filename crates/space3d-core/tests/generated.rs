@@ -151,10 +151,10 @@ fn regenerating_a_hand_made_node_is_refused_without_a_trace() {
     let ghost = w.scene.allocate_id();
     let before = w.scene.clone();
     let steps = w.history.undo_len();
-    assert!(matches!(
+    assert_eq!(
         w.regenerate(id, &recipe(1)),
-        Err(SceneError::Generation(_))
-    ));
+        Err(SceneError::NotGenerated(id))
+    );
     assert!(matches!(
         w.regenerate(ghost, &recipe(1)),
         Err(SceneError::NotFound(_))

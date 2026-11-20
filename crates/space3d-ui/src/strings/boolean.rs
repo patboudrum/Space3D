@@ -17,11 +17,6 @@ pub fn cancelled() -> String {
     t("boolean-run-cancelled")
 }
 
-/// Refusal: another boolean is still being computed.
-pub fn busy() -> String {
-    t("boolean-run-busy")
-}
-
 /// Status bar: the result is on display, nothing is applied yet.
 pub fn preview_ready() -> String {
     t("boolean-preview-ready")
@@ -56,11 +51,6 @@ pub fn apply_title() -> String {
 /// Status bar: the user stopped the bake, the scene is unchanged.
 pub fn apply_cancelled() -> String {
     t("apply-run-cancelled")
-}
-
-/// Refusal: a boolean of the stack has not been computed yet.
-pub fn apply_waiting() -> String {
-    t("apply-run-waiting")
 }
 
 /// Title of the window shown while a project is read.

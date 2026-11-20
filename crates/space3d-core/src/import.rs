@@ -51,9 +51,10 @@ impl ImportNodes {
     pub fn new(scene: &mut Scene, roots: Vec<ImportedNode>) -> Result<Self, SceneError> {
         let total: usize = roots.iter().map(ImportedNode::count).sum();
         if total > MAX_IMPORTED_NODES {
-            return Err(SceneError::MeshEdit(format!(
-                "the model has {total} nodes (the limit is {MAX_IMPORTED_NODES})"
-            )));
+            return Err(SceneError::TooManyNodes {
+                count: total,
+                limit: MAX_IMPORTED_NODES,
+            });
         }
         let trees = roots
             .into_iter()

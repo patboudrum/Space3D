@@ -3,6 +3,7 @@
 //! Every command is atomic: it either applies completely or leaves the scene untouched. Material
 //! ids are never reused, so a command that refers to one stays valid across undo / redo.
 
+use crate::boolean_error::SelectionError;
 use crate::command::Command;
 use crate::material::{MAX_MATERIALS, Material, MaterialId, MaterialTarget, invalid};
 use crate::scene::{Scene, SceneError};
@@ -71,9 +72,9 @@ impl Scene {
             .ok_or(SceneError::NotFound(target.node))?;
         let mesh = node.base_mesh().ok_or(SceneError::NotAMesh(target.node))?;
         match target.face {
-            Some(face) if face as usize >= mesh.face_count() => Err(SceneError::MeshEdit(
-                "the selected face does not exist".into(),
-            )),
+            Some(face) if face as usize >= mesh.face_count() => {
+                Err(SceneError::Selection(SelectionError::FaceMissing))
+            }
             _ => Ok(()),
         }
     }
