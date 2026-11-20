@@ -105,10 +105,10 @@ fn coplanar_triangles_are_merged_into_polygons() {
     let a = cube(2.0);
     let cut = boolean(&a, &a, shift(1.0, 1.0, 1.0), BooleanOp::Difference).unwrap();
     // 24 triangles from the engine: 3 untouched squares, 3 inner squares and 3 L shapes. An L
-    // needs two convex pieces at best (12 faces in all); the greedy merge may leave it in three.
-    assert!(cut.face_count() <= 15, "{} faces", cut.face_count());
+    // needs two convex pieces at best: 12 quads in all, which the region merge reaches (the
+    // plain greedy merge left one L in three pieces: 14 faces, two of them triangles).
     let squares = |m: &HalfEdgeMesh| m.faces().filter(|&f| m.face_vertices(f).len() == 4).count();
-    assert!(squares(&cut) >= 6, "{} quads", squares(&cut));
+    assert_eq!((cut.face_count(), squares(&cut)), (12, 12));
     assert_convex_planar(&cut);
 
     let sphere = primitives::uv_sphere(1.0, 32, 16).unwrap();

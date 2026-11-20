@@ -11,6 +11,7 @@ mod boolean_control;
 mod cap;
 mod extrude;
 mod inset;
+mod merge;
 mod profile;
 mod sectors;
 mod vertex_bevel;

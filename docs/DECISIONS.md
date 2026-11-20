@@ -2674,3 +2674,17 @@ Au relâchement d'un glisser, la pile est enregistrée : le thread de la scène 
 - Une erreur au milieu de la chaîne (résultat vide après le 2ᵉ outil…) refuse **toute** l'opération sans dire quel outil en est la cause (message du moteur, en anglais comme avant).
 - Chaque étape reconvertit son résultat : très gros maillages × beaucoup d'outils = plus lent qu'un moteur à n opérandes (non disponible dans la bibliothèque utilisée).
 - Le modificateur (pile) n'a pas changé : plusieurs outils = plusieurs modificateurs, comme avant.
+
+## ADR-0149 — Fusion des faces coplanaires par régions et retrait des sommets alignés (extra E2.5j, suite de l'ADR-0013)
+### Contexte
+Le résultat du moteur booléen est une soupe de triangles. L'ancienne fusion (glouton, un triangle à la fois) ne retirait **aucun sommet** : un sommet intérieur d'une région plane (éventail) bloquait la fermeture de l'éventail, un sommet aligné sur une arête restait, et un « L » pouvait finir en trois pièces au lieu de deux (coin découpé d'un cube : 14 faces dont 2 triangles, optimum 12 quads).
+### Décision
+- Module `space3d-mesh/ops/merge/` (l'ancien glouton y est déplacé tel quel, `greedy.rs`) :
+  1. **Régions** (`regions.rs`) : les triangles sont regroupés en régions coplanaires maximales (plan du premier triangle, tolérance relative `1e-9`, même orientation). Si le contour est **une seule boucle convexe** (vérifiée aussi par l'aire : somme des triangles = aire du contour), la région devient **un seul polygone** ; ses sommets intérieurs disparaissent.
+  2. **Région concave sans trou** (`concave.rs`) : retriangulation depuis le contour (découpe en oreilles, jusqu'à 16 points de départ, ≤ 200 coins) puis fusion gloutonne (Hertel–Mehlhorn) ; on garde le meilleur résultat, jamais pire que le glouton sur les triangles d'origine (le plus petit des deux est retenu). Région avec trou ou pincée : glouton seul, comme avant.
+  3. **Sommets alignés** (`straight.rs`) : un sommet où **exactement deux faces** se rejoignent et qui est aligné (angle ≤ `1e-9`, pas de demi-tour) avec ses deux voisins est retiré des deux faces — jamais de jonction en T. Répété jusqu'à stabilité (suites de sommets alignés).
+- Le résultat est validé comme avant ; en cas de refus, repli sur le glouton seul puis sur les triangles bruts. Déterministe (pas de hachage dans l'ordre de sortie, départs fixes). Pas de changement de format ni de dépendance.
+### Conséquences
+- Un coin de cube découpé passe de 14 à 12 faces (tous des quadrilatères) ; les sommets intérieurs d'une région plane et les sommets d'arête inutiles disparaissent.
+- Ce n'est **pas** une partition convexe minimale prouvée (problème coûteux) : Hertel–Mehlhorn borne à 4× l'optimum, et les régions avec trous (un trou percé dans une face) restent au glouton.
+- La tolérance est cumulative sur une longue suite de sommets presque alignés (≈ `n × 1e-9` d'écart relatif au pire).
