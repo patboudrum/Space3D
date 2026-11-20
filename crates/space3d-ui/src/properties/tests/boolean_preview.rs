@@ -14,16 +14,14 @@ fn add_tool(h: &mut Harness) -> NodeId {
     id
 }
 
-/// Picks `tool` in the "With" list.
+/// Ticks `tool` in the "With" list.
 fn pick(h: &mut Harness, tool: NodeId) {
-    let at = h.centre("boolean-tool");
-    h.click(at);
     let at = h.centre(&format!("boolean-tool-{}", tool.raw()));
     h.click(at);
 }
 
 fn key(h: &Harness, tool: NodeId, op: BooleanOp) -> crate::properties::boolean::PreviewKey {
-    (h.node, tool, op, false)
+    (h.node, vec![tool], op, false)
 }
 
 #[test]
@@ -42,7 +40,7 @@ fn previewing_sends_the_choice_and_waits_for_an_object() {
         h.click(at),
         vec![EditRequest::PreviewBoolean {
             target: h.node,
-            tool,
+            tools: vec![tool],
             op: BooleanOp::Union,
             keep_tool: false,
         }]
@@ -87,7 +85,7 @@ fn a_preview_of_another_object_is_not_the_panels_business() {
     let mut h = Harness::cube(vec![]);
     let tool = add_tool(&mut h);
     pick(&mut h, tool);
-    let other = (tool, h.node, BooleanOp::Union, false);
+    let other = (tool, vec![h.node], BooleanOp::Union, false);
     h.panel.set_boolean_preview(Some(other));
     assert!(h.frame(vec![]).is_empty());
 }

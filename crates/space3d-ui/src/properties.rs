@@ -43,7 +43,7 @@ pub(crate) struct PropertiesPanel {
     draft: Option<(NodeId, Vec<Modifier>)>,
     /// Modifier card being dragged to another place in the stack.
     reorder: Option<reorder::Grab>,
-    /// Operation and second object picked in the boolean section.
+    /// Operation and other objects picked in the boolean section.
     boolean: boolean::BooleanChoice,
     /// The boolean whose result the viewport shows, as the shell reports it.
     boolean_preview: Option<boolean::PreviewKey>,

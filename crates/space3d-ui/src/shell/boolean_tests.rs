@@ -41,7 +41,7 @@ pub(super) fn settle(shell: &mut Shell) {
 fn run(shell: &mut Shell, target: NodeId, tool: NodeId, op: BooleanOp) {
     shell.apply(EditRequest::Boolean {
         target,
-        tool,
+        tools: vec![tool],
         op,
         keep_tool: false,
     });
@@ -129,7 +129,7 @@ fn the_scene_is_untouched_until_the_worker_is_polled() {
 
     shell.apply(EditRequest::Boolean {
         target: a,
-        tool: b,
+        tools: vec![b],
         op: BooleanOp::Union,
         keep_tool: false,
     });
@@ -178,7 +178,7 @@ fn a_progress_window_shows_while_it_runs_and_goes_when_it_is_done() {
     // The worker waits for the gate: the run is certainly in progress.
     let (open, gate) = std::sync::mpsc::channel::<()>();
     shell
-        .start_boolean_with(a, b, BooleanOp::Union, false, move |job, control| {
+        .start_boolean_with(a, vec![b], BooleanOp::Union, false, move |job, control| {
             let _ = gate.recv_timeout(Duration::from_secs(30));
             job.run(Some(control))
         })
@@ -209,14 +209,20 @@ fn escape_cancels_the_boolean_reaches_the_worker_and_leaves_the_scene_alone() {
     // A worker that only ends when told to stop, and says so.
     let (stopped, heard) = std::sync::mpsc::channel::<()>();
     shell
-        .start_boolean_with(a, b, BooleanOp::Difference, false, move |_, control| {
-            let deadline = Instant::now() + Duration::from_secs(30);
-            while !control.is_cancelled() && Instant::now() < deadline {
-                std::thread::sleep(Duration::from_millis(1));
-            }
-            let _ = stopped.send(());
-            Err(MeshError::Cancelled)
-        })
+        .start_boolean_with(
+            a,
+            vec![b],
+            BooleanOp::Difference,
+            false,
+            move |_, control| {
+                let deadline = Instant::now() + Duration::from_secs(30);
+                while !control.is_cancelled() && Instant::now() < deadline {
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+                let _ = stopped.send(());
+                Err(MeshError::Cancelled)
+            },
+        )
         .unwrap();
     frame(&ctx, &mut shell, None);
     assert!(shell.boolean_running(), "still working");
@@ -238,7 +244,7 @@ fn escape_cancels_the_boolean_reaches_the_worker_and_leaves_the_scene_alone() {
 fn a_worker_that_reports_cancelled_on_its_own_is_not_an_error() {
     let (mut shell, a, b) = two_cubes(DVec3::ONE);
     shell
-        .start_boolean_with(a, b, BooleanOp::Union, false, |_, _| {
+        .start_boolean_with(a, vec![b], BooleanOp::Union, false, |_, _| {
             Err(MeshError::Cancelled)
         })
         .unwrap();
@@ -254,7 +260,7 @@ fn a_worker_that_fails_or_dies_is_reported() {
         let (mut shell, a, b) = two_cubes(DVec3::ONE);
         let steps = shell.history.undo_len();
         shell
-            .start_boolean_with(a, b, BooleanOp::Union, false, move |_, _| {
+            .start_boolean_with(a, vec![b], BooleanOp::Union, false, move |_, _| {
                 assert!(!dies, "the worker dies");
                 Err(MeshError::TooLarge)
             })
@@ -273,7 +279,7 @@ fn cancelling_a_run_drops_its_result() {
     let steps = shell.history.undo_len();
     shell.apply(EditRequest::Boolean {
         target: a,
-        tool: b,
+        tools: vec![b],
         op: BooleanOp::Union,
         keep_tool: false,
     });
@@ -291,13 +297,13 @@ fn a_second_boolean_is_refused_while_one_runs() {
     let (mut shell, a, b) = two_cubes(DVec3::ONE);
     shell.apply(EditRequest::Boolean {
         target: a,
-        tool: b,
+        tools: vec![b],
         op: BooleanOp::Union,
         keep_tool: false,
     });
     shell.apply(EditRequest::Boolean {
         target: a,
-        tool: b,
+        tools: vec![b],
         op: BooleanOp::Intersection,
         keep_tool: false,
     });
@@ -325,7 +331,7 @@ fn objects_changed_meanwhile_make_the_result_refused() {
     let (mut shell, a, b) = two_cubes(DVec3::ONE);
     shell.apply(EditRequest::Boolean {
         target: a,
-        tool: b,
+        tools: vec![b],
         op: BooleanOp::Difference,
         keep_tool: false,
     });
@@ -357,7 +363,7 @@ fn replacing_the_project_cancels_the_run() {
     let (mut shell, a, b) = two_cubes(DVec3::ONE);
     shell.apply(EditRequest::Boolean {
         target: a,
-        tool: b,
+        tools: vec![b],
         op: BooleanOp::Union,
         keep_tool: false,
     });
@@ -403,7 +409,7 @@ fn a_kept_second_object_stays_untouched_and_undo_gives_back_the_target_only() {
 
     shell.apply(EditRequest::Boolean {
         target: a,
-        tool: b,
+        tools: vec![b],
         op: BooleanOp::Difference,
         keep_tool: true,
     });
@@ -441,7 +447,7 @@ fn a_kept_second_object_may_have_children() {
 
     shell.apply(EditRequest::Boolean {
         target: a,
-        tool: b,
+        tools: vec![b],
         op: BooleanOp::Union,
         keep_tool: true,
     });

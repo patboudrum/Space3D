@@ -12,7 +12,7 @@ fn preview(shell: &mut Shell, target: NodeId, tool: NodeId, op: BooleanOp, keep_
     shell.apply(EditRequest::Select(Some(target)));
     shell.apply(EditRequest::PreviewBoolean {
         target,
-        tool,
+        tools: vec![tool],
         op,
         keep_tool,
     });
@@ -22,7 +22,7 @@ fn preview(shell: &mut Shell, target: NodeId, tool: NodeId, op: BooleanOp, keep_
 fn apply(shell: &mut Shell, target: NodeId, tool: NodeId, op: BooleanOp, keep_tool: bool) {
     shell.apply(EditRequest::Boolean {
         target,
-        tool,
+        tools: vec![tool],
         op,
         keep_tool,
     });
@@ -201,13 +201,13 @@ fn a_preview_waits_for_the_running_boolean() {
     let (mut shell, a, b) = two_cubes(DVec3::ONE);
     shell.apply(EditRequest::PreviewBoolean {
         target: a,
-        tool: b,
+        tools: vec![b],
         op: BooleanOp::Union,
         keep_tool: false,
     });
     shell.apply(EditRequest::PreviewBoolean {
         target: a,
-        tool: b,
+        tools: vec![b],
         op: BooleanOp::Union,
         keep_tool: false,
     });

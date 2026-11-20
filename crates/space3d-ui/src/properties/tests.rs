@@ -12,6 +12,7 @@ use super::*;
 
 mod ao;
 mod boolean;
+mod boolean_many;
 mod boolean_modifier;
 mod boolean_preview;
 mod fog;
@@ -138,14 +139,14 @@ impl Harness {
                     .unwrap(),
                 EditRequest::Boolean {
                     target,
-                    tool,
+                    tools,
                     op,
                     keep_tool,
                 } => self
                     .history
                     .execute(
                         &mut self.scene,
-                        BooleanNodes::new(*target, *tool, *op).keeping_tool(*keep_tool),
+                        BooleanNodes::many(*target, tools.clone(), *op).keeping_tool(*keep_tool),
                     )
                     .unwrap(),
                 EditRequest::AddMaterial(targets) => {

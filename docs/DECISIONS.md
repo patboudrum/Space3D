@@ -2660,3 +2660,17 @@ Au relâchement d'un glisser, la pile est enregistrée : le thread de la scène 
 - Relâcher après une pause du curseur n'attend plus rien ; relâcher pendant un calcul d'aperçu ne le perd plus.
 - Un relâchement sur une valeur différente de la dernière calculée recalcule comme avant (le résultat partiel d'un autre jeu d'entrées n'est jamais utilisé).
 - Un résultat gardé reste en mémoire (un maillage par nœud) jusqu'au prochain aperçu du nœud ou au changement de projet.
+
+## ADR-0148 — Booléen destructif avec plusieurs outils à la fois (extra E2.5i, suite des ADR-0013 / 0140 / 0141 / 0142)
+### Contexte
+« Appliquer » ne combinait la cible qu'avec **un** autre objet : creuser trois trous demandait trois passes (trois fenêtres de progression, trois pas d'annulation). Le modificateur « Booléen avec… » accepte déjà plusieurs booléens dans la pile (un outil chacun) ; seul le chemin destructif était limité.
+### Décision
+- **Sémantique** : `cible op t1 op t2 …`, le même `op` **enchaîné** sur les outils (`((cible op t1) op t2) …`). Union, différence et intersection ne dépendent pas de l'ordre ; l'interface les donne dans l'ordre des identifiants (déterministe). Au moins un outil ; ni la cible, ni un doublon parmi les outils (refus, scène intacte).
+- **Maillage** : `BooleanControl::stage(i, n)` donne une poignée qui partage jeton d'annulation et progression avec l'originale mais rapporte dans la tranche `i/n..(i+1)/n` : la barre couvre toute la chaîne et Annuler arrête chaque étape. Le moteur (`boolean_with_control`) est inchangé.
+- **Cœur** : `BooleanJob::with_tools` (instantané : maillage de la cible + un opérande par outil avec sa matrice relative à la cible) ; `run` replie les étapes sur un thread ; `same_inputs` compare **tous** les outils (identité du maillage + matrice) et leur ordre. `BooleanNodes::many` / `many_with_result` ; un seul pas d'annulation ; sans « garder », **chaque outil** doit être sans enfant (sinon tout est refusé avant de supprimer quoi que ce soit) ; l'annulation remet les outils **dans l'ordre inverse** de leur retrait (ils retrouvent leur place). Les constructeurs à un seul outil (`new`, `with_result`, `BooleanJob::new`) restent.
+- **Interface** : la liste déroulante devient une liste de **cases à cocher** (défilante au-delà de 130 px) ; `EditRequest::{Boolean, PreviewBoolean}.tools: Vec<NodeId>` ; l'aperçu (ADR-0142) porte tous les outils, les masque tous (sauf « garder ») et est abandonné si l'un d'eux bouge ; un autre jeu d'outils = nouveau calcul. Les cases sont décochées après « Appliquer ». Textes FR/EN passés au pluriel.
+- Pas de changement de format ni de dépendance.
+### Conséquences
+- Une erreur au milieu de la chaîne (résultat vide après le 2ᵉ outil…) refuse **toute** l'opération sans dire quel outil en est la cause (message du moteur, en anglais comme avant).
+- Chaque étape reconvertit son résultat : très gros maillages × beaucoup d'outils = plus lent qu'un moteur à n opérandes (non disponible dans la bibliothèque utilisée).
+- Le modificateur (pile) n'a pas changé : plusieurs outils = plusieurs modificateurs, comme avant.

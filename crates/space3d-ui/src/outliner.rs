@@ -200,29 +200,29 @@ pub(crate) enum EditRequest {
         /// The edited node.
         node: NodeId,
     },
-    /// Replace the mesh of `target` with `target op tool` and delete `tool` unless `keep_tool`
-    /// (one undo-able step, computed off the UI thread).
+    /// Replace the mesh of `target` with `target op t1 op t2 ...` and delete the tools unless
+    /// `keep_tool` (one undo-able step, computed off the UI thread).
     Boolean {
         /// The node that receives the result.
         target: NodeId,
-        /// The second operand, consumed by the operation unless kept.
-        tool: NodeId,
+        /// The other operands (at least one), consumed by the operation unless kept.
+        tools: Vec<NodeId>,
         /// Which boolean.
         op: BooleanOp,
-        /// Leave the second operand in the scene.
+        /// Leave the other operands in the scene.
         keep_tool: bool,
     },
-    /// Compute `target op tool` off the UI thread and show it in the viewport in place of
+    /// Compute `target op t1 op t2 ...` off the UI thread and show it in the viewport in place of
     /// `target`, without touching the scene. A later [`EditRequest::Boolean`] with the same
     /// choice applies that result without computing it again.
     PreviewBoolean {
         /// The node that would receive the result.
         target: NodeId,
-        /// The second operand.
-        tool: NodeId,
+        /// The other operands (at least one).
+        tools: Vec<NodeId>,
         /// Which boolean.
         op: BooleanOp,
-        /// Whether the second operand would stay in the scene.
+        /// Whether the other operands would stay in the scene.
         keep_tool: bool,
     },
     /// Drop the boolean preview, if any.

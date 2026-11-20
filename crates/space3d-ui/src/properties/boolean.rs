@@ -1,11 +1,15 @@
-//! The "Boolean" section of the Properties panel: combine the selected mesh with another one.
+//! The "Boolean" section of the Properties panel: combine the selected mesh with one or several
+//! others.
 //!
-//! The choice (operation, second object) is UI state kept between frames; "Apply" sends one
+//! The choice (operation, other objects) is UI state kept between frames; "Apply" sends one
 //! [`EditRequest::Boolean`], which the shell runs off the UI thread and records as a single
-//! undo-able command (ADR-0013, ADR-0140). The second object is deleted unless "Keep" is ticked.
+//! undo-able command (ADR-0013, ADR-0140, ADR-0148). The other objects are deleted unless "Keep"
+//! is ticked.
 //! "Preview" shows the result in the viewport first; "Apply" then records it as it is (ADR-0142).
 
-use egui::{ComboBox, RichText, Ui};
+use std::collections::BTreeSet;
+
+use egui::{RichText, ScrollArea, Ui};
 use space3d_core::{BooleanOp, Node, NodeId, Scene};
 
 use super::PropertiesPanel;
@@ -13,15 +17,20 @@ use crate::outliner::EditRequest;
 use crate::strings::{self, PropText};
 use crate::theme;
 
-/// The choice a boolean preview was computed for: target, second object, operation, keep.
-pub(super) type PreviewKey = (NodeId, NodeId, BooleanOp, bool);
+/// The choice a boolean preview was computed for: target, other objects (in id order),
+/// operation, keep.
+pub(super) type PreviewKey = (NodeId, Vec<NodeId>, BooleanOp, bool);
+
+/// Height of the list of objects before it scrolls.
+const LIST_HEIGHT: f32 = 130.0;
 
 /// What the user picked in the section so far.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct BooleanChoice {
     op: BooleanOp,
-    tool: Option<NodeId>,
-    /// Leave the second object in the scene (kept between operations).
+    /// The ticked objects: the operation is chained over them.
+    tools: BTreeSet<NodeId>,
+    /// Leave the other objects in the scene (kept between operations).
     keep: bool,
 }
 
@@ -29,14 +38,15 @@ impl Default for BooleanChoice {
     fn default() -> Self {
         Self {
             op: BooleanOp::Difference,
-            tool: None,
+            tools: BTreeSet::new(),
             keep: false,
         }
     }
 }
 
-/// Mesh nodes `node` can be combined with: any other mesh. Unless the second object is kept, it
-/// must have no children (it is deleted by the operation, and they would go with it).
+/// Mesh nodes `node` can be combined with: any other mesh. Unless the other objects are kept,
+/// they must have no children (they are deleted by the operation, and the children would go with
+/// them).
 fn candidates(scene: &Scene, node: &Node, keep: bool) -> Vec<(NodeId, String)> {
     let others: Vec<&Node> = scene
         .walk()
@@ -75,7 +85,7 @@ impl PropertiesPanel {
         requests: &mut Vec<EditRequest>,
     ) {
         let text = |t| strings::properties(t);
-        let mut choice = self.boolean;
+        let mut choice = self.boolean.clone();
 
         ui.label(RichText::new(text(PropText::Boolean)).strong());
         ui.label(
@@ -89,9 +99,10 @@ impl PropertiesPanel {
             .on_hover_text(text(PropText::BooleanKeepHint));
         self.mark("boolean-keep", &keep);
         let options = candidates(scene, node, choice.keep);
-        if !options.iter().any(|(id, _)| Some(*id) == choice.tool) {
-            choice.tool = None;
-        }
+        // An object that is no longer offered (deleted, got children...) is dropped from the choice.
+        choice
+            .tools
+            .retain(|tool| options.iter().any(|(id, _)| id == tool));
         if options.is_empty() {
             ui.label(
                 RichText::new(text(PropText::BooleanNoTool))
@@ -113,35 +124,45 @@ impl PropertiesPanel {
                 }
             }
         });
+        ui.label(text(PropText::BooleanWith));
+        if choice.tools.is_empty() {
+            ui.label(
+                RichText::new(text(PropText::BooleanChoose))
+                    .italics()
+                    .color(theme::TEXT_DIM),
+            );
+        }
         let mut items = Vec::new();
-        ui.horizontal(|ui| {
-            ui.label(text(PropText::BooleanWith));
-            let selected = options
-                .iter()
-                .find(|(id, _)| Some(*id) == choice.tool)
-                .map_or_else(|| text(PropText::BooleanChoose), |(_, name)| name.clone());
-            let combo = ComboBox::from_id_salt(("boolean-tool", node.id.raw()))
-                .selected_text(selected)
-                .show_ui(ui, |ui| {
-                    for (id, name) in &options {
-                        let item = ui.selectable_label(choice.tool == Some(*id), name);
-                        if item.clicked() {
-                            choice.tool = Some(*id);
+        ScrollArea::vertical()
+            .id_salt(("boolean-tools", node.id.raw()))
+            .max_height(LIST_HEIGHT)
+            .show(ui, |ui| {
+                for (id, name) in &options {
+                    let mut ticked = choice.tools.contains(id);
+                    let item = ui.checkbox(&mut ticked, name);
+                    if item.changed() {
+                        if ticked {
+                            choice.tools.insert(*id);
+                        } else {
+                            choice.tools.remove(id);
                         }
-                        items.push((format!("boolean-tool-{}", id.raw()), item));
                     }
-                });
-            self.mark("boolean-tool", &combo.response);
-        });
+                    items.push((format!("boolean-tool-{}", id.raw()), item));
+                }
+            });
         for (name, item) in &items {
             self.mark(name, item);
         }
         // A preview of another choice (or of nothing chosen) is of no use: drop it.
-        let key = choice
-            .tool
-            .map(|tool| (node.id, tool, choice.op, choice.keep));
+        let tools: Vec<NodeId> = choice.tools.iter().copied().collect();
+        let key = (!tools.is_empty()).then_some((node.id, tools, choice.op, choice.keep));
         let previewing = key.is_some() && self.boolean_preview == key;
-        if self.boolean_preview.is_some_and(|held| held.0 == node.id) && !previewing {
+        if self
+            .boolean_preview
+            .as_ref()
+            .is_some_and(|held| held.0 == node.id)
+            && !previewing
+        {
             requests.push(EditRequest::CancelBooleanPreview);
             self.boolean_preview = None;
         }
@@ -149,38 +170,40 @@ impl PropertiesPanel {
             .horizontal(|ui| {
                 let preview = ui
                     .add_enabled(
-                        choice.tool.is_some(),
+                        key.is_some(),
                         egui::Button::new(text(PropText::BooleanPreview)).selected(previewing),
                     )
                     .on_hover_text(text(PropText::BooleanPreviewHint));
                 self.mark("boolean-preview", &preview);
-                if let (true, Some((target, tool, op, keep_tool))) = (preview.clicked(), key) {
+                if let (true, Some((target, tools, op, keep_tool))) =
+                    (preview.clicked(), key.clone())
+                {
                     requests.push(if previewing {
                         EditRequest::CancelBooleanPreview
                     } else {
                         EditRequest::PreviewBoolean {
                             target,
-                            tool,
+                            tools,
                             op,
                             keep_tool,
                         }
                     });
                 }
                 ui.add_enabled(
-                    choice.tool.is_some(),
+                    key.is_some(),
                     egui::Button::new(text(PropText::BooleanApply)),
                 )
             })
             .inner;
         self.mark("boolean-apply", &apply);
-        if let (true, Some(tool)) = (apply.clicked(), choice.tool) {
+        if let (true, Some((target, tools, op, keep_tool))) = (apply.clicked(), key) {
             requests.push(EditRequest::Boolean {
-                target: node.id,
-                tool,
-                op: choice.op,
-                keep_tool: choice.keep,
+                target,
+                tools,
+                op,
+                keep_tool,
             });
-            choice.tool = None;
+            choice.tools.clear();
         }
         self.boolean = choice;
     }

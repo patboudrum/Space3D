@@ -478,6 +478,8 @@ mod stack_job;
 #[cfg(test)]
 mod apply_job_tests;
 #[cfg(test)]
+mod boolean_many_tests;
+#[cfg(test)]
 mod boolean_preview_tests;
 #[cfg(test)]
 mod boolean_tests;

@@ -1,6 +1,6 @@
 //! Booleans run off the interface thread (ADR-0140): a worker computes the result from a snapshot
-//! of the two objects while a progress window with a "Cancel" button shows how far it is. The
-//! scene is only touched when the result arrives, as one undo step, and only if the two objects
+//! of the objects (the target and one or several tools, ADR-0148) while a progress window with a "Cancel" button shows how far it is. The
+//! scene is only touched when the result arrives, as one undo step, and only if the objects
 //! are still what the worker read.
 
 use std::sync::mpsc::{self, Receiver, TryRecvError};
@@ -21,7 +21,7 @@ const REFRESH: Duration = Duration::from_millis(50);
 /// A boolean being computed.
 pub(super) struct Run {
     pub(super) target: NodeId,
-    pub(super) tool: NodeId,
+    pub(super) tools: Vec<NodeId>,
     pub(super) op: BooleanOp,
     pub(super) job: BooleanJob,
     pub(super) keep_tool: bool,
@@ -44,21 +44,22 @@ impl Shell {
         self.boolean_run.is_some()
     }
 
-    /// Starts `target op tool` on a worker thread. The scene is not modified until it finishes.
-    /// A preview of the same choice that is still valid is applied as it is, without computing.
+    /// Starts `target op tools...` on a worker thread. The scene is not modified until it
+    /// finishes. A preview of the same choice that is still valid is applied as it is, without
+    /// computing.
     pub(super) fn start_boolean(
         &mut self,
         target: NodeId,
-        tool: NodeId,
+        tools: Vec<NodeId>,
         op: BooleanOp,
         keep_tool: bool,
     ) -> Result<(), SceneError> {
-        if let Some(held) = self.take_boolean_preview(target, tool, op, keep_tool) {
-            return self.commit_boolean(target, tool, held.job, held.mesh, keep_tool);
+        if let Some(held) = self.take_boolean_preview(target, &tools, op, keep_tool) {
+            return self.commit_boolean(target, tools, held.job, held.mesh, keep_tool);
         }
         // A preview of something else is of no use any more (and would hide the result).
         self.clear_boolean_preview();
-        self.start_boolean_with(target, tool, op, keep_tool, |job, control| {
+        self.start_boolean_with(target, tools, op, keep_tool, |job, control| {
             job.run(Some(control))
         })
     }
@@ -67,7 +68,7 @@ impl Shell {
     pub(super) fn start_boolean_with<F>(
         &mut self,
         target: NodeId,
-        tool: NodeId,
+        tools: Vec<NodeId>,
         op: BooleanOp,
         keep_tool: bool,
         work: F,
@@ -75,14 +76,14 @@ impl Shell {
     where
         F: FnOnce(&BooleanJob, &BooleanControl) -> Result<SharedMesh, MeshError> + Send + 'static,
     {
-        self.spawn_boolean(target, tool, op, keep_tool, false, work)
+        self.spawn_boolean(target, tools, op, keep_tool, false, work)
     }
 
     /// Runs the computation on a worker; `preview` tells what to do with the result.
     pub(super) fn spawn_boolean<F>(
         &mut self,
         target: NodeId,
-        tool: NodeId,
+        tools: Vec<NodeId>,
         op: BooleanOp,
         keep_tool: bool,
         preview: bool,
@@ -94,7 +95,7 @@ impl Shell {
         if self.boolean_run.is_some() {
             return Err(SceneError::MeshEdit(strings::boolean_busy()));
         }
-        let job = BooleanJob::new(&self.scene, target, tool, op)?;
+        let job = BooleanJob::with_tools(&self.scene, target, &tools, op)?;
         let control = BooleanControl::new();
         let (sender, receiver) = mpsc::channel();
         let (worker_job, worker_control) = (job.clone(), control.clone());
@@ -107,7 +108,7 @@ impl Shell {
             .map_err(|e| SceneError::MeshEdit(e.to_string()))?;
         self.boolean_run = Some(Run {
             target,
-            tool,
+            tools,
             op,
             job,
             keep_tool,
@@ -149,7 +150,7 @@ impl Shell {
             }
             Ok(mesh) => {
                 let result =
-                    self.commit_boolean(run.target, run.tool, run.job, mesh, run.keep_tool);
+                    self.commit_boolean(run.target, run.tools, run.job, mesh, run.keep_tool);
                 self.finish_edit(result);
             }
             Err(MeshError::Cancelled) => self.boolean_cancelled(),
@@ -157,16 +158,17 @@ impl Shell {
         }
     }
 
-    /// Records `target op tool` as one undo step, from a result computed beforehand.
+    /// Records `target op tools...` as one undo step, from a result computed beforehand.
     fn commit_boolean(
         &mut self,
         target: NodeId,
-        tool: NodeId,
+        tools: Vec<NodeId>,
         job: BooleanJob,
         mesh: SharedMesh,
         keep_tool: bool,
     ) -> Result<(), SceneError> {
-        let command = BooleanNodes::with_result(target, tool, job, mesh).keeping_tool(keep_tool);
+        let command =
+            BooleanNodes::many_with_result(target, tools, job, mesh).keeping_tool(keep_tool);
         let result = self.history.execute(&mut self.scene, command);
         if result.is_ok() {
             // The face indices of the result are unrelated to the old ones.

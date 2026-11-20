@@ -58,8 +58,6 @@ fn picking_an_operation_and_an_object_then_apply_sends_one_request() {
 
     let at = h.centre("boolean-Union");
     assert!(h.click(at).is_empty(), "choosing is not an edit");
-    let at = h.centre("boolean-tool");
-    assert!(h.click(at).is_empty());
     let at = h.centre(&format!("boolean-tool-{}", tool.raw()));
     assert!(h.click(at).is_empty());
 
@@ -69,7 +67,7 @@ fn picking_an_operation_and_an_object_then_apply_sends_one_request() {
         requests,
         vec![EditRequest::Boolean {
             target: h.node,
-            tool,
+            tools: vec![tool],
             op: BooleanOp::Union,
             keep_tool: false,
         }]
@@ -96,8 +94,6 @@ fn picking_an_operation_and_an_object_then_apply_sends_one_request() {
 fn difference_is_the_default_operation() {
     let mut h = Harness::cube(vec![]);
     let tool = add_tool(&mut h, "Cutter");
-    let at = h.centre("boolean-tool");
-    h.click(at);
     let at = h.centre(&format!("boolean-tool-{}", tool.raw()));
     h.click(at);
     let at = h.centre("boolean-apply");
@@ -126,8 +122,6 @@ fn keeping_the_second_object_is_sent_with_the_request_and_remembered() {
     assert!(has_keep(&mut h));
     let at = h.centre("boolean-keep");
     assert!(h.click(at).is_empty(), "ticking is not an edit");
-    let at = h.centre("boolean-tool");
-    h.click(at);
     let at = h.centre(&format!("boolean-tool-{}", tool.raw()));
     h.click(at);
     let at = h.centre("boolean-apply");
@@ -136,7 +130,7 @@ fn keeping_the_second_object_is_sent_with_the_request_and_remembered() {
         requests,
         vec![EditRequest::Boolean {
             target: h.node,
-            tool,
+            tools: vec![tool],
             op: BooleanOp::Difference,
             keep_tool: true,
         }]
@@ -144,8 +138,6 @@ fn keeping_the_second_object_is_sent_with_the_request_and_remembered() {
     assert!(h.scene.contains(tool), "the harness kept it");
 
     // The tick stays for the next operation.
-    let at = h.centre("boolean-tool");
-    h.click(at);
     let at = h.centre(&format!("boolean-tool-{}", tool.raw()));
     h.click(at);
     let at = h.centre("boolean-apply");
@@ -183,8 +175,6 @@ fn an_object_with_children_is_a_candidate_only_when_it_is_kept() {
         has(&h, "boolean-apply"),
         "kept, it can be the second object"
     );
-    let at = h.centre("boolean-tool");
-    h.click(at);
     let at = h.centre(&format!("boolean-tool-{}", parent.raw()));
     h.click(at);
     let at = h.centre("boolean-apply");
@@ -207,8 +197,6 @@ fn unticking_drops_a_second_object_that_is_no_longer_allowed() {
     let command = AddNode::new(child, "Child", NodeKind::Group).under(Some(parent));
     h.history.execute(&mut h.scene, command).unwrap();
     let at = h.centre("boolean-keep");
-    h.click(at);
-    let at = h.centre("boolean-tool");
     h.click(at);
     let at = h.centre(&format!("boolean-tool-{}", parent.raw()));
     h.click(at);

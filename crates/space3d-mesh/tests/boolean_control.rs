@@ -121,3 +121,29 @@ fn progress_never_goes_back_and_ends_at_one() {
         "no intermediate progress was ever seen: {seen:?}"
     );
 }
+
+#[test]
+fn stages_share_cancellation_and_split_the_progress() {
+    let control = BooleanControl::new();
+    let (first, second) = (control.stage(0, 2), control.stage(1, 2));
+    let (a, b) = (cube(), cube());
+
+    boolean_with_control(&a, &b, shift(0.5), BooleanOp::Union, Some(&first)).unwrap();
+    assert_eq!(
+        control.progress(),
+        0.5,
+        "the first of two runs is half the series"
+    );
+    boolean_with_control(&a, &b, shift(0.5), BooleanOp::Union, Some(&second)).unwrap();
+    assert_eq!(control.progress(), 1.0, "the last run completes the series");
+
+    let fresh = BooleanControl::new();
+    let stage = fresh.stage(1, 3);
+    fresh.cancel();
+    assert!(
+        stage.is_cancelled(),
+        "cancelling the series stops every stage"
+    );
+    let err = boolean_with_control(&a, &b, shift(0.5), BooleanOp::Union, Some(&stage));
+    assert_eq!(err.unwrap_err(), MeshError::Cancelled);
+}

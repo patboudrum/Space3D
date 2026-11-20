@@ -25,6 +25,9 @@ pub struct BooleanControl {
     token: CancelToken,
     /// Fraction done, as the bits of an `f32` in `0..=1` (those order like the integers).
     progress: Arc<AtomicU32>,
+    /// `(index, count)` when this handle drives one run of a series: its own `0..=1` is mapped
+    /// onto that slice of the shared progress.
+    stage: Option<(u32, u32)>,
 }
 
 impl BooleanControl {
@@ -49,12 +52,27 @@ impl BooleanControl {
         f32::from_bits(self.progress.load(Ordering::Relaxed))
     }
 
+    /// A handle for run `index` of `count` successive runs (several booleans chained into one
+    /// result): it shares cancellation and progress with `self`, but reports into the
+    /// `index / count .. (index + 1) / count` slice of the progress, so that the whole series
+    /// goes from 0 to 1.
+    #[must_use]
+    pub fn stage(&self, index: u32, count: u32) -> Self {
+        Self {
+            stage: Some((index.min(count.saturating_sub(1)), count.max(1))),
+            ..self.clone()
+        }
+    }
+
     pub(super) fn token(&self) -> &CancelToken {
         &self.token
     }
 
     pub(super) fn set(&self, fraction: f32) {
-        let fraction = fraction.clamp(0.0, 1.0);
+        let mut fraction = fraction.clamp(0.0, 1.0);
+        if let Some((index, count)) = self.stage {
+            fraction = (index as f32 + fraction) / count as f32;
+        }
         self.progress
             .fetch_max(fraction.to_bits(), Ordering::Relaxed);
     }
