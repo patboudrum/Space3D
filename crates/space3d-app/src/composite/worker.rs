@@ -9,6 +9,7 @@ use std::thread::{self, JoinHandle};
 
 use egui::Context;
 use space3d_compositor::{Compositor, Graph, SourceImage};
+use space3d_ui::ImageFailure;
 
 use super::export::{self, ExportJob, Exported};
 use crate::path_render::SourcePicture;
@@ -28,9 +29,9 @@ pub enum Outcome {
     /// The composited picture: size and RGBA8 (sRGB, straight alpha).
     Picture([u32; 2], Vec<u8>),
     /// The graph could not be evaluated (or the picture read back).
-    Failed(String),
+    Failed(ImageFailure),
     /// An export finished: the files written, or why it failed.
-    Exported(Result<Exported, String>),
+    Exported(Result<Exported, ImageFailure>),
 }
 
 /// What the interface asks of the thread.
@@ -73,7 +74,7 @@ impl Worker {
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         ctx: &Context,
-    ) -> Result<Self, String> {
+    ) -> Result<Self, std::io::Error> {
         let (jobs, job_rx) = mpsc::channel::<Request>();
         let (reply_tx, replies) = mpsc::channel();
         let (device, queue, ctx) = (device.clone(), queue.clone(), ctx.clone());
@@ -116,8 +117,7 @@ impl Worker {
                     }
                     ctx.request_repaint();
                 }
-            })
-            .map_err(|e| e.to_string())?;
+            })?;
         Ok(Self {
             jobs: Some(jobs),
             replies,
@@ -182,7 +182,7 @@ fn evaluate(compositor: &Compositor, job: &Job) -> Outcome {
         .and_then(|done| Ok((done.size(), done.read_srgb8()?)))
     {
         Ok((size, bytes)) => Outcome::Picture(size, bytes),
-        Err(err) => Outcome::Failed(err.to_string()),
+        Err(err) => Outcome::Failed(err.into()),
     }
 }
 
@@ -190,7 +190,7 @@ fn evaluate(compositor: &Compositor, job: &Job) -> Outcome {
 mod tests {
     use std::time::{Duration, Instant};
 
-    use space3d_compositor::NodeKind;
+    use space3d_compositor::{CompositeError, NodeKind};
 
     use super::*;
     use crate::path_render_tests::device;
@@ -263,7 +263,10 @@ mod tests {
         let Outcome::Failed(why) = wait_for(&worker, 4).outcome else {
             panic!("an empty graph cannot be evaluated");
         };
-        assert!(!why.is_empty());
+        assert!(
+            matches!(why, ImageFailure::Composite(CompositeError::NoOutput)),
+            "{why:?}"
+        );
         // …and the worker is still there for the next job.
         assert!(worker.send(job(5, grey(1.0))));
         let Outcome::Picture(_, bytes) = wait_for(&worker, 5).outcome else {

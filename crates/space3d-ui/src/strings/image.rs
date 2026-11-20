@@ -2,7 +2,8 @@
 
 use space3d_i18n::{t, t_args};
 
-use crate::shell::ImagePass;
+use super::image_errors::image_failure;
+use crate::shell::{ImageFailure, ImagePass};
 
 /// File menu entry.
 pub fn menu() -> String {
@@ -88,8 +89,8 @@ pub fn done(path: &std::path::Path, [width, height]: [u32; 2]) -> String {
 }
 
 /// Status bar: the export failed.
-pub fn failed(err: &dyn std::fmt::Display) -> String {
-    t_args("image-export-failed", &[("error", &err.to_string())])
+pub fn failed(failure: &ImageFailure) -> String {
+    t_args("image-export-failed", &[("error", &image_failure(failure))])
 }
 
 /// Status bar: the user cancelled.

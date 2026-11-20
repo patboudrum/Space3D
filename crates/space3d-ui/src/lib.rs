@@ -28,7 +28,10 @@ pub use render_settings::{
 };
 pub use scene_objects::{SceneCity, SceneField, SceneLight, SceneObject, SceneVolume};
 pub use settings::{AUTOSAVE_MINUTES, SETTINGS_FORMAT_VERSION, Settings, SettingsError};
-pub use shell::{FileFailure, FileOp, FileRequest, IMAGE_SIZES, ImagePass, ImageRequest, Shell};
+pub use shell::{
+    FileFailure, FileOp, FileRequest, IMAGE_SIZES, ImageFailure, ImagePass, ImageRequest,
+    PassesProblem, Shell, TileFailure,
+};
 pub use space3d_core::{
     AoParams, EmissionPattern, FogParams, LensParams, Material, MaterialId, NodeId, PlanetParams,
     PostParams, PrimitiveKind, Recipe, ShadowParams, StarParams, Surface, WorldParams,

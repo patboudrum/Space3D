@@ -44,6 +44,6 @@ pub use pass::{
 };
 pub use viewport::{
     COLOR_FORMAT, DEPTH_FORMAT, DISPLAY_FORMAT, Export, ExportError, ExportOptions, ExportStatus,
-    PLANET_MESH, ViewportRenderer,
+    MAX_SAMPLES, MAX_SIDE, PLANET_MESH, ViewportRenderer,
 };
 pub use volumes::{DrawVolume, MAX_DRAWN as MAX_DRAWN_VOLUMES};

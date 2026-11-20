@@ -5,7 +5,9 @@ use std::time::{Duration, Instant};
 use egui::Context;
 use space3d_compositor::{Graph, NodeKind};
 use space3d_pathtracer::PtPlanet;
-use space3d_ui::{DenoiseMode, GpuSummary, Layouts, RenderDevice, Shell, Workspace};
+use space3d_ui::{
+    DenoiseMode, GpuSummary, ImageFailure, Layouts, PassesProblem, RenderDevice, Shell, Workspace,
+};
 
 use super::Composite;
 use crate::path_render::{Display, PathRender};
@@ -91,7 +93,7 @@ fn a_source_node_reads_the_depth_pass_and_the_passes_are_drawn_only_because_of_i
     shell.set_composite_graph(reading("depth"));
     run(&mut composite, &mut shell, &mut render, &ctx);
     assert!(render.passes_ready());
-    assert_eq!(shell.composite_error(), None);
+    assert!(shell.composite_error().is_none());
     assert_eq!(shell.composite_texture().map(|t| t.1), Some([32, 24]));
     let depth = render.source_pass("depth").expect("the depth");
     let at = |x: usize, y: usize| depth.rgba[(y * 32 + x) * 4..][..4].to_vec();
@@ -111,7 +113,10 @@ fn passes_a_render_on_the_processor_cannot_give_are_reported() {
     shell.set_composite_graph(reading("normal"));
     run(&mut composite, &mut shell, &mut render, &ctx);
     assert!(render.passes_unavailable().is_some());
-    assert!(shell.composite_error().is_some());
+    assert!(matches!(
+        shell.composite_error(),
+        Some(ImageFailure::Passes(PassesProblem::NeedGpu))
+    ));
     assert!(!shell.composite_busy(), "nothing is awaited");
 }
 

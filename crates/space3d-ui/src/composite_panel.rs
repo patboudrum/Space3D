@@ -8,6 +8,7 @@ use space3d_core::{NodeId, Scene};
 
 use crate::composite_canvas::{self, CanvasState};
 use crate::composite_export::ExportBar;
+use crate::shell::ImageFailure;
 use crate::strings::{self, CompositeText};
 use crate::theme;
 
@@ -26,7 +27,7 @@ pub struct CompositePanel {
     /// Grows with every edit of the graph.
     pub(crate) revision: u64,
     pub(crate) texture: Option<(TextureId, [u32; 2])>,
-    pub(crate) error: Option<String>,
+    pub(crate) error: Option<ImageFailure>,
     /// Whether the application is still evaluating the graph.
     pub(crate) busy: bool,
     pub(crate) canvas: CanvasState,
@@ -55,8 +56,8 @@ impl CompositePanel {
 
     /// The node editor: nodes, links and the controls of their parameters.
     pub(crate) fn show_graph(&mut self, ui: &mut Ui) {
-        let error = self.error.as_deref();
-        if composite_canvas::show(ui, &mut self.graph, &mut self.canvas, error) {
+        let error = self.error.as_ref().map(strings::image_failure);
+        if composite_canvas::show(ui, &mut self.graph, &mut self.canvas, error.as_deref()) {
             self.revision += 1;
         }
     }
@@ -116,7 +117,7 @@ mod tests {
             egui::TextureOptions::LINEAR,
         );
         panel.texture = Some((texture.id(), [64, 36]));
-        panel.error = Some("boom".into());
+        panel.error = Some(ImageFailure::NoRender);
         frame(&ctx, &mut panel);
         assert_eq!(panel.revision, 0);
         assert_eq!(panel.graph, Graph::default());

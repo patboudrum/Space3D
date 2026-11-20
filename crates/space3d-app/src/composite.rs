@@ -3,7 +3,7 @@
 
 use egui::{ColorImage, Context, TextureHandle, TextureOptions};
 use space3d_compositor::{Graph, is_pass_source};
-use space3d_ui::{Shell, Workspace};
+use space3d_ui::{ImageFailure, Shell, Workspace};
 
 use crate::path_render::PathRender;
 use worker::{Job, Outcome, Poll, Reply, Worker};
@@ -96,7 +96,7 @@ impl Composite {
             // The passes are being drawn (the render tick brings them): the last picture stays
             // on show; the key changes when they are there, which starts the evaluation.
             self.busy = render.passes_unavailable().is_none();
-            let why = render.passes_unavailable().map(str::to_owned);
+            let why = render.passes_unavailable().map(ImageFailure::from);
             self.report(shell, why);
             return true;
         }
@@ -122,11 +122,13 @@ impl Composite {
     }
 
     /// Starts the thread if it is not running.
-    fn ensure_worker(&mut self, ctx: &Context) -> Result<(), String> {
+    fn ensure_worker(&mut self, ctx: &Context) -> Result<(), ImageFailure> {
         if self.worker.is_none() {
-            let worker = Worker::spawn(&self.device, &self.queue, ctx).inspect_err(|err| {
-                tracing::error!("cannot start the compositing thread: {err}");
-            })?;
+            let worker = Worker::spawn(&self.device, &self.queue, ctx)
+                .inspect_err(|err| {
+                    tracing::error!("cannot start the compositing thread: {err}");
+                })
+                .map_err(ImageFailure::WorkerStart)?;
             self.worker = Some(worker);
         }
         Ok(())
@@ -153,7 +155,7 @@ impl Composite {
         tracing::error!("the compositing thread stopped");
         self.worker = None;
         self.busy = false;
-        self.report(shell, Some("the compositing thread stopped".to_owned()));
+        self.report(shell, Some(ImageFailure::WorkerStopped));
     }
 
     /// Shows the result of a job unless a newer one was started since.
@@ -162,7 +164,7 @@ impl Composite {
             self.exporting = self.exporting.saturating_sub(1);
             match result {
                 Ok(done) => shell.image_exported(&done.path, done.size),
-                Err(err) => shell.image_failed(&err),
+                Err(err) => shell.image_failed(err),
             }
             shell.set_composite_export_state(self.exporting > 0, true);
             return true;
@@ -196,7 +198,7 @@ impl Composite {
 
     /// Tells the panel the state of the evaluation: why it failed (if it did), and whether a
     /// result is still awaited.
-    fn report(&self, shell: &mut Shell, error: Option<String>) {
+    fn report(&self, shell: &mut Shell, error: Option<ImageFailure>) {
         shell.set_composite_error(error);
         shell.set_composite_busy(self.busy);
     }
@@ -337,7 +339,7 @@ mod tests {
         assert!(shell.composite_texture().is_none(), "not there yet");
         wire_until_idle(&mut composite, &mut shell, &render, &ctx);
         assert_eq!(shell.composite_texture().map(|t| t.1), Some([32, 24]));
-        assert_eq!(shell.composite_error(), None);
+        assert!(shell.composite_error().is_none());
         assert!(!shell.composite_busy());
         // Nothing changed: nothing is evaluated again.
         assert!(!composite.wire(&mut shell, &render, &ctx));
@@ -383,10 +385,13 @@ mod tests {
         assert!(composite.busy() && shell.composite_texture().is_none());
         let failed = Reply {
             id: 7,
-            outcome: Outcome::Failed("boom".into()),
+            outcome: Outcome::Failed(ImageFailure::NoRender),
         };
         assert!(composite.apply(failed, &mut shell, &ctx));
-        assert_eq!(shell.composite_error(), Some("boom"));
+        assert!(matches!(
+            shell.composite_error(),
+            Some(ImageFailure::NoRender)
+        ));
         assert!(!composite.busy() && !shell.composite_busy());
         let fresh = Reply {
             id: 7,
@@ -394,6 +399,6 @@ mod tests {
         };
         assert!(composite.apply(fresh, &mut shell, &ctx));
         assert_eq!(shell.composite_texture().map(|t| t.1), Some([1, 1]));
-        assert_eq!(shell.composite_error(), None);
+        assert!(shell.composite_error().is_none());
     }
 }

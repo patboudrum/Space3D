@@ -4,31 +4,39 @@ use std::fs::File;
 use std::io::BufWriter;
 use std::path::Path;
 
-use anyhow::{Context, ensure};
+use space3d_io::ImageIoError;
+use space3d_ui::ImageFailure;
+
+use crate::image_errors::{create_failure, png_failure};
 
 /// Writes `rgba` (8 bits per channel, `size` pixels, rows from the top) to `path`, creating its
 /// folder. The file is complete or absent: a failure removes what was written.
-pub fn write_png(path: &Path, size: [u32; 2], rgba: &[u8]) -> anyhow::Result<()> {
+pub fn write_png(path: &Path, size: [u32; 2], rgba: &[u8]) -> Result<(), ImageFailure> {
     let [width, height] = size;
-    ensure!(
-        rgba.len() == width as usize * height as usize * 4,
-        "the picture has {} bytes, not {width} x {height} pixels",
-        rgba.len()
-    );
-    if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
-        std::fs::create_dir_all(dir).with_context(|| format!("cannot create {}", dir.display()))?;
+    let expected = width as usize * height as usize * 4;
+    if rgba.len() != expected {
+        return Err(ImageIoError::Size {
+            width,
+            height,
+            expected,
+            got: rgba.len(),
+        }
+        .into());
     }
-    let file = File::create(path).with_context(|| format!("cannot create {}", path.display()))?;
-    let written = (|| -> anyhow::Result<()> {
+    if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
+        std::fs::create_dir_all(dir).map_err(|e| create_failure(dir, e))?;
+    }
+    let file = File::create(path).map_err(|e| create_failure(path, e))?;
+    let written = (|| -> Result<(), ImageFailure> {
         let mut encoder = png::Encoder::new(BufWriter::new(file), width, height);
         encoder.set_color(png::ColorType::Rgba);
         encoder.set_depth(png::BitDepth::Eight);
         encoder.set_compression(png::Compression::Balanced);
-        let mut writer = encoder.write_header().context("cannot start the PNG")?;
+        let mut writer = encoder.write_header().map_err(|e| png_failure(path, e))?;
         writer
             .write_image_data(rgba)
-            .context("cannot write the PNG")?;
-        writer.finish().context("cannot finish the PNG")?;
+            .map_err(|e| png_failure(path, e))?;
+        writer.finish().map_err(|e| png_failure(path, e))?;
         Ok(())
     })();
     if written.is_err() {
@@ -61,7 +69,14 @@ mod tests {
     #[test]
     fn a_picture_of_the_wrong_size_writes_nothing() {
         let path = std::env::temp_dir().join(format!("space3d-bad-{}.png", std::process::id()));
-        assert!(write_png(&path, [4, 4], &[0; 10]).is_err());
+        assert!(matches!(
+            write_png(&path, [4, 4], &[0; 10]),
+            Err(ImageFailure::Picture(ImageIoError::Size {
+                expected: 64,
+                got: 10,
+                ..
+            }))
+        ));
         assert!(!path.exists());
     }
 }

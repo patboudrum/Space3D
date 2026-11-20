@@ -18,6 +18,7 @@ mod fog;
 mod generators;
 mod greebles;
 mod image;
+mod image_errors;
 mod light;
 mod materials;
 mod planet;
@@ -56,6 +57,7 @@ pub use image::{
     passes_label as image_passes_label, progress as image_progress, size_label as image_size_label,
     size_option as image_size_option, title as image_title,
 };
+pub use image_errors::{graph_unreadable, image_failure};
 pub use light::{LensText, LightText, lens, lens_fov, light, light_kind_name};
 pub use materials::{
     MatText, emission_pattern, face_slot, face_slots, material, new_name, preset_category,
@@ -389,11 +391,6 @@ pub fn history_hint(action: &str, key: Option<&str>, shortcut: &str) -> String {
         ),
         None => t_args("history-nothing", &[("action", action)]),
     }
-}
-
-/// Status bar message when an edit fails.
-pub fn edit_failed(err: &dyn std::fmt::Display) -> String {
-    t_args("edit-failed", &[("error", &err.to_string())])
 }
 
 /// Window title: project name (marked when it has unsaved changes) and application name.

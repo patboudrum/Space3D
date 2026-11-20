@@ -7,6 +7,7 @@ use space3d_core::{History, Material, MaterialId, NodeId, Scene};
 pub use file_failure::FileFailure;
 pub use files::{FileOp, FileRequest};
 pub use image_export::{IMAGE_SIZES, ImagePass, ImageRequest};
+pub use image_failure::{ImageFailure, PassesProblem, TileFailure};
 
 use crate::GpuSummary;
 use crate::composite_panel::CompositePanel;
@@ -467,6 +468,7 @@ mod file_menu;
 mod file_util;
 mod files;
 mod image_export;
+mod image_failure;
 mod light_edit;
 mod live_stack;
 mod material_add;

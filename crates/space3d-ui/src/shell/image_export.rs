@@ -6,8 +6,8 @@ use std::path::{Path, PathBuf};
 
 use egui::{Button, ComboBox, Key, Modifiers, ProgressBar, RichText, TextEdit};
 
-use super::Shell;
 use super::file_util::dialog_window;
+use super::{ImageFailure, Shell};
 use crate::{strings, theme};
 
 /// Extension given to an image path typed without one.
@@ -102,11 +102,12 @@ impl Shell {
     }
 
     /// The export failed (log + status bar).
-    pub fn image_failed(&mut self, err: &dyn std::fmt::Display) {
-        tracing::error!("image export failed: {err}");
+    pub fn image_failed(&mut self, failure: impl Into<ImageFailure>) {
+        let failure = failure.into();
+        tracing::error!("image export failed: {failure}");
         self.files.image.progress = None;
         self.notice = None;
-        self.edit_error = Some(strings::image_failed(err));
+        self.edit_error = Some(strings::image_failed(&failure));
     }
 
     /// The export was cancelled: nothing was kept.
@@ -375,7 +376,9 @@ mod tests {
         shell.image_cancelled();
         assert_eq!(shell.files.image.progress, None);
         assert!(shell.notice.is_some());
-        shell.image_failed(&"disk full");
+        shell.image_failed(crate::TileFailure::Write(std::io::Error::other(
+            "disk full",
+        )));
         assert!(
             shell
                 .edit_error

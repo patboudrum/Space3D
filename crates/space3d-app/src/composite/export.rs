@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use egui::Context;
 use space3d_compositor::{Compositor, Graph, SOURCE_NAMES, is_pass_source};
 use space3d_io::{ImageFormat, ImageOptions, Transfer, write_image};
-use space3d_ui::{CompositeExport, Shell};
+use space3d_ui::{CompositeExport, ImageFailure, PassesProblem, Shell};
 
 use super::Composite;
 use super::worker::images;
@@ -44,17 +44,15 @@ pub fn pass_path(path: &Path, pass: &str) -> PathBuf {
 }
 
 /// Evaluates and writes. A failure removes every file this export wrote.
-pub fn run(compositor: &Compositor, job: &ExportJob) -> Result<Exported, String> {
-    let done = compositor
-        .evaluate(&job.graph, &images(&job.sources))
-        .map_err(|e| e.to_string())?;
+pub fn run(compositor: &Compositor, job: &ExportJob) -> Result<Exported, ImageFailure> {
+    let done = compositor.evaluate(&job.graph, &images(&job.sources))?;
     let size = done.size();
-    let rgba = done.read_linear().map_err(|e| e.to_string())?;
+    let rgba = done.read_linear()?;
     let mut written = Vec::new();
     let mut write = |path: PathBuf, size, rgba: &[f32], options| {
-        write_image(&path, size, rgba, options).map_err(|e| e.to_string())?;
+        write_image(&path, size, rgba, options)?;
         written.push(path);
-        Ok::<(), String>(())
+        Ok::<(), ImageFailure>(())
     };
     let mut outcome = write(job.path.clone(), size, &rgba, job.options);
     // Passes are data: full floats, nothing curved (identifiers stay exact, depth in units).
@@ -120,10 +118,10 @@ impl Composite {
                     self.exporting += 1;
                 } else {
                     self.lost_worker(shell);
-                    shell.image_failed(&"the compositing thread stopped");
+                    shell.image_failed(ImageFailure::WorkerStopped);
                 }
             }
-            Err(why) => shell.image_failed(&why),
+            Err(why) => shell.image_failed(why),
         }
     }
 
@@ -133,7 +131,7 @@ impl Composite {
         shell: &Shell,
         render: &PathRender,
         ctx: &Context,
-    ) -> Result<ExportJob, String> {
+    ) -> Result<ExportJob, ImageFailure> {
         let graph = shell.composite_graph().clone();
         let names: Vec<String> = graph
             .source_names()
@@ -144,13 +142,13 @@ impl Composite {
         if (needs_passes || request.passes)
             && let Some(why) = render.passes_unavailable()
         {
-            return Err(why.to_owned());
+            return Err(why.into());
         }
         if (needs_passes || request.passes) && !render.passes_ready() {
-            return Err("the passes are still being drawn".to_owned());
+            return Err(PassesProblem::Pending.into());
         }
         if render.source_picture().is_none() {
-            return Err("there is no render to composite yet".to_owned());
+            return Err(ImageFailure::NoRender);
         }
         let passes = if request.passes {
             SOURCE_NAMES

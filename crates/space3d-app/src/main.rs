@@ -7,6 +7,7 @@ mod city;
 mod composite;
 mod fsutil;
 mod gpu;
+mod image_errors;
 mod image_export;
 mod layout_store;
 mod logging;

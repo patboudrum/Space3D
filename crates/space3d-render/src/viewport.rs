@@ -51,7 +51,7 @@ mod export;
 mod settings;
 mod tiles;
 
-pub use export::{Export, ExportError, ExportOptions, ExportStatus};
+pub use export::{Export, ExportError, ExportOptions, ExportStatus, MAX_SAMPLES, MAX_SIDE};
 
 /// Renders the viewport scene into an offscreen texture.
 pub struct ViewportRenderer {

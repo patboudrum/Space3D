@@ -7,7 +7,7 @@ use space3d_pathtracer::{
     BackgroundRender, BackgroundState, CpuRender, Engine, Phase, PtCamera, PtScene, Publish,
     RenderOptions,
 };
-use space3d_ui::{DenoiseMode, RenderSettings, RenderStatus};
+use space3d_ui::{DenoiseMode, ImageFailure, RenderSettings, RenderStatus};
 
 use super::{Job, PathRender, Shown, TILE, limits_of};
 use crate::path_build::{Building, Built};
@@ -148,13 +148,13 @@ impl PathRender {
     }
 
     /// Writes the picture on show to `path` as a PNG; returns its size.
-    pub fn save(&self, path: &std::path::Path) -> anyhow::Result<[u32; 2]> {
+    pub fn save(&self, path: &std::path::Path) -> Result<[u32; 2], ImageFailure> {
         let job = self.job.as_ref();
         let rgba = job
             .and_then(|j| Self::picture(j, j.shown?))
             .filter(|rgba| !rgba.is_empty());
         let (Some(job), Some(rgba)) = (job, rgba) else {
-            anyhow::bail!("there is no picture to save yet");
+            return Err(ImageFailure::NoPicture);
         };
         crate::path_save::write_png(path, job.size, &rgba)?;
         Ok(job.size)

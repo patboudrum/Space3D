@@ -35,7 +35,7 @@ pub fn wire(
     if let Some(path) = shell.take_render_save() {
         match render.save(&path) {
             Ok(size) => shell.image_exported(&path, size),
-            Err(err) => shell.image_failed(&err),
+            Err(err) => shell.image_failed(err),
         }
     }
     let display = Display {

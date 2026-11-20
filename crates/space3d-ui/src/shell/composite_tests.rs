@@ -136,9 +136,18 @@ fn a_stored_graph_that_cannot_be_read_is_replaced_and_reported() {
         .unwrap();
     let mut shell = shell();
     expose(&mut shell, 1.0);
+    space3d_i18n::set_language(space3d_i18n::Language::En);
     shell.project_loaded(scene, "/x/c.space3d".into());
     assert_eq!(shell.composite_graph(), &Graph::default());
-    assert!(shell.edit_error.is_some());
+    let message = shell.edit_error.clone().unwrap();
+    assert!(
+        message.starts_with("The project's compositing graph is unreadable (Invalid graph file: "),
+        "{message}"
+    );
+    assert!(
+        message.ends_with("the starting graph replaces it."),
+        "{message}"
+    );
 }
 
 #[test]

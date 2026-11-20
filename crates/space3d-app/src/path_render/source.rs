@@ -1,5 +1,7 @@
 //! The render's picture as the compositor's source image (linear RGBA).
 
+use space3d_ui::PassesProblem;
+
 use super::{PathRender, Shown};
 
 /// A render's picture, as the compositor reads it.
@@ -40,12 +42,12 @@ impl PathRender {
 
     /// Why the passes cannot come, if they cannot: the render runs on the processor (which has
     /// none), or drawing them failed.
-    pub fn passes_unavailable(&self) -> Option<&'static str> {
+    pub fn passes_unavailable(&self) -> Option<PassesProblem> {
         let job = self.job.as_ref()?;
         if job.tracer.is_none() {
-            Some("the passes need a render on the graphics card")
+            Some(PassesProblem::NeedGpu)
         } else if job.passes.failed() {
-            Some("the passes could not be drawn")
+            Some(PassesProblem::DrawFailed)
         } else {
             None
         }

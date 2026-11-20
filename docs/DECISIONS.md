@@ -2725,3 +2725,17 @@ Les échecs de fichier (`ProjectIoError`, `ProjectError`, `ModelIoError`) arriva
 - Ce que dit un analyseur d'un fichier (`ProjectError::{Malformed, Invalid, Migration}`, `ModelIoError::Invalid`, `Encode`) reste tel quel, en anglais, dans une phrase traduite : le typer demanderait une variante par règle.
 - L'export d'**image** (`ImageIoError`, message `image-export-failed`) n'est pas couvert ; la version suivante peut suivre le même modèle.
 - Une nouvelle variante d'erreur de fichier ne compile pas côté interface sans texte.
+
+## ADR-0153 — Erreurs d'export d'image et de compositing traduites (extra E2.5n, suite de l'ADR-0152)
+### Contexte
+Les échecs d'un export d'image (tuiles de la vue, rendu enregistré, export du compositing) et d'une évaluation du compositing arrivaient à l'interface sous forme de `String` ou de `&dyn Display` **anglais** : `anyhow` côté export par tuiles, `to_string()` dans le thread du compositeur, phrases libres (« the passes are still being drawn »…). La barre d'état et le panneau du graphe affichaient donc de l'anglais dans une interface française.
+### Décision
+- **Interface** : `ImageFailure` (`Picture(ImageIoError)`, `Composite(CompositeError)`, `Tiles(TileFailure)`, `Passes(PassesProblem)`, `NoRender`, `NoPicture`, `WorkerStart(io::Error)`, `WorkerStopped`) avec `From` pour chaque erreur ; `Shell::image_failed(impl Into<ImageFailure>)` journalise le message anglais et affiche la phrase traduite. Le panneau du graphe garde l'`ImageFailure` (plus une `String`) et la traduit **à l'affichage** : un changement de langue s'applique au message déjà là.
+- **`TileFailure`** reflète `ExportError` du moteur de rendu (l'interface ne dépend pas du moteur) en portant les limites (`MAX_SIDE`, `MAX_SAMPLES`, désormais exportées par `space3d-render`) ; `image_errors.rs` de l'appli fait la conversion par un `match` exhaustif, de même que pour les erreurs de l'encodeur PNG (`ImageIoError::{Io, Codec}`, chemin du fichier conservé).
+- **Appli** : plus d'`anyhow` ni de `String` dans ces chemins (`Event::Failed(ImageFailure)`, `Outcome::{Failed, Exported}`, `Worker::spawn` → `io::Error`, `write_png` → `ImageFailure`, `PathRender::save`, `passes_unavailable() -> Option<PassesProblem>`).
+- **Textes** : `strings/image_errors.rs`, `match` **exhaustif** sur `ImageFailure`, `ImageIoError`, `TileFailure`, `PassesProblem`, `CompositeError`, `LutError`, `GraphError` (clés `error-image-*`, `error-tiles-*`, `error-passes-*`, `error-composite-*`, `error-lut-*`, `error-graph-*`, FR + EN). Une taille vide ou trop grande et un nombre de valeurs faux (`ImageIoError::Size`) se lisent différemment. Le graphe de projet illisible (`GraphError`) a son message (`composite-graph-unreadable`). Erreurs du système : traduites comme à l'ADR-0152.
+- Pas de changement de format ni de dépendance.
+### Conséquences
+- Ce que dit un codec ou un analyseur (`ImageIoError::Codec`, `LutError::{Read, Line}`, `GraphError::Parse`) reste en anglais dans une phrase traduite.
+- L'erreur d'écriture d'une tuile (`TileFailure::Write`) ne porte pas de chemin (le moteur ne le donne pas) : elle cite le message du système.
+- Une nouvelle variante d'erreur d'image ou de compositing ne compile pas sans texte.

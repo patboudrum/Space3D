@@ -7,24 +7,25 @@ use std::fs::File;
 use std::io::BufWriter;
 use std::path::{Path, PathBuf};
 
-use anyhow::Context;
 use space3d_render::{
     Camera, DrawObject, Export, ExportOptions, ExportStatus, InstanceBatch, Pass, ViewportRenderer,
 };
-use space3d_ui::{ImagePass, ImageRequest};
+use space3d_ui::{ImageFailure, ImagePass, ImageRequest};
+
+use crate::image_errors::{create_failure, png_failure, tile_failure};
 
 type Writer = png::StreamWriter<'static, BufWriter<File>>;
 type Scene = (Camera, Vec<DrawObject>, Vec<InstanceBatch>);
 
 /// What the exporter tells the application after a step.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug)]
 pub enum Event {
     /// Share done, `0..1`.
     Progress(f32),
     /// Every file is complete (`path` is the first of them).
     Done { path: PathBuf, size: [u32; 2] },
     /// The export stopped; nothing is left on disk.
-    Failed(String),
+    Failed(ImageFailure),
 }
 
 /// The export of a request: its passes one after the other, each into its own file.
@@ -136,7 +137,7 @@ impl ImageExporter {
             }
             Err(err) => {
                 let _ = std::fs::remove_file(&path);
-                Some(Event::Failed(format!("{err:#}")))
+                Some(Event::Failed(err))
             }
         }
     }
@@ -150,7 +151,7 @@ impl ImageExporter {
                 Some(Event::Progress((done + share) / active.total as f32))
             }
             Ok(ExportStatus::Done) => self.next_pass(renderer),
-            Err(err) => self.fail(&err.to_string()),
+            Err(err) => self.fail(tile_failure(err)),
         }
     }
 
@@ -169,9 +170,10 @@ impl ImageExporter {
                 let _ = std::fs::remove_file(f);
             });
         };
-        if let Err(err) = job.finish().finish().context("cannot finish the PNG") {
+        let current = files.last().cloned().unwrap_or_default();
+        if let Err(err) = job.finish().finish() {
             delete(&files);
-            return Some(Event::Failed(format!("{err:#}")));
+            return Some(Event::Failed(png_failure(&current, err)));
         }
         let Some((pass, path)) = rest.pop_front() else {
             return Some(Event::Done {
@@ -195,15 +197,15 @@ impl ImageExporter {
             }
             Err(err) => {
                 delete(&files);
-                Some(Event::Failed(format!("{err:#}")))
+                Some(Event::Failed(err))
             }
         }
     }
 
     /// The export failed: nothing is kept.
-    fn fail(&mut self, message: &str) -> Option<Event> {
+    fn fail(&mut self, failure: ImageFailure) -> Option<Event> {
         self.active.take()?.delete_files();
-        Some(Event::Failed(message.to_owned()))
+        Some(Event::Failed(failure))
     }
 }
 
@@ -213,7 +215,7 @@ fn begin(
     pass: Pass,
     path: &Path,
     scene: Scene,
-) -> anyhow::Result<Export<Writer>> {
+) -> Result<Export<Writer>, ImageFailure> {
     let [width, height] = size;
     let file = create(path)?;
     let mut encoder = png::Encoder::new(BufWriter::new(file), width, height);
@@ -227,21 +229,22 @@ fn begin(
     encoder.set_compression(png::Compression::Balanced);
     let writer = encoder
         .write_header()
-        .context("cannot start the PNG")?
-        .into_stream_writer()
-        .context("cannot start the PNG")?;
+        .and_then(png::Writer::into_stream_writer)
+        .map_err(|e| png_failure(path, e))?;
     let options = ExportOptions {
         pass,
         ..ExportOptions::new(size)
     };
-    Ok(renderer.begin_export(&options, scene, writer)?)
+    renderer
+        .begin_export(&options, scene, writer)
+        .map_err(tile_failure)
 }
 
-fn create(path: &Path) -> anyhow::Result<File> {
+fn create(path: &Path) -> Result<File, ImageFailure> {
     if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
-        std::fs::create_dir_all(dir).with_context(|| format!("cannot create {}", dir.display()))?;
+        std::fs::create_dir_all(dir).map_err(|e| create_failure(dir, e))?;
     }
-    File::create(path).with_context(|| format!("cannot create {}", path.display()))
+    File::create(path).map_err(|e| create_failure(path, e))
 }
 
 /// Dev helper: `SPACE3D_EXPORT_IMAGE=out.png@3840x2160` exports the open project once the first
@@ -320,7 +323,7 @@ pub fn wire(
             tracing::info!("image exported to {}", path.display());
             shell.image_exported(&path, size);
         }
-        Some(Event::Failed(message)) => shell.image_failed(&message),
+        Some(Event::Failed(failure)) => shell.image_failed(failure),
         None => {}
     }
     dev.started && !viewport.exporting()

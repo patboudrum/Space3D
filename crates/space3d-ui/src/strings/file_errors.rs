@@ -27,7 +27,7 @@ fn with_detail(key: &str, detail: &str) -> String {
 }
 
 /// What the file system refused, in the selected language.
-fn io_error(path: &Path, source: &std::io::Error) -> String {
+pub(super) fn io_error(path: &Path, source: &std::io::Error) -> String {
     let key = match source.kind() {
         ErrorKind::NotFound => "error-io-not-found",
         ErrorKind::PermissionDenied => "error-io-denied",

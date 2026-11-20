@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use space3d_compositor::Graph;
 use space3d_core::SetCompositing;
 
-use super::Shell;
+use super::{ImageFailure, Shell};
 use crate::CompositeExport;
 use crate::strings;
 
@@ -42,12 +42,12 @@ impl Shell {
     }
 
     /// Why the graph could not be evaluated, as the panel shows it.
-    pub fn composite_error(&self) -> Option<&str> {
-        self.composite.error.as_deref()
+    pub fn composite_error(&self) -> Option<&ImageFailure> {
+        self.composite.error.as_ref()
     }
 
     /// Tells the panel why the graph could not be evaluated (`None` = it could).
-    pub fn set_composite_error(&mut self, error: Option<String>) {
+    pub fn set_composite_error(&mut self, error: Option<ImageFailure>) {
         self.composite.error = error;
     }
 
@@ -124,7 +124,7 @@ impl Shell {
             None => Graph::default(),
             Some(document) => Graph::from_json(&document.to_string()).unwrap_or_else(|err| {
                 tracing::error!("compositing graph of the project: {err}");
-                self.edit_error = Some(strings::edit_failed(&err));
+                self.edit_error = Some(strings::graph_unreadable(&err));
                 Graph::default()
             }),
         };
