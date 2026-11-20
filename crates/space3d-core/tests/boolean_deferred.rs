@@ -284,3 +284,42 @@ fn the_default_scene_still_computes_at_once() {
     assert!(scene.next_stack_job().is_none());
     assert!((scene.node(ids[0]).unwrap().mesh().unwrap().signed_volume() - 4.0).abs() < 1e-9);
 }
+
+#[test]
+fn a_stack_being_edited_is_computed_from_a_snapshot_and_touches_nothing() {
+    let mut w = World::new();
+    let (a, b) = (w.cube(0.0), w.cube(1.0));
+    let base = w.scene.node(a).unwrap().base_shared_mesh().unwrap().clone();
+    let stack = vec![with(BooleanOp::Difference, b)];
+    let job = w.scene.preview_stack_job(a, &base, &stack);
+    let evaluation = job.run(None).unwrap();
+    assert!((evaluation.mesh.signed_volume() - 4.0).abs() < 1e-9);
+    assert!((job.evaluated(evaluation).mesh.signed_volume() - 4.0).abs() < 1e-9);
+    // The scene holds no stack and no result for it.
+    assert!(w.scene.node(a).unwrap().modifiers.is_empty());
+    assert!((w.volume(a) - 8.0).abs() < 1e-9);
+    // Without its boolean the stack shows the base.
+    let quick = w.scene.evaluate_without_booleans(base.mesh(), &stack);
+    assert!((quick.mesh.signed_volume() - 8.0).abs() < 1e-9);
+}
+
+#[test]
+fn snapshots_compare_by_what_they_read() {
+    let mut w = World::new();
+    let (a, b) = (w.cube(0.0), w.cube(1.0));
+    let base = w.scene.node(a).unwrap().base_shared_mesh().unwrap().clone();
+    let stack = vec![with(BooleanOp::Difference, b)];
+    let job = w.scene.preview_stack_job(a, &base, &stack);
+    assert!(job.same_inputs(&w.scene.preview_stack_job(a, &base, &stack)));
+    let other_op = vec![with(BooleanOp::Union, b)];
+    assert!(!job.same_inputs(&w.scene.preview_stack_job(a, &base, &other_op)));
+    let moved = w.scene.preview_stack_job(a, &base, &stack);
+    w.mv(b, 3.0);
+    assert!(
+        !job.same_inputs(&w.scene.preview_stack_job(a, &base, &stack)),
+        "the tool moved"
+    );
+    assert!(job.same_inputs(&moved));
+    let c = w.cube(5.0);
+    assert!(!job.same_inputs(&w.scene.preview_stack_job(c, &base, &stack)));
+}

@@ -10,6 +10,8 @@ use space3d_core::{
     VolumeParams,
 };
 
+pub(crate) use live::LiveStacks;
+
 /// A transform being dragged: shown immediately, committed to the history on release.
 pub(crate) type Preview = Option<(NodeId, Transform)>;
 
@@ -251,13 +253,33 @@ pub(crate) fn world_with_preview(scene: &Scene, id: NodeId, preview: Preview) ->
     }
 }
 
-/// Every mesh node of the scene, in hierarchy order.
+/// Every mesh node of the scene, in hierarchy order (booleans of the previews computed at once).
+#[cfg(test)]
 pub(crate) fn collect(
+    scene: &Scene,
+    selection: Option<NodeId>,
+    faces: (&[u32], &[u32]),
+    preview: Preview,
+    previews: (&MeshPreview, &ModifierPreview),
+) -> Vec<SceneObject> {
+    collect_live(
+        scene,
+        selection,
+        faces,
+        preview,
+        previews,
+        &LiveStacks::default(),
+    )
+}
+
+/// [`collect`], with the booleans of the stacks being edited computed by the worker `live` feeds.
+pub(crate) fn collect_live(
     scene: &Scene,
     selection: Option<NodeId>,
     (faces, mirrored): (&[u32], &[u32]),
     preview: Preview,
     (mesh_preview, modifier_preview): (&MeshPreview, &ModifierPreview),
+    live: &LiveStacks,
 ) -> Vec<SceneObject> {
     scene
         .walk()
@@ -289,7 +311,7 @@ pub(crate) fn collect(
                 _ => None,
             };
             let (mesh, shown, face_materials) = match live_base {
-                Some(base) => match scene.evaluate_stack(id, base, stack) {
+                Some(base) => match live.evaluate(scene, id, base, stack) {
                     Some(evaluated) => {
                         let shown = |list: &[u32]| -> Arc<[u32]> {
                             list.iter()
@@ -340,6 +362,8 @@ pub(crate) fn collect(
         })
         .collect()
 }
+
+mod live;
 
 #[cfg(test)]
 mod boolean_tests;

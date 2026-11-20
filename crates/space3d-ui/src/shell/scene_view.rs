@@ -19,12 +19,13 @@ impl Shell {
             &self.faces,
             self.viewport.model_symmetry(),
         );
-        let mut objects = scene_objects::collect(
+        let mut objects = scene_objects::collect_live(
             &self.scene,
             self.selection,
             (&self.faces, &images),
             self.preview,
             (&self.face_preview, &self.modifier_preview),
+            &self.live_stacks,
         );
         if let Some((node, planet)) = self.planet_preview {
             objects

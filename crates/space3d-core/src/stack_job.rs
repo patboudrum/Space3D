@@ -38,6 +38,20 @@ impl StackJob {
         self.node
     }
 
+    /// `true` when `other` reads exactly what `self` reads (node, base mesh, stack and tools):
+    /// the same result would come out of both.
+    pub fn same_inputs(&self, other: &Self) -> bool {
+        self.node == other.node
+            && self.base.id() == other.base.id()
+            && self.stack == other.stack
+            && self.stamps == other.stamps
+    }
+
+    /// The result of [`Self::run`] as a displayable evaluation of the stack this job read.
+    pub fn evaluated(&self, evaluation: Evaluation) -> Evaluated {
+        Evaluated::new(evaluation).with_tools(self.stamps.clone())
+    }
+
     /// Runs the stack, booleans included; `control` stops it ([`MeshError::Cancelled`]) and
     /// reports progress. Touches no scene, so it can run on any thread.
     pub fn run(&self, control: Option<&BooleanControl>) -> Result<Evaluation, MeshError> {
@@ -137,6 +151,38 @@ impl Scene {
                 .all(|tool| !stale.contains(&tool))
         })?;
         self.stack_job(id)
+    }
+
+    /// A snapshot of `stack` run on `base` as the stack of `node`, for a stack that is being
+    /// edited and not recorded: the live preview computes it on a worker like a recorded one.
+    pub fn preview_stack_job(
+        &self,
+        node: NodeId,
+        base: &SharedMesh,
+        stack: &[Modifier],
+    ) -> StackJob {
+        let tools = stack
+            .iter()
+            .filter(|m| m.enabled)
+            .filter_map(Modifier::tool)
+            .map(|raw| (raw, self.tool_shared(node, raw)))
+            .collect();
+        StackJob {
+            node,
+            base: base.clone(),
+            stack: stack.to_vec(),
+            stamps: self.tool_stamps(node, stack),
+            tools,
+        }
+    }
+
+    /// `stack` on `base` with its booleans left out: what is shown while a worker computes them.
+    pub fn evaluate_without_booleans(&self, base: &HalfEdgeMesh, stack: &[Modifier]) -> Evaluated {
+        let mut evaluation = evaluate_with(base, stack, &|_| None);
+        evaluation
+            .skipped
+            .retain(|(i, _)| stack[*i].tool().is_none());
+        Evaluated::new(evaluation)
     }
 
     fn stack_job(&self, id: NodeId) -> Option<StackJob> {

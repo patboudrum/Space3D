@@ -2620,3 +2620,17 @@ Le modificateur « Booléen avec… » (ADR-0143) calculait dans `resolve_links`
 - Un booléen qui ne donne rien n'est plus **refusé à l'ajout** (on ne le sait qu'après calcul) : il est ajouté puis sauté avec un message ; le refus immédiat reste pour les cas détectables sans calcul.
 - Restent **synchrones** : l'aperçu des éditions dans le viewport (`evaluate_stack`, réévalué à chaque image pendant un glisser), « Appliquer » le modificateur (cuisson), le chargement d'un fichier (la scène chargée calcule avant d'être installée), et les scènes headless.
 - La progression d'une pile à plusieurs booléens n'est pas cumulée (le pourcentage ne reflète que le plus avancé).
+
+## ADR-0145 — Aperçu en direct d'une pile avec booléen calculé hors du thread de l'interface (extra E2.5f, suite de l'ADR-0144)
+### Contexte
+Pendant un glisser (paramètre d'un modificateur, face, gizmo qui fait suivre un miroir lié), le viewport réévaluait la pile **à chaque image** (`Scene::evaluate_stack`). Avec un booléen dans la pile, chaque image coûtait le booléen entier (≈ 0,4 s pour 2 × 65 000 triangles) : le glisser saccadait.
+### Décision
+- **Cœur** : `Scene::preview_stack_job(nœud, base, pile)` donne un instantané (`StackJob`) pour une pile **non enregistrée** ; `StackJob::same_inputs` compare ce que deux instantanés lisent (nœud, maillage de base, pile, tampons des outils) ; `StackJob::evaluated` fait de la sortie de `run` une évaluation affichable ; `Scene::evaluate_without_booleans` donne la pile sans ses booléens (image de repli, rapide).
+- **Dessin** (`scene_objects/live.rs`, `LiveStacks`) : pour une pile aperçue **qui contient un booléen actif**, dans une scène en mode différé, `collect_live` ne calcule plus rien : il rend le résultat dont l'instantané correspond à la demande ; sinon **le dernier résultat reçu pour ce nœud** (l'image précédente reste affichée), à défaut la pile sans booléen, et il note l'instantané voulu (un par nœud). Sans booléen, ou scène non différée (tests, outils sans interface), le chemin synchrone d'avant est inchangé.
+- **Thread** (`shell/live_stack.rs`) : à chaque image, le shell lit le résultat (`try_recv`), puis démarre **un seul** thread `live-boolean` sur la dernière demande. Un calcul en cours n'est **pas interrompu** par une demande plus récente (un long glisser montre des résultats intermédiaires au lieu de ne rien montrer jusqu'à la pause) ; il est **annulé**, et tout le cache oublié, dès qu'il n'y a plus d'aperçu (relâchement, annulation, sélection, nouveau projet / ouverture).
+- Rien n'est enregistré, aucune entrée d'historique, pas de changement de format ni de moteur.
+### Conséquences
+- Le résultat affiché peut retarder d'un calcul sur la valeur glissée ; il rattrape à la pause du curseur.
+- À l'enregistrement de la pile, le thread de la scène (ADR-0144) recalcule le booléen : le résultat de l'aperçu n'est pas réutilisé (suite possible, comme pour « Appliquer » dans l'ADR-0142).
+- Pendant le premier calcul d'un aperçu, l'objet s'affiche **sans** le booléen (pas de calcul de repli).
+- Restent synchrones : « Appliquer » le modificateur (cuisson) et le chargement d'un fichier.

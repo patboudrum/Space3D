@@ -80,6 +80,9 @@ pub struct Shell {
     boolean_run: Option<boolean_job::Run>,
     /// Boolean of a modifier stack being computed on a worker (see `stack_job`).
     stack_run: Option<stack_job::Run>,
+    /// Booleans of the stacks being previewed, asked by the drawing and computed by a worker.
+    live_stacks: crate::scene_objects::LiveStacks,
+    live_run: Option<live_stack::LiveRun>,
     /// Boolean result computed and shown but not applied (see `boolean_preview`).
     boolean_preview: Option<boolean_preview::Preview>,
 }
@@ -127,6 +130,8 @@ impl Shell {
             notice: None,
             boolean_run: None,
             stack_run: None,
+            live_stacks: crate::scene_objects::LiveStacks::default(),
+            live_run: None,
             boolean_preview: None,
         }
     }
@@ -173,6 +178,7 @@ impl Shell {
         self.commit_composite(ctx.input(|i| i.pointer.any_down()));
         self.poll_boolean(&ctx);
         self.poll_stack_jobs(&ctx);
+        self.poll_live_stacks(&ctx);
         self.show_boolean_run(&ctx);
         self.show_dialogs(&ctx);
         self.settings_window(&ctx);
@@ -447,6 +453,7 @@ mod file_util;
 mod files;
 mod image_export;
 mod light_edit;
+mod live_stack;
 mod material_add;
 mod op_preview;
 mod render;
@@ -468,6 +475,8 @@ mod generator_tests;
 mod greeble_tests;
 #[cfg(test)]
 mod light_tests;
+#[cfg(test)]
+mod live_stack_tests;
 #[cfg(test)]
 mod material_tests;
 mod mirror_selection;

@@ -154,6 +154,7 @@ impl Shell {
         // A result computed for the old scene must not land on the new one.
         self.cancel_boolean();
         self.cancel_stack_job();
+        self.cancel_live_stacks();
         scene.set_deferred_booleans(true);
         self.clear_boolean_preview();
         self.selection = scene.children(None).first().copied();
