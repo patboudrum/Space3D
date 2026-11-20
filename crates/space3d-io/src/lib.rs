@@ -16,7 +16,7 @@ use space3d_core::Scene;
 
 pub use exchange::{
     ExportSummary, ImportSummary, ImportedModel, MAX_IMPORTED_FACES, MAX_MODEL_FILE_BYTES,
-    ModelFormat, ModelIoError,
+    ModelFormat, ModelIoError, ModelLimit,
 };
 pub use image_file::{
     ImageFormat, ImageIoError, ImageOptions, MAX_IMAGE_SIDE, Transfer, read_exr, write_image,

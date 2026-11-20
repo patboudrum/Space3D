@@ -6,7 +6,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use glam::DVec3;
-use space3d_core::{HalfEdgeMesh, ImportedNode};
+use space3d_core::{HalfEdgeMesh, ImportedNode, MeshError};
 use thiserror::Error;
 
 /// Largest model file read (a hostile or corrupt file cannot exhaust memory).
@@ -76,12 +76,44 @@ pub enum ModelIoError {
         /// What is wrong.
         message: String,
     },
-    /// There is no geometry to import or to export.
-    #[error("no mesh to {0}")]
-    Empty(&'static str),
+    /// The file holds no geometry.
+    #[error("no mesh to import")]
+    NothingToImport,
+    /// The scene holds no mesh to write.
+    #[error("no mesh to export")]
+    NothingToExport,
     /// The model is too big for this application.
     #[error("model too large: {0}")]
-    TooLarge(String),
+    TooLarge(ModelLimit),
+    /// A mesh was refused by the mesh library (too many elements to index).
+    #[error("model rejected: {0}")]
+    Mesh(MeshError),
+    /// A coordinate is NaN or infinite: it cannot be read or written reliably.
+    #[error("{}", match .node {
+        Some(node) => format!("`{node}` has a coordinate that is not finite"),
+        None => "a vertex is not finite".to_string(),
+    })]
+    NotFinite {
+        /// The node concerned when exporting; `None` for a vertex read from a file.
+        node: Option<String>,
+    },
+    /// The document could not be serialised.
+    #[error("cannot write the document: {0}")]
+    Encode(String),
+}
+
+/// Which limit of the application a model went over.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+pub enum ModelLimit {
+    /// More vertices than an index can address.
+    #[error("too many vertices")]
+    Vertices,
+    /// More faces (or triangles) than [`MAX_IMPORTED_FACES`].
+    #[error("too many faces")]
+    Faces,
+    /// More than 2 GiB of geometry to write.
+    #[error("more than 2 GiB of geometry")]
+    Geometry,
 }
 
 impl ModelIoError {
@@ -150,7 +182,6 @@ pub(crate) struct BuiltMesh {
 pub(crate) fn build_mesh(
     positions: &[DVec3],
     polygons: &[Vec<u32>],
-    file: &Path,
 ) -> Result<BuiltMesh, ModelIoError> {
     let mut welded: Vec<DVec3> = Vec::new();
     let mut by_position: HashMap<[u64; 3], u32> = HashMap::new();
@@ -165,7 +196,7 @@ pub(crate) fn build_mesh(
                 None => {
                     let p = positions[source as usize];
                     if !p.is_finite() {
-                        return Err(ModelIoError::invalid(file, "a vertex is not finite"));
+                        return Err(ModelIoError::NotFinite { node: None });
                     }
                     // `+ 0.0` turns -0.0 into 0.0 so both weld.
                     let key = [
@@ -203,14 +234,14 @@ pub(crate) fn build_mesh(
             dropped,
         });
     }
-    let too_large = |e: space3d_core::MeshError| ModelIoError::TooLarge(e.to_string());
+    let too_large = ModelIoError::Mesh;
     match HalfEdgeMesh::from_polygons(&welded, &faces) {
         Ok(mesh) => Ok(BuiltMesh {
             mesh: Some(mesh),
             split: false,
             dropped,
         }),
-        Err(space3d_core::MeshError::TooLarge) => Err(too_large(space3d_core::MeshError::TooLarge)),
+        Err(MeshError::TooLarge) => Err(too_large(MeshError::TooLarge)),
         Err(_) => {
             // Every face gets its own vertices: always valid, never connected.
             let mut soup = Vec::new();

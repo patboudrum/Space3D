@@ -15,7 +15,8 @@ use space3d_core::{HalfEdgeMesh, ImportedNode, Transform};
 
 use crate::base64;
 use crate::exchange::{
-    ImportSummary, ImportedModel, MAX_IMPORTED_FACES, ModelIoError, build_mesh, read_limited,
+    ImportSummary, ImportedModel, MAX_IMPORTED_FACES, ModelIoError, ModelLimit, build_mesh,
+    read_limited,
 };
 
 /// Deepest node hierarchy followed.
@@ -94,7 +95,7 @@ fn import(path: &Path, bytes: &[u8], fallback_name: &str) -> Result<ImportedMode
         }
     }
     if importer.summary.meshes == 0 {
-        return Err(ModelIoError::Empty("import"));
+        return Err(ModelIoError::NothingToImport);
     }
     Ok(ImportedModel {
         roots,
@@ -222,14 +223,14 @@ impl Importer<'_> {
             };
             self.triangles += triangles.len();
             if self.triangles > MAX_IMPORTED_FACES {
-                return Err(ModelIoError::TooLarge("too many triangles".into()));
+                return Err(ModelIoError::TooLarge(ModelLimit::Faces));
             }
             polygons.extend(triangles.into_iter().map(Vec::from));
         }
         if polygons.is_empty() {
             return Ok(None);
         }
-        let built = build_mesh(&positions, &polygons, self.path)?;
+        let built = build_mesh(&positions, &polygons)?;
         Ok(Some(Converted {
             mesh: built.mesh,
             split: built.split,

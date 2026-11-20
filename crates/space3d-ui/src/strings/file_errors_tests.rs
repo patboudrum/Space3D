@@ -1,0 +1,271 @@
+use std::io::{Error, ErrorKind};
+use std::path::PathBuf;
+
+use space3d_core::{MeshError, ProjectError, SceneError};
+use space3d_i18n::Language;
+use space3d_io::{ModelIoError, ModelLimit, ProjectIoError};
+
+use super::*;
+
+fn path() -> PathBuf {
+    PathBuf::from("/data/ship.s3d")
+}
+
+fn io(kind: ErrorKind) -> Error {
+    Error::new(kind, "system said so")
+}
+
+/// The kinds that have a sentence of their own, plus one that has not.
+fn io_kinds() -> Vec<ErrorKind> {
+    vec![
+        ErrorKind::NotFound,
+        ErrorKind::PermissionDenied,
+        ErrorKind::AlreadyExists,
+        ErrorKind::IsADirectory,
+        ErrorKind::NotADirectory,
+        ErrorKind::StorageFull,
+        ErrorKind::ReadOnlyFilesystem,
+        ErrorKind::InvalidData,
+        ErrorKind::TimedOut,
+    ]
+}
+
+fn every_project_error() -> Vec<ProjectError> {
+    vec![
+        ProjectError::Malformed("expected value at line 1".into()),
+        ProjectError::NotAProject,
+        ProjectError::MissingVersion,
+        ProjectError::TooOld { found: 2, min: 5 },
+        ProjectError::TooNew {
+            found: 99,
+            current: 28,
+        },
+        ProjectError::Migration {
+            from: 7,
+            reason: "no such field".into(),
+        },
+        ProjectError::Invalid("duplicate node id".into()),
+        ProjectError::NonFinite(12),
+    ]
+}
+
+fn every_model_error() -> Vec<ModelIoError> {
+    let mut all = vec![
+        ModelIoError::UnsupportedFormat(path()),
+        ModelIoError::FileTooLarge {
+            path: path(),
+            size: 600 * 1024 * 1024,
+        },
+        ModelIoError::Invalid {
+            path: path(),
+            message: "line 3: a vertex needs three numbers".into(),
+        },
+        ModelIoError::NothingToImport,
+        ModelIoError::NothingToExport,
+        ModelIoError::Mesh(MeshError::TooLarge),
+        ModelIoError::NotFinite { node: None },
+        ModelIoError::NotFinite {
+            node: Some("Hull".into()),
+        },
+        ModelIoError::Encode("recursion limit".into()),
+    ];
+    all.extend(
+        [
+            ModelLimit::Vertices,
+            ModelLimit::Faces,
+            ModelLimit::Geometry,
+        ]
+        .map(ModelIoError::TooLarge),
+    );
+    all.extend(io_kinds().into_iter().map(|kind| ModelIoError::Io {
+        path: path(),
+        source: io(kind),
+    }));
+    all
+}
+
+/// One of every failure, with the English message it would log.
+fn every_failure() -> Vec<FileFailure> {
+    let mut all: Vec<FileFailure> = every_project_error()
+        .into_iter()
+        .map(|source| {
+            ProjectIoError::Project {
+                path: path(),
+                source,
+            }
+            .into()
+        })
+        .collect();
+    all.extend(io_kinds().into_iter().map(|kind| {
+        FileFailure::from(ProjectIoError::Io {
+            path: path(),
+            source: io(kind),
+        })
+    }));
+    all.extend(every_model_error().into_iter().map(FileFailure::from));
+    all.push(SceneError::TooManyNodes { count: 5, limit: 3 }.into());
+    all.push(FileFailure::WorkerStart(io(ErrorKind::OutOfMemory)));
+    all.push(FileFailure::WorkerStopped);
+    all
+}
+
+fn in_both_languages(check: impl Fn(Language)) {
+    for language in [Language::Fr, Language::En] {
+        space3d_i18n::set_language(language);
+        check(language);
+    }
+    space3d_i18n::set_language(Language::En);
+}
+
+#[test]
+fn every_failure_has_a_text_in_both_languages() {
+    in_both_languages(|language| {
+        for failure in every_failure() {
+            let text = file_failure(&failure);
+            assert!(!text.is_empty(), "{language:?}: {failure:?}");
+            assert!(
+                !text.contains("error-"),
+                "{language:?}: no text for {failure:?}: {text}"
+            );
+            assert!(!text.contains("{ $"), "{language:?}: unfilled {text}");
+            for sentence in [
+                open_failed(&failure),
+                save_failed(&failure),
+                import_failed(&failure),
+                export_failed(&failure),
+            ] {
+                assert!(sentence.contains(&text), "{sentence}");
+            }
+        }
+    });
+}
+
+#[test]
+fn the_french_text_is_not_the_english_message() {
+    space3d_i18n::set_language(Language::Fr);
+    for failure in every_failure() {
+        assert_ne!(file_failure(&failure), failure.to_string(), "{failure:?}");
+    }
+    space3d_i18n::set_language(Language::En);
+}
+
+#[test]
+fn no_two_failures_share_a_text() {
+    in_both_languages(|language| {
+        let mut seen = std::collections::BTreeMap::new();
+        for failure in every_failure() {
+            // A model and a project file fail the same way when the disk does.
+            if matches!(failure, FileFailure::Model(ModelIoError::Io { .. })) {
+                continue;
+            }
+            if let Some(other) = seen.insert(file_failure(&failure), format!("{failure:?}")) {
+                panic!("{language:?}: {failure:?} and {other} read the same");
+            }
+        }
+    });
+}
+
+#[test]
+fn the_texts_carry_their_data() {
+    space3d_i18n::set_language(Language::En);
+    let project = |source| {
+        FileFailure::from(ProjectIoError::Project {
+            path: path(),
+            source,
+        })
+    };
+    assert_eq!(
+        open_failed(&project(ProjectError::TooNew {
+            found: 99,
+            current: 28
+        })),
+        "Could not open: /data/ship.s3d: Project format 99 is newer than this version supports (28): update Space3D."
+    );
+    assert_eq!(
+        open_failed(&project(ProjectError::TooOld { found: 2, min: 5 })),
+        "Could not open: /data/ship.s3d: Project format 2 is too old (the oldest supported is 5)."
+    );
+    assert_eq!(
+        open_failed(&project(ProjectError::Migration {
+            from: 7,
+            reason: "no such field".into()
+        })),
+        "Could not open: /data/ship.s3d: Cannot upgrade the project from format 7: no such field"
+    );
+    assert_eq!(
+        open_failed(&project(ProjectError::NonFinite(12))),
+        "Could not open: /data/ship.s3d: Node 12 has a non-finite number (NaN or infinity) in its transform or mesh."
+    );
+    assert_eq!(
+        import_failed(
+            &ModelIoError::FileTooLarge {
+                path: path(),
+                size: 600 * 1024 * 1024
+            }
+            .into()
+        ),
+        "Could not import: File too large: /data/ship.s3d (600 MiB, the limit is 512 MiB)."
+    );
+    assert_eq!(
+        save_failed(
+            &ProjectIoError::Io {
+                path: path(),
+                source: io(ErrorKind::PermissionDenied)
+            }
+            .into()
+        ),
+        "Could not save: Permission denied: /data/ship.s3d"
+    );
+    space3d_i18n::set_language(Language::Fr);
+    assert_eq!(
+        open_failed(&project(ProjectError::NotAProject)),
+        "Échec de l'ouverture : /data/ship.s3d : Ce fichier n'est pas un projet Space3D."
+    );
+    assert_eq!(
+        export_failed(&ModelIoError::NothingToExport.into()),
+        "Échec de l'exportation : La scène ne contient aucun maillage à exporter."
+    );
+    assert_eq!(
+        import_failed(&ModelIoError::TooLarge(ModelLimit::Faces).into()),
+        format!(
+            "Échec de l'importation : Modèle trop grand : plus de {} faces.",
+            space3d_io::MAX_IMPORTED_FACES
+        )
+    );
+    space3d_i18n::set_language(Language::En);
+}
+
+#[test]
+fn an_unknown_kind_quotes_the_system_message() {
+    space3d_i18n::set_language(Language::En);
+    let text = file_failure(
+        &ProjectIoError::Io {
+            path: path(),
+            source: io(ErrorKind::TimedOut),
+        }
+        .into(),
+    );
+    assert_eq!(text, "Cannot access /data/ship.s3d (system said so)");
+}
+
+#[test]
+fn real_failures_of_the_io_layer_are_translated() {
+    let dir = std::env::temp_dir().join(format!("space3d-file-errors-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let garbage = dir.join("garbage.s3d");
+    std::fs::write(&garbage, "not json at all").unwrap();
+    space3d_i18n::set_language(Language::Fr);
+    let missing = space3d_io::load_project(&dir.join("missing.s3d")).unwrap_err();
+    assert!(file_failure(&missing.into()).starts_with("Fichier ou dossier introuvable"));
+    let folder = space3d_io::load_project(&dir).unwrap_err();
+    assert!(
+        file_failure(&folder.into()).starts_with("C'est un dossier"),
+        "reading a folder"
+    );
+    let bad = space3d_io::load_project(&garbage).unwrap_err();
+    assert!(file_failure(&bad.into()).contains("Fichier de projet mal formé"));
+    let model = space3d_io::import_model(&dir.join("a.stl")).unwrap_err();
+    assert!(file_failure(&model.into()).starts_with("Type de fichier non pris en charge"));
+    space3d_i18n::set_language(Language::En);
+    let _ = std::fs::remove_dir_all(dir);
+}

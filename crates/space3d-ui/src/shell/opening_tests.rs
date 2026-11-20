@@ -12,10 +12,12 @@ use space3d_core::{
     scene_to_json,
 };
 
+use space3d_io::ProjectIoError;
+
 use super::boolean_tests::{frame, two_cubes};
 use super::*;
 
-type Answer = Sender<Result<Scene, String>>;
+type Answer = Sender<Result<Scene, ProjectIoError>>;
 
 /// A shell reading `name` for which the worker answers through the returned sender.
 fn reading(shell: &mut Shell, name: &str) -> Answer {
@@ -69,29 +71,42 @@ fn the_scene_changes_only_when_the_worker_answers() {
 
 #[test]
 fn a_file_that_cannot_be_read_is_reported_and_the_project_is_kept() {
+    space3d_i18n::set_language(space3d_i18n::Language::En);
     let (mut shell, _, _) = two_cubes(DVec3::ONE);
     let before = shell.scene_objects();
     let ctx = context();
     let answer = reading(&mut shell, "/tmp/broken.s3d");
-    answer.send(Err("not a project".into())).unwrap();
+    let refused = || ProjectIoError::Project {
+        path: PathBuf::from("/tmp/broken.s3d"),
+        source: space3d_core::ProjectError::NotAProject,
+    };
+    answer.send(Err(refused())).unwrap();
     frame(&ctx, &mut shell, None);
     assert!(!shell.opening_project());
     assert_eq!(shell.scene_objects(), before);
     assert_eq!(
+        shell.edit_error.as_deref(),
+        Some("Could not open: /tmp/broken.s3d: This file is not a Space3D project.")
+    );
+    assert_eq!(
         shell.edit_error,
-        Some(strings::open_failed(&"not a project"))
+        Some(strings::open_failed(&refused().into()))
     );
 }
 
 #[test]
 fn a_worker_that_dies_is_reported() {
+    space3d_i18n::set_language(space3d_i18n::Language::En);
     let (mut shell, _, _) = two_cubes(DVec3::ONE);
     let before = shell.scene_objects();
     let ctx = context();
     drop(reading(&mut shell, "/tmp/lost.s3d"));
     frame(&ctx, &mut shell, None);
     assert!(!shell.opening_project());
-    assert!(shell.edit_error.is_some());
+    assert_eq!(
+        shell.edit_error.as_deref(),
+        Some("Could not open: The background reading stopped without answering.")
+    );
     assert_eq!(shell.scene_objects(), before);
 }
 

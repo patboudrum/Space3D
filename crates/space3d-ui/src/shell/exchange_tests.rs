@@ -69,14 +69,21 @@ fn an_exported_model_comes_back_as_one_undo_step() {
 
 #[test]
 fn failures_are_reported_in_the_status_bar() {
+    space3d_i18n::set_language(space3d_i18n::Language::En);
     let mut shell = shell();
     shell.notice = Some("old".into());
     let err = import_model(&PathBuf::from("/nonexistent/model.obj")).unwrap_err();
-    shell.file_failed(FileOp::Import, &err);
+    shell.file_failed(FileOp::Import, err);
     let message = shell.edit_error.clone().unwrap();
-    assert!(message.contains("model.obj"), "{message}");
+    assert_eq!(
+        message,
+        "Could not import: File or folder not found: /nonexistent/model.obj"
+    );
     assert_eq!(shell.scene().len(), 1, "nothing was added");
 
-    shell.file_failed(FileOp::Export, &"disk full");
-    assert!(shell.edit_error.clone().unwrap().contains("disk full"));
+    shell.file_failed(FileOp::Export, space3d_io::ModelIoError::NothingToExport);
+    assert_eq!(
+        shell.edit_error.as_deref(),
+        Some("Could not export: The scene holds no mesh to export.")
+    );
 }

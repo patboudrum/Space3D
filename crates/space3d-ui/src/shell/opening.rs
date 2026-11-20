@@ -10,8 +10,10 @@ use std::time::Duration;
 
 use egui::{Key, Modifiers, ProgressBar};
 use space3d_core::Scene;
+use space3d_io::ProjectIoError;
 
 use super::Shell;
+use super::file_failure::FileFailure;
 use super::files::FileOp;
 use crate::strings;
 
@@ -21,13 +23,17 @@ const REFRESH: Duration = Duration::from_millis(50);
 /// A project being read.
 pub(super) struct Opening {
     path: PathBuf,
-    receiver: Receiver<Result<Scene, String>>,
+    receiver: Receiver<Result<Scene, ProjectIoError>>,
 }
 
 impl Shell {
     /// The project at `path` is being read by a worker that answers through `receiver` (the
     /// scene, or the reason it could not be read). It replaces the project when it arrives.
-    pub fn project_loading(&mut self, path: PathBuf, receiver: Receiver<Result<Scene, String>>) {
+    pub fn project_loading(
+        &mut self,
+        path: PathBuf,
+        receiver: Receiver<Result<Scene, ProjectIoError>>,
+    ) {
         self.opening = Some(Opening { path, receiver });
     }
 
@@ -42,21 +48,19 @@ impl Shell {
             return;
         };
         let outcome = match opening.receiver.try_recv() {
-            Ok(outcome) => outcome,
+            Ok(outcome) => outcome.map_err(FileFailure::from),
             Err(TryRecvError::Empty) => {
                 ctx.request_repaint_after(REFRESH);
                 return;
             }
-            Err(TryRecvError::Disconnected) => {
-                Err("the reading worker stopped unexpectedly".into())
-            }
+            Err(TryRecvError::Disconnected) => Err(FileFailure::WorkerStopped),
         };
         let Some(opening) = self.opening.take() else {
             return;
         };
         match outcome {
             Ok(scene) => self.install(scene, Some(opening.path)),
-            Err(reason) => self.file_failed(FileOp::Open, &reason),
+            Err(error) => self.file_failed(FileOp::Open, error),
         }
     }
 

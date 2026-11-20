@@ -339,7 +339,7 @@ fn nothing_to_export_and_bad_extensions_are_refused() {
     std::fs::write(&path, b"precious").unwrap();
     for target in ["keep.glb", "keep.obj", "keep.gltf"] {
         let err = export_model(&dir.path(target), &scene).unwrap_err();
-        assert!(matches!(err, ModelIoError::Empty("export")), "{err}");
+        assert!(matches!(err, ModelIoError::NothingToExport), "{err}");
     }
     assert_eq!(std::fs::read(&path).unwrap(), b"precious");
     assert!(!dir.path("keep.obj").exists());

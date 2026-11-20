@@ -2712,3 +2712,16 @@ Après l'ADR-0150, seules trois variantes de `SceneError` étaient traduites ; l
 ### Conséquences
 - Les raisons **textuelles** des vérifications (`Invalid*`, `Generation`) restent telles que la vérification les écrit, dans une phrase traduite (« Monde invalide : … ») ; les typer demanderait une variante par règle dans chaque crate.
 - Une nouvelle `SceneError` ne compile pas côté interface sans texte ; un test en liste une de chaque et vérifie les deux langues.
+
+## ADR-0152 — Erreurs d'ouverture, d'enregistrement, d'import et d'export traduites (extra E2.5m, suite de l'ADR-0151)
+### Contexte
+Les échecs de fichier (`ProjectIoError`, `ProjectError`, `ModelIoError`) arrivaient à la barre d'état par leur `Display` **anglais** (`open_failed(&dyn Display)`), et l'ouverture en arrière-plan transformait même l'erreur en `String` avant de la transmettre au shell. Plusieurs variantes de `ModelIoError` portaient des phrases (`Empty(&'static str)`, `TooLarge(String)`).
+### Décision
+- **`space3d-io`** : `ModelIoError::Empty(&str)` devient `NothingToImport` / `NothingToExport` ; `TooLarge(String)` devient `TooLarge(ModelLimit::{Vertices, Faces, Geometry})` ; nouvelles variantes `Mesh(MeshError)` (maillage refusé), `NotFinite { node: Option<String> }` (coordonnée NaN / infinie, à la lecture ou à l'écriture) et `Encode(String)`. Les messages anglais (`Display`) restent pour le journal.
+- **Interface** : `FileFailure` (`Project`, `Model`, `Scene`, `WorkerStart`, `WorkerStopped`, avec `From` pour chaque erreur) ; `Shell::file_failed(op, impl Into<FileFailure>)` journalise le message anglais et affiche la phrase traduite. Le thread d'ouverture transmet la `ProjectIoError` **typée** (plus de `String`) ; un thread mort ou non démarré est une variante, pas une phrase. `strings/file_errors.rs` : `match` **exhaustif** sur `ProjectError`, `ProjectIoError`, `ModelIoError`, `ModelLimit`, `FileFailure` (clés `error-io-*`, `error-project-*`, `error-model-*`, `error-file-*`, FR + EN). L'import refusé par la scène passe par `scene_error`.
+- **Erreurs du système** : traduites par `ErrorKind` (introuvable, accès refusé, existe déjà, dossier, disque plein, lecture seule, contenu illisible) ; les autres genres citent le message du système entre parenthèses (`ErrorKind` est `non_exhaustive`). Le chemin complet est conservé.
+- Pas de changement de format ni de dépendance.
+### Conséquences
+- Ce que dit un analyseur d'un fichier (`ProjectError::{Malformed, Invalid, Migration}`, `ModelIoError::Invalid`, `Encode`) reste tel quel, en anglais, dans une phrase traduite : le typer demanderait une variante par règle.
+- L'export d'**image** (`ImageIoError`, message `image-export-failed`) n'est pas couvert ; la version suivante peut suivre le même modèle.
+- Une nouvelle variante d'erreur de fichier ne compile pas côté interface sans texte.

@@ -11,6 +11,7 @@ use space3d_core::Scene;
 use space3d_io::PROJECT_EXTENSION;
 
 use super::Shell;
+use super::file_failure::FileFailure;
 use super::file_util::{dialog_window, list_projects, starting_scene};
 use crate::{strings, theme};
 
@@ -140,13 +141,15 @@ impl Shell {
     }
 
     /// Reports a failed disk operation (log + status bar).
-    pub fn file_failed(&mut self, op: FileOp, err: &dyn std::fmt::Display) {
-        tracing::error!("{op:?} project failed: {err}");
+    pub fn file_failed(&mut self, op: FileOp, err: impl Into<FileFailure>) {
+        let err = err.into();
+        // The log keeps the English message; the status bar gets the translated sentence.
+        tracing::error!("{op:?} failed: {err}");
         self.edit_error = Some(match op {
-            FileOp::Open => strings::open_failed(err),
-            FileOp::Save => strings::save_failed(err),
-            FileOp::Import => strings::import_failed(err),
-            FileOp::Export => strings::export_failed(err),
+            FileOp::Open => strings::open_failed(&err),
+            FileOp::Save => strings::save_failed(&err),
+            FileOp::Import => strings::import_failed(&err),
+            FileOp::Export => strings::export_failed(&err),
         });
     }
 

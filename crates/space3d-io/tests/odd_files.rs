@@ -144,7 +144,7 @@ fn gltf_triangle_modes_and_missing_indices() {
     write_glb(&dir.path("lines.glb"), doc, &bin);
     assert!(matches!(
         import_model(&dir.path("lines.glb")),
-        Err(ModelIoError::Empty("import"))
+        Err(ModelIoError::NothingToImport)
     ));
 }
 

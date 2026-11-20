@@ -4,6 +4,7 @@ use egui::{Align, Button, Frame, Id, Key, Layout, Margin, Modifiers, RichText};
 use egui_dock::{DockArea, TabViewer};
 use space3d_core::{History, Material, MaterialId, NodeId, Scene};
 
+pub use file_failure::FileFailure;
 pub use files::{FileOp, FileRequest};
 pub use image_export::{IMAGE_SIZES, ImagePass, ImageRequest};
 
@@ -461,6 +462,7 @@ mod composite_tests;
 mod edit;
 mod element_edit;
 mod exchange;
+mod file_failure;
 mod file_menu;
 mod file_util;
 mod files;

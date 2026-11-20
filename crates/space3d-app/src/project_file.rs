@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use space3d_io::{export_model, import_model, load_project, load_project_deferred, save_project};
-use space3d_ui::{FileOp, FileRequest, Shell};
+use space3d_ui::{FileFailure, FileOp, FileRequest, Shell};
 
 /// Environment variable naming a project to open at startup (dev tool, screenshots).
 const OPEN_ENV: &str = "SPACE3D_OPEN_PROJECT";
@@ -47,21 +47,19 @@ fn open_in_background(shell: &mut Shell, path: PathBuf) {
     let spawned = std::thread::Builder::new()
         .name("open-project".into())
         .spawn(move || {
-            let outcome = load_project_deferred(&worker_path)
-                .inspect(|scene| {
-                    tracing::info!(
-                        "project opened: {} ({} nodes)",
-                        worker_path.display(),
-                        scene.len()
-                    );
-                })
-                .map_err(|err| err.to_string());
+            let outcome = load_project_deferred(&worker_path).inspect(|scene| {
+                tracing::info!(
+                    "project opened: {} ({} nodes)",
+                    worker_path.display(),
+                    scene.len()
+                );
+            });
             // The receiver is gone when the user cancelled: nobody to tell.
             let _ = sender.send(outcome);
         });
     match spawned {
         Ok(_) => shell.project_loading(path, receiver),
-        Err(err) => shell.file_failed(FileOp::Open, &err),
+        Err(err) => shell.file_failed(FileOp::Open, FileFailure::WorkerStart(err)),
     }
 }
 
@@ -72,7 +70,7 @@ fn open(shell: &mut Shell, path: PathBuf) {
             tracing::info!("project opened: {} ({} nodes)", path.display(), scene.len());
             shell.project_loaded(scene, path);
         }
-        Err(err) => shell.file_failed(FileOp::Open, &err),
+        Err(err) => shell.file_failed(FileOp::Open, err),
     }
 }
 
@@ -82,7 +80,7 @@ fn save(shell: &mut Shell, path: PathBuf) {
             tracing::info!("project saved: {}", path.display());
             shell.project_saved(path);
         }
-        Err(err) => shell.file_failed(FileOp::Save, &err),
+        Err(err) => shell.file_failed(FileOp::Save, err),
     }
 }
 
@@ -92,7 +90,7 @@ fn import(shell: &mut Shell, path: &Path) {
             tracing::info!("model imported: {} ({:?})", path.display(), model.summary);
             shell.model_imported(model, path);
         }
-        Err(err) => shell.file_failed(FileOp::Import, &err),
+        Err(err) => shell.file_failed(FileOp::Import, err),
     }
 }
 
@@ -102,6 +100,6 @@ fn export(shell: &mut Shell, path: &Path) {
             tracing::info!("model exported: {} ({summary:?})", path.display());
             shell.model_exported(&summary, path);
         }
-        Err(err) => shell.file_failed(FileOp::Export, &err),
+        Err(err) => shell.file_failed(FileOp::Export, err),
     }
 }

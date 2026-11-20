@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use space3d_core::{NodeId, Scene};
 
 use crate::base64;
-use crate::exchange::{ExportSummary, ModelIoError};
+use crate::exchange::{ExportSummary, ModelIoError, ModelLimit};
 
 const GLB_MAGIC: u32 = 0x4654_6C67; // "glTF"
 const CHUNK_JSON: u32 = 0x4E4F_534A; // "JSON"
@@ -22,10 +22,11 @@ const COMPONENT_F32: u32 = 5_126;
 const COMPONENT_U32: u32 = 5_125;
 const MODE_TRIANGLES: u32 = 4;
 
-fn not_finite(what: &str, node: &str) -> ModelIoError {
-    ModelIoError::TooLarge(format!(
-        "`{node}`: {what} does not fit in a glTF file (not finite as f32)"
-    ))
+/// A value that is not finite once narrowed to `f32` (the only width glTF stores).
+fn not_finite(node: &str) -> ModelIoError {
+    ModelIoError::NotFinite {
+        node: Some(node.to_string()),
+    }
 }
 
 /// Builds the document. `binary` picks `.glb` (one file) over `.gltf` (base64 buffer).
@@ -59,7 +60,7 @@ pub(crate) fn export_gltf(
             .iter()
             .all(|part| part.iter().all(|v| v.is_finite()))
         {
-            return Err(not_finite("the transform", &node.name));
+            return Err(not_finite(&node.name));
         }
         if translation != [0.0; 3] {
             entry.insert("translation".into(), json!(translation));
@@ -88,7 +89,7 @@ pub(crate) fn export_gltf(
                         .map(|p| p.to_array().map(|v| v as f32))
                         .collect();
                     if positions.iter().flatten().any(|v| !v.is_finite()) {
-                        return Err(not_finite("a vertex", &node.name));
+                        return Err(not_finite(&node.name));
                     }
                     let triangles = mesh.triangulate();
                     let (lo, hi) = positions.iter().fold(
@@ -144,10 +145,10 @@ pub(crate) fn export_gltf(
         nodes.push(Value::Object(entry));
     }
     if meshes.is_empty() {
-        return Err(ModelIoError::Empty("export"));
+        return Err(ModelIoError::NothingToExport);
     }
     if bin.len() >= (u32::MAX / 2) as usize {
-        return Err(ModelIoError::TooLarge("more than 2 GiB of geometry".into()));
+        return Err(ModelIoError::TooLarge(ModelLimit::Geometry));
     }
 
     let roots: Vec<usize> = scene
@@ -172,8 +173,8 @@ pub(crate) fn export_gltf(
         "bufferViews": views,
         "buffers": [buffer],
     });
-    let json_bytes = serde_json::to_vec(&document)
-        .map_err(|e| ModelIoError::TooLarge(format!("cannot write the JSON: {e}")))?;
+    let json_bytes =
+        serde_json::to_vec(&document).map_err(|e| ModelIoError::Encode(e.to_string()))?;
     let bytes = if binary {
         glb(&json_bytes, &bin)
     } else {

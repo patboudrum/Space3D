@@ -13,6 +13,7 @@ mod boolean;
 mod composite;
 mod composite_export;
 mod errors;
+mod file_errors;
 mod fog;
 mod generators;
 mod greebles;
@@ -41,6 +42,7 @@ pub use composite::{
 };
 pub use composite_export::{ExportText, composite_export, image_format};
 pub use errors::mesh_error;
+pub use file_errors::{export_failed, import_failed, open_failed, save_failed};
 pub use fog::{FogText, fog};
 pub use generators::{
     GenText, generator_name, generator_text, option_label, param_label, preset_label,
@@ -400,26 +402,6 @@ pub fn window_title(name: &str, dirty: bool) -> String {
         "window-title",
         &[("name", name), ("mark", if dirty { "*" } else { "" })],
     )
-}
-
-/// Status bar message when opening a project fails.
-pub fn open_failed(err: &dyn std::fmt::Display) -> String {
-    t_args("open-failed", &[("error", &err.to_string())])
-}
-
-/// Status bar message when saving a project fails.
-pub fn save_failed(err: &dyn std::fmt::Display) -> String {
-    t_args("save-failed", &[("error", &err.to_string())])
-}
-
-/// Status bar message when importing a model fails.
-pub fn import_failed(err: &dyn std::fmt::Display) -> String {
-    t_args("import-failed", &[("error", &err.to_string())])
-}
-
-/// Status bar message when exporting a model fails.
-pub fn export_failed(err: &dyn std::fmt::Display) -> String {
-    t_args("export-failed", &[("error", &err.to_string())])
 }
 
 fn file_name(path: &std::path::Path) -> String {

@@ -231,10 +231,25 @@ fn loading_a_project_resets_history_and_selection() {
 
 #[test]
 fn file_errors_are_shown_and_keep_the_project() {
+    space3d_i18n::set_language(space3d_i18n::Language::En);
     let (_, mut shell) = shell();
     edit(&mut shell);
-    shell.file_failed(FileOp::Open, &"boom");
-    assert!(shell.edit_error.as_deref().unwrap().contains("boom"));
+    shell.file_failed(FileOp::Open, FileFailure::WorkerStopped);
+    assert_eq!(
+        shell.edit_error.as_deref(),
+        Some("Could not open: The background reading stopped without answering.")
+    );
+    shell.file_failed(
+        FileOp::Save,
+        space3d_io::ProjectIoError::Io {
+            path: PathBuf::from("/x/a.space3d"),
+            source: std::io::ErrorKind::StorageFull.into(),
+        },
+    );
+    assert_eq!(
+        shell.edit_error.as_deref(),
+        Some("Could not save: No space left on the device to write /x/a.space3d.")
+    );
     assert_eq!(shell.scene().len(), 2);
     assert!(shell.has_unsaved_changes());
     shell.project_saved(PathBuf::from("/x/a.space3d"));

@@ -45,7 +45,7 @@ impl Shell {
             Err(err) => {
                 tracing::error!("import failed: {err}");
                 self.notice = None;
-                self.edit_error = Some(strings::import_failed(&err));
+                self.edit_error = Some(strings::import_failed(&err.into()));
             }
         }
     }

@@ -12,7 +12,8 @@ use glam::{DMat4, DVec3};
 use space3d_core::{ImportedNode, Scene, Transform};
 
 use crate::exchange::{
-    ExportSummary, ImportSummary, ImportedModel, MAX_IMPORTED_FACES, ModelIoError, build_mesh,
+    ExportSummary, ImportSummary, ImportedModel, MAX_IMPORTED_FACES, ModelIoError, ModelLimit,
+    build_mesh,
 };
 
 /// Parses an OBJ document. `fallback_name` names the objects that have no `o` / `g` line.
@@ -36,7 +37,7 @@ pub(crate) fn import_obj(
                     return Err(err("a vertex needs three numbers"));
                 };
                 if positions.len() >= u32::MAX as usize / 2 {
-                    return Err(ModelIoError::TooLarge("too many vertices".into()));
+                    return Err(ModelIoError::TooLarge(ModelLimit::Vertices));
                 }
                 positions.push(DVec3::new(x, y, z));
             }
@@ -70,7 +71,7 @@ pub(crate) fn import_obj(
                 }
                 face_total += 1;
                 if face_total > MAX_IMPORTED_FACES {
-                    return Err(ModelIoError::TooLarge("too many faces".into()));
+                    return Err(ModelIoError::TooLarge(ModelLimit::Faces));
                 }
                 if objects.is_empty() {
                     objects.push((String::new(), Vec::new()));
@@ -86,7 +87,7 @@ pub(crate) fn import_obj(
     let mut summary = ImportSummary::default();
     let mut roots = Vec::new();
     for (name, faces) in &objects {
-        let built = build_mesh(&positions, faces, path)?;
+        let built = build_mesh(&positions, faces)?;
         summary.dropped_faces += built.dropped;
         let Some(mesh) = built.mesh else { continue };
         summary.meshes += 1;
@@ -101,7 +102,7 @@ pub(crate) fn import_obj(
         });
     }
     if roots.is_empty() {
-        return Err(ModelIoError::Empty("import"));
+        return Err(ModelIoError::NothingToImport);
     }
     summary.nodes = roots.len();
     Ok(ImportedModel { roots, summary })
@@ -133,10 +134,9 @@ pub(crate) fn export_obj(scene: &Scene) -> Result<(String, ExportSummary), Model
         for &p in mesh.positions() {
             let p = world.transform_point3(p);
             if !p.is_finite() {
-                return Err(ModelIoError::TooLarge(format!(
-                    "`{}` has a position that is not finite after its transform",
-                    node.name
-                )));
+                return Err(ModelIoError::NotFinite {
+                    node: Some(node.name.clone()),
+                });
             }
             let _ = writeln!(out, "v {} {} {}", p.x, p.y, p.z);
         }
@@ -162,7 +162,7 @@ pub(crate) fn export_obj(scene: &Scene) -> Result<(String, ExportSummary), Model
         summary.faces += mesh.face_count();
     }
     if summary.meshes == 0 {
-        return Err(ModelIoError::Empty("export"));
+        return Err(ModelIoError::NothingToExport);
     }
     Ok((out, summary))
 }
