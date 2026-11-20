@@ -2739,3 +2739,16 @@ Les échecs d'un export d'image (tuiles de la vue, rendu enregistré, export du 
 - Ce que dit un codec ou un analyseur (`ImageIoError::Codec`, `LutError::{Read, Line}`, `GraphError::Parse`) reste en anglais dans une phrase traduite.
 - L'erreur d'écriture d'une tuile (`TileFailure::Write`) ne porte pas de chemin (le moteur ne le donne pas) : elle cite le message du système.
 - Une nouvelle variante d'erreur d'image ou de compositing ne compile pas sans texte.
+
+## ADR-0154 — Erreurs du traceur traduites (extra E2.5o, suite de l'ADR-0153)
+### Contexte
+`RenderStatus.error` était une `String` : le panneau de rendu affichait en anglais le `Display` de `PtError`, de `DenoiseError`, la phrase de `Phase::Failed(String)` ou des messages libres de l'appli (carte sans traceur, thread impossible à lancer, scène non construite, passes interrompues).
+### Décision
+- **`space3d-pathtracer`** : `Phase::Failed(PtError)` (au lieu d'une `String`) ; `PtError` devient `Clone + PartialEq + Eq` et gagne `Crashed` (le thread de rendu a paniqué).
+- **Interface** : `RenderFailure` (`NeedGpu`, `Size`, `TooLarge`, `Readback`, `Crashed`, `WorkerStart`, `BuilderStart`, `BuilderStopped`, `PassesStopped`, `Denoise(DenoiseFailure)`) et `DenoiseFailure` (`Size`, `OidnUnavailable`, `Oidn`) reflètent les erreurs du traceur (l'interface ne dépend pas de lui) ; `RenderStatus.error: Option<RenderFailure>`. Ce que dit le système ou OIDN voyage en texte (le statut reste copiable et comparable).
+- **Textes** : `strings/render_errors.rs`, `match` **exhaustif** (clés `error-render-*`, `error-denoise-*`, FR + EN) ; `render_failed(&RenderFailure)`. Le journal garde le message anglais (`Display`).
+- **Appli** : `path_render/failure.rs` (`pt_failure`, `denoise_failure`, `match` exhaustifs) ; plus de `String` dans `PassState::advance`, `PassJob`, `launch.rs`.
+- Pas de changement de format ni de dépendance.
+### Conséquences
+- Ce que dit OIDN (`Oidn`, `OidnUnavailable`) et le système (échec de thread) reste tel quel dans une phrase traduite.
+- Une nouvelle variante de `PtError` ou de `DenoiseError` ne compile pas côté appli sans conversion, ni côté interface sans texte.

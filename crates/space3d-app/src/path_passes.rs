@@ -8,9 +8,9 @@ use std::thread;
 
 use space3d_compositor::encode_id;
 use space3d_pathtracer::{AoOptions, Passes, PathTracer, PtCamera, PtScene, RenderOptions, srgb8};
-use space3d_ui::{AoParams, RenderView};
+use space3d_ui::{AoParams, RenderFailure, RenderView};
 
-use crate::path_render::SourcePicture;
+use crate::path_render::{SourcePicture, pt_failure};
 
 /// Rays per pixel of the occlusion pass: a preview, so few.
 const AO_SAMPLES: u32 = 8;
@@ -93,7 +93,7 @@ pub type PassSource<'a> = (
 impl PassState {
     /// Starts the drawing when `wanted` and not started, collects it once done. Returns why
     /// it failed, once.
-    pub fn advance(&mut self, wanted: bool, source: PassSource) -> Option<String> {
+    pub fn advance(&mut self, wanted: bool, source: PassSource) -> Option<RenderFailure> {
         if wanted && matches!(self, Self::Idle) {
             let (tracer, scene, camera, size, tile, ao) = source;
             *self = Self::Busy(PassJob::spawn(
@@ -113,9 +113,9 @@ impl PassState {
                 *self = Self::Ready(Box::new(images));
                 None
             }
-            Err(message) => {
+            Err(error) => {
                 *self = Self::Failed;
-                Some(message)
+                Some(error)
             }
         }
     }
@@ -154,7 +154,7 @@ impl PassState {
 
 /// Passes being computed on a worker thread.
 pub struct PassJob {
-    receiver: Receiver<Result<PassImages, String>>,
+    receiver: Receiver<Result<PassImages, RenderFailure>>,
 }
 
 impl PassJob {
@@ -191,11 +191,11 @@ impl PassJob {
     }
 
     /// The result once it is there; `None` while the worker is busy.
-    pub fn poll(&self) -> Option<Result<PassImages, String>> {
+    pub fn poll(&self) -> Option<Result<PassImages, RenderFailure>> {
         match self.receiver.try_recv() {
             Ok(result) => Some(result),
             Err(TryRecvError::Empty) => None,
-            Err(TryRecvError::Disconnected) => Some(Err("the passes worker stopped".into())),
+            Err(TryRecvError::Disconnected) => Some(Err(RenderFailure::PassesStopped)),
         }
     }
 }
@@ -206,10 +206,10 @@ fn compute(
     camera: &PtCamera,
     options: &RenderOptions,
     ao: &AoParams,
-) -> Result<PassImages, String> {
+) -> Result<PassImages, RenderFailure> {
     let passes = tracer
         .passes(scene, camera, options)
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| pt_failure(&e))?;
     let radius = ao.reach(typical_depth(&passes.depth).unwrap_or(1.0));
     let occlusion = tracer
         .ambient_occlusion(
@@ -221,7 +221,7 @@ fn compute(
                 intensity: ao.intensity,
             },
         )
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| pt_failure(&e))?;
     Ok(images(&passes, &occlusion))
 }
 

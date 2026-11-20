@@ -24,6 +24,7 @@ mod materials;
 mod planet;
 mod post;
 mod render;
+mod render_errors;
 mod scene_errors;
 mod shadows;
 mod star;
@@ -71,6 +72,7 @@ pub use render::{
     RenderText, denoise_mode, oidn_device, render, render_atrous_name, render_device,
     render_failed, render_limit, render_progress, render_shown, render_view,
 };
+pub use render_errors::render_failure;
 pub use scene_errors::edit_failed as scene_edit_failed;
 pub use shadows::{ShadowText, shadows};
 pub use star::{StarText, star, star_kind_name};

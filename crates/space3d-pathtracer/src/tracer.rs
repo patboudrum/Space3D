@@ -17,7 +17,7 @@ use crate::upload::bytes;
 use crate::{emitters, env, fog, lamps, multiscatter, volumes};
 
 /// Why a render could not start or go on.
-#[derive(Debug, thiserror::Error)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum PtError {
     /// The image has no pixels or is larger than the GPU allows.
     #[error("invalid image size {0} x {1}")]
@@ -28,6 +28,9 @@ pub enum PtError {
     /// Reading the image back from the GPU failed.
     #[error("cannot read the image back from the GPU")]
     Readback,
+    /// The thread that renders panicked.
+    #[error("the render thread crashed")]
+    Crashed,
 }
 
 /// How to render.

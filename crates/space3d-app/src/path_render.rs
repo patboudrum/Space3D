@@ -19,10 +19,12 @@ use space3d_ui::{
 use crate::path_build::Building;
 use crate::path_passes::PassState;
 
+mod failure;
 mod launch;
 mod source;
 mod wire;
 
+pub use failure::pt_failure;
 pub use source::SourcePicture;
 #[cfg(test)]
 pub(crate) use wire::passes_wanted;
@@ -210,7 +212,7 @@ impl PathRender {
                 Ok(denoiser) => Some(denoiser.with_device(policy)),
                 Err(err) => {
                     tracing::warn!("{err}");
-                    self.status.error = Some(err.to_string());
+                    self.status.error = Some(failure::denoise_failure(&err));
                     None
                 }
             },
@@ -255,8 +257,8 @@ impl PathRender {
         };
         job.state = job.worker.state();
         let running = !job.state.phase.finished();
-        let mut failure = match &job.state.phase {
-            Phase::Failed(message) => Some(message.clone()),
+        let mut problem = match &job.state.phase {
+            Phase::Failed(error) => Some(failure::pt_failure(error)),
             _ => None,
         };
         if let Some(raw) = job.worker.take_raw() {
@@ -270,15 +272,15 @@ impl PathRender {
             }
             match denoiser.take() {
                 Some(Ok(frame)) => job.frame = Some(frame),
-                Some(Err(err)) => failure = Some(err.to_string()),
+                Some(Err(err)) => problem = Some(failure::denoise_failure(&err)),
                 None => {}
             }
         }
         let wanted = display.view != RenderView::Image || display.passes;
         if let Some(tracer) = &job.tracer {
             let spawn = (tracer, &job.scene, job.camera, job.size, TILE, display.ao);
-            if let Some(message) = job.passes.advance(wanted, spawn) {
-                failure = Some(message);
+            if let Some(error) = job.passes.advance(wanted, spawn) {
+                problem = Some(error);
             }
         }
         let want = match display.view {
@@ -323,11 +325,11 @@ impl PathRender {
                 }
             }
         }
-        if let Some(message) = failure {
-            if self.status.error.as_ref() != Some(&message) {
-                tracing::error!("render failed: {message}");
+        if let Some(error) = problem {
+            if self.status.error.as_ref() != Some(&error) {
+                tracing::error!("render failed: {error}");
             }
-            self.status.error = Some(message);
+            self.status.error = Some(error);
         }
         again
     }

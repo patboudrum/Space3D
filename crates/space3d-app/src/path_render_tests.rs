@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use space3d_pathtracer::{PtCamera, PtPlanet, PtScene};
 use space3d_ui::{
-    DenoiseMode, RenderDevice, RenderFilter, RenderLimit, RenderSettings, RenderView,
+    DenoiseMode, RenderDevice, RenderFailure, RenderFilter, RenderLimit, RenderSettings, RenderView,
 };
 
 use crate::path_passes::id_color;
@@ -282,7 +282,8 @@ fn auto_falls_back_to_the_processor_and_a_forced_gpu_is_refused_when_it_cannot()
     assert!(render.status().on_cpu && render.status().error.is_none());
     s.device = RenderDevice::Gpu;
     render.start(&scene, &camera, &s);
-    assert!(render.status().error.is_some() && !render.status().running);
+    assert_eq!(render.status().error, Some(RenderFailure::NeedGpu));
+    assert!(!render.status().running);
     assert!(render.texture().is_none());
 }
 

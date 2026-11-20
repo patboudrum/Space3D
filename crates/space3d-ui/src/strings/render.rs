@@ -2,6 +2,8 @@
 
 use space3d_i18n::{t, t_args};
 
+use super::render_failure;
+use crate::render_failure::RenderFailure;
 use crate::render_panel::{RenderLimit, RenderView};
 use crate::render_settings::{DenoiseMode, OidnDevice, RenderDevice};
 
@@ -140,6 +142,6 @@ pub fn render_atrous_name() -> String {
 }
 
 /// Why the render could not run.
-pub fn render_failed(err: &str) -> String {
-    t_args("render-failed", &[("error", err)])
+pub fn render_failed(failure: &RenderFailure) -> String {
+    t_args("render-failed", &[("error", &render_failure(failure))])
 }

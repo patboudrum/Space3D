@@ -7,6 +7,7 @@ use egui::{
     Vec2,
 };
 
+use crate::render_failure::RenderFailure;
 use crate::render_settings::{
     ATROUS_SAMPLES, DenoiseMode, OidnDevice, RENDER_SAMPLES, RENDER_SIZES, RenderDevice,
     RenderSettings,
@@ -115,7 +116,7 @@ pub struct RenderStatus {
     /// The filter and device behind the picture on show (`None` = the raw samples).
     pub filter: Option<(RenderFilter, Option<String>)>,
     /// Why the last render could not run.
-    pub error: Option<String>,
+    pub error: Option<RenderFailure>,
 }
 
 /// State of both panels.
@@ -363,7 +364,7 @@ mod tests {
                 ..RenderStatus::default()
             },
             RenderStatus {
-                error: Some("boom".into()),
+                error: Some(RenderFailure::Crashed),
                 ..RenderStatus::default()
             },
         ] {

@@ -8,6 +8,7 @@ mod composite_panel;
 mod layout;
 mod outliner;
 mod properties;
+mod render_failure;
 mod render_panel;
 mod render_settings;
 mod scene_objects;
@@ -21,6 +22,7 @@ mod workspace;
 pub use composite_export::CompositeExport;
 pub use composite_panel::object_id;
 pub use layout::{LAYOUT_FORMAT_VERSION, LayoutError, Layouts};
+pub use render_failure::{DenoiseFailure, RenderFailure};
 pub use render_panel::{RenderCommand, RenderFilter, RenderLimit, RenderStatus, RenderView};
 pub use render_settings::{
     ATROUS_SAMPLES, DenoiseMode, OidnDevice, RENDER_SAMPLES, RENDER_SIZES, RenderDevice,

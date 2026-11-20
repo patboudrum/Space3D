@@ -162,10 +162,10 @@ fn dropping_the_handle_cancels_and_joins() {
 fn a_failure_or_a_crash_is_a_phase_not_a_panic() {
     let bad = BackgroundRender::spawn(|| Err(PtError::Size(0, 0)), Publish::default()).unwrap();
     wait(&bad, Duration::from_secs(10));
-    assert!(matches!(bad.state().phase, Phase::Failed(m) if m.contains("size")));
+    assert_eq!(bad.state().phase, Phase::Failed(PtError::Size(0, 0)));
     let crash = BackgroundRender::spawn(|| panic!("boom"), Publish::default()).unwrap();
     wait(&crash, Duration::from_secs(10));
-    assert!(matches!(crash.state().phase, Phase::Failed(_)));
+    assert_eq!(crash.state().phase, Phase::Failed(PtError::Crashed));
 }
 
 #[test]

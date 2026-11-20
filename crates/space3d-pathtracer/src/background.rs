@@ -78,7 +78,7 @@ pub enum Phase {
     /// Stopped on request; the picture so far was published.
     Cancelled,
     /// It could not start or go on.
-    Failed(String),
+    Failed(PtError),
 }
 
 impl Phase {
@@ -191,7 +191,7 @@ impl BackgroundRender {
                 .spawn(move || {
                     let run = catch_unwind(AssertUnwindSafe(|| work(&shared, prepare, publish)));
                     if run.is_err() {
-                        shared.set_phase(Phase::Failed("the render thread crashed".into()));
+                        shared.set_phase(Phase::Failed(PtError::Crashed));
                     }
                 })?
         };
@@ -247,7 +247,7 @@ impl Drop for BackgroundRender {
 fn work(shared: &Shared, prepare: impl FnOnce() -> Result<Engine, PtError>, publish: Publish) {
     let mut engine = match prepare() {
         Ok(engine) => engine,
-        Err(err) => return shared.set_phase(Phase::Failed(err.to_string())),
+        Err(err) => return shared.set_phase(Phase::Failed(err)),
     };
     {
         let mut out = shared.lock();
@@ -289,7 +289,7 @@ fn work(shared: &Shared, prepare: impl FnOnce() -> Result<Engine, PtError>, publ
                     last_snapshot = Some(samples);
                     Some(s)
                 }
-                Err(err) => return shared.set_phase(Phase::Failed(err.to_string())),
+                Err(err) => return shared.set_phase(Phase::Failed(err)),
             }
         } else {
             None
@@ -300,7 +300,7 @@ fn work(shared: &Shared, prepare: impl FnOnce() -> Result<Engine, PtError>, publ
                     shared.lock().picture = Some(Picture { samples, rgba });
                     last_picture = Instant::now();
                 }
-                Err(err) => return shared.set_phase(Phase::Failed(err.to_string())),
+                Err(err) => return shared.set_phase(Phase::Failed(err)),
             }
         }
         let mut out = shared.lock();
@@ -322,7 +322,7 @@ fn idle(shared: &Shared, engine: &Engine) {
         if wanted && shared.snapshot_now.swap(false, Ordering::Relaxed) {
             match engine.snapshot() {
                 Ok(snapshot) => shared.lock().snapshot = Some(snapshot),
-                Err(err) => return shared.set_phase(Phase::Failed(err.to_string())),
+                Err(err) => return shared.set_phase(Phase::Failed(err)),
             }
         }
         std::thread::park_timeout(Duration::from_millis(50));

@@ -7,7 +7,7 @@ use space3d_pathtracer::{
     BackgroundRender, BackgroundState, CpuRender, Engine, Phase, PtCamera, PtScene, Publish,
     RenderOptions,
 };
-use space3d_ui::{DenoiseMode, ImageFailure, RenderSettings, RenderStatus};
+use space3d_ui::{DenoiseMode, ImageFailure, RenderFailure, RenderSettings, RenderStatus};
 
 use super::{Job, PathRender, Shown, TILE, limits_of};
 use crate::path_build::{Building, Built};
@@ -22,9 +22,9 @@ impl PathRender {
         self.status = RenderStatus::default();
         let on_cpu = settings.device.uses_cpu(self.gpu_capable);
         if !on_cpu && !self.gpu_capable {
-            let message = "this graphics card cannot run the path tracer (choose the processor)";
-            tracing::error!("cannot start the render: {message}");
-            self.status.error = Some(message.into());
+            let error = RenderFailure::NeedGpu;
+            tracing::error!("cannot start the render: {error}");
+            self.status.error = Some(error);
             return;
         }
         let options = RenderOptions {
@@ -46,8 +46,9 @@ impl PathRender {
         let worker = match BackgroundRender::spawn(prepare, Publish::default()) {
             Ok(worker) => worker,
             Err(err) => {
-                tracing::error!("cannot start the render thread: {err}");
-                self.status.error = Some(err.to_string());
+                let error = RenderFailure::WorkerStart(err.to_string());
+                tracing::error!("{error}");
+                self.status.error = Some(error);
                 return;
             }
         };
@@ -114,8 +115,9 @@ impl PathRender {
                 self.status.total = settings.samples;
             }
             Err(err) => {
-                tracing::error!("cannot start the scene builder: {err}");
-                self.status.error = Some(err.to_string());
+                let error = RenderFailure::BuilderStart(err.to_string());
+                tracing::error!("{error}");
+                self.status.error = Some(error);
             }
         }
     }
@@ -140,7 +142,7 @@ impl PathRender {
                 self.building = None;
                 tracing::error!("the scene builder stopped without a scene");
                 self.status = RenderStatus {
-                    error: Some("the scene could not be built".into()),
+                    error: Some(RenderFailure::BuilderStopped),
                     ..RenderStatus::default()
                 };
             }
