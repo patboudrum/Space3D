@@ -8,6 +8,7 @@ mod gltf_export;
 mod gltf_import;
 mod gltf_material;
 mod image_file;
+mod mtl;
 mod obj;
 mod project;
 
@@ -51,8 +52,19 @@ pub fn export_model(path: &Path, scene: &Scene) -> Result<ExportSummary, ModelIo
         ModelFormat::Glb => gltf_export::export_gltf(scene, true)?,
         ModelFormat::Gltf => gltf_export::export_gltf(scene, false)?,
         ModelFormat::Obj => {
-            let (text, summary) = obj::export_obj(scene)?;
-            (text.into_bytes(), summary)
+            // Next to the `.obj`, named after it, without spaces (readers split on them).
+            let stem = path
+                .file_stem()
+                .map_or_else(String::new, |s| s.to_string_lossy().into_owned());
+            let name = format!("{}.mtl", mtl::token(&stem));
+            let library = path.with_file_name(&name);
+            let export = obj::export_obj(scene, &name)?;
+            // The library goes first: if the `.obj` then fails, nothing refers to a missing file.
+            if let Some(text) = &export.mtl {
+                exchange::write_atomic(&library, text.as_bytes())
+                    .map_err(exchange::ModelIoError::io(&library))?;
+            }
+            (export.obj.into_bytes(), export.summary)
         }
     };
     exchange::write_atomic(path, &bytes).map_err(exchange::ModelIoError::io(path))?;

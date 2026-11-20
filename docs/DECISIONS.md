@@ -2793,3 +2793,18 @@ L'ADR-0014 ne faisait voyager que les positions ; les matériaux (ADR-0015, éte
 - Normales et UV **importées** sont ignorées : le modèle de maillage ne les stocke pas (ombrage plat, UV calculées). Les textures d'image ne sont ni lues ni écrites (la scène n'a pas d'images) : extra séparé.
 - Un matériau importé est toujours **ajouté** (pas de fusion avec un matériau de même nom).
 - OBJ n'a toujours ni normales, ni UV, ni matériaux (`.mtl` : extra séparé).
+
+## ADR-0158 — OBJ : matériaux (`.mtl`), normales et UV (extra E2.6b, suite de l'ADR-0157)
+### Contexte
+L'OBJ n'écrivait que des positions et ne lisait que la géométrie : un modèle échangé en OBJ perdait sa peinture (alors que le glTF la garde depuis l'ADR-0157).
+### Décision
+- **Export** : `f v/vt/vn` avec une normale plate (`vn`) par face, portée dans le repère monde par la **transposée de l'inverse** de la matrice monde (une symétrie garde la normale vers l'extérieur, l'ordre des sommets étant déjà rétabli ; une matrice écrasée donne `Z`), un `vt` par coin (UV triplanaires du `flat_mesh`, comme le viewport et le glTF). Les positions restent partagées et exactes (`f64`). Chaque face annonce son matériau (`usemtl`, matériau affiché : surcharge de face → matériau de l'objet) seulement quand il change ; « aucun » s'écrit `usemtl off`.
+- **Bibliothèque** : `<nom>.mtl` à côté du `.obj` (espaces du nom remplacés par `_`, `mtllib` en tête), écrite **avant** l'`.obj` (un échec ne laisse pas un `.obj` qui pointe dans le vide), et seulement si une face a un matériau. Noms de matériaux sans espace, **uniques** (`_2`, `_3`…), jamais `off`. Un `.mtl` existant du même nom est remplacé, comme le fait la convention OBJ.
+- **Contenu** (`mtl.rs`) : `Kd` couleur, `Ks` niveau spéculaire (gris), `Ke` émission × force, `Pm` métal, `Pr` rugosité, `Ns` = (1 − rugosité)² × 1000 (pour les lecteurs qui ignorent `Pr`), `Pc` / `Pcr` vernis, `d 1`, `illum 2`. Textures (`map_*`), transparence, modèle d'illumination : ignorés (la scène n'a pas d'images).
+- **Import** : `mtllib` / `usemtl` → matériaux de la scène, mêmes règles que le glTF (règle objet / surcharges de `assign`, `kept` pour ne pas décaler après une face dégénérée). `usemtl` est résolu **à la fin du fichier** (l'ordre `mtllib` / `usemtl` est libre). `Pr` l'emporte sur `Ns` (rugosité = 1 − √(Ns / 1000), la convention de Blender) ; `Ke` > 1 devient couleur normalisée + force ; `Ks` → moyenne des canaux. Nombres invalides = valeur par défaut, valeurs bornées. `ImportSummary.unresolved_materials` compte les noms qu'aucune bibliothèque ne définit (leurs faces restent sans matériau, pas d'erreur).
+- **Sécurité** : un nom de `.mtl` doit être un chemin **relatif sans `..`** (un fichier hostile ne fait ouvrir rien d'autre) ; seuls les fichiers réguliers ≤ 16 Mo sont lus ; 8 `mtllib` au plus ; au plus `MAX_MATERIALS` matériaux définis et utilisés.
+- Pas de nouvelle dépendance ni de changement de format de projet.
+### Conséquences
+- Aller-retour : couleur, métal, rugosité, spéculaire, vernis exacts ; l'émission l'est **en produit** (couleur × force), pas dans sa répartition.
+- Normales et UV **importées** toujours ignorées (le maillage ne les stocke pas) ; pas de textures ; un matériau importé est toujours ajouté (pas de fusion par nom) ; le nom d'un matériau perd ses espaces à l'export (`Hull Plate` → `Hull_Plate`).
+- Un `.obj` d'une autre appli avec un `.mtl` à un chemin absolu ou parent (`..`) arrive sans matériau (compté dans `unresolved_materials`).

@@ -147,6 +147,9 @@ pub struct ImportSummary {
     pub dropped_faces: usize,
     /// Materials read from the file and added to the scene's library.
     pub materials: usize,
+    /// Materials a file asked for (OBJ `usemtl`) that no library it names defines: their faces
+    /// got the default look.
+    pub unresolved_materials: usize,
 }
 
 /// A model read from a file, ready for [`space3d_core::ImportNodes`].
