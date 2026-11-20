@@ -19,6 +19,7 @@ pub use mirror::{Axis, MirrorParams, PlaneLink};
 
 use crate::error::MeshError;
 use crate::halfedge::HalfEdgeMesh;
+use crate::ops::BooleanControl;
 
 /// Largest face count a modifier may produce (keeps a typo in a count from freezing the editor).
 pub const MAX_MODIFIED_FACES: usize = 1_000_000;
@@ -75,10 +76,21 @@ impl Modifier {
         mesh: &HalfEdgeMesh,
         tools: &dyn Fn(u64) -> Option<Tool<'a>>,
     ) -> Result<ModifiedMesh, MeshError> {
+        self.apply_controlled(mesh, tools, None)
+    }
+
+    /// [`Modifier::apply_with`] whose boolean can be stopped and watched through `control`
+    /// ([`MeshError::Cancelled`] when stopped).
+    pub fn apply_controlled<'a>(
+        &self,
+        mesh: &HalfEdgeMesh,
+        tools: &dyn Fn(u64) -> Option<Tool<'a>>,
+        control: Option<&BooleanControl>,
+    ) -> Result<ModifiedMesh, MeshError> {
         match &self.kind {
             ModifierKind::Mirror(p) => mirror::mirror(mesh, p),
             ModifierKind::Array(p) => array::array(mesh, p),
-            ModifierKind::Boolean(p) => boolean::apply(mesh, p, tools(p.tool)),
+            ModifierKind::Boolean(p) => boolean::apply(mesh, p, tools(p.tool), control),
         }
     }
 
@@ -126,13 +138,27 @@ pub fn evaluate_with<'a>(
     modifiers: &[Modifier],
     tools: &dyn Fn(u64) -> Option<Tool<'a>>,
 ) -> Evaluation {
+    // Without a control nothing can cancel the run.
+    evaluate_controlled(base, modifiers, tools, None)
+        .expect("an uncontrolled run cannot be cancelled")
+}
+
+/// [`evaluate_with`] that can be stopped and watched from another thread through `control`
+/// (ADR-0144). Cancelling is the only way to fail: the run stops at once with
+/// [`MeshError::Cancelled`] and nothing is returned.
+pub fn evaluate_controlled<'a>(
+    base: &HalfEdgeMesh,
+    modifiers: &[Modifier],
+    tools: &dyn Fn(u64) -> Option<Tool<'a>>,
+    control: Option<&BooleanControl>,
+) -> Result<Evaluation, MeshError> {
     let mut mesh = base.clone();
     let mut source_faces: Vec<u32> = (0..base.face_count() as u32).collect();
     let mut skipped = Vec::new();
     for (index, modifier) in modifiers.iter().enumerate().filter(|(_, m)| m.enabled) {
         match modifier
             .check()
-            .and_then(|()| modifier.apply_with(&mesh, tools))
+            .and_then(|()| modifier.apply_controlled(&mesh, tools, control))
         {
             Ok(out) => {
                 source_faces = out
@@ -147,14 +173,15 @@ pub fn evaluate_with<'a>(
                     .collect();
                 mesh = out.mesh;
             }
+            Err(MeshError::Cancelled) => return Err(MeshError::Cancelled),
             Err(err) => skipped.push((index, err)),
         }
     }
-    Evaluation {
+    Ok(Evaluation {
         mesh,
         source_faces,
         skipped,
-    }
+    })
 }
 
 fn check_vec(v: DVec3, name: &'static str) -> Result<(), MeshError> {

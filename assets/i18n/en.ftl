@@ -915,5 +915,7 @@ boolean-run-title = Boolean
 boolean-run-progress = Computing the boolean: { $percent }%
 boolean-run-cancelled = Boolean cancelled: the scene is unchanged.
 boolean-run-busy = A boolean is already being computed.
+boolean-stack-progress = Computing the modifier's boolean: { $percent }%
+boolean-stack-skipped = Modifier { $index } skipped: { $reason }
 boolean-preview-ready = Boolean preview: nothing is applied. Apply accepts it, Preview drops it.
 boolean-preview-stale = Boolean preview dropped: the objects changed.

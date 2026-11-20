@@ -315,6 +315,17 @@ pub struct Subtree {
     index: usize,
 }
 
+/// A setting of how a scene is worked on, not part of its content: two scenes that differ only in
+/// it are equal (a project loaded and the scene it was saved from).
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct Mode(pub(crate) bool);
+
+impl PartialEq for Mode {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
 /// The scene graph.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Scene {
@@ -338,6 +349,8 @@ pub struct Scene {
     pub(crate) post: PostParams,
     /// The compositing graph as an opaque JSON document (see `compositing_command.rs`).
     pub(crate) compositing: Option<serde_json::Value>,
+    /// Booleans of modifier stacks are computed by workers (see `stack_job.rs`).
+    pub(crate) deferred_booleans: Mode,
 }
 
 impl Scene {

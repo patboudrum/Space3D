@@ -78,6 +78,8 @@ pub struct Shell {
     notice: Option<String>,
     /// Boolean being computed on a worker thread (see `boolean_job`).
     boolean_run: Option<boolean_job::Run>,
+    /// Boolean of a modifier stack being computed on a worker (see `stack_job`).
+    stack_run: Option<stack_job::Run>,
     /// Boolean result computed and shown but not applied (see `boolean_preview`).
     boolean_preview: Option<boolean_preview::Preview>,
 }
@@ -85,7 +87,8 @@ pub struct Shell {
 impl Shell {
     /// Creates the shell with previously saved (or default) layouts.
     pub fn new(layouts: Layouts, gpu: GpuSummary) -> Self {
-        let scene = file_util::starting_scene();
+        let mut scene = file_util::starting_scene();
+        scene.set_deferred_booleans(true);
         let selection = scene.children(None).first().copied();
         Self {
             layouts,
@@ -123,6 +126,7 @@ impl Shell {
             edit_error: None,
             notice: None,
             boolean_run: None,
+            stack_run: None,
             boolean_preview: None,
         }
     }
@@ -168,6 +172,7 @@ impl Shell {
         let ctx = root.ctx().clone();
         self.commit_composite(ctx.input(|i| i.pointer.any_down()));
         self.poll_boolean(&ctx);
+        self.poll_stack_jobs(&ctx);
         self.show_boolean_run(&ctx);
         self.show_dialogs(&ctx);
         self.settings_window(&ctx);
@@ -288,6 +293,12 @@ impl Shell {
                     );
                     if let Some(error) = &self.edit_error {
                         ui.label(RichText::new(error).size(12.0).color(theme::ERROR));
+                    } else if let Some(percent) = self.stack_job_percent() {
+                        ui.label(
+                            RichText::new(strings::boolean_stack_progress(percent))
+                                .size(12.0)
+                                .color(theme::TEXT_DIM),
+                        );
                     } else if let Some(notice) = &self.notice {
                         ui.label(RichText::new(notice).size(12.0).color(theme::TEXT_DIM));
                     }
@@ -441,6 +452,7 @@ mod op_preview;
 mod render;
 mod scene_view;
 mod session;
+mod stack_job;
 
 #[cfg(test)]
 mod boolean_preview_tests;
@@ -467,6 +479,8 @@ mod modifier_preview_tests;
 mod op_preview_tests;
 #[cfg(test)]
 mod planet_tests;
+#[cfg(test)]
+mod stack_job_tests;
 #[cfg(test)]
 mod star_tests;
 #[cfg(test)]

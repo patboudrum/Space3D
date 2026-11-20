@@ -915,5 +915,7 @@ boolean-run-title = Booléen
 boolean-run-progress = Calcul du booléen : { $percent } %
 boolean-run-cancelled = Booléen annulé : la scène n'a pas changé.
 boolean-run-busy = Un booléen est déjà en cours de calcul.
+boolean-stack-progress = Calcul du booléen du modificateur : { $percent } %
+boolean-stack-skipped = Modificateur { $index } sauté : { $reason }
 boolean-preview-ready = Aperçu du booléen : rien n'est appliqué. Appliquer le valide, Aperçu l'abandonne.
 boolean-preview-stale = Aperçu du booléen abandonné : les objets ont changé.

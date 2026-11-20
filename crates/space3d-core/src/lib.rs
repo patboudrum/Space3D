@@ -33,6 +33,7 @@ mod project;
 mod scene;
 mod shadow_command;
 mod shared_mesh;
+mod stack_job;
 mod star_command;
 mod surface_style;
 mod volume_command;
@@ -88,9 +89,9 @@ pub use space3d_gen::{Generator, ParamDef, ParamKind, ParamValue, Params, Recipe
 pub use space3d_gen::{GreebleStyle, MAX_PARTS, ScatterParams};
 pub use space3d_gen::{Preset, presets_for};
 pub use space3d_mesh::{
-    ArrayParams, Axis, BevelShape, BooleanControl, BooleanOp, BooleanParams, ClipSide, FaceId,
-    HalfEdgeId, HalfEdgeMesh, MAX_ARRAY_ANGLE, MAX_ARRAY_COUNT, MAX_BEVEL_SEGMENTS, MeshError,
-    MirrorParams, Modifier, ModifierKind, PlaneLink, RegionMode, VertexId,
+    ArrayParams, Axis, BevelShape, BooleanControl, BooleanOp, BooleanParams, ClipSide, Evaluation,
+    FaceId, HalfEdgeId, HalfEdgeMesh, MAX_ARRAY_ANGLE, MAX_ARRAY_COUNT, MAX_BEVEL_SEGMENTS,
+    MeshError, MirrorParams, Modifier, ModifierKind, PlaneLink, RegionMode, VertexId,
 };
 pub use space3d_spacekit::{AO_QUALITIES, AoError, AoParams, MAX_AO_INTENSITY, MAX_AO_RADIUS};
 pub use space3d_spacekit::{
@@ -106,6 +107,7 @@ pub use space3d_spacekit::{PlanetError, PlanetKind, PlanetParams, PlanetSurface,
 pub use space3d_spacekit::{StarError, StarKind, StarParams, TEMPERATURE_RANGE, star_color};
 pub use space3d_spacekit::{VOLUME_DENSITY_RANGE, VolumeError, VolumeParams, VolumeShape};
 pub use space3d_spacekit::{WorldError, WorldLight, WorldParams, lighting};
+pub use stack_job::StackJob;
 pub use star_command::SetStar;
 pub use surface_style::GeneratedMesh;
 pub use volume_command::SetVolume;

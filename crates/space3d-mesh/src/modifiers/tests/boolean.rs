@@ -196,3 +196,28 @@ fn evaluation_is_deterministic() {
         evaluate_with(&base, &stack, &found)
     );
 }
+
+#[test]
+fn a_controlled_run_matches_the_plain_one_and_can_be_cancelled() {
+    let base = primitives::cube(2.0).unwrap();
+    let tool = primitives::cube(2.0).unwrap();
+    let to_target = DMat4::from_translation(DVec3::new(1.0, 0.0, 0.0));
+    let found = |id: u64| {
+        (id == 7).then_some(Tool {
+            mesh: &tool,
+            to_target,
+        })
+    };
+    let stack = [modifier(BooleanOp::Difference)];
+    let control = BooleanControl::new();
+    let controlled = evaluate_controlled(&base, &stack, &found, Some(&control)).unwrap();
+    assert_eq!(controlled, evaluate_with(&base, &stack, &found));
+    assert!(control.progress() > 0.99, "{}", control.progress());
+    // A stopped run fails as a whole instead of skipping the boolean.
+    let stopped = BooleanControl::new();
+    stopped.cancel();
+    assert_eq!(
+        evaluate_controlled(&base, &stack, &found, Some(&stopped)),
+        Err(MeshError::Cancelled)
+    );
+}

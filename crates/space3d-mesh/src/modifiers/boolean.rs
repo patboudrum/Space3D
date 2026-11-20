@@ -11,7 +11,7 @@ use glam::DMat4;
 use super::ModifiedMesh;
 use crate::error::MeshError;
 use crate::halfedge::HalfEdgeMesh;
-use crate::ops::{BooleanOp, boolean};
+use crate::ops::{BooleanControl, BooleanOp, boolean_with_control};
 
 /// `source_faces` entry of a face that was built by a boolean: it comes from no single face of the
 /// base mesh.
@@ -35,17 +35,19 @@ pub struct Tool<'a> {
     pub to_target: DMat4,
 }
 
-/// Runs the boolean. `tool` is `None` when the tool object cannot be found.
+/// Runs the boolean. `tool` is `None` when the tool object cannot be found; `control` lets
+/// another thread stop it and watch it (ADR-0144).
 pub(super) fn apply(
     mesh: &HalfEdgeMesh,
     params: &BooleanParams,
     tool: Option<Tool<'_>>,
+    control: Option<&BooleanControl>,
 ) -> Result<ModifiedMesh, MeshError> {
     let tool = tool.ok_or(MeshError::InvalidParameter {
         name: "tool",
         reason: "the object is missing, is not a mesh or is the object itself",
     })?;
-    let result = boolean(mesh, tool.mesh, tool.to_target, params.op)?;
+    let result = boolean_with_control(mesh, tool.mesh, tool.to_target, params.op, control)?;
     Ok(ModifiedMesh {
         source_faces: vec![NO_SOURCE_FACE; result.face_count()],
         mesh: result,

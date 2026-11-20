@@ -404,12 +404,14 @@ impl Command for SetModifiers {
         let node = scene.node(self.id).ok_or(SceneError::NotFound(self.id))?;
         let base = node.base_mesh().ok_or(SceneError::NotAMesh(self.id))?;
         // Booleans read the other objects of the scene: it is evaluated before the node is borrowed.
-        let (evaluation, tools) = scene.evaluate_strict(self.id, base, &self.new)?;
-        let evaluated = self
-            .new
-            .iter()
-            .any(|m| m.enabled)
-            .then(|| Evaluated::new(evaluation).with_tools(tools));
+        let evaluated = if scene.deferred_booleans() {
+            // The booleans are computed by a worker afterwards (`Scene::next_stack_job`).
+            scene.evaluated_deferred(self.id, base, &self.new)?
+        } else {
+            let (evaluation, tools) = scene.evaluate_strict(self.id, base, &self.new)?;
+            (self.new.iter().any(|m| m.enabled))
+                .then(|| Evaluated::new(evaluation).with_tools(tools))
+        };
         let node = scene.node_mut(self.id)?;
         let old_modifiers = std::mem::replace(&mut node.modifiers, self.new.clone());
         let old_evaluated = std::mem::replace(&mut node.evaluated, evaluated);

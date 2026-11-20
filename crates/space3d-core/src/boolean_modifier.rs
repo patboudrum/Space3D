@@ -16,6 +16,7 @@ use space3d_mesh::{Evaluation, HalfEdgeMesh, Modifier, Tool, evaluate_with};
 
 use crate::modifiers::Evaluated;
 use crate::scene::{Node, NodeId, Scene, SceneError};
+use crate::shared_mesh::SharedMesh;
 
 /// What one boolean of a stack read when it was evaluated.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -30,7 +31,7 @@ pub(crate) struct ToolStamp {
 
 impl Node {
     /// The nodes the enabled booleans of this node's stack read.
-    fn tool_ids(&self) -> impl Iterator<Item = NodeId> + '_ {
+    pub(crate) fn tool_ids(&self) -> impl Iterator<Item = NodeId> + '_ {
         self.modifiers
             .iter()
             .filter(|m| m.enabled)
@@ -58,19 +59,34 @@ impl Scene {
         false
     }
 
-    /// The tool `raw` as seen by `node`, if it can be used.
-    fn tool_for(&self, node: NodeId, raw: u64) -> Option<Tool<'_>> {
+    /// The node `raw` and its transform into the space of `node`, if it can be a tool of `node`.
+    fn tool_node(&self, node: NodeId, raw: u64) -> Option<(&Node, DMat4)> {
         let tool = NodeId::from_raw(raw);
         if tool == node || self.reads(tool, node) {
             return None;
         }
-        let mesh = self.node(tool)?.mesh()?;
         let to_target = self.world_matrix(node)?.inverse() * self.world_matrix(tool)?;
-        Some(Tool { mesh, to_target })
+        Some((self.node(tool)?, to_target))
+    }
+
+    /// The tool `raw` as seen by `node` (its displayed mesh, shared, and the tool-to-node
+    /// transform), if it can be used.
+    pub(crate) fn tool_shared(&self, node: NodeId, raw: u64) -> Option<(SharedMesh, DMat4)> {
+        let (tool, to_target) = self.tool_node(node, raw)?;
+        Some((tool.shared_mesh()?.clone(), to_target))
+    }
+
+    /// The tool `raw` as seen by `node`, if it can be used.
+    pub(crate) fn tool_for(&self, node: NodeId, raw: u64) -> Option<Tool<'_>> {
+        let (tool, to_target) = self.tool_node(node, raw)?;
+        Some(Tool {
+            mesh: tool.mesh()?,
+            to_target,
+        })
     }
 
     /// What the enabled booleans of `stack` (the stack of `node`) read right now.
-    fn tool_stamps(&self, node: NodeId, stack: &[Modifier]) -> Vec<ToolStamp> {
+    pub(crate) fn tool_stamps(&self, node: NodeId, stack: &[Modifier]) -> Vec<ToolStamp> {
         stack
             .iter()
             .filter(|m| m.enabled)
@@ -130,9 +146,17 @@ impl Scene {
 
     /// Re-evaluates node `id` from its base mesh and its stack.
     pub(crate) fn reevaluate(&mut self, id: NodeId) {
+        let deferred = self.deferred_booleans.0;
         let evaluated = self
             .node(id)
-            .and_then(|n| Some(self.evaluate_stack(id, n.base_mesh()?, &n.modifiers)))
+            .and_then(|n| {
+                let (base, stack) = (n.base_mesh()?, &n.modifiers[..]);
+                if deferred && n.tool_ids().next().is_some() {
+                    // Computed by a worker; a stack that cannot even be shown is left as it was.
+                    return self.evaluated_deferred(id, base, stack).ok();
+                }
+                Some(self.evaluate_stack(id, base, stack))
+            })
             .flatten();
         if let Ok(node) = self.node_mut(id) {
             node.evaluated = evaluated;
@@ -143,6 +167,10 @@ impl Scene {
     /// Tools are brought up to date first (a tool may be a boolean result itself); nothing is
     /// recomputed, and the cached meshes keep their identity, when no tool changed.
     pub(crate) fn resolve_booleans(&mut self) {
+        // In deferred mode the workers do it (`next_stack_job`).
+        if self.deferred_booleans.0 {
+            return;
+        }
         let ids: Vec<NodeId> = self
             .walk()
             .into_iter()
