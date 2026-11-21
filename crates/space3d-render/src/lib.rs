@@ -4,6 +4,7 @@
 
 mod ao;
 mod aov;
+mod base_maps;
 mod bloom;
 mod camera;
 mod casters;
@@ -34,6 +35,7 @@ mod viewport;
 mod volumes;
 mod window;
 
+pub use base_maps::{ImageData, MAX_LAYER_SIDE};
 pub use camera::Camera;
 pub use instances::{Instance, InstanceBatch, InstanceStats, LodLevel};
 pub use lights::DrawLight;

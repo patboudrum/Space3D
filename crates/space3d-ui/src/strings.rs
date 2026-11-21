@@ -54,7 +54,7 @@ pub use convention::{
 };
 pub use errors::mesh_error;
 pub use exchange::{export_done, import_done};
-pub use file_errors::{export_failed, import_failed, open_failed, save_failed};
+pub use file_errors::{export_failed, image_load_failed, import_failed, open_failed, save_failed};
 pub use fog::{FogText, fog};
 pub use generators::{
     GenText, generator_name, generator_text, option_label, param_label, preset_label,
@@ -71,11 +71,12 @@ pub use image::{
 pub use image_errors::{graph_unreadable, image_failure};
 pub use light::{LensText, LightText, lens, lens_fov, light, light_kind_name};
 pub use materials::{
-    MatText, emission_pattern, face_slot, face_slots, material, new_name, preset_category,
-    preset_name, uses,
+    MatText, emission_pattern, face_slot, face_slots, image_size, material, new_name,
+    preset_category, preset_name, uses,
 };
 pub use picker::{
-    button_browse, pick_filter_models, pick_filter_projects, picker_open, picker_unavailable,
+    add_image_title, button_browse, button_load_image, pick_filter_images, pick_filter_models,
+    pick_filter_projects, picker_open, picker_unavailable,
 };
 pub use planet::{
     PlanetText, planet, planet_coverage, planet_kind_name, planet_palette_hint, planet_relief,

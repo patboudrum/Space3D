@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use super::ProjectError;
 use crate::emission_map::{EmissionMap, EmissionPattern};
 use crate::hull::Hull;
+use crate::image_library::ImageId;
 use crate::material::{DEFAULT_COAT_ROUGHNESS, DEFAULT_SPECULAR, Material, MaterialId};
 use crate::scene::Scene;
 
@@ -31,6 +32,9 @@ pub(super) struct MaterialDoc {
     /// Format version 14; older files glow uniformly.
     #[serde(default)]
     emission_map: EmissionMapDoc,
+    /// Format version 31; older files have no image on their materials.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    base_map: Option<u32>,
     checker: bool,
     uv_scale: f32,
 }
@@ -159,6 +163,7 @@ impl MaterialDoc {
                     clearcoat_roughness: m.clearcoat_roughness,
                     emission_map: m.emission_map.into(),
                     hull: m.hull.into(),
+                    base_map: m.base_map.map(ImageId::raw),
                     checker: m.checker,
                     uv_scale: m.uv_scale,
                 })
@@ -182,6 +187,7 @@ impl MaterialDoc {
             clearcoat_roughness: self.clearcoat_roughness,
             emission_map,
             hull: (&self.hull).into(),
+            base_map: self.base_map.map(ImageId::from_raw),
             checker: self.checker,
             uv_scale: self.uv_scale,
         };

@@ -44,7 +44,7 @@ struct Material {
     base: vec4<f32>,     // rgb = base colour, w = metallic
     emission: vec4<f32>, // rgb = emitted colour, w = strength
     params: vec4<f32>,   // x = roughness, y = UV scale, z = checker (0/1), w = specular level
-    coat: vec4<f32>,     // x = clear coat strength, y = clear coat roughness
+    coat: vec4<f32>,     // x = clear coat strength, y = clear coat roughness, z = base colour map layer + 1 (0 = none)
     hull0: vec4<f32>,    // procedural hull: x = plates, y = plate size, z = line width, w = variation
     hull1: vec4<f32>,    // x = wear, y = dirt, z = seed
     emap0: vec4<f32>,    // emission map: x = pattern (0 = uniform), y = cell size, z = aspect, w = fill
@@ -56,6 +56,9 @@ struct Material {
 // faces differently, one palette index per face.
 @group(2) @binding(0) var<storage, read> materials: array<Material>;
 @group(2) @binding(1) var<storage, read> face_materials: array<u32>;
+// Base colour maps: the scene's images, one layer each (see `base_maps.rs`).
+@group(2) @binding(2) var base_maps: texture_2d_array<f32>;
+@group(2) @binding(3) var base_sampler: sampler;
 // Cascaded shadow maps of the key light (see `shadow.rs`); bindings 1 and 2 of group 3 (binding
 // 0 is the scene depth of the second pass, which does not use this module's lit pipelines; binding
 // 3, the lamps' maps, is declared in lamp_surface.wgsl).
@@ -410,6 +413,23 @@ fn fs_main(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f
     let roughness = clamp(m.params.x, 0.05, 1.0);
 
     var albedo = m.base.rgb;
+    if m.coat.z > 0.5 && u32(m.coat.z) <= textureNumLayers(base_maps) {
+        // The image tiles the UVs (scaled first: one picture per 1 / scale UV units, anchored at
+        // the origin); the UVs have v up and row 0 of the picture is the top. Sampled with the
+        // gradients of the UVs, as this branch is not uniform control flow.
+        let scale = m.params.y;
+        let flip = vec2<f32>(1.0, -1.0);
+        let st = in.uv * scale;
+        let picked = textureSampleGrad(
+            base_maps,
+            base_sampler,
+            vec2<f32>(st.x, 1.0 - st.y),
+            i32(m.coat.z) - 1,
+            dux * flip * scale,
+            duy * flip * scale,
+        );
+        albedo = albedo * picked.rgb;
+    }
     if m.params.z > 0.5 {
         // Test checkerboard on the triplanar UVs: every other cell is darker.
         let cell = vec2<i32>(floor(in.uv * m.params.y));

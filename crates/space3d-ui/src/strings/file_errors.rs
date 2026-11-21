@@ -15,6 +15,7 @@ use space3d_io::ProjectIoError;
 use space3d_io::{MAX_IMPORTED_FACES, MAX_MODEL_FILE_BYTES, ModelIoError, ModelLimit, UNIT_RANGE};
 
 use super::errors::mesh_error;
+use super::image_errors::image_io_error;
 use super::model_problems::model_problem;
 use super::scene_errors::scene_error;
 use crate::shell::FileFailure;
@@ -147,6 +148,7 @@ pub fn file_failure(failure: &FileFailure) -> String {
     match failure {
         FileFailure::Project(error) => project_io_error(error),
         FileFailure::Model(error) => model_io_error(error),
+        FileFailure::Picture(error) => image_io_error(error),
         FileFailure::Scene(error) => scene_error(error),
         FileFailure::WorkerStart(source) => {
             with_detail("error-file-worker-start", &source.to_string())
@@ -172,6 +174,11 @@ pub fn save_failed(failure: &FileFailure) -> String {
 /// Status bar message when importing a model fails.
 pub fn import_failed(failure: &FileFailure) -> String {
     sentence("import-failed", failure)
+}
+
+/// Status bar message when loading a picture into the image library fails.
+pub fn image_load_failed(failure: &FileFailure) -> String {
+    sentence("image-load-failed", failure)
 }
 
 /// Status bar message when exporting a model fails.

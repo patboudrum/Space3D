@@ -5,13 +5,13 @@ use std::collections::HashMap;
 
 use egui_wgpu::RenderState;
 use space3d_render::{
-    Camera, DrawLight, DrawObject, DrawVolume, EmissionMapParams, HullParams, MaterialParams,
-    MeshKey, ViewportRenderer,
+    Camera, DrawLight, DrawObject, DrawVolume, EmissionMapParams, HullParams, ImageData,
+    MaterialParams, MeshKey, ViewportRenderer,
 };
 use space3d_ui::{
-    AoParams, EmissionPattern, FogParams, LensParams, Material, MaterialId, PostParams, SceneCity,
-    SceneField, SceneLight, SceneObject, SceneVolume, ShadowParams, TextureId, ViewportFrame,
-    ViewportView, WorldParams,
+    AoParams, EmissionPattern, FogParams, ImageId, LensParams, Material, MaterialId, PostParams,
+    SceneCity, SceneField, SceneImage, SceneLight, SceneObject, SceneVolume, ShadowParams,
+    TextureId, ViewportFrame, ViewportView, WorldParams,
 };
 
 use crate::asteroids::FieldLayer;
@@ -83,7 +83,7 @@ impl ViewportBridge {
         objects: &[SceneObject],
         cities: &[SceneCity],
         fields: &[SceneField],
-        materials: &[(MaterialId, Material)],
+        (materials, images): Library<'_>,
         (world, lights, volumes, lens, fog, shadows, ao, post): (
             &WorldParams,
             &[SceneLight],
@@ -123,10 +123,28 @@ impl ViewportBridge {
             .collect();
         let index_of =
             |id: Option<MaterialId>| id.and_then(|id| indices.get(&id).copied()).unwrap_or(0);
+        // Layer of an image in the texture array: its place in the library.
+        let layers: HashMap<ImageId, u32> = images
+            .iter()
+            .enumerate()
+            .map(|(i, (id, _))| (*id, i as u32))
+            .collect();
         let palette: Vec<MaterialParams> = materials
             .iter()
-            .map(|(_, material)| material_params(material))
+            .map(|(_, material)| {
+                let mut params = material_params(material);
+                params.base_map = material.base_map.and_then(|id| layers.get(&id).copied());
+                params
+            })
             .collect();
+        let pictures: Vec<ImageData> = images
+            .iter()
+            .map(|(_, image)| ImageData {
+                size: [image.width(), image.height()],
+                rgba: image.rgba().clone(),
+            })
+            .collect();
+        self.renderer.set_images(&pictures);
         self.renderer.set_materials(&palette);
         self.renderer.set_world(world);
         let lights: Vec<DrawLight> = lights
@@ -262,6 +280,9 @@ impl ViewportBridge {
     }
 }
 
+/// The material and image libraries of the scene, by id.
+pub type Library<'a> = (&'a [(MaterialId, Material)], &'a [(ImageId, SceneImage)]);
+
 /// A scene material as the real-time renderer takes it.
 fn material_params(material: &Material) -> MaterialParams {
     MaterialParams {
@@ -295,6 +316,7 @@ fn material_params(material: &Material) -> MaterialParams {
             variation: material.emission_map.variation,
             seed: material.emission_map.seed,
         },
+        base_map: None, // the caller maps the image to its layer
         checker: material.checker,
         uv_scale: material.uv_scale,
     }

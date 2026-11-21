@@ -57,6 +57,13 @@ pub enum MatText {
     Lit,
     LitHint,
     EmapVariationHint,
+    BaseMap,
+    BaseMapHint,
+    NoImage,
+    AddImage,
+    AddImageHint,
+    RemoveImage,
+    RemoveImageHint,
 }
 
 /// The text for `text`.
@@ -114,6 +121,13 @@ pub fn material(text: MatText) -> String {
         MatText::Lit => "mat-emap-lit",
         MatText::LitHint => "mat-emap-lit-hint",
         MatText::EmapVariationHint => "mat-emap-variation-hint",
+        MatText::BaseMap => "mat-base-map",
+        MatText::BaseMapHint => "mat-base-map-hint",
+        MatText::NoImage => "mat-no-image",
+        MatText::AddImage => "mat-add-image",
+        MatText::AddImageHint => "mat-add-image-hint",
+        MatText::RemoveImage => "mat-remove-image",
+        MatText::RemoveImageHint => "mat-remove-image-hint",
     })
 }
 
@@ -150,4 +164,15 @@ pub fn preset_name(id: &str) -> String {
 /// Name of an emission pattern ("Windows").
 pub fn emission_pattern(pattern: space3d_core::EmissionPattern) -> String {
     t(&format!("mat-emap-pattern-{}", pattern.id()))
+}
+
+/// Size line under the image picked for a material ("512 × 256 px").
+pub fn image_size(width: u32, height: u32) -> String {
+    t_args(
+        "mat-image-size",
+        &[
+            ("width", &width.to_string()),
+            ("height", &height.to_string()),
+        ],
+    )
 }

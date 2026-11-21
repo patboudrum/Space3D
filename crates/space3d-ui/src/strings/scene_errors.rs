@@ -47,6 +47,9 @@ pub fn scene_error(error: &SceneError) -> String {
         SceneError::MaterialNotFound(id) => {
             t_args("error-scene-material-not-found", &[("id", &id.to_string())])
         }
+        SceneError::ImageNotFound(id) => {
+            t_args("error-scene-image-not-found", &[("id", &id.to_string())])
+        }
         SceneError::InvalidWorld(why) => reason_text("error-scene-invalid-world", why),
         SceneError::InvalidPlanet(why) => reason_text("error-scene-invalid-planet", why),
         SceneError::InvalidStar(why) => reason_text("error-scene-invalid-star", why),
@@ -104,6 +107,7 @@ mod tests {
             SceneError::NotGenerated(id),
             SceneError::Inconsistent(id),
             SceneError::MaterialNotFound(3),
+            SceneError::ImageNotFound(4),
             SceneError::InvalidWorld(why()),
             SceneError::InvalidPlanet(why()),
             SceneError::InvalidStar(why()),

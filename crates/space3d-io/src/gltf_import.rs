@@ -20,13 +20,13 @@ use space3d_core::{
     HalfEdgeMesh, ImportedCamera, ImportedNode, MAX_MATERIALS, Material, Transform,
 };
 
-use crate::base64;
 use crate::build::{Uv, build_mesh_with_uvs};
 use crate::exchange::{
     ImportSummary, ImportedModel, MAX_IMPORTED_FACES, ModelIoError, ModelLimit, read_limited,
 };
 use crate::model_problem::ModelProblem;
 use crate::{gltf_camera, gltf_light, gltf_material};
+use space3d_core::base64;
 
 /// Deepest node hierarchy followed.
 const MAX_DEPTH: usize = 256;

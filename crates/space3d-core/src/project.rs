@@ -21,6 +21,7 @@ use thiserror::Error;
 
 use space3d_gen::Recipe;
 
+use self::image_doc::ImageDoc;
 use self::material_doc::MaterialDoc;
 use self::migrations::{MIGRATIONS, Migration};
 use self::modifier_doc::ModifierDoc;
@@ -31,7 +32,7 @@ use crate::scene::{Node, NodeId, NodeKind, Scene, Transform};
 /// Value of the `format` field of every project file.
 pub const PROJECT_FORMAT: &str = "space3d-project";
 /// Version written by this build.
-pub const PROJECT_VERSION: u32 = 30;
+pub const PROJECT_VERSION: u32 = 31;
 /// Oldest version this build can still read (older ones are rejected, see [`ProjectError::TooOld`]).
 pub const MIN_SUPPORTED_VERSION: u32 = 1;
 
@@ -101,6 +102,11 @@ struct SceneDoc {
     materials: Vec<MaterialDoc>,
     #[serde(default, skip_serializing_if = "is_zero")]
     next_material: u32,
+    /// The image library, absent when empty (format version 31).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    images: Vec<ImageDoc>,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    next_image: u32,
     /// Starfield and nebula (format version 7).
     #[serde(default)]
     world: WorldDoc,
@@ -257,6 +263,8 @@ pub fn scene_to_json(scene: &Scene) -> Result<String, ProjectError> {
             meshes: meshes.into_library(),
             materials: MaterialDoc::all(scene)?,
             next_material: scene.next_material,
+            images: ImageDoc::all(scene)?,
+            next_image: scene.next_image,
             world: WorldDoc::from_world(&scene.world),
             lens: LensDoc::from_lens(&scene.lens),
             fog: FogDoc::from_fog(&scene.fog),
@@ -337,8 +345,31 @@ fn build_scene(data: SceneDoc, deferred: bool) -> Result<Scene, ProjectError> {
     if data.materials.len() > crate::material::MAX_MATERIALS {
         return Err(ProjectError::Invalid("too many materials".into()));
     }
+    if data.images.len() > crate::image_library::MAX_IMAGES {
+        return Err(ProjectError::Invalid("too many images".into()));
+    }
+    for doc in &data.images {
+        let (id, image) = doc.to_image()?;
+        if scene.images.insert(id, image).is_some() {
+            return Err(ProjectError::Invalid(format!(
+                "duplicate image id {}",
+                id.raw()
+            )));
+        }
+        scene.raise_next_image(id.raw().saturating_add(1));
+    }
+    scene.raise_next_image(data.next_image);
     for doc in &data.materials {
         let (id, material) = doc.to_material()?;
+        if let Some(image) = material.base_map
+            && !scene.images.contains_key(&image)
+        {
+            return Err(ProjectError::Invalid(format!(
+                "material {} uses unknown image {}",
+                id.raw(),
+                image.raw()
+            )));
+        }
         if scene.materials.insert(id, material).is_some() {
             return Err(ProjectError::Invalid(format!(
                 "duplicate material id {}",
@@ -508,6 +539,7 @@ fn assign_materials(scene: &Scene, node: &mut Node, doc: &NodeDoc) -> Result<(),
 
 mod ao_doc;
 mod fog_doc;
+mod image_doc;
 mod light_doc;
 mod material_doc;
 mod mesh_doc;

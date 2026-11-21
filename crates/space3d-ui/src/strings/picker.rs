@@ -12,6 +12,21 @@ pub fn pick_filter_models() -> String {
     t("pick-filter-models")
 }
 
+/// Type group of the picture files in a native dialog.
+pub fn pick_filter_images() -> String {
+    t("pick-filter-images")
+}
+
+/// Title of the "add an image" dialogs.
+pub fn add_image_title() -> String {
+    t("image-title")
+}
+
+/// Button of the path window that loads the picture.
+pub fn button_load_image() -> String {
+    t("button-load-image")
+}
+
 /// Button of the path dialogs that opens the system picker.
 pub fn button_browse() -> String {
     t("button-browse")

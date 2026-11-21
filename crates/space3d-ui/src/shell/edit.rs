@@ -2,10 +2,10 @@
 
 use glam::DVec3;
 use space3d_core::{
-    AddNode, ApplyModifiers, AssignMaterial, NodeKind, RemoveMaterial, RemoveNode, RenameNode,
-    ReparentNode, SceneError, SetGenerated, SetMaterial, SetMesh, SetModifiers, SetPlanet, SetStar,
-    SetTransform, SetWorld, Transform, edit_faces_shaped, generate_mesh, mirrored_faces,
-    scatter_greebles_on, transform_faces_symmetric,
+    AddNode, ApplyModifiers, AssignMaterial, NodeKind, RemoveImage, RemoveMaterial, RemoveNode,
+    RenameNode, ReparentNode, SceneError, SetGenerated, SetMaterial, SetMesh, SetModifiers,
+    SetPlanet, SetStar, SetTransform, SetWorld, Transform, edit_faces_shaped, generate_mesh,
+    mirrored_faces, scatter_greebles_on, transform_faces_symmetric,
 };
 
 use space3d_core::{PlanetParams, PrimitiveKind, Recipe, StarParams};
@@ -208,6 +208,14 @@ impl Shell {
             EditRequest::RemoveMaterial(id) => {
                 self.material_preview = None;
                 self.history.execute(scene, RemoveMaterial::new(id))
+            }
+            EditRequest::PickImage(material) => {
+                self.ask_for_image(material);
+                return;
+            }
+            EditRequest::RemoveImage(id) => {
+                self.material_preview = None;
+                self.history.execute(scene, RemoveImage::new(id))
             }
             EditRequest::CommitFace { node, faces, delta } => {
                 self.face_preview = None;

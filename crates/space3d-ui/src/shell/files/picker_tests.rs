@@ -9,6 +9,7 @@ use space3d_platform::dialog::PickKind;
 
 use super::super::Guarded;
 use super::*;
+use crate::outliner::EditRequest;
 use crate::{GpuSummary, Layouts};
 
 fn shell(native: bool) -> (egui::Context, Shell) {
@@ -323,4 +324,56 @@ fn an_answer_for_a_closed_window_is_dropped() {
     frame(&ctx, &mut shell, None);
     assert!(shell.files.dialog.is_none());
     assert!(shell.take_file_request().is_none());
+}
+
+#[test]
+fn an_image_picker_asks_for_png_files_and_loads_the_one_picked() {
+    use space3d_core::{MaterialTarget, NodeKind, PrimitiveKind};
+    let (ctx, mut shell) = shell(true);
+    shell.apply(EditRequest::Add {
+        kind: NodeKind::Mesh(PrimitiveKind::Cube),
+        parent: None,
+    });
+    let node = shell.selection().unwrap();
+    shell.apply(EditRequest::AddMaterial(vec![MaterialTarget::object(node)]));
+    let material = shell.scene().materials().last().unwrap().0;
+
+    shell.apply(EditRequest::PickImage(material));
+    let spec = asked(&mut shell);
+    assert_eq!(spec.kind, PickKind::Open);
+    assert_eq!(spec.filters.len(), 1);
+    assert_eq!(spec.filters[0].extensions, ["png"]);
+    assert!(shell.picking_file());
+
+    // Cancelling leaves nothing to load; picking a file starts reading it.
+    let user = attach(&mut shell);
+    user.send(PickOutcome::Cancelled).unwrap();
+    frame(&ctx, &mut shell, None);
+    assert!(!shell.loading_image() && shell.edit_error.is_none());
+
+    shell.apply(EditRequest::PickImage(material));
+    asked(&mut shell);
+    let user = attach(&mut shell);
+    user.send(PickOutcome::Picked(PathBuf::from("/nowhere/plates.png")))
+        .unwrap();
+    frame(&ctx, &mut shell, None);
+    assert!(shell.loading_image(), "the picked file is being read");
+}
+
+#[test]
+fn without_a_system_picker_an_image_goes_through_the_path_window() {
+    let (_ctx, mut shell) = shell(false);
+    let material = {
+        use space3d_core::{MaterialTarget, NodeKind, PrimitiveKind};
+        shell.apply(EditRequest::Add {
+            kind: NodeKind::Mesh(PrimitiveKind::Cube),
+            parent: None,
+        });
+        let node = shell.selection().unwrap();
+        shell.apply(EditRequest::AddMaterial(vec![MaterialTarget::object(node)]));
+        shell.scene().materials().last().unwrap().0
+    };
+    shell.apply(EditRequest::PickImage(material));
+    assert!(shell.take_file_request().is_none());
+    assert!(matches!(&shell.files.dialog, Some(Dialog::Path(d)) if d.mode == PathMode::Image));
 }

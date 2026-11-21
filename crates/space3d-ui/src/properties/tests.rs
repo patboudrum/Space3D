@@ -11,6 +11,7 @@ use space3d_i18n::Language;
 use super::*;
 
 mod ao;
+mod base_map;
 mod boolean;
 mod boolean_many;
 mod boolean_modifier;

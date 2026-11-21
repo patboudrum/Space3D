@@ -16,6 +16,7 @@ use space3d_spacekit::{
 };
 
 use crate::boolean_error::{BooleanRefusal, SelectionError};
+use crate::image_library::{ImageId, SceneImage};
 use crate::material::{Material, MaterialId};
 use crate::modifiers::{Evaluated, evaluate_modifiers};
 
@@ -299,6 +300,9 @@ pub enum SceneError {
     /// The material does not exist (any more).
     #[error("material {0} not found")]
     MaterialNotFound(u32),
+    /// The image does not exist (any more).
+    #[error("image {0} not found")]
+    ImageNotFound(u32),
     /// A material has a value out of range, or the library is full.
     #[error("invalid material: {0}")]
     InvalidMaterial(String),
@@ -369,6 +373,9 @@ pub struct Scene {
     /// The material library (see `material_commands.rs` for its accessors).
     pub(crate) materials: BTreeMap<MaterialId, Material>,
     pub(crate) next_material: u32,
+    /// The image library (see `image_commands.rs`).
+    pub(crate) images: BTreeMap<ImageId, SceneImage>,
+    pub(crate) next_image: u32,
     /// The sky around the scene, which also lights it (see `world_command.rs`).
     pub(crate) world: WorldParams,
     /// The camera's lens (see `light_command.rs`).

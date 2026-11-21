@@ -92,6 +92,10 @@ pub struct Shell {
     camera_pose: Option<crate::ViewPose>,
     /// Model being read on a worker (see `importing`).
     importing: Option<importing::Importing>,
+    /// Picture being read on a worker (see `image_loading`), and the material that asked for the
+    /// picture still being chosen.
+    image_loading: Option<image_loading::ImageLoading>,
+    image_for: Option<space3d_core::MaterialId>,
     /// Boolean of a modifier stack being computed on a worker (see `stack_job`).
     stack_run: Option<stack_job::Run>,
     /// Booleans of the stacks being previewed, asked by the drawing and computed by a worker.
@@ -148,6 +152,8 @@ impl Shell {
             camera_framing: None,
             camera_pose: None,
             importing: None,
+            image_loading: None,
+            image_for: None,
             stack_run: None,
             live_stacks: crate::scene_objects::LiveStacks::default(),
             live_run: None,
@@ -207,6 +213,7 @@ impl Shell {
         self.poll_apply(&ctx);
         self.poll_opening(&ctx);
         self.poll_importing(&ctx);
+        self.poll_image_loading(&ctx);
         self.poll_picker(&ctx);
         self.show_boolean_run(&ctx);
         self.show_apply_run(&ctx);
@@ -490,6 +497,7 @@ mod file_util;
 mod files;
 mod image_export;
 mod image_failure;
+mod image_loading;
 mod importing;
 mod light_edit;
 mod live_stack;
@@ -517,6 +525,8 @@ mod face_selection_tests;
 mod generator_tests;
 #[cfg(test)]
 mod greeble_tests;
+#[cfg(test)]
+mod image_loading_tests;
 #[cfg(test)]
 mod light_tests;
 #[cfg(test)]

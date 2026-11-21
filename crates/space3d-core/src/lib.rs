@@ -6,6 +6,7 @@
 
 mod ao_command;
 mod apply_modifiers;
+pub mod base64;
 mod boolean;
 mod boolean_error;
 mod boolean_modifier;
@@ -17,6 +18,8 @@ mod emission_map;
 mod fog_command;
 mod generated;
 mod hull;
+mod image_commands;
+mod image_library;
 mod import;
 mod light_command;
 mod material;
@@ -59,6 +62,10 @@ pub use emission_map::{
 pub use fog_command::SetFog;
 pub use generated::{SetGenerated, generate_mesh};
 pub use hull::{Hull, MAX_HULL_SEED, MAX_LINE_WIDTH, PLATE_SIZE_RANGE};
+pub use image_commands::{AddImage, RemoveImage};
+pub use image_library::{
+    ImageError, ImageId, MAX_IMAGE_FILE, MAX_IMAGE_NAME, MAX_IMAGE_SIDE, MAX_IMAGES, SceneImage,
+};
 pub use import::{ImportNodes, ImportedCamera, ImportedNode, MAX_IMPORTED_NODES};
 pub use light_command::{SetLens, SetLight};
 pub use material::{

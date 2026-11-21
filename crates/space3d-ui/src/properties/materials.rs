@@ -326,6 +326,7 @@ impl PropertiesPanel {
                     let rough = &mut m.clearcoat_roughness;
                     edited |= self.unit_field(ui, MatText::CoatRoughness, "coat-roughness", rough);
                 }
+                edited |= self.base_map_section(ui, scene, id, &mut m.base_map, requests);
                 edited |= self.hull_section(ui, id, &mut m.hull);
                 ui.horizontal(|ui| {
                     ui.label(strings::material(MatText::Emission));
@@ -349,7 +350,7 @@ impl PropertiesPanel {
                         .on_hover_text(strings::material(MatText::CheckerHint));
                     self.mark("material-checker", &checker);
                     edited |= checker.changed();
-                    ui.add_enabled_ui(m.checker, |ui| {
+                    ui.add_enabled_ui(m.checker || m.base_map.is_some(), |ui| {
                         ui.label(strings::material(MatText::UvScale));
                         let scale = ui.add(
                             DragValue::new(&mut m.uv_scale)

@@ -35,8 +35,9 @@ pub use shell::{
     ImportOutcome, PassesProblem, Shell, TileFailure,
 };
 pub use space3d_core::{
-    AoParams, EmissionPattern, FogParams, LensParams, Material, MaterialId, NodeId, PlanetParams,
-    PostParams, PrimitiveKind, Recipe, ShadowParams, StarParams, Surface, WorldParams,
+    AoParams, EmissionPattern, FogParams, ImageId, LensParams, Material, MaterialId, NodeId,
+    PlanetParams, PostParams, PrimitiveKind, Recipe, SceneImage, ShadowParams, StarParams, Surface,
+    WorldParams,
 };
 pub use theme::apply_theme;
 pub use viewport::{ViewPose, ViewportFrame, ViewportView};

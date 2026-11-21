@@ -36,6 +36,8 @@ pub(super) enum PathMode {
     SaveAs,
     Import,
     Export,
+    /// A picture for the image library.
+    Image,
 }
 
 use path_dialog::PathDialog;
@@ -127,6 +129,7 @@ impl Shell {
             FileOp::Save => strings::save_failed(&err),
             FileOp::Import => strings::import_failed(&err),
             FileOp::Export => strings::export_failed(&err),
+            FileOp::Image => strings::image_load_failed(&err),
         });
     }
 
@@ -192,7 +195,7 @@ impl Shell {
         match (&self.files.path, dir, mode) {
             (Some(path), _, PathMode::SaveAs) => path.clone(),
             (_, _, PathMode::SaveAs) => named(PROJECT_EXTENSION).unwrap_or_default(),
-            (_, Some(dir), PathMode::Open | PathMode::Import) => dir.join(""),
+            (_, Some(dir), PathMode::Open | PathMode::Import | PathMode::Image) => dir.join(""),
             (Some(path), _, PathMode::Export) => path.with_extension(DEFAULT_MODEL_EXTENSION),
             (_, _, PathMode::Export) => named(DEFAULT_MODEL_EXTENSION).unwrap_or_default(),
             (_, None, _) => PathBuf::new(),
@@ -204,7 +207,8 @@ impl Shell {
             return;
         }
         let start = self.default_path(mode);
-        if self.files.native && matches!(mode, PathMode::Open | PathMode::SaveAs) {
+        if self.files.native && matches!(mode, PathMode::Open | PathMode::SaveAs | PathMode::Image)
+        {
             return self.request_pick(mode, &start);
         }
         let found = match (mode, &self.files.projects_dir) {
@@ -221,7 +225,7 @@ impl Shell {
             convention: match mode {
                 PathMode::Import => self.files.import_convention,
                 PathMode::Export => self.files.export_convention,
-                PathMode::Open | PathMode::SaveAs => ModelConvention::SCENE,
+                PathMode::Open | PathMode::SaveAs | PathMode::Image => ModelConvention::SCENE,
             },
             browse: false,
         }));

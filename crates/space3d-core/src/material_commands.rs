@@ -65,6 +65,14 @@ impl Scene {
         }
     }
 
+    /// Checks that the base map of `material` is in the image library.
+    fn check_base_map(&self, material: &Material) -> Result<(), SceneError> {
+        match material.base_map {
+            Some(id) if !self.images.contains_key(&id) => Err(SceneError::ImageNotFound(id.raw())),
+            _ => Ok(()),
+        }
+    }
+
     /// Checks that `target` names an existing mesh node (and face).
     fn check_target(&self, target: MaterialTarget) -> Result<(), SceneError> {
         let node = self
@@ -136,6 +144,7 @@ impl Command for AddMaterial {
 
     fn apply(&mut self, scene: &mut Scene) -> Result<(), SceneError> {
         self.material.validate().map_err(invalid)?;
+        scene.check_base_map(&self.material)?;
         if scene.materials.len() >= MAX_MATERIALS {
             return Err(invalid(format!("at most {MAX_MATERIALS} materials")));
         }
@@ -190,6 +199,7 @@ impl Command for SetMaterial {
 
     fn apply(&mut self, scene: &mut Scene) -> Result<(), SceneError> {
         self.new.validate().map_err(invalid)?;
+        scene.check_base_map(&self.new)?;
         let slot = scene
             .materials
             .get_mut(&self.id)

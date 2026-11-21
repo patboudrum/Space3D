@@ -15,6 +15,7 @@ use outcome::Outcome;
 
 mod ao;
 mod array;
+mod base_map;
 mod boolean;
 mod boolean_modifier;
 mod emission;

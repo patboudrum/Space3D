@@ -2810,6 +2810,7 @@ name = "space3d-core"
 version = "0.0.1"
 dependencies = [
  "glam",
+ "png",
  "serde",
  "serde_json",
  "space3d-gen",

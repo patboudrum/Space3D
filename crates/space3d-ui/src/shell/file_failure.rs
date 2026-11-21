@@ -4,7 +4,7 @@
 //! variant into a sentence in the selected language.
 
 use space3d_core::SceneError;
-use space3d_io::{ModelIoError, ProjectIoError};
+use space3d_io::{ImageIoError, ModelIoError, ProjectIoError};
 use thiserror::Error;
 
 /// The failure of an open, save, import or export.
@@ -16,6 +16,9 @@ pub enum FileFailure {
     /// A model file could not be read or written.
     #[error(transparent)]
     Model(#[from] ModelIoError),
+    /// A picture file could not be read.
+    #[error(transparent)]
+    Picture(#[from] ImageIoError),
     /// The scene refused the imported model.
     #[error(transparent)]
     Scene(#[from] SceneError),

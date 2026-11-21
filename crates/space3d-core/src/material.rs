@@ -9,6 +9,7 @@
 
 use crate::emission_map::EmissionMap;
 use crate::hull::Hull;
+use crate::image_library::ImageId;
 use crate::scene::{NodeId, SceneError};
 
 /// Stable identifier of a material. Ids are never reused within a scene.
@@ -67,6 +68,9 @@ pub struct Material {
     pub emission_map: EmissionMap,
     /// Procedural hull plating, wear and dirt (off by default).
     pub hull: Hull,
+    /// Image the base colour is multiplied by, on the object's UVs (none by default); it must be
+    /// in the scene's image library, which the commands and the project reader check.
+    pub base_map: Option<ImageId>,
     /// Show a test checkerboard on the object's triplanar UVs instead of a plain colour.
     pub checker: bool,
     /// Checker cells per UV unit, which are local units of the object ([`UV_SCALE_RANGE`]).
@@ -88,6 +92,7 @@ impl Material {
             clearcoat_roughness: DEFAULT_COAT_ROUGHNESS,
             emission_map: EmissionMap::SOLID,
             hull: Hull::OFF,
+            base_map: None,
             checker: false,
             uv_scale: 1.0,
         }

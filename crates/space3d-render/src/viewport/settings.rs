@@ -5,6 +5,7 @@
 use space3d_spacekit::{AoParams, FogParams, LensParams, PostParams, ShadowParams, WorldParams};
 
 use super::ViewportRenderer;
+use crate::base_maps::ImageData;
 use crate::lights::DrawLight;
 use crate::material::MaterialParams;
 use crate::volumes::DrawVolume;
@@ -14,6 +15,13 @@ impl ViewportRenderer {
     /// `materials[i - 1]`; 0 and any index past the end are the built-in default material.
     pub fn set_materials(&mut self, materials: &[MaterialParams]) {
         self.materials = materials.to_vec();
+    }
+
+    /// Sets the pictures that [`MaterialParams::base_map`] `Some(i)` refers to (`images[i]`). The
+    /// texture array is rebuilt only when a picture is added, removed or replaced (a different
+    /// allocation), so calling this every frame with the same pictures costs a pointer compare.
+    pub fn set_images(&mut self, images: &[ImageData]) {
+        self.images = images.to_vec();
     }
 
     /// Sets the world: the starfield and nebula drawn behind the scene, which also set the

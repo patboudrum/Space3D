@@ -12,10 +12,10 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use serde_json::{Value, json};
 use space3d_core::{MaterialId, Node, NodeId, Scene};
 
-use crate::base64;
 use crate::exchange::{ExportSummary, ModelIoError, ModelLimit};
 use crate::gltf_camera::{self, ExportCamera};
 use crate::{gltf_light, gltf_material};
+use space3d_core::base64;
 
 const GLB_MAGIC: u32 = 0x4654_6C67; // "glTF"
 const CHUNK_JSON: u32 = 0x4E4F_534A; // "JSON"

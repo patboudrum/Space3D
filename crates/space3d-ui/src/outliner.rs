@@ -287,6 +287,11 @@ pub(crate) enum EditRequest {
     },
     /// Delete a material from the library.
     RemoveMaterial(MaterialId),
+    /// Ask for a picture file (a system picker, else the path window) to add to the image
+    /// library and make the base map of this material.
+    PickImage(MaterialId),
+    /// Delete an image from the library; the materials that used it lose their base map.
+    RemoveImage(space3d_core::ImageId),
 }
 
 /// State of the outliner between frames.

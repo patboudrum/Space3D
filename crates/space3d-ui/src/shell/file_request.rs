@@ -39,4 +39,6 @@ pub enum FileOp {
     Import,
     /// Exporting a model file.
     Export,
+    /// Loading a picture into the image library.
+    Image,
 }

@@ -251,6 +251,7 @@ impl App {
             let cities = shell.scene_cities();
             let fields = shell.scene_fields();
             let materials = shell.materials();
+            let images = shell.images();
             let world = shell.world();
             let lights = shell.scene_lights();
             let volumes = shell.scene_volumes();
@@ -264,7 +265,7 @@ impl App {
                 &objects,
                 &cities,
                 &fields,
-                &materials,
+                (&materials, &images),
                 (&world, &lights, &volumes, &lens, &fog, &shadows, &ao, &post),
             ));
             if run.viewport.exporting() {

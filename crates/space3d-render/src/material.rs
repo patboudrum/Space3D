@@ -9,6 +9,7 @@ use wgpu::{
     BufferBindingType, BufferDescriptor, BufferUsages, Device, Queue, ShaderStages,
 };
 
+use crate::base_maps::{BaseMaps, ImageData};
 use crate::mesh::{f32_bytes, u32_bytes};
 
 /// Size in bytes of one palette entry in the shader (`base`, `emission`, `params`, `coat`, `hull0`, `hull1`, `emap0`, `emap1`: 8 x `vec4`).
@@ -101,6 +102,9 @@ pub struct MaterialParams {
     pub hull: HullParams,
     /// Lit areas of the emission.
     pub emission_map: EmissionMapParams,
+    /// Layer of the images given to `set_images` that the base colour is multiplied by, on the
+    /// object's UVs (`None` = plain colour; a layer past the end reads as none).
+    pub base_map: Option<u32>,
     /// Multiply the colour by a checkerboard of the object's triplanar UVs.
     pub checker: bool,
     /// Checker cells per UV unit.
@@ -120,6 +124,7 @@ impl MaterialParams {
         clearcoat_roughness: 0.1,
         hull: HullParams::OFF,
         emission_map: EmissionMapParams::SOLID,
+        base_map: None,
         checker: false,
         uv_scale: 1.0,
     };
@@ -142,7 +147,7 @@ impl MaterialParams {
             self.specular,
             self.clearcoat,
             self.clearcoat_roughness,
-            0.0,
+            self.base_map.map_or(0.0, |layer| layer as f32 + 1.0),
             0.0,
             self.hull.plates,
             self.hull.plate_size,
@@ -184,14 +189,34 @@ pub(crate) fn layout(device: &Device) -> BindGroupLayout {
     };
     device.create_bind_group_layout(&BindGroupLayoutDescriptor {
         label: Some("viewport_materials_layout"),
-        entries: &[storage(0), storage(1)],
+        entries: &[
+            storage(0),
+            storage(1),
+            BindGroupLayoutEntry {
+                binding: 2,
+                visibility: ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Texture {
+                    sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                    view_dimension: wgpu::TextureViewDimension::D2Array,
+                    multisampled: false,
+                },
+                count: None,
+            },
+            BindGroupLayoutEntry {
+                binding: 3,
+                visibility: ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                count: None,
+            },
+        ],
     })
 }
 
-/// The two storage buffers and their bind group; grow on demand.
+/// The two storage buffers, the base maps and their bind group; the buffers grow on demand.
 pub(crate) struct MaterialBuffers {
     palette: Buffer,
     table: Buffer,
+    maps: BaseMaps,
     bind_group: BindGroup,
 }
 
@@ -207,8 +232,8 @@ fn make_buffer(device: &Device, label: &str, bytes: usize) -> Buffer {
 fn make_bind_group(
     device: &Device,
     layout: &BindGroupLayout,
-    palette: &Buffer,
-    table: &Buffer,
+    (palette, table): (&Buffer, &Buffer),
+    maps: &BaseMaps,
 ) -> BindGroup {
     device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: Some("viewport_materials_bind"),
@@ -222,18 +247,28 @@ fn make_bind_group(
                 binding: 1,
                 resource: table.as_entire_binding(),
             },
+            wgpu::BindGroupEntry {
+                binding: 2,
+                resource: wgpu::BindingResource::TextureView(maps.view()),
+            },
+            wgpu::BindGroupEntry {
+                binding: 3,
+                resource: wgpu::BindingResource::Sampler(maps.sampler()),
+            },
         ],
     })
 }
 
 impl MaterialBuffers {
-    pub(crate) fn new(device: &Device, layout: &BindGroupLayout) -> Self {
+    pub(crate) fn new(device: &Device, queue: &Queue, layout: &BindGroupLayout) -> Self {
         let palette = make_buffer(device, "viewport_palette", MATERIAL_SIZE);
         let table = make_buffer(device, "viewport_face_materials", MATERIAL_SIZE);
-        let bind_group = make_bind_group(device, layout, &palette, &table);
+        let maps = BaseMaps::empty(device, queue);
+        let bind_group = make_bind_group(device, layout, (&palette, &table), &maps);
         Self {
             palette,
             table,
+            maps,
             bind_group,
         }
     }
@@ -249,7 +284,7 @@ impl MaterialBuffers {
         &mut self,
         (device, queue): (&Device, &Queue),
         layout: &BindGroupLayout,
-        materials: &[MaterialParams],
+        (materials, images): (&[MaterialParams], &[ImageData]),
         table: &[u32],
     ) {
         let mut palette = MaterialParams::DEFAULT.bytes();
@@ -258,6 +293,14 @@ impl MaterialBuffers {
         }
         let table = u32_bytes(table);
         let mut grown = false;
+        if !self.maps.is_for(images) {
+            self.maps = if images.is_empty() {
+                BaseMaps::empty(device, queue)
+            } else {
+                BaseMaps::build(device, queue, images)
+            };
+            grown = true;
+        }
         if palette.len() as u64 > self.palette.size() {
             self.palette = make_buffer(device, "viewport_palette", palette.len());
             grown = true;
@@ -267,7 +310,8 @@ impl MaterialBuffers {
             grown = true;
         }
         if grown {
-            self.bind_group = make_bind_group(device, layout, &self.palette, &self.table);
+            self.bind_group =
+                make_bind_group(device, layout, (&self.palette, &self.table), &self.maps);
         }
         queue.write_buffer(&self.palette, 0, &palette);
         if !table.is_empty() {
@@ -309,6 +353,7 @@ mod tests {
                 variation: 0.5,
                 seed: 11,
             },
+            base_map: Some(4),
             checker: true,
             uv_scale: 2.0,
         }
@@ -318,7 +363,7 @@ mod tests {
         assert_eq!([f(0), f(1), f(2), f(3)], [0.1, 0.2, 0.3, 0.4]);
         assert_eq!([f(4), f(5), f(6), f(7)], [0.6, 0.7, 0.8, 9.0]);
         assert_eq!([f(8), f(9), f(10), f(11)], [0.5, 2.0, 1.0, 0.25]);
-        assert_eq!([f(12), f(13), f(14)], [0.75, 0.125, 0.0]);
+        assert_eq!([f(12), f(13), f(14)], [0.75, 0.125, 5.0]);
         assert_eq!([f(16), f(17), f(18), f(19)], [0.1, 0.2, 0.3, 0.4]);
         assert_eq!([f(20), f(21), f(22)], [0.5, 0.6, 7.0]);
         assert_eq!([f(24), f(25), f(26), f(27)], [2.0, 0.7, 0.8, 0.9]);

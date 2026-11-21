@@ -1,9 +1,9 @@
-//! Standard base64 (RFC 4648) for glTF `data:` URIs.
+//! Standard base64 (RFC 4648), for glTF `data:` URIs and the images of a project file.
 
 const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
 /// Encodes `data` with padding.
-pub(crate) fn encode(data: &[u8]) -> String {
+pub fn encode(data: &[u8]) -> String {
     let mut out = String::with_capacity(data.len().div_ceil(3) * 4);
     for chunk in data.chunks(3) {
         let n = chunk
@@ -23,7 +23,7 @@ pub(crate) fn encode(data: &[u8]) -> String {
 
 /// Decodes padded or unpadded base64; `None` on any character outside the alphabet.
 /// ASCII whitespace is skipped.
-pub(crate) fn decode(text: &str) -> Option<Vec<u8>> {
+pub fn decode(text: &str) -> Option<Vec<u8>> {
     let mut out = Vec::with_capacity(text.len() / 4 * 3);
     let (mut acc, mut bits) = (0u32, 0u32);
     let mut padding = false;

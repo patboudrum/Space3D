@@ -29,7 +29,7 @@ fn side(width: u32, height: u32, max: u32) -> String {
     )
 }
 
-fn image_io_error(error: &ImageIoError) -> String {
+pub(super) fn image_io_error(error: &ImageIoError) -> String {
     match error {
         ImageIoError::Size {
             width,

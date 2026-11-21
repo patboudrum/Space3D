@@ -2,7 +2,6 @@
 //!
 //! Headless: no UI or windowing dependency.
 
-mod base64;
 mod build;
 mod convention;
 mod exchange;
@@ -19,6 +18,7 @@ mod obj_mtllib;
 mod obj_uv;
 mod ply;
 mod project;
+mod scene_image;
 mod soup;
 mod stl;
 
@@ -39,6 +39,7 @@ pub use model_problem::ModelProblem;
 pub use project::{
     PROJECT_EXTENSION, ProjectIoError, load_project, load_project_deferred, save_project,
 };
+pub use scene_image::read_scene_image;
 
 /// Reads a model file (`.glb`, `.gltf`, `.obj`, `.stl` or `.ply`, chosen by extension) into nodes that
 /// [`space3d_core::ImportNodes`] can add to a scene. Nothing is trusted: sizes, indices, paths

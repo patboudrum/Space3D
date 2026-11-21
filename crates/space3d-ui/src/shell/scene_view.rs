@@ -2,7 +2,8 @@
 //! with the live (not yet recorded) edits applied.
 
 use space3d_core::{
-    AoParams, FogParams, LensParams, Material, MaterialId, PostParams, ShadowParams, WorldParams,
+    AoParams, FogParams, ImageId, LensParams, Material, MaterialId, PostParams, SceneImage,
+    ShadowParams, WorldParams,
 };
 
 use super::Shell;
@@ -97,6 +98,11 @@ impl Shell {
     /// The world (starfield, nebula, light) as the viewport must draw it, with the live edit applied.
     pub fn world(&self) -> WorldParams {
         self.world_preview.unwrap_or(*self.scene.world())
+    }
+
+    /// The image library, by id, for the viewport (pixels are shared, not copied).
+    pub fn images(&self) -> Vec<(ImageId, SceneImage)> {
+        self.scene.images().map(|(id, i)| (id, i.clone())).collect()
     }
 
     /// The material library as the viewport must draw it (with the live edit applied), by id.

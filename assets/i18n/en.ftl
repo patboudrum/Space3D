@@ -105,6 +105,9 @@ pick-filter-projects = Space3D projects (.space3d)
 pick-filter-models = 3D models (.glb, .gltf, .obj, .stl, .ply)
 button-browse = Browse…
 picker-open = A file picker is open: choose a file or close it.
+pick-filter-images = Images (.png)
+image-title = Add an image
+button-load-image = Load
 picker-unavailable = No system file picker available: using the application's own window.
 projects-found = Projects in the folder:
 button-open = Open
@@ -1186,3 +1189,17 @@ error-render-passes-stopped = The calculation of the passes stopped.
 error-denoise-size = The image is { $width } × { $height } but a buffer holds { $pixels } pixels.
 error-denoise-unavailable = Intel OIDN is not available: { $detail }
 error-denoise-oidn = Intel OIDN failed: { $detail }
+
+# Image library (E2.6r)
+mat-base-map = Image
+mat-base-map-hint = A picture the base colour is multiplied by, laid on the object's UVs (OBJ / glTF files keep their own; other objects use the box projection). Its scale is the UV scale below.
+mat-no-image = (No image)
+mat-add-image = Add…
+mat-add-image-hint = Load a PNG picture into the scene and use it here
+mat-remove-image = Delete image
+mat-remove-image-hint = Remove the picture from the scene (materials that use it lose it)
+mat-image-size = { $width } × { $height } px
+image-load-failed = Could not load the image: { $error }
+cmd-scene-add-image = Add image
+cmd-scene-remove-image = Delete image
+error-scene-image-not-found = Image { $id } no longer exists.

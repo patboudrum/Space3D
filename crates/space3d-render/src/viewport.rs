@@ -8,6 +8,7 @@ use std::collections::HashMap;
 use wgpu::{BindGroup, Buffer, BufferUsages, Device, Queue, Texture, TextureFormat, TextureView};
 
 use crate::ao::AoUniform;
+use crate::base_maps::ImageData;
 use crate::camera::Camera;
 use crate::casters::Casters;
 use crate::cull::View;
@@ -62,6 +63,7 @@ pub struct ViewportRenderer {
     pipelines: Pipelines,
     meshes: HashMap<MeshKey, GpuMesh>,
     materials: Vec<MaterialParams>,
+    images: Vec<ImageData>,
     world: WorldParams,
     lights: Vec<DrawLight>,
     lens: LensParams,
@@ -106,7 +108,7 @@ impl ViewportRenderer {
         let alignment = u64::from(device.limits().min_uniform_buffer_offset_alignment);
         let slot_stride = OBJECT_SIZE.div_ceil(alignment) * alignment;
         let slots = ObjectSlots::new(device, &pipelines, slot_stride, 16);
-        let material_buffers = MaterialBuffers::new(device, &pipelines.material_layout);
+        let material_buffers = MaterialBuffers::new(device, queue, &pipelines.material_layout);
         let shadow_maps = ShadowMaps::new(
             device,
             &pipelines.shadow_map_layout,
@@ -125,6 +127,7 @@ impl ViewportRenderer {
             pipelines,
             meshes,
             materials: Vec::new(),
+            images: Vec::new(),
             world: WorldParams::default(),
             lights: Vec::new(),
             lens: LensParams::default(),
@@ -323,7 +326,7 @@ impl ViewportRenderer {
         self.material_buffers.update(
             (&self.device, &self.queue),
             &self.pipelines.material_layout,
-            &self.materials,
+            (&self.materials, &self.images),
             &face_table,
         );
         if !block.is_empty() {

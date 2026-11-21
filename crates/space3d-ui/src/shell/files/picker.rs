@@ -40,6 +40,7 @@ pub(super) fn pick_spec(mode: PathMode, start: &Path) -> PickSpec {
         PathMode::SaveAs => (PickKind::Save, strings::save_as_title(), project_filter()),
         PathMode::Import => (PickKind::Open, strings::import_title(), model_filter()),
         PathMode::Export => (PickKind::Save, strings::export_title(), model_filter()),
+        PathMode::Image => (PickKind::Open, strings::add_image_title(), image_filter()),
     };
     let text = start.as_os_str().to_string_lossy();
     let folder = start.is_dir() || text.ends_with(['/', '\\']);
@@ -66,6 +67,13 @@ fn project_filter() -> FileFilter {
     }
 }
 
+fn image_filter() -> FileFilter {
+    FileFilter {
+        name: strings::pick_filter_images(),
+        extensions: vec!["png".to_owned()],
+    }
+}
+
 fn model_filter() -> FileFilter {
     FileFilter {
         name: strings::pick_filter_models(),
@@ -87,6 +95,7 @@ fn op_of(mode: PathMode) -> FileOp {
         PathMode::SaveAs => FileOp::Save,
         PathMode::Import => FileOp::Import,
         PathMode::Export => FileOp::Export,
+        PathMode::Image => FileOp::Image,
     }
 }
 
@@ -134,7 +143,7 @@ impl Shell {
     fn fall_back(&mut self, mode: PathMode) {
         self.files.native = false;
         self.notice = Some(strings::picker_unavailable());
-        if matches!(mode, PathMode::Open | PathMode::SaveAs) {
+        if matches!(mode, PathMode::Open | PathMode::SaveAs | PathMode::Image) {
             self.open_path_dialog(mode);
         }
     }
@@ -177,6 +186,7 @@ impl Shell {
             PathMode::SaveAs => {
                 self.files.request = Some(FileRequest::Save(with_project_extension(path)));
             }
+            PathMode::Image => self.load_image(path),
             PathMode::Import | PathMode::Export => {
                 if let Some(Dialog::Path(dialog)) = &mut self.files.dialog
                     && dialog.mode == mode

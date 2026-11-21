@@ -52,7 +52,7 @@ impl Shell {
             match mode {
                 PathMode::SaveAs => path.set_extension(PROJECT_EXTENSION),
                 PathMode::Export => path.set_extension(DEFAULT_MODEL_EXTENSION),
-                PathMode::Open | PathMode::Import => false,
+                PathMode::Open | PathMode::Import | PathMode::Image => false,
             };
         }
         Some(path)
@@ -71,6 +71,7 @@ impl Shell {
         let (title, ok_label) = match (d.mode, exists) {
             (PathMode::Open, _) => (strings::open_title(), strings::button_open()),
             (PathMode::Import, _) => (strings::import_title(), strings::button_import()),
+            (PathMode::Image, _) => (strings::add_image_title(), strings::button_load_image()),
             (PathMode::SaveAs, false) => (strings::save_as_title(), strings::button_save()),
             (PathMode::Export, false) => (strings::export_title(), strings::button_export()),
             (_, true) => (
@@ -134,9 +135,13 @@ impl Shell {
             self.request_pick(d.mode, &target.clone().unwrap_or_default());
         }
         if accept && let Some(path) = target {
+            if d.mode == PathMode::Image {
+                self.load_image(path);
+                return None;
+            }
             let convention = d.convention;
             self.files.request = Some(match d.mode {
-                PathMode::Open => FileRequest::Open(path),
+                PathMode::Open | PathMode::Image => FileRequest::Open(path),
                 PathMode::SaveAs => FileRequest::Save(path),
                 PathMode::Import => {
                     self.files.import_convention = convention;

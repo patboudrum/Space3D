@@ -105,6 +105,9 @@ pick-filter-projects = Projets Space3D (.space3d)
 pick-filter-models = Modèles 3D (.glb, .gltf, .obj, .stl, .ply)
 button-browse = Parcourir…
 picker-open = Un sélecteur de fichiers est ouvert : choisissez un fichier ou fermez-le.
+pick-filter-images = Images (.png)
+image-title = Ajouter une image
+button-load-image = Charger
 picker-unavailable = Aucun sélecteur de fichiers système disponible : utilisation de la fenêtre de l'application.
 projects-found = Projets du dossier :
 button-open = Ouvrir
@@ -1186,3 +1189,17 @@ error-render-passes-stopped = Le calcul des passes s'est arrêté.
 error-denoise-size = L'image fait { $width } × { $height } mais un tampon contient { $pixels } pixels.
 error-denoise-unavailable = Intel OIDN n'est pas disponible : { $detail }
 error-denoise-oidn = Intel OIDN a échoué : { $detail }
+
+# Image library (E2.6r)
+mat-base-map = Image
+mat-base-map-hint = Une image par laquelle la couleur de base est multipliée, posée sur les UV de l'objet (les fichiers OBJ / glTF gardent les leurs ; les autres objets utilisent la projection par boîte). Son échelle est l'échelle UV ci-dessous.
+mat-no-image = (Aucune image)
+mat-add-image = Ajouter…
+mat-add-image-hint = Charger une image PNG dans la scène et l'utiliser ici
+mat-remove-image = Supprimer l'image
+mat-remove-image-hint = Retire l'image de la scène (les matériaux qui l'utilisent la perdent)
+mat-image-size = { $width } × { $height } px
+image-load-failed = Impossible de charger l'image : { $error }
+cmd-scene-add-image = Ajouter une image
+cmd-scene-remove-image = Supprimer une image
+error-scene-image-not-found = L'image { $id } n'existe plus.
