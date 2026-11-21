@@ -11,6 +11,7 @@ mod gltf_import;
 mod gltf_light;
 mod gltf_material;
 mod image_file;
+mod model_problem;
 mod mtl;
 mod obj;
 mod project;
@@ -28,6 +29,7 @@ pub use gltf_camera::ExportCamera;
 pub use image_file::{
     ImageFormat, ImageIoError, ImageOptions, MAX_IMAGE_SIDE, Transfer, read_exr, write_image,
 };
+pub use model_problem::ModelProblem;
 pub use project::{
     PROJECT_EXTENSION, ProjectIoError, load_project, load_project_deferred, save_project,
 };

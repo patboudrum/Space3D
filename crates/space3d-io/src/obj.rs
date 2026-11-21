@@ -20,6 +20,7 @@ use crate::exchange::{
     build_mesh,
 };
 use crate::gltf_material::assign;
+use crate::model_problem::ModelProblem;
 use crate::mtl;
 
 /// Largest `.mtl` read (a hostile file cannot exhaust memory).
@@ -83,7 +84,9 @@ pub(crate) fn import_obj(
     let mut used: Vec<String> = Vec::new();
     let mut current: Option<usize> = None;
     for (number, line) in text.lines().enumerate() {
-        let err = |what: &str| ModelIoError::invalid(path, format!("line {}: {what}", number + 1));
+        let line_no = number + 1;
+        let err =
+            |problem: fn(usize) -> ModelProblem| ModelIoError::invalid(path, problem(line_no));
         let line = line.trim();
         let (keyword, rest) = line.split_once(char::is_whitespace).unwrap_or((line, ""));
         match keyword {
@@ -91,7 +94,7 @@ pub(crate) fn import_obj(
                 let mut it = rest.split_whitespace().map(str::parse::<f64>);
                 let (Some(Ok(x)), Some(Ok(y)), Some(Ok(z))) = (it.next(), it.next(), it.next())
                 else {
-                    return Err(err("a vertex needs three numbers"));
+                    return Err(err(|line| ModelProblem::ObjVertex { line }));
                 };
                 if positions.len() >= u32::MAX as usize / 2 {
                     return Err(ModelIoError::TooLarge(ModelLimit::Vertices));
@@ -128,21 +131,23 @@ pub(crate) fn import_obj(
                 let mut face = Vec::new();
                 for corner in rest.split_whitespace() {
                     let raw = corner.split('/').next().unwrap_or("");
-                    let index: i64 = raw.parse().map_err(|_| err("bad face index"))?;
+                    let index: i64 = raw
+                        .parse()
+                        .map_err(|_| err(|line| ModelProblem::ObjFaceIndex { line }))?;
                     let resolved = if index > 0 {
                         index - 1
                     } else if index < 0 {
                         positions.len() as i64 + index
                     } else {
-                        return Err(err("face index 0 does not exist"));
+                        return Err(err(|line| ModelProblem::ObjFaceIndexZero { line }));
                     };
                     if resolved < 0 || resolved as usize >= positions.len() {
-                        return Err(err("face refers to a vertex that is not defined yet"));
+                        return Err(err(|line| ModelProblem::ObjFaceUndefinedVertex { line }));
                     }
                     face.push(resolved as u32);
                 }
                 if face.len() < 3 {
-                    return Err(err("a face needs at least three vertices"));
+                    return Err(err(|line| ModelProblem::ObjFaceTooShort { line }));
                 }
                 face_total += 1;
                 if face_total > MAX_IMPORTED_FACES {

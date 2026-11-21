@@ -3,7 +3,7 @@ use std::path::PathBuf;
 
 use space3d_core::{MeshError, ProjectError, SceneError};
 use space3d_i18n::Language;
-use space3d_io::{ModelIoError, ModelLimit, ProjectIoError};
+use space3d_io::{ModelIoError, ModelLimit, ModelProblem, ProjectIoError};
 
 use super::*;
 
@@ -58,7 +58,67 @@ fn every_model_error() -> Vec<ModelIoError> {
         },
         ModelIoError::Invalid {
             path: path(),
-            message: "line 3: a vertex needs three numbers".into(),
+            problem: ModelProblem::ObjVertex { line: 3 },
+        },
+        ModelIoError::Invalid {
+            path: path(),
+            problem: ModelProblem::ObjFaceIndex { line: 4 },
+        },
+        ModelIoError::Invalid {
+            path: path(),
+            problem: ModelProblem::ObjFaceIndexZero { line: 5 },
+        },
+        ModelIoError::Invalid {
+            path: path(),
+            problem: ModelProblem::ObjFaceUndefinedVertex { line: 6 },
+        },
+        ModelIoError::Invalid {
+            path: path(),
+            problem: ModelProblem::ObjFaceTooShort { line: 7 },
+        },
+        ModelIoError::Invalid {
+            path: path(),
+            problem: ModelProblem::GltfParser("invalid value at /nodes/0".into()),
+        },
+        ModelIoError::Invalid {
+            path: path(),
+            problem: ModelProblem::GltfReaderFailed,
+        },
+        ModelIoError::Invalid {
+            path: path(),
+            problem: ModelProblem::NodesTooDeep,
+        },
+        ModelIoError::Invalid {
+            path: path(),
+            problem: ModelProblem::TransformNotFinite,
+        },
+        ModelIoError::Invalid {
+            path: path(),
+            problem: ModelProblem::IndexOutOfRange,
+        },
+        ModelIoError::Invalid {
+            path: path(),
+            problem: ModelProblem::BinaryChunkMissing,
+        },
+        ModelIoError::Invalid {
+            path: path(),
+            problem: ModelProblem::DataUriNotBase64,
+        },
+        ModelIoError::Invalid {
+            path: path(),
+            problem: ModelProblem::BadBase64,
+        },
+        ModelIoError::Invalid {
+            path: path(),
+            problem: ModelProblem::BadBufferUri("a%zz.bin".into()),
+        },
+        ModelIoError::Invalid {
+            path: path(),
+            problem: ModelProblem::BufferUriNotRelative("../a.bin".into()),
+        },
+        ModelIoError::Invalid {
+            path: path(),
+            problem: ModelProblem::BufferTooShort { index: 2 },
         },
         ModelIoError::NothingToImport,
         ModelIoError::NothingToExport,
@@ -165,6 +225,31 @@ fn no_two_failures_share_a_text() {
             }
         }
     });
+}
+
+#[test]
+fn a_model_problem_is_worded_in_each_language() {
+    let failure = |problem| {
+        FileFailure::from(ModelIoError::Invalid {
+            path: path(),
+            problem,
+        })
+    };
+    let bad_line = failure(ModelProblem::ObjFaceIndexZero { line: 12 });
+    let quoted = failure(ModelProblem::BufferUriNotRelative("../a.bin".into()));
+    space3d_i18n::set_language(Language::En);
+    assert_eq!(
+        import_failed(&bad_line),
+        "Could not import: Invalid model file, /data/ship.s3d: line 12: face index 0 does not exist (indices start at 1)."
+    );
+    assert!(import_failed(&quoted).contains("\"../a.bin\""));
+    space3d_i18n::set_language(Language::Fr);
+    assert_eq!(
+        import_failed(&bad_line),
+        "Échec de l'importation : Fichier de modèle invalide, /data/ship.s3d : ligne 12 : l'indice de face 0 n'existe pas (les indices commencent à 1)."
+    );
+    assert!(import_failed(&quoted).contains("« ../a.bin »"));
+    space3d_i18n::set_language(Language::En);
 }
 
 #[test]
@@ -278,6 +363,24 @@ fn real_failures_of_the_io_layer_are_translated() {
     assert!(file_failure(&bad.into()).contains("Fichier de projet mal formé"));
     let model = space3d_io::import_model(&dir.join("a.stl")).unwrap_err();
     assert!(file_failure(&model.into()).starts_with("Type de fichier non pris en charge"));
+    // Files our own readers refuse for what is inside them.
+    let obj = dir.join("broken.obj");
+    std::fs::write(&obj, "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 9\n").unwrap();
+    let error = space3d_io::import_model(&obj).unwrap_err();
+    let text = file_failure(&error.into());
+    assert!(
+        text.contains("ligne 4 : la face utilise un sommet"),
+        "{text}"
+    );
+    let gltf = dir.join("escape.gltf");
+    std::fs::write(
+        &gltf,
+        r#"{"asset":{"version":"2.0"},"buffers":[{"uri":"../a.bin","byteLength":4}]}"#,
+    )
+    .unwrap();
+    let error = space3d_io::import_model(&gltf).unwrap_err();
+    let text = file_failure(&error.into());
+    assert!(text.contains("chemin relatif simple"), "{text}");
     space3d_i18n::set_language(Language::En);
     let _ = std::fs::remove_dir_all(dir);
 }

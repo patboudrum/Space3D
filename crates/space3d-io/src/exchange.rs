@@ -10,6 +10,8 @@ use space3d_core::{HalfEdgeMesh, ImportedCamera, ImportedNode, Material, MeshErr
 use space3d_mesh::repair_polygons;
 use thiserror::Error;
 
+use crate::model_problem::ModelProblem;
+
 /// Largest model file read (a hostile or corrupt file cannot exhaust memory).
 pub const MAX_MODEL_FILE_BYTES: u64 = 512 * 1024 * 1024;
 
@@ -70,12 +72,12 @@ pub enum ModelIoError {
         size: u64,
     },
     /// The content is not a usable model.
-    #[error("{}: {message}", .path.display())]
+    #[error("{}: {problem}", .path.display())]
     Invalid {
         /// File concerned.
         path: PathBuf,
         /// What is wrong.
-        message: String,
+        problem: ModelProblem,
     },
     /// The file holds no geometry.
     #[error("no mesh to import")]
@@ -127,10 +129,10 @@ pub enum ModelLimit {
 }
 
 impl ModelIoError {
-    pub(crate) fn invalid(path: &Path, message: impl Into<String>) -> Self {
+    pub(crate) fn invalid(path: &Path, problem: ModelProblem) -> Self {
         Self::Invalid {
             path: path.to_path_buf(),
-            message: message.into(),
+            problem,
         }
     }
 

@@ -23,6 +23,7 @@ mod image;
 mod image_errors;
 mod light;
 mod materials;
+mod model_problems;
 mod picker;
 mod planet;
 mod post;

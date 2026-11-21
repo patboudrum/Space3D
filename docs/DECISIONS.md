@@ -2931,3 +2931,15 @@ Depuis ADR-0163, des nœuds peuvent tenir le même `SharedMesh` (instances glTF 
 - `Scene::eq` compare les maillages par identité : deux scènes rechargées ne sont jamais `==` dès qu'un maillage est édité (comme avant) ; les tests comparent le JSON.
 - Deux maillages de géométrie identique mais d'identités distinctes ne sont pas fusionnés (pas de hachage de contenu).
 - Pas de nouvelle dépendance.
+
+## ADR-0168 — Raisons de refus d'un fichier modèle : un enum typé (extra de P2.6)
+### Contexte
+`ModelIoError::Invalid` portait un `message: String` écrit en anglais par nos propres lecteurs (OBJ : « line 3: a vertex needs three numbers » ; glTF : tampon manquant, URI refusée, indice hors bornes…). Le dialogue d'import affichait donc une phrase française entourant une raison anglaise, contrairement aux autres erreurs de fichier (ADR-0152).
+### Décision
+- `ModelIoError::Invalid { path, problem: ModelProblem }` ; `ModelProblem` (`space3d-io/src/model_problem.rs`, exporté) a une variante par raison : cinq pour l'OBJ (avec le numéro de ligne), onze pour le glTF (lecteur en échec, hiérarchie trop profonde, transformation non finie, indice hors bornes, bloc binaire absent, URI de données non base64 / base64 invalide, URI de tampon invalide / hors du dossier, tampon trop court).
+- Les `Display` restent en anglais et **identiques à avant** (journal inchangé). `space3d-ui::strings::model_problems` traduit chaque variante par un `match` exhaustif (clés `error-model-obj-*`, `error-model-gltf-*`, etc., FR + EN) ; `error-model-invalid` prend `$reason` au lieu de `$detail`.
+- Seul `ModelProblem::GltfParser(String)` cite tel quel ce que dit la crate `gltf` sur le document (non maîtrisé, comme les codecs d'image) dans une phrase traduite.
+### Conséquences
+- Plus de raison de refus anglaise écrite par notre code dans un message affiché. Ajouter une raison sans phrase FR/EN ne compile plus.
+- Reste cité tel quel : le détail du parseur glTF, les analyseurs de LUT / de graphe, `Corrupt` / `Engine` des booléens, et ce que disent OIDN et le système.
+- Aucune dépendance, aucun changement de format.

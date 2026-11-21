@@ -15,6 +15,7 @@ use space3d_io::ProjectIoError;
 use space3d_io::{MAX_IMPORTED_FACES, MAX_MODEL_FILE_BYTES, ModelIoError, ModelLimit, UNIT_RANGE};
 
 use super::errors::mesh_error;
+use super::model_problems::model_problem;
 use super::scene_errors::scene_error;
 use crate::shell::FileFailure;
 
@@ -113,9 +114,12 @@ fn model_io_error(error: &ModelIoError) -> String {
                 ],
             )
         }
-        ModelIoError::Invalid { path, message } => t_args(
+        ModelIoError::Invalid { path, problem } => t_args(
             "error-model-invalid",
-            &[("path", &path.display().to_string()), ("detail", message)],
+            &[
+                ("path", &path.display().to_string()),
+                ("reason", &model_problem(problem)),
+            ],
         ),
         ModelIoError::NothingToImport => t("error-model-nothing-import"),
         ModelIoError::NothingToExport => t("error-model-nothing-export"),

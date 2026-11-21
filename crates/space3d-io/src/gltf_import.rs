@@ -25,6 +25,7 @@ use crate::exchange::{
     ImportSummary, ImportedModel, MAX_IMPORTED_FACES, ModelIoError, ModelLimit, build_mesh,
     read_limited,
 };
+use crate::model_problem::ModelProblem;
 use crate::{gltf_camera, gltf_light, gltf_material};
 
 /// Deepest node hierarchy followed.
@@ -69,17 +70,12 @@ pub(crate) fn import_gltf(
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         import(path, bytes, fallback_name)
     }))
-    .unwrap_or_else(|_| {
-        Err(ModelIoError::invalid(
-            path,
-            "the glTF reader failed on this file",
-        ))
-    })
+    .unwrap_or_else(|_| Err(ModelIoError::invalid(path, ModelProblem::GltfReaderFailed)))
 }
 
 fn import(path: &Path, bytes: &[u8], fallback_name: &str) -> Result<ImportedModel, ModelIoError> {
-    let parsed =
-        gltf::Gltf::from_slice(bytes).map_err(|e| ModelIoError::invalid(path, e.to_string()))?;
+    let parsed = gltf::Gltf::from_slice(bytes)
+        .map_err(|e| ModelIoError::invalid(path, ModelProblem::GltfParser(e.to_string())))?;
     let buffers = load_buffers(path, &parsed)?;
     let document = &parsed.document;
     let mut importer = Importer {
@@ -141,7 +137,7 @@ impl Importer<'_> {
         parent_world: DMat4,
     ) -> Result<Option<ImportedNode>, ModelIoError> {
         if depth > MAX_DEPTH {
-            return Err(ModelIoError::invalid(self.path, "node hierarchy too deep"));
+            return Err(ModelIoError::invalid(self.path, ModelProblem::NodesTooDeep));
         }
         // A well-formed file lists each node once; a repeated one would duplicate geometry.
         if std::mem::replace(&mut self.visited[node.index()], true) {
@@ -166,7 +162,7 @@ impl Importer<'_> {
         if !transform.translation.is_finite() || !transform.scale.is_finite() {
             return Err(ModelIoError::invalid(
                 self.path,
-                "a node transform is not finite",
+                ModelProblem::TransformNotFinite,
             ));
         }
         let world = parent_world * transform.matrix();
@@ -277,7 +273,10 @@ impl Importer<'_> {
                 None => (0..count as u32).collect(),
             };
             if indices.iter().any(|&i| i as usize >= count) {
-                return Err(ModelIoError::invalid(self.path, "an index is out of range"));
+                return Err(ModelIoError::invalid(
+                    self.path,
+                    ModelProblem::IndexOutOfRange,
+                ));
             }
             let corners = |i: usize| (base + indices[i] as usize) as u32;
             let triangles: Vec<[u32; 3]> = match primitive.mode() {
@@ -347,14 +346,14 @@ fn load_buffers(path: &Path, parsed: &gltf::Gltf) -> Result<Vec<Vec<u8>>, ModelI
             Source::Bin => parsed
                 .blob
                 .clone()
-                .ok_or_else(|| ModelIoError::invalid(path, "the binary chunk is missing"))?,
+                .ok_or_else(|| ModelIoError::invalid(path, ModelProblem::BinaryChunkMissing))?,
             Source::Uri(uri) => match uri.strip_prefix("data:") {
                 Some(rest) => {
                     let (_, payload) = rest.split_once(";base64,").ok_or_else(|| {
-                        ModelIoError::invalid(path, "only base64 data URIs are supported")
+                        ModelIoError::invalid(path, ModelProblem::DataUriNotBase64)
                     })?;
                     base64::decode(payload)
-                        .ok_or_else(|| ModelIoError::invalid(path, "bad base64 in a data URI"))?
+                        .ok_or_else(|| ModelIoError::invalid(path, ModelProblem::BadBase64))?
                 }
                 None => read_limited(&sibling(path, uri)?)?,
             },
@@ -362,7 +361,9 @@ fn load_buffers(path: &Path, parsed: &gltf::Gltf) -> Result<Vec<Vec<u8>>, ModelI
         if data.len() < buffer.length() {
             return Err(ModelIoError::invalid(
                 path,
-                format!("buffer {} is shorter than declared", buffer.index()),
+                ModelProblem::BufferTooShort {
+                    index: buffer.index(),
+                },
             ));
         }
         out.push(data);
@@ -374,7 +375,7 @@ fn load_buffers(path: &Path, parsed: &gltf::Gltf) -> Result<Vec<Vec<u8>>, ModelI
 /// (absolute paths, `..`, drive letters, URL schemes) is refused.
 fn sibling(path: &Path, uri: &str) -> Result<PathBuf, ModelIoError> {
     let decoded = percent_decode(uri)
-        .ok_or_else(|| ModelIoError::invalid(path, format!("bad buffer URI `{uri}`")))?;
+        .ok_or_else(|| ModelIoError::invalid(path, ModelProblem::BadBufferUri(uri.to_owned())))?;
     let relative = Path::new(&decoded);
     let plain = !decoded.contains(['\\', ':', '\0'])
         && relative
@@ -383,7 +384,7 @@ fn sibling(path: &Path, uri: &str) -> Result<PathBuf, ModelIoError> {
     if !plain || decoded.is_empty() {
         return Err(ModelIoError::invalid(
             path,
-            format!("buffer URI `{uri}` must be a plain relative path"),
+            ModelProblem::BufferUriNotRelative(uri.to_owned()),
         ));
     }
     Ok(path.with_file_name(relative))
