@@ -161,7 +161,8 @@ Phases marquées *(ajoutée)* : détail non précisé dans le prompt initial, à
   - [ ] *(extra, issu de P9.2)* Enregistrer ses propres modèles ; vignettes pour les styles de vaisseau, les ambiances et les matériaux ; modèles hors assistant (ville, station) ; l'export d'image temps réel dessine la grille d'édition (à masquer).
 - [x] **P9.3** Onboarding, infobulles. *(ADR-0177 ; `space3d-ui/src/shell/welcome.rs`, réglage `onboarded`, menu Aide ; fenêtre d'accueil au premier lancement avec choix Facile / Avancé)*
   - [ ] *(extra, issu de P9.3)* Visite guidée avec surbrillance des éléments ; recenser les boutons sans infobulle (test) ; sélecteur de langue dans l'accueil.
-- [ ] **P9.4** Raccourcis clavier configurables + palette de commandes.
+- [x] **P9.4** Raccourcis clavier configurables + palette de commandes. *(ADR-0178 ; `space3d-ui/src/{commands,keymap}.rs`, `shell/{commands,palette,keymap_ui}.rs`, réglage `keymap` ; Ctrl+K, Réglages > Raccourcis clavier)*
+  - [ ] *(extra, issu de P9.4)* Touches de la Vue 3D (W/E/R, 1–4, Suppr, E/I/B) dans le registre et modifiables ; commandes d'ajout d'objets et d'opérateurs dans la palette ; test du garde « champ texte » ; menu Aide > Raccourcis.
 - [ ] **P9.5** Passe de performance (profilage, LOD, mémoire).
 - [ ] **P9.6** Bases d'accessibilité (contraste, taille de police, AccessKit).
 - [ ] *(extra, issu de P2.3)* Modélisation. Découpé en sous-phases :

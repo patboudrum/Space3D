@@ -2,9 +2,11 @@
 //!
 //! This crate is the only one (besides the app wiring) that knows about egui widgets.
 
+mod commands;
 mod composite_canvas;
 mod composite_export;
 mod composite_panel;
+mod keymap;
 mod layout;
 mod outliner;
 mod properties;
@@ -19,8 +21,10 @@ mod theme;
 mod viewport;
 mod workspace;
 
+pub use commands::Command;
 pub use composite_export::CompositeExport;
 pub use composite_panel::object_id;
+pub use keymap::{BindError, Keymap};
 pub use layout::{LAYOUT_FORMAT_VERSION, LayoutError, Layouts};
 pub use render_failure::{DenoiseFailure, RenderFailure};
 pub use render_panel::{RenderCommand, RenderFilter, RenderLimit, RenderStatus, RenderView};

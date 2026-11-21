@@ -3,26 +3,23 @@
 use egui::Button;
 
 use super::Shell;
-use super::files::{Guarded, PathMode};
+use super::files::PathMode;
+use crate::commands::Command;
 use crate::strings::{self, WelcomeText};
 
 impl Shell {
     /// Content of the "File" menu.
     pub(super) fn file_menu(&mut self, ui: &mut egui::Ui) {
         let entries = [
-            (strings::file_new(), "Ctrl+N"),
-            (strings::file_open(), "Ctrl+O"),
-            (strings::file_save(), "Ctrl+S"),
-            (strings::file_save_as(), "Ctrl+Maj+S"),
+            (strings::file_new(), Command::New),
+            (strings::file_open(), Command::Open),
+            (strings::file_save(), Command::Save),
+            (strings::file_save_as(), Command::SaveAs),
         ];
-        for (index, (label, shortcut)) in entries.into_iter().enumerate() {
+        for (label, command) in entries {
+            let shortcut = self.shortcut_text(command).unwrap_or_default();
             if ui.add(Button::new(label).shortcut_text(shortcut)).clicked() {
-                match index {
-                    0 => self.begin(Guarded::New),
-                    1 => self.begin(Guarded::Open),
-                    2 => self.save(),
-                    _ => self.open_path_dialog(PathMode::SaveAs),
-                }
+                self.run_command(command);
                 ui.close();
             }
         }

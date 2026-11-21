@@ -86,6 +86,8 @@ impl Shell {
                         );
                     });
                 });
+                ui.add_space(4.0);
+                self.keymap_section(ui, &mut settings.keymap);
                 ui.add_space(8.0);
                 if ui.button(strings::button_close()).clicked() {
                     self.settings_open = false;

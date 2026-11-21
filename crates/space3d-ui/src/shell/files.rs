@@ -231,25 +231,9 @@ impl Shell {
         }));
     }
 
-    /// Ctrl+N / O / S / Shift+S (ignored while a text field or a dialog has the keyboard).
-    pub(super) fn file_shortcuts(&mut self, ui: &egui::Ui) {
-        if self.files.dialog.is_some()
-            || self.files.picking.is_some()
-            || ui.ctx().egui_wants_keyboard_input()
-        {
-            return;
-        }
-        let pressed =
-            |ui: &egui::Ui, mods: Modifiers, key| ui.input_mut(|i| i.consume_key(mods, key));
-        if pressed(ui, Modifiers::COMMAND | Modifiers::SHIFT, Key::S) {
-            self.open_path_dialog(PathMode::SaveAs);
-        } else if pressed(ui, Modifiers::COMMAND, Key::S) {
-            self.save();
-        } else if pressed(ui, Modifiers::COMMAND, Key::O) {
-            self.begin(Guarded::Open);
-        } else if pressed(ui, Modifiers::COMMAND, Key::N) {
-            self.begin(Guarded::New);
-        }
+    /// Whether a file dialog or picker is showing and keeps the keyboard.
+    pub(super) fn dialog_has_keyboard(&self) -> bool {
+        self.files.dialog.is_some() || self.files.picking.is_some()
     }
 
     /// Draws the open / save-as / confirmation dialog, if one is showing.

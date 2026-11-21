@@ -1,6 +1,6 @@
 //! The application shell: top bar with workspace tabs, docked panels, status bar.
 
-use egui::{Align, Button, Frame, Id, Key, Layout, Margin, Modifiers, RichText};
+use egui::{Align, Button, Frame, Id, Layout, Margin, RichText};
 use egui_dock::{DockArea, TabViewer};
 use space3d_core::{History, Material, MaterialId, NodeId, Scene};
 
@@ -12,6 +12,7 @@ pub use image_failure::{ImageFailure, PassesProblem, TileFailure};
 pub use importing::ImportOutcome;
 
 use crate::GpuSummary;
+use crate::commands::Command;
 use crate::composite_panel::CompositePanel;
 use crate::layout::Layouts;
 use crate::outliner::{EditRequest, OutlinerPanel, add_menu};
@@ -20,7 +21,7 @@ use crate::render_panel::RenderPanel;
 use crate::render_settings::RenderSettings;
 use crate::scene_objects::Preview;
 use crate::settings::Settings;
-use crate::strings::{self, WelcomeText};
+use crate::strings::{self, KeysText, WelcomeText};
 use crate::theme;
 use crate::viewport::{ViewportContext, ViewportFrame, ViewportPanel, ViewportView};
 use crate::workspace::{Panel, Workspace};
@@ -109,6 +110,10 @@ pub struct Shell {
     templates: templates::Templates,
     /// Whether the welcome window is showing (see `welcome`).
     welcome_open: bool,
+    /// The command palette (see `palette`).
+    palette: palette::Palette,
+    /// The shortcut being changed in the settings (see `keymap_ui`).
+    rebind: keymap_ui::Rebind,
 }
 
 impl Shell {
@@ -167,6 +172,8 @@ impl Shell {
             easy: easy::EasyState::default(),
             templates: templates::Templates::default(),
             welcome_open: false,
+            palette: palette::Palette::default(),
+            rebind: keymap_ui::Rebind::default(),
         }
     }
 
@@ -236,28 +243,9 @@ impl Shell {
         self.show_dialogs(&ctx);
         self.templates_window(&ctx);
         self.welcome_window(&ctx);
+        self.palette_window(&ctx);
         self.settings_window(&ctx);
         self.recovery_dialog(&ctx);
-    }
-
-    fn handle_shortcuts(&mut self, ui: &egui::Ui) {
-        // Leave Ctrl+Z / Ctrl+Y to a focused text field (e.g. renaming a node).
-        if !ui.ctx().egui_wants_keyboard_input() {
-            let redo_shift =
-                ui.input_mut(|i| i.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::Z));
-            if redo_shift || ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::Y)) {
-                self.redo();
-            } else if ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::Z)) {
-                self.undo();
-            }
-        }
-        self.file_shortcuts(ui);
-        let keys = [Key::Num1, Key::Num2, Key::Num3, Key::Num4];
-        for (ws, key) in Workspace::ALL.into_iter().zip(keys) {
-            if !self.is_easy() && ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, key)) {
-                self.layouts.active = ws;
-            }
-        }
     }
 
     fn top_bar(&mut self, root: &mut egui::Ui) {
@@ -297,11 +285,16 @@ impl Shell {
                 ui.menu_button(strings::welcome(WelcomeText::HelpMenu), |ui| {
                     self.help_menu(ui);
                 });
+                let palette = ui.button(strings::keys(KeysText::PaletteButton));
+                let hint = self.shortcut_text(Command::Palette).unwrap_or_default();
+                if palette.on_hover_text(hint).clicked() {
+                    self.open_palette();
+                }
                 ui.add_space(4.0);
                 self.mode_switch(ui);
                 ui.add_space(4.0);
                 let workspaces = if easy { &[][..] } else { &Workspace::ALL[..] };
-                for (index, &ws) in workspaces.iter().enumerate() {
+                for &ws in workspaces {
                     let selected = self.layouts.active == ws;
                     let text = RichText::new(strings::workspace_label(ws));
                     let button = if selected {
@@ -313,9 +306,10 @@ impl Shell {
                             .fill(egui::Color32::TRANSPARENT)
                             .stroke(egui::Stroke::NONE)
                     };
-                    let response = ui
-                        .add(button)
-                        .on_hover_text(strings::workspace_shortcut_hint(index));
+                    let response = ui.add(button).on_hover_text(
+                        self.shortcut_text(Command::Workspace(ws))
+                            .unwrap_or_default(),
+                    );
                     if response.clicked() {
                         self.layouts.active = ws;
                     }
@@ -333,7 +327,7 @@ impl Shell {
                     let hint = strings::history_hint(
                         &strings::redo(),
                         self.history.redo_label(),
-                        "Ctrl+Y",
+                        &self.shortcut_text(Command::Redo).unwrap_or_default(),
                     );
                     let redo =
                         ui.add_enabled(self.history.redo_len() > 0, Button::new(strings::redo()));
@@ -343,7 +337,7 @@ impl Shell {
                     let hint = strings::history_hint(
                         &strings::undo(),
                         self.history.undo_label(),
-                        "Ctrl+Z",
+                        &self.shortcut_text(Command::Undo).unwrap_or_default(),
                     );
                     let undo =
                         ui.add_enabled(self.history.undo_len() > 0, Button::new(strings::undo()));
@@ -519,6 +513,7 @@ impl TabViewer for PanelViewer<'_> {
 mod apply_job;
 mod boolean_job;
 mod boolean_preview;
+mod commands;
 mod composite;
 #[cfg(test)]
 mod composite_tests;
@@ -538,11 +533,15 @@ mod image_export;
 mod image_failure;
 mod image_loading;
 mod importing;
+mod keymap_ui;
 mod light_edit;
 mod live_stack;
 mod material_add;
 mod op_preview;
 mod opening;
+mod palette;
+#[cfg(test)]
+mod palette_tests;
 mod render;
 mod scene_view;
 mod session;

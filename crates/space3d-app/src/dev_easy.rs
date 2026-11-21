@@ -4,6 +4,9 @@
 //!
 //! Dev hook `SPACE3D_DEV_GALLERY=1`: opens the template gallery window in Advanced mode.
 //!
+//! Dev hook `SPACE3D_DEV_PALETTE=<text>`: opens the command palette with that search typed
+//! (`SPACE3D_DEV_PALETTE=` alone lists every command), and `SPACE3D_DEV_SETTINGS=1` the settings.
+//!
 //! Dev hook `SPACE3D_DEV_TEMPLATE=<id>` (e.g. `patrol`): applies that scene template instead,
 //! in Easy mode (`scripts/gen-template-thumbs.sh` uses it with `SPACE3D_EXPORT_IMAGE`).
 
@@ -15,6 +18,8 @@ pub struct DevEasy {
     picks: Option<(EasyShip, EasyAmbience)>,
     template: Option<String>,
     gallery: bool,
+    palette: Option<String>,
+    settings: bool,
     done: bool,
 }
 
@@ -23,10 +28,14 @@ impl DevEasy {
     pub fn from_env() -> Self {
         let template = std::env::var("SPACE3D_DEV_TEMPLATE").ok();
         let gallery = std::env::var_os("SPACE3D_DEV_GALLERY").is_some();
+        let palette = std::env::var("SPACE3D_DEV_PALETTE").ok();
+        let settings = std::env::var_os("SPACE3D_DEV_SETTINGS").is_some();
         let Ok(value) = std::env::var("SPACE3D_DEV_EASY") else {
             return Self {
                 template,
                 gallery,
+                palette,
+                settings,
                 ..Self::default()
             };
         };
@@ -43,6 +52,8 @@ impl DevEasy {
             picks,
             template,
             gallery,
+            palette,
+            settings,
             done: false,
         }
     }
@@ -50,6 +61,18 @@ impl DevEasy {
     /// Makes the picks once the first frames are drawn (the 3D view must exist to take the camera).
     pub fn pick(&mut self, shell: &mut Shell, frames: u64) {
         if self.done || frames < 2 {
+            return;
+        }
+        if self.palette.is_some() || self.settings {
+            self.done = true;
+            shell.close_welcome();
+            if let Some(query) = &self.palette {
+                shell.open_palette();
+                shell.set_palette_query(query);
+            }
+            if self.settings {
+                shell.run_command(space3d_ui::Command::Settings);
+            }
             return;
         }
         if self.gallery || self.template.is_some() || self.picks.is_some() {

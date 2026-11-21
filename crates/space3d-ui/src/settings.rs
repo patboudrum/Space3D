@@ -5,6 +5,7 @@ use std::{ops::RangeInclusive, time::Duration};
 use serde::{Deserialize, Serialize};
 use space3d_i18n::LanguagePref;
 
+use crate::keymap::Keymap;
 use crate::render_settings::RenderSettings;
 
 /// Version of the settings file; bump when the format changes incompatibly.
@@ -59,6 +60,8 @@ pub struct Settings {
     pub ui_mode: UiMode,
     /// The welcome window was answered (or closed): it is not shown again by itself.
     pub onboarded: bool,
+    /// Keyboard shortcuts that differ from the defaults.
+    pub keymap: Keymap,
 }
 
 impl Default for Settings {
@@ -71,6 +74,7 @@ impl Default for Settings {
             render: RenderSettings::default(),
             ui_mode: UiMode::default(),
             onboarded: false,
+            keymap: Keymap::default(),
         }
     }
 }
@@ -100,6 +104,7 @@ impl Settings {
             .autosave_minutes
             .clamp(*AUTOSAVE_MINUTES.start(), *AUTOSAVE_MINUTES.end());
         settings.render = settings.render.clamped();
+        settings.keymap = std::mem::take(&mut settings.keymap).sanitized();
         Ok(settings)
     }
 }

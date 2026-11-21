@@ -22,6 +22,7 @@ mod generators;
 mod greebles;
 mod image;
 mod image_errors;
+mod keys;
 mod light;
 mod materials;
 mod model_problems;
@@ -73,6 +74,7 @@ pub use image::{
     size_option as image_size_option, title as image_title,
 };
 pub use image_errors::{graph_unreadable, image_failure};
+pub use keys::{KeysText, bind_error, command_name, keys, shortcut_text};
 pub use light::{LensText, LightText, lens, lens_fov, light, light_kind_name};
 pub use materials::{
     MatText, emission_pattern, face_slot, face_slots, image_size, material, new_name,
@@ -214,11 +216,6 @@ pub fn vertices_info(name: &str, count: usize) -> String {
         "viewport-vertices-info",
         &[("name", name), ("count", &count.to_string())],
     )
-}
-
-/// Tooltip of the workspace switch shortcut.
-pub fn workspace_shortcut_hint(index: usize) -> String {
-    format!("Ctrl+{}", index + 1)
 }
 
 /// Translations of the docking library's own menus.
