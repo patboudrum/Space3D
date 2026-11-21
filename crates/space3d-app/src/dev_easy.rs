@@ -1,6 +1,11 @@
 //! Dev hook `SPACE3D_DEV_EASY=<ship>,<ambience>` (e.g. `cargo,nebula`): switches to Easy mode and
 //! makes the two picks the assistant offers. With `SPACE3D_DEV_RENDER` the render is then started
 //! by the assistant's button (the third click) and photographed when over.
+//!
+//! Dev hook `SPACE3D_DEV_GALLERY=1`: opens the template gallery window in Advanced mode.
+//!
+//! Dev hook `SPACE3D_DEV_TEMPLATE=<id>` (e.g. `patrol`): applies that scene template instead,
+//! in Easy mode (`scripts/gen-template-thumbs.sh` uses it with `SPACE3D_EXPORT_IMAGE`).
 
 use space3d_ui::{EasyAmbience, EasyShip, Shell, UiMode};
 
@@ -8,14 +13,22 @@ use space3d_ui::{EasyAmbience, EasyShip, Shell, UiMode};
 #[derive(Debug, Default)]
 pub struct DevEasy {
     picks: Option<(EasyShip, EasyAmbience)>,
+    template: Option<String>,
+    gallery: bool,
     done: bool,
 }
 
 impl DevEasy {
     /// Reads `SPACE3D_DEV_EASY`; unknown names are ignored with a warning.
     pub fn from_env() -> Self {
+        let template = std::env::var("SPACE3D_DEV_TEMPLATE").ok();
+        let gallery = std::env::var_os("SPACE3D_DEV_GALLERY").is_some();
         let Ok(value) = std::env::var("SPACE3D_DEV_EASY") else {
-            return Self::default();
+            return Self {
+                template,
+                gallery,
+                ..Self::default()
+            };
         };
         let picks = value.split_once(',').and_then(|(ship, ambience)| {
             Some((
@@ -26,15 +39,30 @@ impl DevEasy {
         if picks.is_none() {
             tracing::warn!("SPACE3D_DEV_EASY={value}: expected <ship>,<ambience>");
         }
-        Self { picks, done: false }
+        Self {
+            picks,
+            template,
+            gallery,
+            done: false,
+        }
     }
 
     /// Makes the picks once the first frames are drawn (the 3D view must exist to take the camera).
     pub fn pick(&mut self, shell: &mut Shell, frames: u64) {
-        let Some((ship, ambience)) = self.picks else {
+        if self.done || frames < 2 {
             return;
-        };
-        if !self.done && frames >= 2 {
+        }
+        if self.gallery {
+            self.done = true;
+            shell.set_ui_mode(UiMode::Advanced);
+            shell.open_template_gallery();
+        } else if let Some(id) = &self.template {
+            self.done = true;
+            shell.set_ui_mode(UiMode::Easy);
+            if !shell.apply_template(id) {
+                tracing::warn!("SPACE3D_DEV_TEMPLATE={id}: unknown template");
+            }
+        } else if let Some((ship, ambience)) = self.picks {
             self.done = true;
             shell.set_ui_mode(UiMode::Easy);
             shell.easy_pick_ship(ship);
@@ -44,7 +72,7 @@ impl DevEasy {
 
     /// Starts the render as the assistant's button does; `false` if the hook is not in use.
     pub fn render(&self, shell: &mut Shell) -> bool {
-        if self.picks.is_none() {
+        if self.picks.is_none() && self.template.is_none() {
             return false;
         }
         shell.easy_render();

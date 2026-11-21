@@ -203,6 +203,7 @@ impl App {
         let quit = shell.take_quit();
         if quit {
             self.autosave.discard(); // the user chose to throw this work away
+            discard(output);
             event_loop.exit();
             return;
         }
@@ -212,6 +213,7 @@ impl App {
             run.title = title;
         }
         if image_export::wire(shell, &mut run.viewport, &mut self.dev_export, self.frames) {
+            discard(output);
             event_loop.exit(); // the dev export (`SPACE3D_EXPORT_IMAGE`) is over
             return;
         }
@@ -407,4 +409,11 @@ impl ApplicationHandler for App {
         }
         let _ = event_loop;
     }
+}
+
+/// Drops a frame that is never painted (the application is leaving): egui panics if the texture
+/// uploads it carries (a thumbnail loaded this very frame) are dropped without being cleared.
+fn discard(output: egui::FullOutput) {
+    let mut textures = output.textures_delta;
+    textures.clear();
 }

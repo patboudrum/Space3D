@@ -42,6 +42,7 @@ mod shared_mesh;
 mod stack_job;
 mod star_command;
 mod surface_style;
+mod templates;
 mod volume_command;
 mod world_command;
 
@@ -127,5 +128,6 @@ pub use space3d_spacekit::{WorldError, WorldLight, WorldParams, lighting};
 pub use stack_job::StackJob;
 pub use star_command::SetStar;
 pub use surface_style::GeneratedMesh;
+pub use templates::{TEMPLATES, Template, template_by_id};
 pub use volume_command::SetVolume;
 pub use world_command::SetWorld;

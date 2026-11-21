@@ -38,6 +38,15 @@ pub(super) struct EasyState {
     pub(super) tab: EasyTab,
 }
 
+impl EasyState {
+    /// Takes the picks of a template (the scene is built by the caller).
+    pub(super) fn set_choice(&mut self, choice: EasyChoice) {
+        self.ship = Some(choice.ship);
+        self.ambience = Some(choice.ambience);
+        self.variation = choice.variation;
+    }
+}
+
 /// Width of the assistant's column.
 const ASSISTANT_WIDTH: f32 = 300.0;
 
@@ -106,7 +115,7 @@ impl Shell {
         }
     }
 
-    fn easy_build(&mut self) {
+    pub(super) fn easy_build(&mut self) {
         let choice = EasyChoice {
             ship: self.easy.ship.unwrap_or(EasyShip::Military),
             ambience: self.easy.ambience.unwrap_or(EasyAmbience::BluePlanet),
@@ -166,7 +175,9 @@ impl Shell {
         egui::Panel::left("easy_assistant")
             .frame(frame)
             .exact_size(ASSISTANT_WIDTH)
-            .show(root, |ui| self.easy_assistant(ui));
+            .show(root, |ui| {
+                egui::ScrollArea::vertical().show(ui, |ui| self.easy_assistant(ui));
+            });
         let frame = Frame::new().fill(theme::BG_DEEP);
         egui::CentralPanel::default().frame(frame).show(root, |ui| {
             ui.horizontal(|ui| {
@@ -290,6 +301,9 @@ impl Shell {
             self.settings.ui_mode = UiMode::Advanced;
             self.layouts.active = Workspace::Scene;
         }
+        ui.add_space(8.0);
+        ui.separator();
+        self.easy_templates(ui);
 
         if let Some(style) = ship {
             self.easy_pick_ship(style);

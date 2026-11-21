@@ -26,6 +26,13 @@ impl Shell {
                 ui.close();
             }
         }
+        if ui
+            .button(strings::template_text(strings::TemplateText::Menu))
+            .clicked()
+        {
+            self.open_template_gallery();
+            ui.close();
+        }
         ui.separator();
         if ui.button(strings::file_import()).clicked() {
             self.open_path_dialog(PathMode::Import);

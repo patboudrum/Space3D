@@ -1,0 +1,194 @@
+//! Scene templates in the shell: one click, one undo step, in both modes.
+
+use space3d_core::{AddNode, NodeKind, PrimitiveKind, TEMPLATES};
+
+use super::*;
+use crate::settings::UiMode;
+
+fn shell() -> Shell {
+    space3d_i18n::set_language(space3d_i18n::Language::En);
+    let gpu = GpuSummary {
+        name: "test".into(),
+        backend: "Vulkan".into(),
+        device_type: "Cpu".into(),
+    };
+    Shell::new(Layouts::default(), gpu)
+}
+
+fn ships(shell: &Shell) -> usize {
+    let scene = shell.scene();
+    scene
+        .walk()
+        .into_iter()
+        .filter(|&(id, _)| {
+            scene
+                .node(id)
+                .and_then(|n| n.generator.as_ref())
+                .is_some_and(|recipe| recipe.generator == "ship")
+        })
+        .count()
+}
+
+fn cube_only(shell: &Shell) -> bool {
+    let scene = shell.scene();
+    scene.len() == 1
+        && scene
+            .walk()
+            .into_iter()
+            .all(|(id, _)| scene.node(id).unwrap().kind == NodeKind::Mesh(PrimitiveKind::Cube))
+}
+
+#[test]
+fn every_template_has_a_thumbnail_that_decodes() {
+    for template in TEMPLATES {
+        let bytes = super::templates::THUMBNAILS
+            .iter()
+            .find(|(id, _)| *id == template.id)
+            .unwrap_or_else(|| panic!("no thumbnail for {}", template.id))
+            .1;
+        let image = space3d_core::SceneImage::from_png(template.id, bytes).unwrap();
+        // 16:9, big enough to be seen and small enough to ship.
+        assert_eq!(image.width() * 9, image.height() * 16, "{}", template.id);
+        assert!(image.width() >= 160, "{}", template.id);
+        assert!(bytes.len() < 150_000, "{}", template.id);
+    }
+    assert_eq!(super::templates::THUMBNAILS.len(), TEMPLATES.len());
+}
+
+#[test]
+fn every_template_has_a_name_and_a_hint_in_both_languages() {
+    for language in [space3d_i18n::Language::Fr, space3d_i18n::Language::En] {
+        space3d_i18n::set_language(language);
+        for template in TEMPLATES {
+            for key in [
+                format!("template-{}", template.id),
+                format!("template-{}-hint", template.id),
+            ] {
+                assert_ne!(space3d_i18n::t(&key), key, "{language:?} {key}");
+            }
+        }
+    }
+    space3d_i18n::set_language(space3d_i18n::Language::Fr);
+}
+
+#[test]
+fn a_template_builds_a_scene_in_one_undo_step() {
+    let mut shell = shell();
+    assert!(cube_only(&shell));
+    assert!(shell.apply_template("patrol"));
+    assert_eq!(ships(&shell), 1);
+    assert!(shell.selection().is_some());
+    assert!(shell.camera_pose.is_some());
+    draw_gallery(&mut shell);
+    shell.undo();
+    assert!(cube_only(&shell));
+    shell.redo();
+    assert_eq!(ships(&shell), 1);
+}
+
+#[test]
+fn a_second_template_replaces_the_first() {
+    let mut shell = shell();
+    shell.apply_template("patrol");
+    shell.apply_template("hunter");
+    assert_eq!(ships(&shell), 1);
+    shell.undo();
+    assert_eq!(ships(&shell), 1);
+    shell.undo();
+    assert!(cube_only(&shell));
+}
+
+#[test]
+fn two_templates_do_not_build_the_same_scene() {
+    let (mut a, mut b) = (shell(), shell());
+    a.apply_template("patrol");
+    b.apply_template("freighter");
+    assert_ne!(
+        space3d_core::scene_to_json(&a.scene).unwrap(),
+        space3d_core::scene_to_json(&b.scene).unwrap()
+    );
+}
+
+/// The recipe (generator, seed, parameters) of the ship in the scene.
+fn ship_recipe(shell: &Shell) -> serde_json::Value {
+    let scene = shell.scene();
+    scene
+        .walk()
+        .into_iter()
+        .find_map(|(id, _)| serde_json::to_value(scene.node(id)?.generator.as_ref()?).ok())
+        .expect("a ship")
+}
+
+#[test]
+fn a_template_builds_the_ship_of_its_own_choice_and_variation() {
+    // The reference is made the way a user would: the two picks, then "New variation" as many
+    // times as the template says. The shell starts from other picks, which must not leak in.
+    for template in TEMPLATES {
+        let mut reference = shell();
+        reference.easy_pick_ship(template.choice.ship);
+        reference.easy_pick_ambience(template.choice.ambience);
+        for _ in 0..template.choice.variation {
+            reference.easy_vary();
+        }
+        let mut built = shell();
+        built.easy_pick_ship(space3d_core::EasyShip::Alien);
+        built.easy_vary();
+        built.apply_template(template.id);
+        assert_eq!(
+            ship_recipe(&built),
+            ship_recipe(&reference),
+            "{}",
+            template.id
+        );
+    }
+}
+
+#[test]
+fn an_unknown_template_changes_nothing() {
+    let mut shell = shell();
+    assert!(!shell.apply_template("nope"));
+    assert!(cube_only(&shell));
+}
+
+#[test]
+fn the_objects_of_the_user_stay_and_the_3d_view_comes_back() {
+    let mut shell = shell();
+    shell.set_ui_mode(UiMode::Advanced);
+    shell.set_active(Workspace::Composite);
+    // The user adds an object: the starter cube is no longer alone, so nothing is replaced.
+    let id = shell.scene.allocate_id();
+    let kind = NodeKind::Mesh(PrimitiveKind::Sphere);
+    shell
+        .history
+        .execute(&mut shell.scene, AddNode::new(id, "Mine", kind))
+        .unwrap();
+    shell.apply_template("yacht");
+    assert_eq!(shell.layouts.active, Workspace::Scene);
+    assert!(shell.scene().node(id).is_some());
+    assert!(shell.scene().walk().into_iter().any(|(i, _)| {
+        shell
+            .scene()
+            .node(i)
+            .is_some_and(|n| n.kind == NodeKind::Mesh(PrimitiveKind::Cube))
+    }));
+    assert_eq!(ships(&shell), 1);
+    draw_gallery(&mut shell);
+}
+
+/// Draws the shell with the gallery window open and the assistant on screen.
+fn draw_gallery(shell: &mut Shell) {
+    shell.templates.open = true;
+    let ctx = egui::Context::default();
+    crate::apply_theme(&ctx);
+    for mode in [UiMode::Easy, UiMode::Advanced] {
+        shell.set_ui_mode(mode);
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| shell.show(ui));
+        output.textures_delta.clear();
+        assert!(!output.shapes.is_empty(), "nothing drawn");
+    }
+    assert!(
+        !shell.templates.textures.is_empty(),
+        "no thumbnail uploaded"
+    );
+    shell.templates.open = false;
+}

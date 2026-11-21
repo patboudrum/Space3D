@@ -105,6 +105,8 @@ pub struct Shell {
     boolean_preview: Option<boolean_preview::Preview>,
     /// The Easy mode assistant (see `easy`).
     easy: easy::EasyState,
+    /// The template gallery (see `templates`).
+    templates: templates::Templates,
 }
 
 impl Shell {
@@ -161,6 +163,7 @@ impl Shell {
             live_run: None,
             boolean_preview: None,
             easy: easy::EasyState::default(),
+            templates: templates::Templates::default(),
         }
     }
 
@@ -228,6 +231,7 @@ impl Shell {
         self.show_importing(&ctx);
         self.show_picker(&ctx);
         self.show_dialogs(&ctx);
+        self.templates_window(&ctx);
         self.settings_window(&ctx);
         self.recovery_dialog(&ctx);
     }
@@ -524,6 +528,9 @@ mod render;
 mod scene_view;
 mod session;
 mod stack_job;
+mod templates;
+#[cfg(test)]
+mod templates_tests;
 
 #[cfg(test)]
 mod apply_job_tests;

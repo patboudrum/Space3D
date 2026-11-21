@@ -3046,3 +3046,15 @@ Le cahier des charges demande un « mode Easy » où une scène réussie s'obtie
 - Le mode par défaut reste Avancé : un utilisateur existant ne voit aucun changement ; un premier lancement sur Facile reste à décider (P9.3, onboarding).
 - La mise en scène est fixée en proportions de la taille du vaisseau (`easy.rs`) ; un style de vaisseau très différent pourrait demander d'autres proportions.
 - La Vue 3D du mode Facile garde sa barre d'outils d'édition et sa ligne d'aide (à épurer).
+
+## ADR-0176 — Modèles de scène et galerie à vignettes (P9.2)
+### Contexte
+Le cahier des charges veut une « bibliothèque à vignettes de presets et modèles ». Le mode Facile (ADR-0175) compose déjà une scène entière depuis deux choix, mais il faut dix secondes de réglage pour retrouver une scène réussie, et rien ne montre à quoi elle ressemblera avant de la construire.
+### Décision
+- **Un modèle = un choix figé de l'assistant** (`space3d-core/src/templates.rs` : id, vaisseau, ambiance, variation ; 8 modèles). Catalogue de données seulement, sans dépendance ni changement du format projet : la scène est construite par `compose` (ADR-0175), donc déterministe sur tous les systèmes et en **un seul pas d'annulation**. Un modèle est un objet ordinaire pour le mode Avancé.
+- **Vignettes** : 320 × 180, **embarquées dans l'exécutable** (`include_bytes!` de `assets/templates/<id>.png`), décodées et envoyées à la carte au premier affichage (`SceneImage::from_png`). Ce sont de vrais rendus **path-traçés** du modèle lui-même, faits par l'appli (`scripts/gen-template-thumbs.sh` : hook dev `SPACE3D_DEV_TEMPLATE`, capture, découpe de la zone d'image). L'export temps réel a été essayé d'abord et écarté : il dessine la grille d'édition. Un test vérifie que chaque modèle a sa vignette (16:9, taille bornée) et ses textes FR/EN.
+- **Deux entrées** : une section « Modèles » (2 colonnes) sous l'assistant du mode Facile, et la fenêtre « Fichier → Nouveau depuis un modèle… » (4 colonnes) pour le mode Avancé. Un clic applique le modèle comme un choix de l'assistant : il remplace le cube de départ intact ou le modèle précédent, jamais les objets de l'utilisateur ; en Avancé, un espace Rendu ou Compositeur repasse sur Scène pour que la caméra se place.
+- **Correctif de sortie** : une image jamais peinte (quitter, fin d'un export de dev) emportait des envois de textures non appliqués (une vignette chargée dans la même image) et faisait paniquer egui à la sortie ; `app.rs` vide maintenant ces envois avant de la jeter.
+### Conséquences
+- Changer un modèle, le générateur de vaisseaux, la composition Facile ou le traceur demande de relancer le script (≈ 2 minutes, GPU ou Vulkan logiciel) et de commiter les PNG (≈ 0,9 Mo en tout).
+- Hors périmètre (à ajouter à la ROADMAP) : enregistrer ses propres modèles, vignettes pour les styles de vaisseau et les ambiances, modèles qui ne passent pas par l'assistant (ville, station), bibliothèque de matériaux à vignettes.
