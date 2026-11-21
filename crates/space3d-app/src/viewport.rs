@@ -100,7 +100,9 @@ impl ViewportBridge {
         }
         // The lens sets the field of view; picking and gizmos read it back through `view()`.
         self.camera.fov_y = lens.fov_y();
-        if let Some(bounds) = frame.frame_bounds {
+        if let Some(pose) = frame.view_pose {
+            self.camera.look_from(pose.eye, pose.forward, pose.look_at);
+        } else if let Some(bounds) = frame.frame_bounds {
             let [width, height] = frame.size_px.map(f64::from);
             self.camera.frame_bounds(bounds, width / height.max(1.0));
         }

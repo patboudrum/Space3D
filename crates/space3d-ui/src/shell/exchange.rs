@@ -10,13 +10,18 @@ use space3d_io::{ExportSummary, ImportedModel};
 
 use super::Shell;
 use crate::strings;
+use crate::viewport::ViewPose;
 
 impl Shell {
     /// Adds a model read from `path` to the scene as one undo step and selects its first object.
     pub fn model_imported(&mut self, model: ImportedModel, path: &Path) {
         let summary = model.summary;
+        let camera = model.camera;
         let command = match ImportNodes::new(&mut self.scene, model.roots, model.materials) {
-            Ok(command) => command,
+            Ok(command) => match camera.and_then(|c| c.yfov) {
+                Some(yfov) => command.with_yfov(yfov),
+                None => command,
+            },
             Err(err) => return self.finish_import(Err(err)),
         };
         let first = command.first_root();
@@ -25,7 +30,19 @@ impl Shell {
         if result.is_ok() {
             self.files.mark_dirty();
             self.selection = first;
-            self.camera_framing = self.scene.world_bounds(&roots);
+            let bounds = self.scene.world_bounds(&roots);
+            match camera {
+                // The file's own point of view wins over looking at the whole model.
+                Some(camera) => {
+                    self.camera_pose = Some(ViewPose {
+                        eye: camera.eye,
+                        forward: camera.forward,
+                        look_at: bounds.map(|(lo, hi)| (lo + hi) * 0.5),
+                    });
+                    self.camera_framing = None;
+                }
+                None => self.camera_framing = bounds,
+            }
             self.faces.clear();
             self.clear_previews();
         }

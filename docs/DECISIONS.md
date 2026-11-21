@@ -2889,3 +2889,17 @@ Les fichiers glTF d'autres outils portent des lumières ; l'import les ignorait 
 - Seules les 8 premières lumières de la scène éclairent la Vue 3D (limite existante) : un fichier plus riche en garde davantage dans l'arbre.
 - La portée (`range`) et les angles de projecteur sont perdus ; pas de projecteur dans le modèle de lumières.
 - Les caméras restent à faire (la scène n'a qu'un objectif global, pas de nœud caméra) : décision à part.
+
+## ADR-0165 — Caméra glTF : un point de vue, pas un nœud (extra de P2.6)
+### Contexte
+Un fichier glTF peut porter des caméras (perspective ou orthographique) comme nœuds. La scène n'a pas de nœud caméra : la Vue 3D a une caméra d'orbite (cible, distance, yaw, pitch, fov) et la scène un objectif global (`LensParams`). Les animations ne sont pas prévues, donc une caméra glTF se réduit à une pose et un champ de vision.
+### Décision
+- **Pas de nœud caméra.** La **première caméra en perspective** du fichier (ordre de la scène, parents d'abord) place la caméra de la vue ; les autres, et les orthographiques, sont ignorées et comptées (`ImportSummary.view_camera`, `ignored_cameras`).
+- **Pose** : `ImportedCamera { eye, forward, yfov }` en espace monde (matrice du nœud composée avec celles de ses parents, `-Z` local = direction de visée), puis unité et axe vertical du fichier appliqués comme aux racines (`ModelConvention::camera_to_scene` ; un angle n'a pas d'unité). Le roulis est abandonné (la caméra d'orbite n'en a pas), ainsi que `znear` / `zfar`.
+- **Vue** : `Camera::look_from(eye, forward, look_at)` (`space3d-render`) : yaw / pitch déduits de la direction (pitch tenu hors des pôles), œil exactement à la position demandée, cible à la profondeur du centre du modèle importé s'il est devant la caméra, sinon à la distance d'orbite courante. Transmis par `ViewportFrame.view_pose` (une seule fois, comme le cadrage) ; **prioritaire** sur `frame_bounds` (E2.6h). Le déplacement de la vue n'est pas annulable (comme tout mouvement de caméra).
+- **Objectif** : `ImportNodes::with_yfov` règle la **focale** de `scene.lens` (`LensParams::focal_for_fov_y`, capteur 24 mm, bornée à 10…400 mm) **dans le même pas d'annulation** que l'import ; angle invalide = objectif inchangé.
+- Messages : `import-note-camera`, `import-note-cameras-ignored` (FR + EN). Pas de nouvelle dépendance, pas de changement de format de projet.
+### Conséquences
+- Rien n'est stocké dans le projet : à la réouverture, la vue redevient celle de la session. Plusieurs plans de caméra nommés exigeraient de vrais nœuds caméra (autre ADR).
+- Un angle de vue très large (> ~92°) ou très étroit sort des bornes de l'objectif : la focale est ramenée à l'extrémité, le champ de vision de la vue diffère alors de celui du fichier.
+- Export d'une caméra (vue actuelle) : à faire à part (case dans le dialogue d'export).

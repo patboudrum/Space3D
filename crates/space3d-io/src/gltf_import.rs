@@ -13,17 +13,19 @@ use std::collections::HashMap;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
-use glam::{DQuat, DVec3};
+use glam::{DMat4, DQuat, DVec3};
 use gltf::buffer::Source;
 use gltf::mesh::Mode;
-use space3d_core::{HalfEdgeMesh, ImportedNode, MAX_MATERIALS, Material, Transform};
+use space3d_core::{
+    HalfEdgeMesh, ImportedCamera, ImportedNode, MAX_MATERIALS, Material, Transform,
+};
 
 use crate::base64;
 use crate::exchange::{
     ImportSummary, ImportedModel, MAX_IMPORTED_FACES, ModelIoError, ModelLimit, build_mesh,
     read_limited,
 };
-use crate::{gltf_light, gltf_material};
+use crate::{gltf_camera, gltf_light, gltf_material};
 
 /// Deepest node hierarchy followed.
 const MAX_DEPTH: usize = 256;
@@ -47,6 +49,9 @@ struct Importer<'a> {
     /// glTF meshes already handed to a node (a second node is an instance of the first).
     placed: std::collections::HashSet<usize>,
     visited: Vec<bool>,
+    /// The first perspective camera met (parents first, in scene order).
+    camera: Option<ImportedCamera>,
+    cameras: usize,
     triangles: usize,
     summary: ImportSummary,
     /// Scene materials built so far, and where each glTF material went in that list.
@@ -84,6 +89,8 @@ fn import(path: &Path, bytes: &[u8], fallback_name: &str) -> Result<ImportedMode
         converted: HashMap::new(),
         placed: std::collections::HashSet::new(),
         visited: vec![false; document.nodes().len()],
+        camera: None,
+        cameras: 0,
         triangles: 0,
         summary: ImportSummary::default(),
         materials: Vec::new(),
@@ -108,7 +115,7 @@ fn import(path: &Path, bytes: &[u8], fallback_name: &str) -> Result<ImportedMode
     };
     let mut roots = Vec::new();
     for node in start {
-        if let Some(imported) = importer.node(&node, 0)? {
+        if let Some(imported) = importer.node(&node, 0, DMat4::IDENTITY)? {
             roots.push(imported);
         }
     }
@@ -116,9 +123,12 @@ fn import(path: &Path, bytes: &[u8], fallback_name: &str) -> Result<ImportedMode
         return Err(ModelIoError::NothingToImport);
     }
     importer.summary.materials = importer.materials.len();
+    importer.summary.view_camera = importer.camera.is_some();
+    importer.summary.ignored_cameras = importer.cameras - usize::from(importer.camera.is_some());
     Ok(ImportedModel {
         roots,
         materials: importer.materials,
+        camera: importer.camera,
         summary: importer.summary,
     })
 }
@@ -128,6 +138,7 @@ impl Importer<'_> {
         &mut self,
         node: &gltf::Node,
         depth: usize,
+        parent_world: DMat4,
     ) -> Result<Option<ImportedNode>, ModelIoError> {
         if depth > MAX_DEPTH {
             return Err(ModelIoError::invalid(self.path, "node hierarchy too deep"));
@@ -157,6 +168,13 @@ impl Importer<'_> {
                 self.path,
                 "a node transform is not finite",
             ));
+        }
+        let world = parent_world * transform.matrix();
+        if let Some(camera) = node.camera() {
+            self.cameras += 1;
+            if self.camera.is_none() {
+                self.camera = gltf_camera::from_node(&camera, &world);
+            }
         }
         let mut name = node.name().unwrap_or("").to_owned();
         let mut mesh = None;
@@ -198,7 +216,7 @@ impl Importer<'_> {
             (light, _) => light,
         };
         for child in node.children() {
-            if let Some(imported) = self.node(&child, depth + 1)? {
+            if let Some(imported) = self.node(&child, depth + 1, world)? {
                 children.push(imported);
             }
         }

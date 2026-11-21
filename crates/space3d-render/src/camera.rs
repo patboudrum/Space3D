@@ -63,6 +63,29 @@ impl Camera {
             .clamp(DISTANCE_RANGE.0, DISTANCE_RANGE.1);
     }
 
+    /// Stands at `eye` looking along `forward` (any length; roll is dropped, the orbit camera has
+    /// none). The orbit target goes `look_at`'s depth in front of the eye when that point is in
+    /// front of it, else the current orbit distance. A non-finite or zero input changes nothing.
+    pub fn look_from(&mut self, eye: DVec3, forward: DVec3, look_at: Option<DVec3>) {
+        let forward = forward.normalize_or_zero();
+        if !eye.is_finite() || forward == DVec3::ZERO {
+            return;
+        }
+        let depth = look_at
+            .map(|point| (point - eye).dot(forward))
+            .filter(|depth| depth.is_finite() && *depth > DISTANCE_RANGE.0)
+            .unwrap_or(self.distance)
+            .clamp(DISTANCE_RANGE.0, DISTANCE_RANGE.1);
+        let limit = std::f64::consts::FRAC_PI_2 - POLE_MARGIN;
+        self.pitch = (-forward.y).asin().clamp(-limit, limit);
+        self.yaw = (-forward.x).atan2(-forward.z);
+        self.distance = depth;
+        // Rebuilt from the angles so that a clamped pitch keeps the eye where it was asked.
+        let (sy, cy) = self.yaw.sin_cos();
+        let (sp, cp) = self.pitch.sin_cos();
+        self.target = eye - DVec3::new(cp * sy, sp, cp * cy) * depth;
+    }
+
     /// Rotates around the target by a mouse drag in pixels.
     pub fn orbit(&mut self, dx: f64, dy: f64) {
         let limit = std::f64::consts::FRAC_PI_2 - POLE_MARGIN;
@@ -192,6 +215,42 @@ mod tests {
         assert!(cam.pitch > -std::f64::consts::FRAC_PI_2);
         let (r, u, f) = cam.basis();
         assert!(r.is_finite() && u.is_finite() && f.is_finite());
+    }
+
+    #[test]
+    fn look_from_puts_the_eye_where_asked_and_looks_along_forward() {
+        let mut cam = Camera::default();
+        let eye = DVec3::new(4.0, 2.0, -6.0);
+        let forward = DVec3::new(-1.0, -0.3, 2.0).normalize();
+        cam.look_from(eye, forward * 3.0, None);
+        assert!((cam.eye() - eye).length() < 1e-9);
+        assert!((cam.basis_f64().2 - forward).length() < 1e-9);
+        assert_eq!(cam.distance, Camera::default().distance, "distance kept");
+    }
+
+    #[test]
+    fn look_from_centres_the_depth_of_the_point_in_front() {
+        let mut cam = Camera::default();
+        let eye = DVec3::new(0.0, 0.0, 10.0);
+        cam.look_from(eye, DVec3::NEG_Z, Some(DVec3::new(3.0, 1.0, 2.0)));
+        assert!((cam.distance - 8.0).abs() < 1e-9);
+        assert!((cam.eye() - eye).length() < 1e-9);
+        // A point behind the camera is no use: the old distance stays.
+        let mut cam = Camera::default();
+        cam.look_from(eye, DVec3::NEG_Z, Some(DVec3::new(0.0, 0.0, 20.0)));
+        assert_eq!(cam.distance, Camera::default().distance);
+    }
+
+    #[test]
+    fn look_from_straight_down_stays_finite_and_ignores_garbage() {
+        let mut cam = Camera::default();
+        cam.look_from(DVec3::new(0.0, 5.0, 0.0), DVec3::NEG_Y, None);
+        assert!(cam.pitch < std::f64::consts::FRAC_PI_2);
+        assert!((cam.eye() - DVec3::new(0.0, 5.0, 0.0)).length() < 1e-9);
+        let before = cam;
+        cam.look_from(DVec3::splat(f64::NAN), DVec3::Z, None);
+        cam.look_from(DVec3::ZERO, DVec3::ZERO, None);
+        assert_eq!(cam, before);
     }
 
     #[test]

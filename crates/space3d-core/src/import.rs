@@ -7,8 +7,9 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use glam::DVec3;
 use space3d_mesh::HalfEdgeMesh;
-use space3d_spacekit::LightParams;
+use space3d_spacekit::{LensParams, LightParams};
 
 use crate::command::Command;
 use crate::material::{MAX_MATERIALS, Material, MaterialId, invalid};
@@ -42,6 +43,18 @@ pub struct ImportedNode {
     pub children: Vec<ImportedNode>,
 }
 
+/// A camera read from a model file, in the scene's world space (units and axes already
+/// converted). The scene has no camera node: it only gives the view a point of view.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ImportedCamera {
+    /// Where the camera stands.
+    pub eye: DVec3,
+    /// Unit vector the camera looks along.
+    pub forward: DVec3,
+    /// Vertical field of view in radians, if the file gives one.
+    pub yfov: Option<f64>,
+}
+
 impl ImportedNode {
     /// Number of nodes in this subtree, itself included.
     pub fn count(&self) -> usize {
@@ -59,6 +72,10 @@ pub struct ImportNodes {
     trees: Vec<Vec<Node>>,
     /// The imported materials, under the ids their nodes already carry.
     materials: Vec<(MaterialId, Material)>,
+    /// Vertical field of view (radians) to turn into the scene's lens focal length.
+    yfov: Option<f64>,
+    /// The lens replaced by `apply`, to put back on undo.
+    previous_lens: Option<LensParams>,
     /// Trees inserted by `apply`, to remove on a failed apply and on undo.
     inserted: Vec<NodeId>,
 }
@@ -102,8 +119,18 @@ impl ImportNodes {
         Ok(Self {
             trees,
             materials,
+            yfov: None,
+            previous_lens: None,
             inserted: Vec::new(),
         })
+    }
+
+    /// Also sets the lens focal length to match a camera's vertical field of view `yfov`
+    /// (radians) — in the same undo step. An angle that is not valid leaves the lens alone, and a
+    /// focal length outside the lens range is brought to its nearest end.
+    pub fn with_yfov(mut self, yfov: f64) -> Self {
+        self.yfov = Some(yfov);
+        self
     }
 
     /// Id of the first imported top-level node (to select it afterwards).
@@ -177,6 +204,7 @@ impl Command for ImportNodes {
 
     fn apply(&mut self, scene: &mut Scene) -> Result<(), SceneError> {
         self.inserted.clear();
+        self.previous_lens = None;
         if scene.materials.len() + self.materials.len() > MAX_MATERIALS {
             return Err(invalid(format!("at most {MAX_MATERIALS} materials")));
         }
@@ -195,10 +223,20 @@ impl Command for ImportNodes {
                 }
             }
         }
+        if let Some(focal) = self.yfov.and_then(LensParams::focal_for_fov_y) {
+            let lens = LensParams {
+                focal_mm: focal,
+                ..scene.lens
+            };
+            self.previous_lens = Some(std::mem::replace(&mut scene.lens, lens));
+        }
         Ok(())
     }
 
     fn undo(&mut self, scene: &mut Scene) -> Result<(), SceneError> {
+        if let Some(lens) = self.previous_lens.take() {
+            scene.lens = lens;
+        }
         for id in self.inserted.drain(..).rev() {
             scene.remove_subtree(id)?;
         }

@@ -106,3 +106,25 @@ fn lights_are_counted_in_both_languages_and_in_the_export_message() {
         "Exported a.glb: 1 meshes, 2 faces. 2 light(s) written."
     );
 }
+
+#[test]
+fn the_camera_notes_are_translated() {
+    let summary = ImportSummary {
+        view_camera: true,
+        ignored_cameras: 2,
+        ..summary()
+    };
+    set_language(Language::En);
+    assert_eq!(
+        import_done(&summary, Path::new("c.glb")),
+        "Imported c.glb: 2 objects, 12 faces. View placed on the file's camera. \
+         2 other camera(s) ignored (only the first perspective one is used)."
+    );
+    set_language(Language::Fr);
+    assert_eq!(
+        import_done(&summary, Path::new("c.glb")),
+        "c.glb importé : 2 objets, 12 faces. Vue placée sur la caméra du fichier. \
+         2 autre(s) caméra(s) ignorée(s) (seule la première en perspective est reprise)."
+    );
+    set_language(Language::En);
+}

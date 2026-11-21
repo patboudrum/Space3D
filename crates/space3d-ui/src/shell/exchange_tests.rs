@@ -145,3 +145,38 @@ fn an_import_brings_the_camera_to_the_new_object_once() {
     assert_eq!(drawn_frame(&mut shell).unwrap().frame_bounds, None);
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn an_imported_camera_gives_the_view_its_pose_once_instead_of_framing() {
+    let dir = temp_dir("pose");
+    let path = dir.join("cam.glb");
+    let mut shell = shell();
+    export_model(&path, shell.scene()).unwrap();
+    drawn_frame(&mut shell).expect("the viewport is visible");
+
+    let mut model = import_model(&path).unwrap();
+    model.camera = Some(space3d_core::ImportedCamera {
+        eye: glam::DVec3::new(3.0, 2.0, 8.0),
+        forward: glam::DVec3::NEG_Z,
+        yfov: Some(0.5),
+    });
+    shell.model_imported(model, &path);
+    let focal = shell.scene().lens().focal_mm;
+    assert!((f64::from(focal) - 12.0 / 0.25f64.tan()).abs() < 1e-3);
+
+    let frame = drawn_frame(&mut shell).unwrap();
+    let pose = frame.view_pose.expect("the file's camera");
+    assert_eq!(pose.eye, glam::DVec3::new(3.0, 2.0, 8.0));
+    assert!(pose.look_at.is_some(), "the model's middle sets the depth");
+    assert_eq!(frame.frame_bounds, None, "the pose wins over framing");
+    let again = drawn_frame(&mut shell).unwrap();
+    assert_eq!((again.view_pose, again.frame_bounds), (None, None));
+
+    shell.undo();
+    assert_ne!(
+        shell.scene().lens().focal_mm,
+        focal,
+        "undo restores the lens"
+    );
+    let _ = std::fs::remove_dir_all(dir);
+}

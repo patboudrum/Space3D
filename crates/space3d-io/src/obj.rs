@@ -218,6 +218,7 @@ pub(crate) fn import_obj(
     Ok(ImportedModel {
         roots,
         materials,
+        camera: None,
         summary,
     })
 }

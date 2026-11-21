@@ -5,6 +5,7 @@
 mod base64;
 mod convention;
 mod exchange;
+mod gltf_camera;
 mod gltf_export;
 mod gltf_import;
 mod gltf_light;
@@ -58,6 +59,7 @@ pub fn import_model_with(
         for root in &mut model.roots {
             root.transform = convention.to_scene(&root.transform);
         }
+        model.camera = model.camera.map(|c| convention.camera_to_scene(&c));
     }
     Ok(model)
 }

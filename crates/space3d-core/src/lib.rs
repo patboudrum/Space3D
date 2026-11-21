@@ -59,7 +59,7 @@ pub use emission_map::{
 pub use fog_command::SetFog;
 pub use generated::{SetGenerated, generate_mesh};
 pub use hull::{Hull, MAX_HULL_SEED, MAX_LINE_WIDTH, PLATE_SIZE_RANGE};
-pub use import::{ImportNodes, ImportedNode, MAX_IMPORTED_NODES};
+pub use import::{ImportNodes, ImportedCamera, ImportedNode, MAX_IMPORTED_NODES};
 pub use light_command::{SetLens, SetLight};
 pub use material::{
     DEFAULT_COAT_ROUGHNESS, DEFAULT_SPECULAR, MAX_EMISSION_STRENGTH, MAX_MATERIAL_NAME,

@@ -6,7 +6,7 @@
 //! below follows through the hierarchy. No vertex is touched, so the meshes stay as they were.
 
 use glam::{DQuat, DVec3};
-use space3d_core::Transform;
+use space3d_core::{ImportedCamera, Transform};
 
 use crate::exchange::ModelIoError;
 
@@ -68,6 +68,19 @@ impl ModelConvention {
             UpAxis::Z => DQuat::from_rotation_x(-std::f64::consts::FRAC_PI_2),
         };
         compose(self.unit, turn, transform)
+    }
+
+    /// A camera pose of the file seen from the scene.
+    pub(crate) fn camera_to_scene(self, camera: &ImportedCamera) -> ImportedCamera {
+        let turn = match self.up {
+            UpAxis::Y => DQuat::IDENTITY,
+            UpAxis::Z => DQuat::from_rotation_x(-std::f64::consts::FRAC_PI_2),
+        };
+        ImportedCamera {
+            eye: turn * camera.eye * self.unit,
+            forward: turn * camera.forward,
+            yfov: camera.yfov,
+        }
     }
 
     /// A scene's top-level transform seen from the file (the inverse of [`Self::to_scene`]).

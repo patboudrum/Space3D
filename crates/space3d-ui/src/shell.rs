@@ -88,6 +88,8 @@ pub struct Shell {
     opening: Option<opening::Opening>,
     /// World box the camera must be brought to look at, handed over with the next viewport frame.
     camera_framing: Option<(glam::DVec3, glam::DVec3)>,
+    /// Point of view taken from an imported camera, handed over like `camera_framing`.
+    camera_pose: Option<crate::ViewPose>,
     /// Model being read on a worker (see `importing`).
     importing: Option<importing::Importing>,
     /// Boolean of a modifier stack being computed on a worker (see `stack_job`).
@@ -144,6 +146,7 @@ impl Shell {
             apply_run: None,
             opening: None,
             camera_framing: None,
+            camera_pose: None,
             importing: None,
             stack_run: None,
             live_stacks: crate::scene_objects::LiveStacks::default(),
@@ -177,6 +180,7 @@ impl Shell {
         let mut frame = self.viewport.take_frame()?;
         // A camera move asked for while the viewport was hidden waits for the next frame drawn.
         frame.frame_bounds = self.camera_framing.take();
+        frame.view_pose = self.camera_pose.take();
         Some(frame)
     }
 

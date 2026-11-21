@@ -83,6 +83,16 @@ impl LensParams {
         2.0 * (SENSOR_HEIGHT_MM / (2.0 * f64::from(self.focal_mm))).atan()
     }
 
+    /// The focal length (mm, kept inside [`FOCAL_RANGE`]) whose vertical field of view is
+    /// `fov_y` radians; `None` if `fov_y` is not a finite angle strictly between 0 and pi.
+    pub fn focal_for_fov_y(fov_y: f64) -> Option<f32> {
+        if !(fov_y.is_finite() && fov_y > 0.0 && fov_y < std::f64::consts::PI) {
+            return None;
+        }
+        let focal = SENSOR_HEIGHT_MM / (2.0 * (fov_y * 0.5).tan());
+        Some((focal as f32).clamp(FOCAL_RANGE.0, FOCAL_RANGE.1))
+    }
+
     /// Distance that is in focus when the camera is `orbit_distance` from its target.
     pub fn focus_at(&self, orbit_distance: f64) -> f64 {
         let d = if self.auto_focus {

@@ -25,6 +25,8 @@ pub fn import_done(summary: &ImportSummary, path: &Path) -> String {
         ],
     );
     let notes = [
+        ("import-note-camera", usize::from(summary.view_camera)),
+        ("import-note-cameras-ignored", summary.ignored_cameras),
         ("import-note-lights", summary.lights),
         ("import-note-lights-adjusted", summary.adjusted_lights),
         ("import-note-materials", summary.materials),

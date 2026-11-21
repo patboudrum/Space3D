@@ -43,6 +43,20 @@ pub struct ViewportFrame {
     pub reset: bool,
     /// World box `(min, max)` the camera should be brought to look at (a model was imported).
     pub frame_bounds: Option<(glam::DVec3, glam::DVec3)>,
+    /// Point of view the camera should take (a model file brought its own camera); wins over
+    /// `frame_bounds`.
+    pub view_pose: Option<ViewPose>,
+}
+
+/// Where the camera should stand, from a camera of an imported file.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ViewPose {
+    /// Position in the world.
+    pub eye: glam::DVec3,
+    /// Unit vector to look along.
+    pub forward: glam::DVec3,
+    /// A point the view should be centred on in depth (the imported model's middle).
+    pub look_at: Option<glam::DVec3>,
 }
 
 /// What a click in the viewport selects.

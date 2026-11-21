@@ -6,7 +6,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use glam::DVec3;
-use space3d_core::{HalfEdgeMesh, ImportedNode, Material, MeshError};
+use space3d_core::{HalfEdgeMesh, ImportedCamera, ImportedNode, Material, MeshError};
 use space3d_mesh::repair_polygons;
 use thiserror::Error;
 
@@ -166,6 +166,10 @@ pub struct ImportSummary {
     /// Of those, lights that were changed to fit: a spot became a point light, or a colour or an
     /// intensity was out of range.
     pub adjusted_lights: usize,
+    /// The file's first perspective camera was used to place the view.
+    pub view_camera: bool,
+    /// Cameras of the file that were not used (the others, orthographic ones).
+    pub ignored_cameras: usize,
     /// Materials read from the file and added to the scene's library.
     pub materials: usize,
     /// Materials a file asked for (OBJ `usemtl`) that no library it names defines: their faces
@@ -180,6 +184,9 @@ pub struct ImportedModel {
     pub roots: Vec<ImportedNode>,
     /// Materials the nodes refer to by position (see [`ImportedNode::material`]).
     pub materials: Vec<Material>,
+    /// The camera the view should take (glTF only: the first perspective camera), already in the
+    /// scene's units and axes.
+    pub camera: Option<ImportedCamera>,
     /// What was found.
     pub summary: ImportSummary,
 }
