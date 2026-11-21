@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 
 use egui::{Event, Key, Modifiers, RawInput};
-use space3d_core::{AddNode, History, NodeKind, PrimitiveKind, Scene};
+use space3d_core::{AddNode, History, NodeId, NodeKind, PrimitiveKind, Scene};
 
 use super::*;
 use crate::{GpuSummary, Layouts, outliner::EditRequest};
@@ -309,6 +309,45 @@ fn import_and_export_dialogs_hand_the_right_request_to_the_app() {
     assert!(
         !shell.has_unsaved_changes(),
         "asking to import changes nothing yet"
+    );
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn export_dialog_asks_for_the_selection_only_when_told_to_and_something_is_selected() {
+    let (ctx, mut shell) = shell();
+    let dir = temp_dir("selection-export");
+    shell.set_projects_dir(Some(dir.clone()));
+    edit(&mut shell);
+    let node = shell.scene().walk()[0].0;
+
+    let ask = |shell: &mut Shell, selection: Option<NodeId>, only: bool| {
+        shell.selection = selection;
+        shell.open_path_dialog(PathMode::Export);
+        let Some(Dialog::Path(d)) = &mut shell.files.dialog else {
+            panic!("expected a path dialog");
+        };
+        assert!(!d.selection_only, "the whole scene is the default");
+        d.text = "part.obj".into();
+        d.selection_only = only;
+        frame(&ctx, shell, None);
+        frame(&ctx, shell, None);
+        frame(&ctx, shell, Some((Key::Enter, Modifiers::NONE)));
+        shell.take_file_request()
+    };
+    assert_eq!(
+        ask(&mut shell, Some(node), true),
+        Some(FileRequest::ExportSelection(dir.join("part.obj"), node))
+    );
+    assert_eq!(
+        ask(&mut shell, Some(node), false),
+        Some(FileRequest::Export(dir.join("part.obj"))),
+        "box not ticked: everything"
+    );
+    assert_eq!(
+        ask(&mut shell, None, true),
+        Some(FileRequest::Export(dir.join("part.obj"))),
+        "nothing selected: the box is disabled and ignored"
     );
     let _ = std::fs::remove_dir_all(dir);
 }

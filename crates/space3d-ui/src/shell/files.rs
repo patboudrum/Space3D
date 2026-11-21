@@ -7,12 +7,12 @@
 use std::path::PathBuf;
 
 use egui::{Button, Key, Modifiers, RichText, ScrollArea, TextEdit};
-use space3d_core::Scene;
+use space3d_core::{NodeId, Scene};
 use space3d_io::PROJECT_EXTENSION;
 
 use super::Shell;
 use super::file_failure::FileFailure;
-use super::file_util::{dialog_window, list_projects, starting_scene};
+use super::file_util::{dialog_window, list_projects, selection_checkbox, starting_scene};
 use crate::{strings, theme};
 
 /// Extension given to an export path typed without one.
@@ -29,6 +29,8 @@ pub enum FileRequest {
     Import(PathBuf),
     /// Write the scene's meshes to this model file, then call [`Shell::model_exported`].
     Export(PathBuf),
+    /// Write only this object and what hangs under it, then call [`Shell::model_exported`].
+    ExportSelection(PathBuf, NodeId),
 }
 
 /// Which operation failed, for the message shown to the user.
@@ -68,6 +70,8 @@ struct PathDialog {
     found: Vec<PathBuf>,
     /// Give the text field focus on the first frame.
     focus: bool,
+    /// Export only the selected object (Export only; ignored while nothing is selected).
+    selection_only: bool,
 }
 
 #[derive(Debug)]
@@ -230,6 +234,7 @@ impl Shell {
             text: text.display().to_string(),
             found,
             focus: true,
+            selection_only: false,
         }));
     }
 
@@ -312,6 +317,7 @@ impl Shell {
 
     fn path_dialog(&mut self, ctx: &egui::Context, mut d: PathDialog) -> Option<Dialog> {
         let target = self.resolve(&d.text, d.mode);
+        let selected = self.selection;
         let writes = matches!(d.mode, PathMode::SaveAs | PathMode::Export);
         let exists = writes && target.as_ref().is_some_and(|p| p.exists());
         let (title, ok_label) = match (d.mode, exists) {
@@ -338,6 +344,9 @@ impl Shell {
             accept |= edit.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
             if matches!(d.mode, PathMode::Import | PathMode::Export) {
                 ui.label(RichText::new(strings::model_formats()).color(theme::TEXT_DIM));
+            }
+            if d.mode == PathMode::Export {
+                selection_checkbox(ui, selected.is_some(), &mut d.selection_only);
             }
             if !d.found.is_empty() {
                 ui.add_space(6.0);
@@ -371,7 +380,10 @@ impl Shell {
                 PathMode::Open => FileRequest::Open(path),
                 PathMode::SaveAs => FileRequest::Save(path),
                 PathMode::Import => FileRequest::Import(path),
-                PathMode::Export => FileRequest::Export(path),
+                PathMode::Export => match selected.filter(|_| d.selection_only) {
+                    Some(node) => FileRequest::ExportSelection(path, node),
+                    None => FileRequest::Export(path),
+                },
             });
             return None;
         }

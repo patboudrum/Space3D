@@ -45,3 +45,13 @@ pub(super) fn list_projects(dir: &std::path::Path) -> Vec<PathBuf> {
     files.truncate(100);
     files
 }
+
+/// The "export the selection only" box of the export dialog: ticked by the user, unavailable
+/// while nothing is selected.
+pub(super) fn selection_checkbox(ui: &mut egui::Ui, available: bool, only: &mut bool) {
+    ui.add_enabled(
+        available,
+        egui::Checkbox::new(only, strings::export_selection_only()),
+    )
+    .on_hover_text(strings::export_selection_hint());
+}

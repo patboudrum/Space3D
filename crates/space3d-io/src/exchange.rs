@@ -82,6 +82,9 @@ pub enum ModelIoError {
     /// The scene holds no mesh to write.
     #[error("no mesh to export")]
     NothingToExport,
+    /// The selected object (and what hangs under it) holds no mesh to write.
+    #[error("no mesh to export in the selection")]
+    NothingInSelection,
     /// The model is too big for this application.
     #[error("model too large: {0}")]
     TooLarge(ModelLimit),

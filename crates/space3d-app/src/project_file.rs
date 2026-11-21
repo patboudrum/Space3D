@@ -2,7 +2,10 @@
 
 use std::path::{Path, PathBuf};
 
-use space3d_io::{export_model, import_model, load_project, load_project_deferred, save_project};
+use space3d_core::NodeId;
+use space3d_io::{
+    export_model, export_selection, import_model, load_project, load_project_deferred, save_project,
+};
 use space3d_ui::{FileFailure, FileOp, FileRequest, Shell};
 
 /// Environment variable naming a project to open at startup (dev tool, screenshots).
@@ -20,7 +23,8 @@ pub fn handle_requests(shell: &mut Shell) -> bool {
         FileRequest::Open(path) => open_in_background(shell, path),
         FileRequest::Save(path) => save(shell, path),
         FileRequest::Import(path) => import(shell, &path),
-        FileRequest::Export(path) => export(shell, &path),
+        FileRequest::Export(path) => export(shell, &path, None),
+        FileRequest::ExportSelection(path, node) => export(shell, &path, Some(node)),
     }
     true
 }
@@ -94,8 +98,12 @@ fn import(shell: &mut Shell, path: &Path) {
     }
 }
 
-fn export(shell: &mut Shell, path: &Path) {
-    match export_model(path, shell.scene()) {
+fn export(shell: &mut Shell, path: &Path, only: Option<NodeId>) {
+    let result = match only {
+        Some(node) => export_selection(path, shell.scene(), node),
+        None => export_model(path, shell.scene()),
+    };
+    match result {
         Ok(summary) => {
             tracing::info!("model exported: {} ({summary:?})", path.display());
             shell.model_exported(&summary, path);

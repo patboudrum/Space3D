@@ -33,6 +33,4 @@ tracing-subscriber.workspace = true
 wgpu.workspace = true
 winit.workspace = true
 png.workspace = true
-
-[dev-dependencies]
 space3d-core = { path = "../space3d-core" }

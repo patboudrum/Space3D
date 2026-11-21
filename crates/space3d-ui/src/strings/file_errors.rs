@@ -119,6 +119,7 @@ fn model_io_error(error: &ModelIoError) -> String {
         ),
         ModelIoError::NothingToImport => t("error-model-nothing-import"),
         ModelIoError::NothingToExport => t("error-model-nothing-export"),
+        ModelIoError::NothingInSelection => t("error-model-nothing-selection"),
         ModelIoError::TooLarge(what) => limit(*what),
         ModelIoError::Mesh(error) => mesh_error(error),
         ModelIoError::NotFinite { node: Some(node) } => {

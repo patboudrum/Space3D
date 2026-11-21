@@ -62,6 +62,7 @@ fn every_model_error() -> Vec<ModelIoError> {
         },
         ModelIoError::NothingToImport,
         ModelIoError::NothingToExport,
+        ModelIoError::NothingInSelection,
         ModelIoError::Mesh(MeshError::TooLarge),
         ModelIoError::NotFinite { node: None },
         ModelIoError::NotFinite {
@@ -225,6 +226,16 @@ fn the_texts_carry_their_data() {
         export_failed(&ModelIoError::NothingToExport.into()),
         "Échec de l'exportation : La scène ne contient aucun maillage à exporter."
     );
+    assert_eq!(
+        export_failed(&ModelIoError::NothingInSelection.into()),
+        "Échec de l'exportation : La sélection ne contient aucun maillage à exporter."
+    );
+    space3d_i18n::set_language(Language::En);
+    assert_eq!(
+        export_failed(&ModelIoError::NothingInSelection.into()),
+        "Could not export: The selection holds no mesh to export."
+    );
+    space3d_i18n::set_language(Language::Fr);
     assert_eq!(
         import_failed(&ModelIoError::TooLarge(ModelLimit::Faces).into()),
         format!(

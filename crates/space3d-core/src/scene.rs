@@ -22,6 +22,9 @@ use crate::modifiers::{Evaluated, evaluate_modifiers};
 use crate::primitive::PrimitiveKind;
 use crate::shared_mesh::SharedMesh;
 
+#[path = "scene_extract.rs"]
+mod extract;
+
 /// Stable identifier of a node. Ids are never reused within a scene, so a command that
 /// refers to a node stays valid across undo / redo.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]

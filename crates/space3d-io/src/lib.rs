@@ -14,7 +14,7 @@ mod project;
 
 use std::path::Path;
 
-use space3d_core::Scene;
+use space3d_core::{NodeId, Scene};
 
 pub use exchange::{
     ExportSummary, ImportSummary, ImportedModel, MAX_IMPORTED_FACES, MAX_MODEL_FILE_BYTES,
@@ -41,6 +41,23 @@ pub fn import_model(path: &Path) -> Result<ImportedModel, ModelIoError> {
         ModelFormat::Glb | ModelFormat::Gltf => gltf_import::import_gltf(path, &bytes, &stem),
         ModelFormat::Obj => obj::import_obj(path, &String::from_utf8_lossy(&bytes), &stem),
     }
+}
+
+/// Writes only `node` and what hangs under it, with the transforms they have in the scene
+/// (the node's own world transform is kept). Same format rules as [`export_model`]; an object
+/// that is gone or holds no mesh is [`ModelIoError::NothingInSelection`].
+pub fn export_selection(
+    path: &Path,
+    scene: &Scene,
+    node: NodeId,
+) -> Result<ExportSummary, ModelIoError> {
+    let subset = scene
+        .extract_subtree(node)
+        .ok_or(ModelIoError::NothingInSelection)?;
+    export_model(path, &subset).map_err(|err| match err {
+        ModelIoError::NothingToExport => ModelIoError::NothingInSelection,
+        other => other,
+    })
 }
 
 /// Writes every mesh of `scene` to `path` (format chosen by extension), atomically. The mesh

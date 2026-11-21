@@ -324,6 +324,10 @@ texts! {
     button_export => "button-export";
     /// Hint in the import / export dialogs: supported formats.
     model_formats => "model-formats";
+    /// Export dialog checkbox: write only the selected object.
+    export_selection_only => "export-selection-only";
+    /// Tooltip of that checkbox.
+    export_selection_hint => "export-selection-hint";
     /// Title of the "open project" dialog.
     open_title => "open-title";
     /// Title of the "save project as" dialog.
