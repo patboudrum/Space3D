@@ -2823,3 +2823,17 @@ La scène est en mètres, Y vers le haut, repère direct. Un fichier de CAO ou d
 - Pas d'axes avant (forward) ni de repère gauche, ni `-Y` / `-Z` vers le haut : ajoutables comme variantes de `UpAxis` sans changer l'API.
 - L'unité du fichier n'est pas déduite (OBJ n'en a pas ; glTF suppose le mètre) : c'est un réglage manuel.
 - Un import d'un modèle déjà tourné ou mis à l'échelle porte la conversion sur ses racines : l'échelle d'un objet importé en centimètres vaut 0,01 (visible dans les propriétés).
+
+## ADR-0160 — Sélecteurs de fichiers natifs (extra de P2.6, complète l'ADR-0007)
+### Contexte
+L'ADR-0007 avait écarté `rfd` (à l'époque GTK3 ou zbus/ashpd) : l'ouverture, l'enregistrement, l'import et l'export passaient par une fenêtre egui à champ de chemin. `rfd` 0.18 parle au portail `xdg-desktop-portal` sans GTK et sans `zbus` : l'arbre ajoute seulement `rfd` et `pollster` 1.0 (et `raw-window-handle`, déjà présent).
+### Décision
+- **Dépendance** : `rfd = "=0.18.0"` (MIT), `default-features = false` + `xdg-portal` + `wayland` ; jamais `gtk3` (LGPL). Windows : dialogues du système. `cargo deny` passe.
+- **Où** : `space3d-platform/src/dialog.rs` (seul endroit de code OS). `pick(&PickSpec, parent)` construit `AsyncFileDialog` sur le thread appelant (fenêtre parente, filtres, dossier, nom proposé), l'attend sur un thread `file-dialog` (`pollster`) et renvoie un canal portant une `PickOutcome` : `Picked(path)`, `Cancelled`, `Unavailable`. `rfd` ne distingue pas « fermé » d'« aucun dialogue possible » (tous deux `None`) : une réponse vide en moins de 300 ms vaut `Unavailable`.
+- **Interface** : le shell n'ouvre rien lui-même ; `FileRequest::Pick(PickSpec)` → l'appli appelle `dialog::pick` → `Shell::picker_opened(receiver)` / `picker_failed`. Le shell relève le canal à chaque image (comme l'ouverture de projet, ADR-0146) et affiche un **modal** (rien n'est modifiable : l'ouverture ne peut pas écraser des changements faits pendant que le sélecteur est ouvert ; « Annuler » ignore la réponse). Titres et noms de filtres via i18n (FR + EN).
+- **Parcours** : Ouvrir et Enregistrer sous vont **directement** au sélecteur (confirmation des modifications non enregistrées avant, inchangée ; extension `.space3d` ajoutée si absente). Importer et Exporter gardent leur fenêtre (unité, axe, sélection seulement) avec un bouton « Parcourir… » qui remplit le champ de chemin. Filtre unique par dialogue : projets `.space3d` ; modèles `.glb`, `.gltf`, `.obj` (`rfd` ne dit pas quel filtre est choisi, l'extension tapée décide du format).
+- **Repli** : la fenêtre à champ de chemin reste complète. `SPACE3D_NATIVE_DIALOGS=0` la force (CI, captures) ; `Unavailable` ou échec de lancement du thread l'active pour le reste de la session avec un message.
+### Conséquences
+- Linux sans portail ni service : un seul essai raté (Ctrl+O ouvre alors la fenêtre de l'appli). Un utilisateur qui ferme le dialogue en moins de 300 ms active ce repli par erreur (rare, sans perte).
+- Non vérifié : Windows (dialogues système via `rfd`, CI seulement), Wayland avec fenêtre parente exportée.
+- Pas de mémoire du dernier dossier, pas de sélecteur pour l'export d'image ni les LUT (champs de chemin conservés).

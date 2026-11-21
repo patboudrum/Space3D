@@ -7,7 +7,9 @@ use space3d_io::{
     ModelConvention, export_model_with, export_selection_with, import_model_with, load_project,
     load_project_deferred, save_project,
 };
+use space3d_platform::dialog::{self, PickSpec};
 use space3d_ui::{FileFailure, FileOp, FileRequest, Shell};
+use winit::window::Window;
 
 /// Environment variable naming a project to open at startup (dev tool, screenshots).
 const OPEN_ENV: &str = "SPACE3D_OPEN_PROJECT";
@@ -16,7 +18,7 @@ const OPEN_ENV: &str = "SPACE3D_OPEN_PROJECT";
 const IMPORT_ENV: &str = "SPACE3D_IMPORT_MODEL";
 
 /// Runs the pending file request, if any. Returns `true` if something was done.
-pub fn handle_requests(shell: &mut Shell) -> bool {
+pub fn handle_requests(shell: &mut Shell, window: &Window) -> bool {
     let Some(request) = shell.take_file_request() else {
         return false;
     };
@@ -28,8 +30,17 @@ pub fn handle_requests(shell: &mut Shell) -> bool {
         FileRequest::ExportSelection(path, node, convention) => {
             export(shell, &path, Some(node), &convention);
         }
+        FileRequest::Pick(spec) => pick(shell, &spec, window),
     }
     true
+}
+
+/// Opens the system file picker (its worker answers the shell, which stays responsive).
+fn pick(shell: &mut Shell, spec: &PickSpec, window: &Window) {
+    match dialog::pick(spec, Some(window)) {
+        Ok(receiver) => shell.picker_opened(receiver),
+        Err(err) => shell.picker_failed(FileFailure::WorkerStart(err)),
+    }
 }
 
 /// Opens the project named by `SPACE3D_OPEN_PROJECT`, if set.

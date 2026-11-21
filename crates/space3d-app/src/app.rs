@@ -149,6 +149,7 @@ impl App {
         shell.set_settings(settings);
         shell.set_log_path(self.log_path.clone());
         shell.set_projects_dir(space3d_platform::projects_dir());
+        shell.set_native_dialogs(space3d_platform::dialog::native_dialogs_enabled());
         project_file::open_from_env(&mut shell);
         project_file::import_from_env(&mut shell);
         self.autosave.offer_recovery(&mut shell);
@@ -192,7 +193,7 @@ impl App {
         }
         let shell = &mut run.shell;
         let output = self.ctx.run_ui(input, |ui| shell.show(ui));
-        if project_file::handle_requests(shell) {
+        if project_file::handle_requests(shell, &run.window) {
             self.ctx.request_repaint(); // the dialogs / scene changed after the frame was drawn
         }
         let autosave_due = self.autosave.tick(shell);

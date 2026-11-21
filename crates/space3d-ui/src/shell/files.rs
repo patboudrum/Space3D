@@ -6,16 +6,18 @@
 
 use std::path::PathBuf;
 
-use egui::{Button, Key, Modifiers, RichText, ScrollArea, TextEdit};
+use egui::{Key, Modifiers};
 use space3d_core::Scene;
 use space3d_io::{ModelConvention, PROJECT_EXTENSION};
 
 use super::Shell;
-use super::convention_ui::convention_fields;
 use super::file_failure::FileFailure;
 pub(super) use super::file_request::{FileOp, FileRequest};
-use super::file_util::{dialog_window, list_projects, selection_checkbox, starting_scene};
-use crate::{strings, theme};
+use super::file_util::{dialog_window, list_projects, starting_scene};
+use crate::strings;
+
+mod path_dialog;
+mod picker;
 
 /// Extension given to an export path typed without one.
 const DEFAULT_MODEL_EXTENSION: &str = "glb";
@@ -36,19 +38,7 @@ pub(super) enum PathMode {
     Export,
 }
 
-#[derive(Debug)]
-struct PathDialog {
-    mode: PathMode,
-    text: String,
-    /// Projects found in the projects folder (Open only).
-    found: Vec<PathBuf>,
-    /// Give the text field focus on the first frame.
-    focus: bool,
-    /// Export only the selected object (Export only; ignored while nothing is selected).
-    selection_only: bool,
-    /// Unit and vertical axis of the model file (Import and Export only).
-    convention: ModelConvention,
-}
+use path_dialog::PathDialog;
 
 #[derive(Debug)]
 enum Dialog {
@@ -65,6 +55,10 @@ pub(super) struct FileState {
     dirty: bool,
     dialog: Option<Dialog>,
     request: Option<FileRequest>,
+    /// The application can open system pickers (see `picker`).
+    native: bool,
+    /// A system picker is up.
+    picking: Option<picker::Picking>,
     pub(super) projects_dir: Option<PathBuf>,
     /// What the user last chose for the files they import, and for the ones they export.
     import_convention: ModelConvention,
@@ -157,6 +151,9 @@ impl Shell {
     }
 
     pub(super) fn begin(&mut self, action: Guarded) {
+        if self.files.picking.is_some() {
+            return;
+        }
         if self.files.dirty {
             self.files.dialog = Some(Dialog::Confirm(action));
         } else {
@@ -188,29 +185,35 @@ impl Shell {
         }
     }
 
-    pub(super) fn open_path_dialog(&mut self, mode: PathMode) {
-        let dir = self.files.projects_dir.clone();
-        let text = match (&self.files.path, &dir, mode) {
+    /// The file or folder a dialog of this kind proposes first.
+    fn default_path(&self, mode: PathMode) -> PathBuf {
+        let dir = self.files.projects_dir.as_deref();
+        let named = |ext| dir.map(|d| d.join(format!("{}.{ext}", strings::default_file_stem())));
+        match (&self.files.path, dir, mode) {
             (Some(path), _, PathMode::SaveAs) => path.clone(),
-            (_, Some(dir), PathMode::SaveAs) => dir.join(format!(
-                "{}.{PROJECT_EXTENSION}",
-                strings::default_file_stem()
-            )),
+            (_, _, PathMode::SaveAs) => named(PROJECT_EXTENSION).unwrap_or_default(),
             (_, Some(dir), PathMode::Open | PathMode::Import) => dir.join(""),
             (Some(path), _, PathMode::Export) => path.with_extension(DEFAULT_MODEL_EXTENSION),
-            (_, Some(dir), PathMode::Export) => dir.join(format!(
-                "{}.{DEFAULT_MODEL_EXTENSION}",
-                strings::default_file_stem()
-            )),
+            (_, _, PathMode::Export) => named(DEFAULT_MODEL_EXTENSION).unwrap_or_default(),
             (_, None, _) => PathBuf::new(),
-        };
-        let found = match (mode, dir) {
-            (PathMode::Open, Some(dir)) => list_projects(&dir),
+        }
+    }
+
+    pub(super) fn open_path_dialog(&mut self, mode: PathMode) {
+        if self.files.picking.is_some() {
+            return;
+        }
+        let start = self.default_path(mode);
+        if self.files.native && matches!(mode, PathMode::Open | PathMode::SaveAs) {
+            return self.request_pick(mode, &start);
+        }
+        let found = match (mode, &self.files.projects_dir) {
+            (PathMode::Open, Some(dir)) => list_projects(dir),
             _ => Vec::new(),
         };
         self.files.dialog = Some(Dialog::Path(PathDialog {
             mode,
-            text: text.display().to_string(),
+            text: start.display().to_string(),
             found,
             focus: true,
             selection_only: false,
@@ -219,37 +222,16 @@ impl Shell {
                 PathMode::Export => self.files.export_convention,
                 PathMode::Open | PathMode::SaveAs => ModelConvention::SCENE,
             },
+            browse: false,
         }));
-    }
-
-    /// Turns the text typed in the dialog into the path to use.
-    fn resolve(&self, text: &str, mode: PathMode) -> Option<PathBuf> {
-        let text = text.trim();
-        if text.is_empty() {
-            return None;
-        }
-        let mut path = PathBuf::from(text);
-        if let Some(dir) = self
-            .files
-            .projects_dir
-            .as_ref()
-            .filter(|_| path.is_relative())
-        {
-            path = dir.join(path);
-        }
-        if path.extension().is_none() {
-            match mode {
-                PathMode::SaveAs => path.set_extension(PROJECT_EXTENSION),
-                PathMode::Export => path.set_extension(DEFAULT_MODEL_EXTENSION),
-                PathMode::Open | PathMode::Import => false,
-            };
-        }
-        Some(path)
     }
 
     /// Ctrl+N / O / S / Shift+S (ignored while a text field or a dialog has the keyboard).
     pub(super) fn file_shortcuts(&mut self, ui: &egui::Ui) {
-        if self.files.dialog.is_some() || ui.ctx().egui_wants_keyboard_input() {
+        if self.files.dialog.is_some()
+            || self.files.picking.is_some()
+            || ui.ctx().egui_wants_keyboard_input()
+        {
             return;
         }
         let pressed =
@@ -297,91 +279,6 @@ impl Shell {
             return None;
         }
         (!cancel).then_some(Dialog::Confirm(action))
-    }
-
-    fn path_dialog(&mut self, ctx: &egui::Context, mut d: PathDialog) -> Option<Dialog> {
-        let target = self.resolve(&d.text, d.mode);
-        let selected = self.selection;
-        let writes = matches!(d.mode, PathMode::SaveAs | PathMode::Export);
-        let exists = writes && target.as_ref().is_some_and(|p| p.exists());
-        let (title, ok_label) = match (d.mode, exists) {
-            (PathMode::Open, _) => (strings::open_title(), strings::button_open()),
-            (PathMode::Import, _) => (strings::import_title(), strings::button_import()),
-            (PathMode::SaveAs, false) => (strings::save_as_title(), strings::button_save()),
-            (PathMode::Export, false) => (strings::export_title(), strings::button_export()),
-            (_, true) => (
-                if d.mode == PathMode::Export {
-                    strings::export_title()
-                } else {
-                    strings::save_as_title()
-                },
-                strings::button_replace(),
-            ),
-        };
-        let (mut accept, mut cancel) = (false, false);
-        dialog_window(&title).default_width(520.0).show(ctx, |ui| {
-            ui.label(strings::path_label());
-            let edit = ui.add(TextEdit::singleline(&mut d.text).desired_width(f32::INFINITY));
-            if std::mem::take(&mut d.focus) {
-                edit.request_focus();
-            }
-            accept |= edit.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
-            if matches!(d.mode, PathMode::Import | PathMode::Export) {
-                ui.label(RichText::new(strings::model_formats()).color(theme::TEXT_DIM));
-            }
-            if matches!(d.mode, PathMode::Import | PathMode::Export) {
-                convention_fields(ui, &mut d.convention, d.mode == PathMode::Import);
-            }
-            if d.mode == PathMode::Export {
-                selection_checkbox(ui, selected.is_some(), &mut d.selection_only);
-            }
-            if !d.found.is_empty() {
-                ui.add_space(6.0);
-                ui.label(RichText::new(strings::projects_found()).color(theme::TEXT_DIM));
-                ScrollArea::vertical().max_height(160.0).show(ui, |ui| {
-                    for path in &d.found {
-                        let name = path.file_name().unwrap_or_default().to_string_lossy();
-                        if ui.selectable_label(false, name).clicked() {
-                            d.text = path.display().to_string();
-                        }
-                    }
-                });
-            }
-            if exists {
-                ui.label(RichText::new(strings::file_exists()).color(theme::ERROR));
-            }
-            ui.add_space(8.0);
-            ui.horizontal(|ui| {
-                accept |= ui
-                    .add_enabled(target.is_some(), Button::new(ok_label))
-                    .clicked();
-                cancel |= ui.button(strings::button_cancel()).clicked();
-            });
-        });
-        cancel |= ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape));
-        if cancel {
-            return None;
-        }
-        if accept && let Some(path) = target {
-            let convention = d.convention;
-            self.files.request = Some(match d.mode {
-                PathMode::Open => FileRequest::Open(path),
-                PathMode::SaveAs => FileRequest::Save(path),
-                PathMode::Import => {
-                    self.files.import_convention = convention;
-                    FileRequest::Import(path, convention)
-                }
-                PathMode::Export => {
-                    self.files.export_convention = convention;
-                    match selected.filter(|_| d.selection_only) {
-                        Some(node) => FileRequest::ExportSelection(path, node, convention),
-                        None => FileRequest::Export(path, convention),
-                    }
-                }
-            });
-            return None;
-        }
-        Some(Dialog::Path(d))
     }
 }
 

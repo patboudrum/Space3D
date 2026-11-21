@@ -4,6 +4,7 @@ use std::path::PathBuf;
 
 use space3d_core::NodeId;
 use space3d_io::ModelConvention;
+use space3d_platform::dialog::PickSpec;
 
 /// A disk operation the shell asks the application to perform.
 #[derive(Debug, Clone, PartialEq)]
@@ -20,6 +21,9 @@ pub enum FileRequest {
     Export(PathBuf, ModelConvention),
     /// Write only this object and what hangs under it, then call [`Shell::model_exported`].
     ExportSelection(PathBuf, NodeId, ModelConvention),
+    /// Open this system file picker on a worker (`space3d_platform::dialog::pick`), then call
+    /// [`Shell::picker_opened`] with its channel, or [`Shell::picker_failed`].
+    Pick(PickSpec),
 }
 
 /// Which operation failed, for the message shown to the user.

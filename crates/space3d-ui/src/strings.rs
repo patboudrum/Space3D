@@ -23,6 +23,7 @@ mod image;
 mod image_errors;
 mod light;
 mod materials;
+mod picker;
 mod planet;
 mod post;
 mod problems;
@@ -71,6 +72,9 @@ pub use light::{LensText, LightText, lens, lens_fov, light, light_kind_name};
 pub use materials::{
     MatText, emission_pattern, face_slot, face_slots, material, new_name, preset_category,
     preset_name, uses,
+};
+pub use picker::{
+    button_browse, pick_filter_models, pick_filter_projects, picker_open, picker_unavailable,
 };
 pub use planet::{
     PlanetText, planet, planet_coverage, planet_kind_name, planet_palette_hint, planet_relief,

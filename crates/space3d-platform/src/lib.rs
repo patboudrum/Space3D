@@ -1,5 +1,7 @@
 //! Only place for OS-specific code: GPU capability detection, paths, windowing glue.
 
+pub mod dialog;
+pub use raw_window_handle;
 pub mod gpu;
 
 use std::path::PathBuf;

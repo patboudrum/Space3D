@@ -173,7 +173,7 @@ impl Shell {
     /// Draws the whole shell for one frame.
     pub fn show(&mut self, root: &mut egui::Ui) {
         self.viewport.begin_frame();
-        if self.opening.is_none() {
+        if self.opening.is_none() && !self.picking_file() {
             self.handle_shortcuts(root);
         }
         self.top_bar(root);
@@ -192,9 +192,11 @@ impl Shell {
         self.poll_live_stacks(&ctx);
         self.poll_apply(&ctx);
         self.poll_opening(&ctx);
+        self.poll_picker(&ctx);
         self.show_boolean_run(&ctx);
         self.show_apply_run(&ctx);
         self.show_opening(&ctx);
+        self.show_picker(&ctx);
         self.show_dialogs(&ctx);
         self.settings_window(&ctx);
         self.recovery_dialog(&ctx);
