@@ -44,7 +44,7 @@ pub use space3d_core::{
     StarParams, Surface, WorldParams,
 };
 pub use theme::apply_theme;
-pub use viewport::{ViewPose, ViewportFrame, ViewportView};
+pub use viewport::{PerfReport, ViewPose, ViewportFrame, ViewportView};
 pub use workspace::{Panel, Workspace};
 
 /// Short description of the GPU the application renders with, shown in the shell.

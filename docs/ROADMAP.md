@@ -163,7 +163,8 @@ Phases marquées *(ajoutée)* : détail non précisé dans le prompt initial, à
   - [ ] *(extra, issu de P9.3)* Visite guidée avec surbrillance des éléments ; recenser les boutons sans infobulle (test) ; sélecteur de langue dans l'accueil.
 - [x] **P9.4** Raccourcis clavier configurables + palette de commandes. *(ADR-0178 ; `space3d-ui/src/{commands,keymap}.rs`, `shell/{commands,palette,keymap_ui}.rs`, réglage `keymap` ; Ctrl+K, Réglages > Raccourcis clavier)*
   - [ ] *(extra, issu de P9.4)* Touches de la Vue 3D (W/E/R, 1–4, Suppr, E/I/B) dans le registre et modifiables ; commandes d'ajout d'objets et d'opérateurs dans la palette ; test du garde « champ texte » ; menu Aide > Raccourcis.
-- [ ] **P9.5** Passe de performance (profilage, LOD, mémoire).
+- [x] **P9.5** Passe de performance (profilage, LOD, mémoire). *(ADR-0179 ; `space3d-render/src/perf.rs`, `space3d-ui/src/viewport/perf.rs`, commande « performances », réglage `show_perf` ; mesure CPU + surimpression, culling des objets simples, tampons qui rétrécissent)*
+  - [ ] *(extra, issu de P9.5)* Temps GPU par passe (requêtes d'horodatage : fonctionnalité à demander dans `space3d-platform`) ; mémoire des cibles de rendu dans la surimpression ; LOD des maillages simples (hors instances) ; scène de référence chronométrée en CI.
 - [ ] **P9.6** Bases d'accessibilité (contraste, taille de police, AccessKit).
 - [ ] *(extra, issu de P2.3)* Modélisation. Découpé en sous-phases :
   - [x] **E2.3a** Multi-sélection de faces : Maj+clic, surbrillance de plusieurs faces, extruder / insérer / biseauter sur la sélection (mode Région / Individuel, biseau du contour), gizmo sur la sélection. *(ADR-0121 ; `space3d-core::mesh_ops`, `space3d_mesh::region_border`, champ de bits de surbrillance dans `mesh_lit.wgsl`)*

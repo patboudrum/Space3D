@@ -542,6 +542,8 @@ mod opening;
 mod palette;
 #[cfg(test)]
 mod palette_tests;
+#[cfg(test)]
+mod perf_tests;
 mod render;
 mod scene_view;
 mod session;

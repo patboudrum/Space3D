@@ -47,11 +47,13 @@ pub enum Command {
     Welcome,
     /// Open the command palette.
     Palette,
+    /// Show or hide the performance overlay of the 3D view.
+    Performance,
 }
 
 impl Command {
     /// Every command, in the order the palette lists them without a search.
-    pub const ALL: [Command; 21] = [
+    pub const ALL: [Command; 22] = [
         Command::New,
         Command::Open,
         Command::Save,
@@ -73,6 +75,7 @@ impl Command {
         Command::Settings,
         Command::Welcome,
         Command::Palette,
+        Command::Performance,
     ];
 
     /// The stable name stored in the settings file.
@@ -99,6 +102,7 @@ impl Command {
             Command::Settings => "settings",
             Command::Welcome => "welcome",
             Command::Palette => "palette",
+            Command::Performance => "performance",
         }
     }
 

@@ -33,6 +33,8 @@ pub(crate) struct ScenePass<'a> {
     pub stride: usize,
     pub instance_buffer: &'a InstanceBuffer,
     pub drawable: &'a [(&'a DrawObject, &'a GpuMesh)],
+    /// For each of `drawable`, whether to draw it (see `perf::visible`).
+    pub visible: &'a [bool],
     pub instanced: &'a [(&'a Draw, &'a GpuMesh)],
     /// Where the scene is drawn, and the reversed-Z depth it is tested against.
     pub color: &'a TextureView,
@@ -41,6 +43,13 @@ pub(crate) struct ScenePass<'a> {
     pub grid: bool,
     /// Draw a data pass instead of the picture, on this background.
     pub aov: Option<wgpu::Color>,
+}
+
+/// What a pass submitted.
+#[derive(Debug, Default, Clone, Copy)]
+pub(crate) struct Counts {
+    pub draw_calls: u32,
+    pub triangles: u64,
 }
 
 /// The pipelines a pass draws the objects with.
@@ -79,8 +88,13 @@ impl ScenePass<'_> {
         }
     }
 
-    /// Records the pass into `encoder`.
-    pub fn encode(&self, encoder: &mut CommandEncoder) {
+    /// Records the pass into `encoder` and says how much it draws.
+    pub fn encode(&self, encoder: &mut CommandEncoder) -> Counts {
+        let mut counts = Counts::default();
+        let mut count = |draws: u32, indices: u32, instances: u32| {
+            counts.draw_calls += draws;
+            counts.triangles += u64::from(indices / 3) * u64::from(instances);
+        };
         let pipelines = self.pipelines;
         let set = self.set();
         let clear = self.aov.unwrap_or(CLEAR);
@@ -111,12 +125,13 @@ impl ScenePass<'_> {
         if self.aov.is_none() {
             pass.set_pipeline(&pipelines.sky);
             pass.draw(0..3, 0..1);
+            count(1, 0, 0);
         }
         pass.set_bind_group(2, self.materials, &[]);
         pass.set_bind_group(3, self.shadow_maps, &[]);
         for outline in [false, true] {
             for (i, (object, mesh)) in self.drawable.iter().enumerate() {
-                if outline && (self.aov.is_some() || !object.selected) {
+                if !self.visible[i] || outline && (self.aov.is_some() || !object.selected) {
                     continue;
                 }
                 pass.set_pipeline(
@@ -131,11 +146,13 @@ impl ScenePass<'_> {
                 if !outline && (object.planet.is_some() || object.star.is_some()) {
                     // Spheres are impostors: one full-screen triangle, no mesh.
                     pass.draw(0..3, 0..1);
+                    count(1, 0, 0);
                     continue;
                 }
                 pass.set_vertex_buffer(0, mesh.vertices.slice(..));
                 pass.set_index_buffer(mesh.indices.slice(..), wgpu::IndexFormat::Uint32);
                 pass.draw_indexed(0..mesh.index_count, 0, 0..1);
+                count(1, mesh.index_count, 1);
             }
         }
         pass.set_pipeline(set.instanced);
@@ -146,6 +163,7 @@ impl ScenePass<'_> {
             pass.set_vertex_buffer(1, self.instance_buffer.slice(draw.first, draw.count));
             pass.set_index_buffer(mesh.indices.slice(..), wgpu::IndexFormat::Uint32);
             pass.draw_indexed(0..mesh.index_count, 0, 0..draw.count);
+            count(1, mesh.index_count, draw.count);
         }
         // Rings are blended over the planets (and hidden by them where they pass behind).
         pass.set_pipeline(set.ring);
@@ -155,11 +173,15 @@ impl ScenePass<'_> {
             }
             pass.set_bind_group(1, &self.slots.bind_group, &[self.offset(i)]);
             pass.draw(0..6, 0..1);
+            count(1, 0, 0);
         }
         // The grid draws after opaque geometry so the depth test hides it behind objects.
         if self.grid {
             pass.set_pipeline(&pipelines.grid);
             pass.draw(0..3, 0..1);
+            count(1, 0, 0);
         }
+        drop(pass);
+        counts
     }
 }

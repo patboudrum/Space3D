@@ -5,9 +5,11 @@ use wgpu::{BindGroup, Buffer, BufferUsages, Device};
 use crate::gpu_mesh::GpuMesh;
 use crate::instances::Draw;
 use std::collections::HashMap;
+use std::time::Instant;
 
 use crate::halo_light::Halo;
 use crate::mesh::{DrawObject, MeshKey, OBJECT_SIZE, highlight_table, object_bytes, set_halo};
+use crate::perf::ShrinkGuard;
 use crate::pipelines::Pipelines;
 use crate::viewport::PLANET_MESH;
 
@@ -16,7 +18,11 @@ pub(crate) struct ObjectSlots {
     pub buffer: Buffer,
     pub bind_group: BindGroup,
     pub capacity: usize,
+    shrink: ShrinkGuard,
 }
+
+/// Fewest slots the buffer keeps.
+const MIN_SLOTS: usize = 16;
 
 impl ObjectSlots {
     /// A buffer of `capacity` slots of `stride` bytes and the bind group that exposes one slot.
@@ -43,13 +49,32 @@ impl ObjectSlots {
             buffer,
             bind_group,
             capacity,
+            shrink: ShrinkGuard::default(),
         }
     }
 
-    /// Grows to hold `count` slots of `stride` bytes (a no-op if it already does).
+    /// GPU memory held, in bytes.
+    pub fn bytes(&self) -> u64 {
+        self.buffer.size()
+    }
+
+    /// Grows to hold `count` slots of `stride` bytes (a no-op if it already does), and gives
+    /// the memory back after a long time with far fewer objects than it was grown for.
     pub fn ensure(&mut self, device: &Device, pipelines: &Pipelines, stride: u64, count: usize) {
-        if count > self.capacity {
-            *self = Self::new(device, pipelines, stride, count.next_power_of_two());
+        let shrunk = self.shrink.check(
+            Instant::now(),
+            self.capacity as u64,
+            count as u64,
+            MIN_SLOTS as u64,
+        );
+        if count > self.capacity || shrunk.is_some() {
+            let capacity = shrunk.map_or_else(
+                || count.next_power_of_two(),
+                |s| usize::try_from(s).expect("slot count fits usize"),
+            );
+            let mut next = Self::new(device, pipelines, stride, capacity);
+            std::mem::swap(&mut next.shrink, &mut self.shrink);
+            *self = next;
         }
     }
 }

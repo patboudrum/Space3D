@@ -8,10 +8,11 @@ use space3d_render::{
     Camera, DrawLight, DrawObject, DrawVolume, EmissionMapParams, HullParams, ImageData,
     MaterialParams, MeshKey, ViewportRenderer,
 };
+use space3d_render::{FrameStats, InstanceStats};
 use space3d_ui::{
-    AoParams, EmissionPattern, FogParams, ImageId, LensParams, Material, MaterialId, PostParams,
-    SceneCity, SceneField, SceneImage, SceneLight, SceneObject, SceneVolume, ShadowParams,
-    TextureId, ViewportFrame, ViewportView, WorldParams,
+    AoParams, EmissionPattern, FogParams, ImageId, LensParams, Material, MaterialId, PerfReport,
+    PostParams, SceneCity, SceneField, SceneImage, SceneLight, SceneObject, SceneVolume,
+    ShadowParams, TextureId, ViewportFrame, ViewportView, WorldParams,
 };
 
 use crate::asteroids::FieldLayer;
@@ -34,6 +35,8 @@ pub struct ViewportBridge {
     exporter: ImageExporter,
     /// What the export did since the application last asked.
     export_event: Option<Event>,
+    /// What the last frame cost and drew, for the performance overlay.
+    perf: PerfReport,
 }
 
 impl ViewportBridge {
@@ -49,7 +52,13 @@ impl ViewportBridge {
             fields: FieldLayer::default(),
             exporter: ImageExporter::default(),
             export_event: None,
+            perf: PerfReport::default(),
         }
+    }
+
+    /// The cost of the last frame, for the performance overlay.
+    pub fn perf(&self) -> PerfReport {
+        self.perf.clone()
     }
 
     /// Whether an egui texture is bound yet (false before the first render).
@@ -227,8 +236,10 @@ impl ViewportBridge {
                     || field_frame.keep.contains(&key)
             });
         }
-        self.renderer
+        let instances = self
+            .renderer
             .render_instanced(&self.camera, &draw, &batches);
+        self.perf = perf_report(self.renderer.frame_stats(), &instances);
         if let Some(event) = self.exporter.step(&mut self.renderer) {
             self.export_event = Some(event);
         }
@@ -284,6 +295,24 @@ impl ViewportBridge {
 pub type Library<'a> = (&'a [(MaterialId, Material)], &'a [(ImageId, SceneImage)]);
 
 /// A scene material as the real-time renderer takes it.
+/// The renderer's numbers for the overlay.
+fn perf_report(frame: &FrameStats, instances: &InstanceStats) -> PerfReport {
+    PerfReport {
+        cpu_ms: frame.total_ms,
+        prepare_ms: frame.prepare_ms,
+        draw_calls: frame.draw_calls,
+        triangles: frame.triangles,
+        objects_drawn: frame.objects_drawn,
+        objects_culled: frame.objects_culled,
+        instances_total: instances.total,
+        instances_drawn: instances.drawn(),
+        instances_culled: instances.culled,
+        instances_small: instances.too_small,
+        mesh_bytes: frame.mesh_bytes,
+        buffer_bytes: frame.buffer_bytes,
+    }
+}
+
 fn material_params(material: &Material) -> MaterialParams {
     MaterialParams {
         base_color: material.base_color,

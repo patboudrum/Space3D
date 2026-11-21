@@ -62,6 +62,8 @@ pub struct Settings {
     pub onboarded: bool,
     /// Keyboard shortcuts that differ from the defaults.
     pub keymap: Keymap,
+    /// Show the performance overlay (frame cost, draw calls, memory) over the 3D view.
+    pub show_perf: bool,
 }
 
 impl Default for Settings {
@@ -75,6 +77,7 @@ impl Default for Settings {
             ui_mode: UiMode::default(),
             onboarded: false,
             keymap: Keymap::default(),
+            show_perf: false,
         }
     }
 }
@@ -130,9 +133,15 @@ mod tests {
             },
             ui_mode: UiMode::Easy,
             onboarded: true,
+            show_perf: true,
             ..Settings::default()
         };
         assert_eq!(Settings::from_json(&settings.to_json()).unwrap(), settings);
+        assert!(
+            !Settings::from_json(r#"{"language":"fr"}"#)
+                .unwrap()
+                .show_perf
+        );
     }
 
     #[test]

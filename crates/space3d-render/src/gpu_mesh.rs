@@ -51,6 +51,13 @@ impl GpuMesh {
         }
     }
 
+    /// GPU memory of the buffers, the proxy box included.
+    pub fn bytes(&self) -> u64 {
+        self.vertices.size()
+            + self.indices.size()
+            + self.proxy.as_ref().map_or(0, |proxy| proxy.bytes())
+    }
+
     /// Centre and radius of the bounding sphere.
     pub fn sphere(&self) -> (Vec3, f32) {
         (

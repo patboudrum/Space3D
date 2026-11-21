@@ -6,6 +6,7 @@ use crate::commands::Command;
 use crate::outliner::EditRequest;
 use crate::settings::UiMode;
 use crate::strings;
+use crate::viewport::PerfReport;
 use crate::workspace::Workspace;
 
 impl Shell {
@@ -56,8 +57,26 @@ impl Shell {
             Command::Settings => self.settings_open = true,
             Command::Welcome => self.open_welcome(),
             Command::Palette => self.open_palette(),
+            Command::Performance => {
+                self.settings.show_perf = !self.settings.show_perf;
+                if !self.settings.show_perf {
+                    self.viewport.set_perf(None);
+                }
+            }
         }
         true
+    }
+
+    /// Whether the performance overlay is on (the application then reads the renderer's
+    /// numbers each frame and hands them to [`Self::set_perf`]).
+    pub fn wants_perf(&self) -> bool {
+        self.settings.show_perf
+    }
+
+    /// The numbers of the frame just rendered, for the overlay.
+    pub fn set_perf(&mut self, report: PerfReport) {
+        self.viewport
+            .set_perf(self.settings.show_perf.then_some(report));
     }
 
     /// The shortcut of `command` as text (`None` if it has none).

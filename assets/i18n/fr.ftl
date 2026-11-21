@@ -1318,3 +1318,10 @@ cmd-workspace-composite = Espace de travail : Composition
 cmd-settings = Réglages…
 cmd-welcome = Bienvenue…
 cmd-palette = Palette de commandes
+cmd-performance = Afficher / masquer les performances
+
+perf-cpu = CPU : { $total } ms (instances : { $prepare } ms)
+perf-draws = { $calls } appels · { $triangles } triangles
+perf-objects = Objets : { $drawn } dessinés · { $culled } écartés
+perf-instances = Instances : { $drawn } / { $total } ({ $culled } hors champ · { $small } trop petites)
+perf-memory = GPU : { $meshes } Mo de maillages · { $buffers } Mo de tampons

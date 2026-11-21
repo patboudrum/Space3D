@@ -9,6 +9,7 @@
 
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::time::Instant;
 
 use glam::{DVec3, Mat3, Quat, Vec3};
 use wgpu::{Buffer, BufferUsages, Device, Queue, VertexAttribute, VertexBufferLayout};
@@ -17,6 +18,10 @@ use wgpu::{VertexFormat, VertexStepMode};
 use crate::cull::View;
 use crate::gpu_mesh::GpuMesh;
 use crate::mesh::MeshKey;
+use crate::perf::ShrinkGuard;
+
+/// Smallest instance buffer, in bytes.
+const MIN_CAPACITY: u64 = 1 << 16;
 
 /// Bytes per instance on the GPU: three `vec4` rows of the camera-relative model matrix.
 pub(crate) const INSTANCE_STRIDE: u64 = 48;
@@ -266,14 +271,21 @@ pub(crate) fn push_instance(out: &mut Vec<u8>, instance: &Instance, rotation: Ma
 pub(crate) struct InstanceBuffer {
     buffer: Buffer,
     capacity: u64,
+    shrink: ShrinkGuard,
 }
 
 impl InstanceBuffer {
     pub fn new(device: &Device) -> Self {
         Self {
-            buffer: Self::allocate(device, 1 << 16),
-            capacity: 1 << 16,
+            buffer: Self::allocate(device, MIN_CAPACITY),
+            capacity: MIN_CAPACITY,
+            shrink: ShrinkGuard::default(),
         }
+    }
+
+    /// GPU memory held, in bytes.
+    pub fn capacity(&self) -> u64 {
+        self.capacity
     }
 
     fn allocate(device: &Device, size: u64) -> Buffer {
@@ -288,8 +300,12 @@ impl InstanceBuffer {
     /// Replaces the content with `parts` laid end to end, growing the buffer if needed.
     pub fn upload(&mut self, device: &Device, queue: &Queue, parts: &[&[u8]]) {
         let size: u64 = parts.iter().map(|p| p.len() as u64).sum();
-        if size > self.capacity {
-            self.capacity = size.next_power_of_two();
+        // A city that was deleted must not keep its megabytes for the rest of the session.
+        let shrunk = self
+            .shrink
+            .check(Instant::now(), self.capacity, size, MIN_CAPACITY);
+        if size > self.capacity || shrunk.is_some() {
+            self.capacity = shrunk.unwrap_or_else(|| size.next_power_of_two());
             self.buffer = Self::allocate(device, self.capacity);
         }
         let mut at = 0;

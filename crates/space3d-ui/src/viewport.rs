@@ -19,10 +19,12 @@ mod gizmo_drive;
 mod light_markers;
 mod mirror_plane;
 mod modal;
+mod perf;
 mod view;
 mod volume_outlines;
 
 pub use gizmo::GizmoMode;
+pub use perf::PerfReport;
 pub use view::ViewportView;
 
 /// Pinch / Ctrl+scroll zoom factor to scroll-point equivalent (`ln(factor) * this`).
@@ -98,6 +100,8 @@ pub(crate) struct ViewportPanel {
     modal: Option<modal::Modal>,
     /// Buttons drawn over the viewport last frame: a press there never starts a gizmo drag.
     overlay_rects: Vec<Rect>,
+    /// What the performance overlay shows (`None` = hidden).
+    perf: Option<PerfReport>,
     /// Where the face-tool buttons were drawn last frame (tests click them).
     #[cfg(test)]
     tool_rects: Vec<(space3d_core::MeshOp, Rect)>,
@@ -123,6 +127,11 @@ impl ViewportPanel {
     /// Texture holding the latest rendered image (`None` until the app has rendered one).
     pub fn set_texture(&mut self, texture: Option<TextureId>) {
         self.texture = texture;
+    }
+
+    /// What the performance overlay shows (`None` hides it).
+    pub fn set_perf(&mut self, report: Option<PerfReport>) {
+        self.perf = report;
     }
 
     /// Input gathered while drawing this frame; `None` if the viewport was not visible.
@@ -218,6 +227,7 @@ impl ViewportPanel {
         self.toolbar(ui, rect, ctx, out);
         self.face_tools(ui, rect, ctx, out);
         self.overlay_texts(ui, rect, ctx);
+        self.overlay_perf(ui, rect);
         let mut frame = Self::camera_frame(ui, &response, rect, ppp);
         if busy {
             // The wheel sets the bevel segments while an operator waits for its value.

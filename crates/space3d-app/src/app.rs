@@ -276,6 +276,9 @@ impl App {
                 (&materials, &images),
                 (&world, &lights, &volumes, &lens, &fog, &shadows, &ao, &post),
             ));
+            if shell.wants_perf() {
+                shell.set_perf(run.viewport.perf());
+            }
             if run.viewport.exporting() {
                 self.ctx.request_repaint(); // the next samples of the image export
             }

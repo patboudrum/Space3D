@@ -4,6 +4,7 @@
 //! egui, which expects gamma-encoded texels, can sample it directly.
 
 use std::collections::HashMap;
+use std::time::Instant;
 
 use wgpu::{BindGroup, Buffer, BufferUsages, Device, Queue, Texture, TextureFormat, TextureView};
 
@@ -22,6 +23,7 @@ use crate::lights::DrawLight;
 use crate::material::{MaterialBuffers, MaterialParams};
 use crate::mesh::{DrawObject, MeshKey, OBJECT_SIZE};
 use crate::pass::Pass;
+use crate::perf::{self, FrameStats};
 use crate::pipelines::Pipelines;
 use crate::postfx::PostFx;
 use crate::scene_pass::ScenePass;
@@ -84,6 +86,8 @@ pub struct ViewportRenderer {
     window: Option<Window>,
     /// The image drawn: the picture, or (while an export tile is drawn) one of its other passes.
     pass: Pass,
+    /// What the last frame cost and drew.
+    stats: FrameStats,
 }
 
 impl ViewportRenderer {
@@ -146,7 +150,13 @@ impl ViewportRenderer {
             target: None,
             window: None,
             pass: Pass::Beauty,
+            stats: FrameStats::default(),
         }
+    }
+
+    /// What the last [`Self::render_instanced`] cost and drew, and the GPU memory held.
+    pub fn frame_stats(&self) -> &FrameStats {
+        &self.stats
     }
 
     /// `true` if a mesh was uploaded under `key`.
@@ -212,6 +222,7 @@ impl ViewportRenderer {
         objects: &[DrawObject],
         batches: &[InstanceBatch],
     ) -> InstanceStats {
+        let started = Instant::now();
         // The maps are one texel while shadows are off: the lit pipelines still bind them. The
         // lamps have maps (for the surfaces and the volumes of haze) only in a beauty pass.
         let side = if self.shadows.enabled {
@@ -263,7 +274,9 @@ impl ViewportRenderer {
 
         let drawable = slots::drawable(objects, &self.meshes);
         let view = View::new(camera, full);
+        let visible = perf::visible(&drawable, &view);
         let prepared = prepare(batches, &self.meshes, &view);
+        let prepare_ms = started.elapsed().as_secs_f32() * 1e3;
         let instanced = slots::instanced(&prepared.draws, &self.meshes);
         // The key light, and with shadows on the cascades that fit the view and what casts.
         let world_light = lighting(&self.world);
@@ -356,7 +369,7 @@ impl ViewportRenderer {
             shadow_pass::encode(&mut encoder, &self.queue, (plain, inst), maps, &draws);
             lamp_shadow::encode(&mut encoder, &self.queue, (plain, inst), &maps.lamp, &draws);
         }
-        ScenePass {
+        let counts = ScenePass {
             pipelines: &self.pipelines,
             globals: &self.globals_bind,
             materials: self.material_buffers.bind_group(),
@@ -365,6 +378,7 @@ impl ViewportRenderer {
             stride,
             instance_buffer: &self.instance_buffer,
             drawable: &drawable,
+            visible: &visible,
             instanced: &instanced,
             // A data pass is written as plain bytes, not gamma-encoded.
             color: if aov {
@@ -424,6 +438,17 @@ impl ViewportRenderer {
             );
         }
         self.queue.submit([encoder.finish()]);
+        let culled = visible.iter().filter(|v| !**v).count();
+        self.stats = FrameStats {
+            prepare_ms,
+            total_ms: started.elapsed().as_secs_f32() * 1e3,
+            draw_calls: counts.draw_calls,
+            triangles: counts.triangles,
+            objects_drawn: u32::try_from(visible.len() - culled).unwrap_or(u32::MAX),
+            objects_culled: u32::try_from(culled).unwrap_or(u32::MAX),
+            mesh_bytes: self.meshes.values().map(GpuMesh::bytes).sum(),
+            buffer_bytes: self.instance_buffer.capacity() + self.slots.bytes(),
+        };
         let mut stats = prepared.stats;
         if let Some(plan) = &shadow {
             stats.shadow_drawn = plan.instances.counts();

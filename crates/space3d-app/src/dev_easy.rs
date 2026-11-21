@@ -5,7 +5,8 @@
 //! Dev hook `SPACE3D_DEV_GALLERY=1`: opens the template gallery window in Advanced mode.
 //!
 //! Dev hook `SPACE3D_DEV_PALETTE=<text>`: opens the command palette with that search typed
-//! (`SPACE3D_DEV_PALETTE=` alone lists every command), and `SPACE3D_DEV_SETTINGS=1` the settings.
+//! (`SPACE3D_DEV_PALETTE=` alone lists every command), and `SPACE3D_DEV_SETTINGS=1` the settings,
+//! `SPACE3D_DEV_PERF=1` the performance overlay.
 //!
 //! Dev hook `SPACE3D_DEV_TEMPLATE=<id>` (e.g. `patrol`): applies that scene template instead,
 //! in Easy mode (`scripts/gen-template-thumbs.sh` uses it with `SPACE3D_EXPORT_IMAGE`).
@@ -20,6 +21,7 @@ pub struct DevEasy {
     gallery: bool,
     palette: Option<String>,
     settings: bool,
+    perf: bool,
     done: bool,
 }
 
@@ -30,12 +32,14 @@ impl DevEasy {
         let gallery = std::env::var_os("SPACE3D_DEV_GALLERY").is_some();
         let palette = std::env::var("SPACE3D_DEV_PALETTE").ok();
         let settings = std::env::var_os("SPACE3D_DEV_SETTINGS").is_some();
+        let perf = std::env::var_os("SPACE3D_DEV_PERF").is_some();
         let Ok(value) = std::env::var("SPACE3D_DEV_EASY") else {
             return Self {
                 template,
                 gallery,
                 palette,
                 settings,
+                perf,
                 ..Self::default()
             };
         };
@@ -54,6 +58,7 @@ impl DevEasy {
             gallery,
             palette,
             settings,
+            perf,
             done: false,
         }
     }
@@ -62,6 +67,11 @@ impl DevEasy {
     pub fn pick(&mut self, shell: &mut Shell, frames: u64) {
         if self.done || frames < 2 {
             return;
+        }
+        if self.perf {
+            self.perf = false;
+            shell.close_welcome();
+            shell.run_command(space3d_ui::Command::Performance);
         }
         if self.palette.is_some() || self.settings {
             self.done = true;

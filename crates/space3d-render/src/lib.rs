@@ -22,6 +22,7 @@ mod lights;
 mod material;
 mod mesh;
 mod pass;
+mod perf;
 mod pipelines;
 mod postfx;
 mod scene_pass;
@@ -43,6 +44,7 @@ pub use mesh::{DrawObject, MeshKey};
 pub use pass::{
     DEPTH_MAX, DEPTH_MIN, DEPTH_NONE, Pass, decode_depth, decode_id, encode_depth, encode_id,
 };
+pub use perf::FrameStats;
 pub use space3d_mesh::{ImageData, MAX_LAYER_SIDE};
 pub use viewport::{
     COLOR_FORMAT, DEPTH_FORMAT, DISPLAY_FORMAT, Export, ExportError, ExportOptions, ExportStatus,
