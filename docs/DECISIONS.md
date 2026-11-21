@@ -2873,3 +2873,19 @@ Plusieurs nœuds glTF peuvent référencer le même `mesh` (rangées de sièges,
 - Mémoire et tampons GPU : un par `mesh` glTF, quel que soit le nombre de nœuds ; l'export les réécrit une fois (aller-retour glTF fermé).
 - **Limite** : le fichier projet stocke encore un maillage par nœud (pas de dédoublonnage) ; à la réouverture les instances redeviennent des copies indépendantes. Dédoublonner à l'enregistrement = changement de format (à faire à part).
 - Pas de nouvelle dépendance ; `ImportedNode.mesh` change de type (API interne, tests adaptés).
+
+## ADR-0164 — Lumières glTF `KHR_lights_punctual` à l'import et à l'export (extra de P2.6)
+### Contexte
+Les fichiers glTF d'autres outils portent des lumières ; l'import les ignorait et l'export écrivait les nœuds de lumière comme des groupes vides (position perdue de sens, réglages perdus). La scène connaît trois sortes de lumière (soleil, point, rectangle) ; l'extension en connaît deux, plus les projecteurs.
+### Décision
+- **Correspondance** : `directional` ⇄ soleil, `point` ⇄ point, `spot` → point (compté « adapté »). Une lumière rectangle s'exporte en `point` (l'extension n'a pas de rectangle). La lumière brille vers `-Z` local dans les deux modèles : la transformation du nœud est reprise telle quelle.
+- **Intensités non converties** (ni lux ni candela) : valeur reprise telle quelle puis **bornée** à ce que la scène accepte (30 soleil, 5000 point) ; couleur bornée à 0…1 ; une valeur ramenée dans les bornes compte comme « adaptée » (`ImportSummary.adjusted_lights`). Choix simple et sans perte pour nos propres fichiers ; un fichier en lux physiques (683) arrive donc saturé, la note le dit.
+- **`extras.space3d`** sur chaque lumière écrite : `kind`, `size`, `height`. À la relecture ils rétablissent le rectangle, la taille du soleil et le rayon du point : un fichier Space3D fait l'aller-retour **exactement**. Valeurs hors bornes (fichier édité à la main) → aspect habituel du type.
+- **Nœud à la fois maillage et lumière** : la lumière devient un enfant groupe « nom light » (dans la scène une lumière est un groupe). `ImportedNode.light` (nouveau) ; une lumière invalide laisse un groupe simple plutôt que de faire échouer l'import.
+- Un fichier **sans maillage mais avec des lumières** s'importe et s'exporte (le document n'écrit alors ni `meshes`, ni `accessors`, ni `buffers`, interdits vides par glTF). `ExportSummary.lights`, `ImportSummary.lights`.
+- Dépendance : aucune nouvelle ; features `KHR_lights_punctual` et `extras` de la crate `gltf` déjà épinglée (`=1.4.1`).
+- Messages : `import-note-lights`, `import-note-lights-adjusted`, `export-note-lights` (FR + EN).
+### Conséquences
+- Seules les 8 premières lumières de la scène éclairent la Vue 3D (limite existante) : un fichier plus riche en garde davantage dans l'arbre.
+- La portée (`range`) et les angles de projecteur sont perdus ; pas de projecteur dans le modèle de lumières.
+- Les caméras restent à faire (la scène n'a qu'un objectif global, pas de nœud caméra) : décision à part.

@@ -52,7 +52,7 @@ glam = "=0.34.3"
 # Mesh booleans (ADR-0013): pure Rust port of Manifold, Apache-2.0.
 manifold-rust = "=0.19.2"
 # glTF 2.0 reading (ADR-0014): MIT OR Apache-2.0; no `import` feature, so no image decoders.
-gltf = { version = "=1.4.1", default-features = false, features = ["utils", "names", "extensions"] }
+gltf = { version = "=1.4.1", default-features = false, features = ["utils", "names", "extensions", "extras", "KHR_lights_punctual"] }
 # Seeded generators (ADR-0016): PCG is portable and reproducible across platforms; both MIT OR Apache-2.0.
 rand_core = "=0.10.1"
 rand_pcg = "=0.10.2"

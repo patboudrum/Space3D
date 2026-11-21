@@ -7,6 +7,7 @@ mod convention;
 mod exchange;
 mod gltf_export;
 mod gltf_import;
+mod gltf_light;
 mod gltf_material;
 mod image_file;
 mod mtl;

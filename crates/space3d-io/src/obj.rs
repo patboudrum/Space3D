@@ -207,6 +207,7 @@ pub(crate) fn import_obj(
             mesh: Some(Arc::new(mesh)),
             material,
             face_materials,
+            light: None,
             children: Vec::new(),
         });
     }

@@ -14,7 +14,7 @@ use space3d_core::{MaterialId, Node, NodeId, Scene};
 
 use crate::base64;
 use crate::exchange::{ExportSummary, ModelIoError, ModelLimit};
-use crate::gltf_material;
+use crate::{gltf_light, gltf_material};
 
 const GLB_MAGIC: u32 = 0x4654_6C67; // "glTF"
 const CHUNK_JSON: u32 = 0x4E4F_534A; // "JSON"
@@ -48,6 +48,7 @@ pub(crate) fn export_gltf(
     let mut mesh_of: HashMap<MeshKey, usize> = HashMap::new();
     let mut materials = Materials::default();
     let mut nodes: Vec<Value> = Vec::with_capacity(order.len());
+    let mut lights: Vec<Value> = Vec::new();
     let mut summary = ExportSummary::default();
 
     for &(id, _) in &order {
@@ -94,9 +95,17 @@ pub(crate) fn export_gltf(
             };
             entry.insert("mesh".into(), json!(slot));
         }
+        if let Some(light) = &node.light {
+            entry.insert(
+                "extensions".into(),
+                json!({gltf_light::EXTENSION: {"light": lights.len()}}),
+            );
+            lights.push(gltf_light::to_json(&node.name, light));
+        }
         nodes.push(Value::Object(entry));
     }
-    if meshes.is_empty() {
+    summary.lights = lights.len();
+    if meshes.is_empty() && lights.is_empty() {
         return Err(ModelIoError::NothingToExport);
     }
     let Buffers {
@@ -125,13 +134,20 @@ pub(crate) fn export_gltf(
         "scene": 0,
         "scenes": [{"nodes": roots}],
         "nodes": nodes,
-        "meshes": meshes,
-        "accessors": accessors,
-        "bufferViews": views,
-        "buffers": [buffer],
     });
+    // A file of lights only has no geometry: glTF forbids empty arrays and empty buffers.
+    if !meshes.is_empty() {
+        document["meshes"] = json!(meshes);
+        document["accessors"] = json!(accessors);
+        document["bufferViews"] = json!(views);
+        document["buffers"] = json!([buffer]);
+    }
     if !materials.json.is_empty() {
         document["materials"] = json!(materials.json);
+    }
+    if !lights.is_empty() {
+        materials.extensions.insert(gltf_light::EXTENSION);
+        document["extensions"] = json!({gltf_light::EXTENSION: {"lights": lights}});
     }
     if !materials.extensions.is_empty() {
         document["extensionsUsed"] = json!(materials.extensions);

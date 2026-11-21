@@ -25,6 +25,8 @@ pub fn import_done(summary: &ImportSummary, path: &Path) -> String {
         ],
     );
     let notes = [
+        ("import-note-lights", summary.lights),
+        ("import-note-lights-adjusted", summary.adjusted_lights),
         ("import-note-materials", summary.materials),
         ("import-note-unresolved", summary.unresolved_materials),
         ("import-note-instances", summary.shared_meshes),
@@ -43,14 +45,22 @@ pub fn import_done(summary: &ImportSummary, path: &Path) -> String {
 
 /// Status bar message after a successful export.
 pub fn export_done(summary: &ExportSummary, path: &Path) -> String {
-    t_args(
+    let mut text = t_args(
         "export-done",
         &[
             ("file", &file_name(path)),
             ("meshes", &summary.meshes.to_string()),
             ("faces", &summary.faces.to_string()),
         ],
-    )
+    );
+    if summary.lights > 0 {
+        text += " ";
+        text += &t_args(
+            "export-note-lights",
+            &[("count", &summary.lights.to_string())],
+        );
+    }
+    text
 }
 
 #[cfg(test)]

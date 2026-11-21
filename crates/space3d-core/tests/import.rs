@@ -13,6 +13,7 @@ fn node(name: &str, mesh: bool, children: Vec<ImportedNode>) -> ImportedNode {
         mesh: mesh.then(|| std::sync::Arc::new(PrimitiveKind::Cube.mesh().clone())),
         material: None,
         face_materials: Vec::new(),
+        light: None,
         children,
     }
 }

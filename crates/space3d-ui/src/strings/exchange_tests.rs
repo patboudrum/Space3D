@@ -71,3 +71,38 @@ fn every_note_shows_up_once_and_in_order() {
     assert!(at("repaired") < at("beyond repair") && at("beyond repair") < at("degenerate"));
     assert!(!text.contains("import-note"), "{text}");
 }
+
+#[test]
+fn lights_are_counted_in_both_languages_and_in_the_export_message() {
+    let summary = ImportSummary {
+        lights: 3,
+        adjusted_lights: 1,
+        ..summary()
+    };
+    set_language(Language::En);
+    assert_eq!(
+        import_done(&summary, Path::new("lit.glb")),
+        "Imported lit.glb: 2 objects, 12 faces. 3 light(s) added. \
+         1 light(s) adjusted (spot turned into a point light, value out of range)."
+    );
+    set_language(Language::Fr);
+    assert_eq!(
+        import_done(&summary, Path::new("lit.glb")),
+        "lit.glb importé : 2 objets, 12 faces. 3 lumière(s) ajoutée(s). \
+         1 lumière(s) adaptée(s) (projecteur en point, valeur hors limites)."
+    );
+    let exported = space3d_io::ExportSummary {
+        meshes: 1,
+        faces: 2,
+        lights: 2,
+    };
+    assert_eq!(
+        super::export_done(&exported, Path::new("a.glb")),
+        "a.glb exporté : 1 maillages, 2 faces. 2 lumière(s) écrite(s)."
+    );
+    set_language(Language::En);
+    assert_eq!(
+        super::export_done(&exported, Path::new("a.glb")),
+        "Exported a.glb: 1 meshes, 2 faces. 2 light(s) written."
+    );
+}

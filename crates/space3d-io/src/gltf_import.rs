@@ -5,8 +5,9 @@
 //! wherever normals or UVs differ). The materials of the primitives become scene materials
 //! (see `gltf_material`), assigned to the whole object or to its faces. Nodes that use the same
 //! glTF mesh stay instances of one shared mesh. Normals and UVs (the mesh
-//! model stores neither: shading is flat, UVs are computed), textures, skins, animations, cameras
-//! and lights are ignored: they come with later phases.
+//! model stores neither: shading is flat, UVs are computed), textures, skins, animations and
+//! cameras are ignored: they come with later phases. `KHR_lights_punctual` lights become light
+//! nodes (see `gltf_light`).
 
 use std::collections::HashMap;
 use std::path::{Component, Path, PathBuf};
@@ -22,7 +23,7 @@ use crate::exchange::{
     ImportSummary, ImportedModel, MAX_IMPORTED_FACES, ModelIoError, ModelLimit, build_mesh,
     read_limited,
 };
-use crate::gltf_material;
+use crate::{gltf_light, gltf_material};
 
 /// Deepest node hierarchy followed.
 const MAX_DEPTH: usize = 256;
@@ -111,7 +112,7 @@ fn import(path: &Path, bytes: &[u8], fallback_name: &str) -> Result<ImportedMode
             roots.push(imported);
         }
     }
-    if importer.summary.meshes == 0 {
+    if importer.summary.meshes == 0 && importer.summary.lights == 0 {
         return Err(ModelIoError::NothingToImport);
     }
     importer.summary.materials = importer.materials.len();
@@ -173,6 +174,29 @@ impl Importer<'_> {
             name = self.fallback_name.to_owned();
         }
         let mut children = Vec::new();
+        let light = node.light().map(|source| {
+            let read = gltf_light::from_gltf(&source);
+            self.summary.lights += 1;
+            self.summary.adjusted_lights += usize::from(read.adjusted);
+            read.params
+        });
+        // The scene's lights are groups: a node that is also a mesh gets its light as a child.
+        let light = match (light, &mesh) {
+            (Some(params), Some(_)) => {
+                children.push(ImportedNode {
+                    name: format!("{name} light"),
+                    transform: Transform::IDENTITY,
+                    mesh: None,
+                    material: None,
+                    face_materials: Vec::new(),
+                    light: Some(params),
+                    children: Vec::new(),
+                });
+                self.summary.nodes += 1;
+                None
+            }
+            (light, _) => light,
+        };
         for child in node.children() {
             if let Some(imported) = self.node(&child, depth + 1)? {
                 children.push(imported);
@@ -185,6 +209,7 @@ impl Importer<'_> {
             mesh,
             material,
             face_materials,
+            light,
             children,
         }))
     }

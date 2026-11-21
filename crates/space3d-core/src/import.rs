@@ -8,6 +8,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use space3d_mesh::HalfEdgeMesh;
+use space3d_spacekit::LightParams;
 
 use crate::command::Command;
 use crate::material::{MAX_MATERIALS, Material, MaterialId, invalid};
@@ -34,6 +35,9 @@ pub struct ImportedNode {
     pub material: Option<usize>,
     /// Per-face overrides of `material` as `(face, position)`, faces of `mesh`.
     pub face_materials: Vec<(u32, usize)>,
+    /// Set when the node is a light (a node without `mesh`: a node with both is split in two by
+    /// the readers). The light shines along the node's local `-Z`.
+    pub light: Option<LightParams>,
     /// Children, in order.
     pub children: Vec<ImportedNode>,
 }
@@ -150,7 +154,11 @@ fn flatten(
                 .filter_map(|(face, i)| Some((face, *ids.get(i)?)))
                 .collect();
         }
-        None => built.kind = NodeKind::Group,
+        None => {
+            built.kind = NodeKind::Group;
+            // A light that is out of range would make the whole import fail: it stays a group.
+            built.light = node.light.filter(|light| light.validate().is_ok());
+        }
     }
     let slot = out.len();
     out.push(built);

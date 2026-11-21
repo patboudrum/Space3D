@@ -146,6 +146,8 @@ export-selection-hint = Seul l'objet sélectionné et ses enfants sont écrits.
 import-failed = Échec de l'importation : { $error }
 export-failed = Échec de l'exportation : { $error }
 import-done = { $file } importé : { $meshes } objets, { $faces } faces.
+import-note-lights =  { $count } lumière(s) ajoutée(s).
+import-note-lights-adjusted =  { $count } lumière(s) adaptée(s) (projecteur en point, valeur hors limites).
 import-note-materials =  { $count } matériau(x) ajouté(s).
 import-note-unresolved =  { $count } matériau(x) introuvable(s) : aspect par défaut.
 import-note-instances =  { $count } objet(s) partagent le maillage d'un autre (instances).
@@ -153,6 +155,7 @@ import-note-repaired =  { $count } objet(s) non « manifold » réparé(s).
 import-note-split =  { $count } objet(s) non « manifold » irréparable(s) : faces conservées séparées.
 import-note-dropped =  { $count } face(s) dégénérée(s) ignorée(s).
 export-done = { $file } exporté : { $meshes } maillages, { $faces } faces.
+export-note-lights = { $count } lumière(s) écrite(s).
 cmd-scene-import = Importation
 
 ## Réglages et récupération

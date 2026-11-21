@@ -161,6 +161,11 @@ pub struct ImportSummary {
     pub shared_meshes: usize,
     /// Faces left out because they are degenerate (fewer than 3 distinct corners).
     pub dropped_faces: usize,
+    /// Lights read from the file (glTF `KHR_lights_punctual`) and added as light nodes.
+    pub lights: usize,
+    /// Of those, lights that were changed to fit: a spot became a point light, or a colour or an
+    /// intensity was out of range.
+    pub adjusted_lights: usize,
     /// Materials read from the file and added to the scene's library.
     pub materials: usize,
     /// Materials a file asked for (OBJ `usemtl`) that no library it names defines: their faces
@@ -186,6 +191,8 @@ pub struct ExportSummary {
     pub meshes: usize,
     /// Triangles (glTF) or faces (OBJ) written.
     pub faces: usize,
+    /// Lights written (glTF only; an OBJ file holds none).
+    pub lights: usize,
 }
 
 /// A mesh built from a face soup.

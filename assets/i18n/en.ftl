@@ -146,6 +146,8 @@ export-selection-hint = Only the selected object and its children are written.
 import-failed = Could not import: { $error }
 export-failed = Could not export: { $error }
 import-done = Imported { $file }: { $meshes } objects, { $faces } faces.
+import-note-lights =  { $count } light(s) added.
+import-note-lights-adjusted =  { $count } light(s) adjusted (spot turned into a point light, value out of range).
 import-note-materials =  { $count } material(s) added.
 import-note-unresolved =  { $count } material(s) not found: default look.
 import-note-instances =  { $count } object(s) share another one's mesh (instances).
@@ -153,6 +155,7 @@ import-note-repaired =  { $count } non-manifold object(s) repaired.
 import-note-split =  { $count } non-manifold object(s) beyond repair: faces kept separate.
 import-note-dropped =  { $count } degenerate face(s) skipped.
 export-done = Exported { $file }: { $meshes } meshes, { $faces } faces.
+export-note-lights = { $count } light(s) written.
 cmd-scene-import = Import
 
 ## Settings and recovery
