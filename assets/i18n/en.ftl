@@ -156,6 +156,8 @@ import-note-cameras-ignored =  { $count } other camera(s) ignored (only the firs
 import-note-lights =  { $count } light(s) added.
 import-note-lights-adjusted =  { $count } light(s) adjusted (spot turned into a point light, value out of range).
 import-note-materials =  { $count } material(s) added.
+import-note-images =  { $count } texture image(s) added.
+import-note-images-skipped =  { $count } material(s) without their texture (only PNG is read): plain colour.
 import-note-unresolved =  { $count } material(s) not found: default look.
 import-note-uvs =  { $count } object(s) with their own texture coordinates (UVs).
 import-note-instances =  { $count } object(s) share another one's mesh (instances).
@@ -165,6 +167,7 @@ import-note-dropped =  { $count } degenerate face(s) skipped.
 export-done = Exported { $file }: { $meshes } meshes, { $faces } faces.
 export-note-lights = { $count } light(s) written.
 export-note-camera = Current view written as a camera.
+export-note-images = { $count } texture image(s) written.
 cmd-scene-import = Import
 
 ## Settings and recovery

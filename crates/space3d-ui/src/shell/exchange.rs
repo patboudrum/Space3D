@@ -17,12 +17,21 @@ impl Shell {
     pub fn model_imported(&mut self, model: ImportedModel, path: &Path) {
         let summary = model.summary;
         let camera = model.camera;
+        let (images, base_maps) = (model.images, model.base_maps);
         let command = match ImportNodes::new(&mut self.scene, model.roots, model.materials) {
-            Ok(command) => match camera.and_then(|c| c.yfov) {
-                Some(yfov) => command.with_yfov(yfov),
-                None => command,
-            },
+            Ok(command) => command.with_images(&mut self.scene, images, &base_maps),
             Err(err) => return self.finish_import(Err(err)),
+        };
+        if command.dropped_images() > 0 {
+            tracing::warn!(
+                "{} picture(s) of {} left out: the image library is full",
+                command.dropped_images(),
+                path.display()
+            );
+        }
+        let command = match camera.and_then(|c| c.yfov) {
+            Some(yfov) => command.with_yfov(yfov),
+            None => command,
         };
         let first = command.first_root();
         let roots = command.roots();

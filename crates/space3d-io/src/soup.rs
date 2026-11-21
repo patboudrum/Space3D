@@ -66,9 +66,9 @@ pub(crate) fn soup_model(
     summary.nodes = roots.len();
     Ok(ImportedModel {
         roots,
-        materials: Vec::new(),
         camera: None,
         summary,
+        ..ImportedModel::default()
     })
 }
 
@@ -145,6 +145,7 @@ impl WorldSoup {
             faces,
             lights: 0,
             camera: false,
+            images: 0,
         }
     }
 }

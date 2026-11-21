@@ -2,8 +2,8 @@
 //!
 //! What travels: base colour, metallic, roughness, emission (`emissiveFactor`, strength through
 //! `KHR_materials_emissive_strength`), specular level (`KHR_materials_specular`) and clear coat
-//! (`KHR_materials_clearcoat`). The procedural parts (hull layers, emission map, UV checker) and
-//! image textures do not: glTF has no equivalent, and the scene holds no images yet.
+//! (`KHR_materials_clearcoat`). The procedural parts (hull layers, emission map, UV checker) do
+//! not: glTF has no equivalent. The base colour map is added by the exporter (`gltf_texture`).
 
 use std::collections::BTreeSet;
 

@@ -30,6 +30,8 @@ pub fn import_done(summary: &ImportSummary, path: &Path) -> String {
         ("import-note-lights", summary.lights),
         ("import-note-lights-adjusted", summary.adjusted_lights),
         ("import-note-materials", summary.materials),
+        ("import-note-images", summary.images),
+        ("import-note-images-skipped", summary.skipped_images),
         ("import-note-unresolved", summary.unresolved_materials),
         ("import-note-uvs", summary.uv_meshes),
         ("import-note-instances", summary.shared_meshes),
@@ -66,6 +68,13 @@ pub fn export_done(summary: &ExportSummary, path: &Path) -> String {
     if summary.camera {
         text += " ";
         text += &t("export-note-camera");
+    }
+    if summary.images > 0 {
+        text += " ";
+        text += &t_args(
+            "export-note-images",
+            &[("count", &summary.images.to_string())],
+        );
     }
     text
 }

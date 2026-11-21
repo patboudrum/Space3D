@@ -14,6 +14,7 @@ use space3d_core::{MaterialId, Node, NodeId, Scene};
 
 use crate::exchange::{ExportSummary, ModelIoError, ModelLimit};
 use crate::gltf_camera::{self, ExportCamera};
+use crate::gltf_texture::Written;
 use crate::{gltf_light, gltf_material};
 use space3d_core::base64;
 
@@ -109,6 +110,7 @@ pub(crate) fn export_gltf(
         nodes.push(Value::Object(entry));
     }
     summary.lights = lights.len();
+    summary.images = materials.pictures.len();
     if meshes.is_empty() && lights.is_empty() {
         return Err(ModelIoError::NothingToExport);
     }
@@ -175,6 +177,7 @@ pub(crate) fn export_gltf(
     if !materials.json.is_empty() {
         document["materials"] = json!(materials.json);
     }
+    materials.pictures.add_to(&mut document);
     if !cameras.is_empty() {
         document["cameras"] = json!(cameras);
     }
@@ -200,7 +203,7 @@ type MeshKey = (u64, Option<MaterialId>, BTreeMap<u32, MaterialId>);
 
 /// The binary buffer being filled, with the views and accessors that describe it.
 #[derive(Default)]
-struct Buffers {
+pub(crate) struct Buffers {
     bin: Vec<u8>,
     views: Vec<Value>,
     accessors: Vec<Value>,
@@ -215,6 +218,18 @@ impl Buffers {
             "buffer": 0, "byteOffset": offset, "byteLength": self.bin.len() - offset,
             "target": target,
         }));
+        self.views.len() - 1
+    }
+
+    /// Appends a file (a picture) as a view without a target, padded to keep the next view
+    /// aligned; returns the view's index.
+    pub(crate) fn blob(&mut self, data: &[u8]) -> usize {
+        let offset = self.bin.len();
+        self.bin.extend_from_slice(data);
+        self.views.push(json!({
+            "buffer": 0, "byteOffset": offset, "byteLength": data.len(),
+        }));
+        self.bin.resize(self.bin.len().next_multiple_of(4), 0);
         self.views.len() - 1
     }
 
@@ -238,20 +253,33 @@ struct Materials {
     json: Vec<Value>,
     index: HashMap<MaterialId, usize>,
     extensions: BTreeSet<&'static str>,
+    pictures: Written,
 }
 
 impl Materials {
     /// The glTF index of library material `id`, writing it the first time. `None` if the scene
     /// has no such material.
-    fn slot(&mut self, scene: &Scene, id: MaterialId) -> Option<usize> {
+    fn slot(
+        &mut self,
+        scene: &Scene,
+        id: MaterialId,
+        out: &mut Buffers,
+    ) -> Result<Option<usize>, ModelIoError> {
         if let Some(&slot) = self.index.get(&id) {
-            return Some(slot);
+            return Ok(Some(slot));
         }
-        let material = scene.material(id)?;
-        self.json
-            .push(gltf_material::to_json(material, &mut self.extensions));
+        let Some(material) = scene.material(id) else {
+            return Ok(None);
+        };
+        let mut json = gltf_material::to_json(material, &mut self.extensions);
+        if let Some(texture) = material.base_map
+            && let Some(index) = self.pictures.texture(scene, texture, out)?
+        {
+            json["pbrMetallicRoughness"]["baseColorTexture"] = json!({ "index": index });
+        }
+        self.json.push(json);
         self.index.insert(id, self.json.len() - 1);
-        Some(self.json.len() - 1)
+        Ok(Some(self.json.len() - 1))
     }
 }
 
@@ -327,7 +355,9 @@ fn write_mesh(
             "indices": accessor,
             "mode": MODE_TRIANGLES,
         });
-        if let Some(slot) = material.and_then(|id| materials.slot(scene, id)) {
+        if let Some(id) = material
+            && let Some(slot) = materials.slot(scene, id, out)?
+        {
             primitive["material"] = json!(slot);
         }
         primitives.push(primitive);

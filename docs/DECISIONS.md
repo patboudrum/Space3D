@@ -3004,3 +3004,17 @@ La Vue 3D montre la carte de couleur de base d'un matériau (ADR-0171) mais un r
 - Seule la couleur de base est lue (pas l'alpha, ni émission / rugosité / normales).
 - Le CPU échantillonne l'image telle quelle, le GPU après passage au côté carré : à très forte non-uniformité de forme les deux diffèrent d'un texel.
 - Les exports glTF / OBJ ne l'écrivent toujours pas (E2.6t).
+
+## ADR-0173 — Textures de couleur de base dans glTF (extra de P2.6, tranche 4 des textures d'image)
+### Contexte
+La bibliothèque d'images (ADR-0171) et les deux traceurs (ADR-0172) lisent la carte de couleur de base d'un matériau, mais un fichier glTF ne la transportait pas. Cette tranche (E2.6t) l'importe et l'exporte ; `map_Kd` d'OBJ passe en E2.6u.
+### Décision
+- **Aucune dépendance, PNG seulement.** Pas de décodeur JPEG : en ajouter un (`zune-jpeg`, MIT / Apache / Zlib, ou équivalent) est une décision à part, à prendre avec l'utilisateur. Une texture JPEG, illisible, manquante, trop grande ou lisant un second jeu d'UV (`texCoord` ≠ 0) est **ignorée** : le matériau garde sa couleur unie, l'import réussit, `ImportSummary.skipped_images` compte les matériaux concernés et la barre d'état le dit.
+- **Import** (`gltf_texture.rs`) : `pbrMetallicRoughness.baseColorTexture` → image PNG lue dans une vue de tampon, une URI `data:` ou un fichier voisin (mêmes règles de dossier que les tampons : pas de `..`, de chemin absolu ni de schéma). Chaque image glTF n'est lue qu'une fois même si plusieurs matériaux la partagent. Bornes : `MAX_IMAGES` images et 256 Mio de pixels décodés par import. La crate `gltf` panique (`unwrap`) sur une image en `bufferView` sans `mimeType` : l'appel `Image::source()` est protégé par `catch_unwind` pour que la texture seule soit perdue, pas le modèle.
+- **Passage au scène** : `ImportedModel.images` + `base_maps` (par matériau, position dans `images`) ; `ImportNodes::with_images(scene, images, base_maps)` réserve les ids, pose `Material.base_map` et ajoute les images **dans la même étape d'annulation** (l'annulation les retire). Les images au-delà de la place restante (`MAX_IMAGES`) sont laissées de côté, leurs matériaux restent unis, `dropped_images()` les compte et la coque le journalise.
+- **Export** : une image de la bibliothèque utilisée par un matériau exporté est écrite **une fois** en PNG dans le tampon binaire (vue sans `target`, alignée sur 4 octets), déclarée dans `images` (`mimeType: image/png`, `bufferView`) et `textures`, et le matériau reçoit `baseColorTexture.index`. Les images que personne n'utilise ne sont pas écrites ; un fichier sans image n'a ni `images` ni `textures` (glTF interdit les tableaux vides). `.gltf` et `.glb` : le PNG est dans le tampon (base64 pour `.gltf`).
+- **Hors périmètre** : `sampler` (toujours répété, bilinéaire), `KHR_texture_transform`, alpha, autres cartes (émission, rugosité, normales).
+### Conséquences
+- Un modèle glTF texturé en PNG arrive avec son image dans le panneau Matériaux, la Vue 3D et les deux traceurs ; l'export puis la relecture rendent les mêmes pixels (alpha compris).
+- Beaucoup de modèles réels utilisent du JPEG : ils s'importent sans leur texture tant que le décodeur n'est pas décidé.
+- `ExportSummary.images` et deux notes FR/EN (`import-note-images`, `import-note-images-skipped`, `export-note-images`).

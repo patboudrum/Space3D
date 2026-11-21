@@ -180,3 +180,56 @@ fn an_imported_camera_gives_the_view_its_pose_once_instead_of_framing() {
     );
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn an_imported_texture_joins_the_library_in_the_same_undo_step() {
+    use space3d_core::{
+        AddImage, AddMaterial, AssignMaterial, History, MaterialTarget, SceneImage,
+    };
+
+    // A cube whose material has a 2 x 1 picture as base map, written to a file.
+    let dir = temp_dir("texture");
+    let path = dir.join("skin.glb");
+    let (mut source, mut history) = (space3d_core::Scene::new(), History::default());
+    let cube = source.allocate_id();
+    let kind = space3d_core::NodeKind::Mesh(space3d_core::PrimitiveKind::Cube);
+    let add = space3d_core::AddNode::new(cube, "cube", kind);
+    history.execute(&mut source, add).unwrap();
+    let material = source.allocate_material_id();
+    let look = space3d_core::Material::new("skin");
+    history
+        .execute(&mut source, AddMaterial::new(material, look))
+        .unwrap();
+    let image = SceneImage::new("skin.png", 2, 1, vec![255, 0, 0, 255, 0, 0, 255, 255]).unwrap();
+    let id = source.allocate_image_id();
+    let add = AddImage::new(id, image.clone()).used_by(material);
+    history.execute(&mut source, add).unwrap();
+    let paint = AssignMaterial::new(MaterialTarget::object(cube), Some(material));
+    history.execute(&mut source, paint).unwrap();
+    export_model(&path, &source).unwrap();
+
+    let mut shell = shell();
+    let model = import_model(&path).unwrap();
+    shell.model_imported(model, &path);
+    assert_eq!(shell.scene().image_count(), 1);
+    let (id, got) = shell.scene().images().next().unwrap();
+    assert_eq!(got, &image);
+    assert!(
+        shell
+            .scene()
+            .materials()
+            .any(|(_, m)| m.base_map == Some(id))
+    );
+    let notice = shell.notice.clone().unwrap();
+    assert!(notice.contains("texture"), "{notice}");
+
+    shell.undo();
+    assert_eq!(
+        shell.scene().image_count(),
+        0,
+        "one undo takes the picture away"
+    );
+    shell.redo();
+    assert_eq!(shell.scene().image_count(), 1);
+    let _ = std::fs::remove_dir_all(dir);
+}

@@ -4,7 +4,7 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use space3d_core::{ImportedCamera, ImportedNode, Material, MeshError};
+use space3d_core::{ImportedCamera, ImportedNode, Material, MeshError, SceneImage};
 use thiserror::Error;
 
 use crate::model_problem::ModelProblem;
@@ -188,15 +188,26 @@ pub struct ImportSummary {
     /// Materials a file asked for (OBJ `usemtl`) that no library it names defines: their faces
     /// got the default look.
     pub unresolved_materials: usize,
+    /// Pictures read from the file and added to the scene's image library (base colour maps).
+    pub images: usize,
+    /// Pictures a material asked for that could not be used: not a PNG (JPEG is not read yet),
+    /// unreadable, missing or too big. Their materials keep a plain colour.
+    pub skipped_images: usize,
 }
 
 /// A model read from a file, ready for [`space3d_core::ImportNodes`].
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct ImportedModel {
     /// Top-level nodes.
     pub roots: Vec<ImportedNode>,
     /// Materials the nodes refer to by position (see [`ImportedNode::material`]).
     pub materials: Vec<Material>,
+    /// Pictures the materials take their colour from (see [`ImportedModel::base_maps`]).
+    pub images: Vec<SceneImage>,
+    /// For each of `materials`, the position in `images` of its base colour map (the list may be
+    /// shorter than `materials`; a missing entry means none). Hand both to
+    /// [`space3d_core::ImportNodes::with_images`].
+    pub base_maps: Vec<Option<usize>>,
     /// The camera the view should take (glTF only: the first perspective camera), already in the
     /// scene's units and axes.
     pub camera: Option<ImportedCamera>,
@@ -215,6 +226,8 @@ pub struct ExportSummary {
     pub lights: usize,
     /// The viewport's point of view was written as a camera (glTF only).
     pub camera: bool,
+    /// Pictures written (base colour maps; glTF only for now).
+    pub images: usize,
 }
 
 /// Reads a whole model file, refusing the ones that are too big.

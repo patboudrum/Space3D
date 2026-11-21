@@ -12,6 +12,7 @@ use space3d_mesh::HalfEdgeMesh;
 use space3d_spacekit::{LensParams, LightParams};
 
 use crate::command::Command;
+use crate::image_library::{ImageId, MAX_IMAGES, SceneImage};
 use crate::material::{MAX_MATERIALS, Material, MaterialId, invalid};
 use crate::primitive::PrimitiveKind;
 use crate::scene::{Node, NodeId, NodeKind, Scene, SceneError, Transform};
@@ -72,6 +73,10 @@ pub struct ImportNodes {
     trees: Vec<Vec<Node>>,
     /// The imported materials, under the ids their nodes already carry.
     materials: Vec<(MaterialId, Material)>,
+    /// The imported pictures (see [`ImportNodes::with_images`]), added before the materials.
+    images: Vec<(ImageId, SceneImage)>,
+    /// Pictures that did not fit in the library, left out.
+    dropped_images: usize,
     /// Vertical field of view (radians) to turn into the scene's lens focal length.
     yfov: Option<f64>,
     /// The lens replaced by `apply`, to put back on undo.
@@ -119,10 +124,47 @@ impl ImportNodes {
         Ok(Self {
             trees,
             materials,
+            images: Vec::new(),
+            dropped_images: 0,
             yfov: None,
             previous_lens: None,
             inserted: Vec::new(),
         })
+    }
+
+    /// Also adds `images` to the library and makes them the base maps of the imported materials:
+    /// `base_maps[i]` is the position in `images` of the picture of material `i` (a position out
+    /// of range, or a missing entry, means none). Pictures past the room left in the library
+    /// ([`MAX_IMAGES`]) are left out, and the materials that wanted them keep a plain colour;
+    /// [`ImportNodes::dropped_images`] counts them. Call it once, right after [`ImportNodes::new`].
+    pub fn with_images(
+        mut self,
+        scene: &mut Scene,
+        images: Vec<SceneImage>,
+        base_maps: &[Option<usize>],
+    ) -> Self {
+        let room = MAX_IMAGES.saturating_sub(scene.image_count());
+        self.dropped_images = images.len().saturating_sub(room);
+        let ids: Vec<ImageId> = images
+            .iter()
+            .take(room)
+            .map(|_| scene.allocate_image_id())
+            .collect();
+        for (i, (_, material)) in self.materials.iter_mut().enumerate() {
+            material.base_map = base_maps
+                .get(i)
+                .copied()
+                .flatten()
+                .and_then(|p| ids.get(p))
+                .copied();
+        }
+        self.images = ids.into_iter().zip(images).collect();
+        self
+    }
+
+    /// How many pictures [`ImportNodes::with_images`] left out for lack of room.
+    pub fn dropped_images(&self) -> usize {
+        self.dropped_images
     }
 
     /// Also sets the lens focal length to match a camera's vertical field of view `yfov`
@@ -208,6 +250,13 @@ impl Command for ImportNodes {
         if scene.materials.len() + self.materials.len() > MAX_MATERIALS {
             return Err(invalid(format!("at most {MAX_MATERIALS} materials")));
         }
+        if scene.images.len() + self.images.len() > MAX_IMAGES {
+            return Err(invalid(format!("at most {MAX_IMAGES} images")));
+        }
+        for (id, image) in &self.images {
+            scene.images.insert(*id, image.clone());
+            scene.raise_next_image(id.raw() + 1);
+        }
         for (id, material) in &self.materials {
             scene.materials.insert(*id, material.clone());
             scene.raise_next_material(id.raw() + 1);
@@ -242,6 +291,9 @@ impl Command for ImportNodes {
         }
         for (id, _) in &self.materials {
             scene.materials.remove(id);
+        }
+        for (id, _) in &self.images {
+            scene.images.remove(id);
         }
         Ok(())
     }

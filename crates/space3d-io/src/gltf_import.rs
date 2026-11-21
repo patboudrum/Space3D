@@ -4,10 +4,9 @@
 //! glTF mesh are merged into one mesh whose equal positions are welded (glTF duplicates vertices
 //! wherever normals or UVs differ). The materials of the primitives become scene materials
 //! (see `gltf_material`), assigned to the whole object or to its faces. Nodes that use the same
-//! glTF mesh stay instances of one shared mesh. Normals and UVs (the mesh
-//! model stores neither: shading is flat, UVs are computed), textures, skins, animations and
-//! cameras are ignored: they come with later phases. `KHR_lights_punctual` lights become light
-//! nodes (see `gltf_light`).
+//! glTF mesh stay instances of one shared mesh. Normals are ignored (shading is flat), as are
+//! skins and animations. The base colour texture of a material becomes an image of the library
+//! (see `gltf_texture`). `KHR_lights_punctual` lights become light nodes (see `gltf_light`).
 
 use std::collections::HashMap;
 use std::path::{Component, Path, PathBuf};
@@ -24,6 +23,7 @@ use crate::build::{Uv, build_mesh_with_uvs};
 use crate::exchange::{
     ImportSummary, ImportedModel, MAX_IMPORTED_FACES, ModelIoError, ModelLimit, read_limited,
 };
+use crate::gltf_texture::Pictures;
 use crate::model_problem::ModelProblem;
 use crate::{gltf_camera, gltf_light, gltf_material};
 use space3d_core::base64;
@@ -58,6 +58,9 @@ struct Importer<'a> {
     /// Scene materials built so far, and where each glTF material went in that list.
     materials: Vec<Material>,
     material_slot: HashMap<usize, Option<usize>>,
+    /// The picture of each of `materials`, and the pictures themselves.
+    base_maps: Vec<Option<usize>>,
+    pictures: Pictures,
 }
 
 /// Reads a glTF or GLB document. Panics inside the parser (it is third-party code fed with
@@ -91,6 +94,8 @@ fn import(path: &Path, bytes: &[u8], fallback_name: &str) -> Result<ImportedMode
         summary: ImportSummary::default(),
         materials: Vec::new(),
         material_slot: HashMap::new(),
+        base_maps: Vec::new(),
+        pictures: Pictures::default(),
     };
     let start: Vec<gltf::Node> = match document
         .default_scene()
@@ -119,11 +124,15 @@ fn import(path: &Path, bytes: &[u8], fallback_name: &str) -> Result<ImportedMode
         return Err(ModelIoError::NothingToImport);
     }
     importer.summary.materials = importer.materials.len();
+    importer.summary.images = importer.pictures.images.len();
+    importer.summary.skipped_images = importer.pictures.skipped;
     importer.summary.view_camera = importer.camera.is_some();
     importer.summary.ignored_cameras = importer.cameras - usize::from(importer.camera.is_some());
     Ok(ImportedModel {
         roots,
         materials: importer.materials,
+        images: importer.pictures.images,
+        base_maps: importer.base_maps,
         camera: importer.camera,
         summary: importer.summary,
     })
@@ -349,6 +358,8 @@ impl Importer<'_> {
                 source,
                 &format!("Material {index}"),
             ));
+            let map = self.pictures.base_map(self.path, &self.buffers, source);
+            self.base_maps.push(map);
             self.materials.len() - 1
         });
         self.material_slot.insert(index, slot);
@@ -391,7 +402,7 @@ fn load_buffers(path: &Path, parsed: &gltf::Gltf) -> Result<Vec<Vec<u8>>, ModelI
 
 /// The file a relative URI names, next to the document. Anything that could leave that folder
 /// (absolute paths, `..`, drive letters, URL schemes) is refused.
-fn sibling(path: &Path, uri: &str) -> Result<PathBuf, ModelIoError> {
+pub(crate) fn sibling(path: &Path, uri: &str) -> Result<PathBuf, ModelIoError> {
     let decoded = percent_decode(uri)
         .ok_or_else(|| ModelIoError::invalid(path, ModelProblem::BadBufferUri(uri.to_owned())))?;
     let relative = Path::new(&decoded);

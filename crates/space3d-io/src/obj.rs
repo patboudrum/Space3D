@@ -214,6 +214,7 @@ pub(crate) fn import_obj(
         materials,
         camera: None,
         summary,
+        ..ImportedModel::default()
     })
 }
 

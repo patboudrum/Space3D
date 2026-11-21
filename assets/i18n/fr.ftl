@@ -156,6 +156,8 @@ import-note-cameras-ignored =  { $count } autre(s) caméra(s) ignorée(s) (seule
 import-note-lights =  { $count } lumière(s) ajoutée(s).
 import-note-lights-adjusted =  { $count } lumière(s) adaptée(s) (projecteur en point, valeur hors limites).
 import-note-materials =  { $count } matériau(x) ajouté(s).
+import-note-images =  { $count } image(s) de texture ajoutée(s).
+import-note-images-skipped =  { $count } matériau(x) sans leur texture (seul le PNG est lu) : couleur unie.
 import-note-unresolved =  { $count } matériau(x) introuvable(s) : aspect par défaut.
 import-note-uvs =  { $count } objet(s) avec leurs coordonnées de texture (UV).
 import-note-instances =  { $count } objet(s) partagent le maillage d'un autre (instances).
@@ -165,6 +167,7 @@ import-note-dropped =  { $count } face(s) dégénérée(s) ignorée(s).
 export-done = { $file } exporté : { $meshes } maillages, { $faces } faces.
 export-note-lights = { $count } lumière(s) écrite(s).
 export-note-camera = Vue actuelle écrite comme caméra.
+export-note-images = { $count } image(s) de texture écrite(s).
 cmd-scene-import = Importation
 
 ## Réglages et récupération

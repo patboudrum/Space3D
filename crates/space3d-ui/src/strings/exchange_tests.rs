@@ -97,6 +97,7 @@ fn lights_are_counted_in_both_languages_and_in_the_export_message() {
         faces: 2,
         lights: 2,
         camera: false,
+        images: 0,
     };
     assert_eq!(
         super::export_done(&exported, Path::new("a.glb")),
@@ -138,6 +139,7 @@ fn the_exported_camera_note_is_translated() {
         faces: 2,
         lights: 0,
         camera: true,
+        images: 0,
     };
     set_language(Language::En);
     assert_eq!(
@@ -167,6 +169,42 @@ fn texture_coordinates_are_counted_in_both_languages() {
     assert_eq!(
         import_done(&summary, Path::new("ship.obj")),
         "ship.obj importé : 2 objets, 12 faces. 2 objet(s) avec leurs coordonnées de texture (UV)."
+    );
+    set_language(Language::En);
+}
+
+#[test]
+fn texture_images_are_counted_in_both_languages() {
+    let imported = ImportSummary {
+        images: 2,
+        skipped_images: 1,
+        ..summary()
+    };
+    let exported = space3d_io::ExportSummary {
+        meshes: 1,
+        faces: 2,
+        images: 3,
+        ..Default::default()
+    };
+    set_language(Language::En);
+    assert_eq!(
+        import_done(&imported, Path::new("a.glb")),
+        "Imported a.glb: 2 objects, 12 faces. 2 texture image(s) added. \
+         1 material(s) without their texture (only PNG is read): plain colour."
+    );
+    assert_eq!(
+        super::export_done(&exported, Path::new("a.glb")),
+        "Exported a.glb: 1 meshes, 2 faces. 3 texture image(s) written."
+    );
+    set_language(Language::Fr);
+    assert_eq!(
+        import_done(&imported, Path::new("a.glb")),
+        "a.glb importé : 2 objets, 12 faces. 2 image(s) de texture ajoutée(s). \
+         1 matériau(x) sans leur texture (seul le PNG est lu) : couleur unie."
+    );
+    assert_eq!(
+        super::export_done(&exported, Path::new("a.glb")),
+        "a.glb exporté : 1 maillages, 2 faces. 3 image(s) de texture écrite(s)."
     );
     set_language(Language::En);
 }

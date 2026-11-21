@@ -10,6 +10,7 @@ mod gltf_export;
 mod gltf_import;
 mod gltf_light;
 mod gltf_material;
+mod gltf_texture;
 mod image_file;
 mod model_problem;
 mod mtl;
