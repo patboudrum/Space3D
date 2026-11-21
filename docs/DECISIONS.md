@@ -2916,3 +2916,18 @@ L'import (ADR-0165) place la Vue 3D sur la première caméra perspective d'un fi
 ### Conséquences
 - Le champ écrit est celui de la vue (la focale de l'objectif global), sans la bascule de l'objectif ni les bornes de 10…400 mm (voir ADR-0165).
 - Une seule caméra ; plusieurs plans nommés exigeraient de vrais nœuds caméra. Le rapport d'aspect de la fenêtre n'est pas écrit.
+
+## ADR-0167 — Dédoublonnage des maillages partagés dans le fichier projet (extra de P2.6)
+### Contexte
+Depuis ADR-0163, des nœuds peuvent tenir le même `SharedMesh` (instances glTF importées, copies partageant leur maillage). Le fichier projet écrivait pourtant un maillage complet par nœud : fichiers gonflés (boulons, hublots, rangées de sièges) et, à la réouverture, des copies indépendantes — mémoire et tampons GPU multipliés de nouveau.
+### Décision
+- **Format 29** : la scène gagne une bibliothèque `meshes` (même structure que `mesh` : positions + faces) et un nœud peut porter `mesh_ref` (indice dans cette bibliothèque) **à la place** de `mesh`. Les deux champs sont absents quand ils ne servent pas.
+- **Écriture** : un maillage tenu par **au moins deux nœuds** (même identité `SharedMesh`) va dans la bibliothèque, une seule fois, dans l'ordre de première utilisation (sortie stable, aucune itération de table de hachage). Un maillage utilisé une fois reste en ligne : un fichier sans instances est identique à celui du format 28, hors numéro de version.
+- **Lecture** : chaque entrée donne **un seul** `SharedMesh` ; tous les nœuds qui la nomment le reçoivent (même identité, même allocation, mêmes tampons GPU). Entrée invalide, indice inconnu, `mesh` et `mesh_ref` ensemble, ou maillage sur un nœud qui n'est pas un maillage → `ProjectError::Invalid`, rien de chargé.
+- **Migration 28 → 29 vide** : un fichier 28 est un fichier 29 sans bibliothèque ; il se relit avec des copies indépendantes (aucune fusion de géométries identiques) et se réécrit au format 29. Un fichier 29 n'est pas lisible par une version antérieure (refusé « trop récent »).
+- Code dans `project/mesh_doc.rs` (`MeshWriter`, `load_library`, `node_mesh`) ; `project.rs` perd la structure `MeshDoc` et ses deux fonctions.
+### Conséquences
+- Taille du fichier et mémoire à la réouverture : un maillage par groupe d'instances. Modifier une instance la détache comme avant (`SetMesh`).
+- `Scene::eq` compare les maillages par identité : deux scènes rechargées ne sont jamais `==` dès qu'un maillage est édité (comme avant) ; les tests comparent le JSON.
+- Deux maillages de géométrie identique mais d'identités distinctes ne sont pas fusionnés (pas de hachage de contenu).
+- Pas de nouvelle dépendance.

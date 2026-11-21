@@ -293,7 +293,7 @@ fn the_project_keeps_the_boolean_and_its_tool() {
     let (w, target, tool) = carved();
     let text = scene_to_json(&w.scene).unwrap();
     let doc: Value = serde_json::from_str(&text).unwrap();
-    assert_eq!(doc["version"], 28);
+    assert_eq!(doc["version"], space3d_core::PROJECT_VERSION);
     assert!(text.contains(r#""type": "boolean""#) || text.contains(r#""type":"boolean""#));
     let loaded = scene_from_json(&text).unwrap();
     let node = loaded.node(target).unwrap();

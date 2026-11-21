@@ -128,7 +128,7 @@ fn export_writes_a_shared_mesh_once_and_it_comes_back_shared() {
 }
 
 #[test]
-fn a_project_file_keeps_the_instances_geometry() {
+fn a_project_file_keeps_the_instances_shared_and_stores_them_once() {
     let dir = TempDir::new("instances-save");
     let source = dir.path("rows.glb");
     write_instances(&source);
@@ -141,4 +141,18 @@ fn a_project_file_keeps_the_instances_geometry() {
         scene_to_json(&reloaded).unwrap(),
         scene_to_json(&scene).unwrap()
     );
+    // The three instances come back as one mesh again, the other glTF mesh apart.
+    let (left, right, lone, other) = (
+        shared(&reloaded, "left"),
+        shared(&reloaded, "right"),
+        shared(&reloaded, "lone"),
+        shared(&reloaded, "other"),
+    );
+    assert_eq!(left.id(), right.id());
+    assert_eq!(left.id(), lone.id());
+    assert_ne!(left.id(), other.id());
+    // One library entry for the three instances; the lone mesh stays inline.
+    let file: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&project).unwrap()).unwrap();
+    assert_eq!(file["scene"]["meshes"].as_array().unwrap().len(), 1);
 }

@@ -20,7 +20,6 @@ use serde_json::Value;
 use thiserror::Error;
 
 use space3d_gen::Recipe;
-use space3d_mesh::HalfEdgeMesh;
 
 use self::material_doc::MaterialDoc;
 use self::migrations::{MIGRATIONS, Migration};
@@ -28,12 +27,11 @@ use self::modifier_doc::ModifierDoc;
 use crate::material::MaterialId;
 use crate::primitive::PrimitiveKind;
 use crate::scene::{Node, NodeId, NodeKind, Scene, Transform};
-use crate::shared_mesh::SharedMesh;
 
 /// Value of the `format` field of every project file.
 pub const PROJECT_FORMAT: &str = "space3d-project";
 /// Version written by this build.
-pub const PROJECT_VERSION: u32 = 28;
+pub const PROJECT_VERSION: u32 = 29;
 /// Oldest version this build can still read (older ones are rejected, see [`ProjectError::TooOld`]).
 pub const MIN_SUPPORTED_VERSION: u32 = 1;
 
@@ -94,6 +92,10 @@ struct File {
 struct SceneDoc {
     next_id: u64,
     nodes: Vec<NodeDoc>,
+    /// Meshes used by several nodes, stored once; nodes point at them with `mesh_ref` (format
+    /// version 29). Absent when no mesh is shared.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    meshes: Vec<MeshDoc>,
     /// The material library, absent when empty (format version 4).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     materials: Vec<MaterialDoc>,
@@ -140,6 +142,10 @@ struct NodeDoc {
     /// Edited mesh, absent while the node is still its untouched primitive (format version 2).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     mesh: Option<MeshDoc>,
+    /// Slot in [`SceneDoc::meshes`] of a mesh shared with other nodes, instead of `mesh` (format
+    /// version 29).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    mesh_ref: Option<u32>,
     /// Modifier stack, absent when empty (format version 3).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     modifiers: Vec<ModifierDoc>,
@@ -169,32 +175,6 @@ struct NodeDoc {
     volume: Option<VolumeDoc>,
 }
 
-/// An edited mesh as polygons: positions and faces (vertex indices, counter-clockwise).
-#[derive(Serialize, Deserialize)]
-struct MeshDoc {
-    positions: Vec<[f64; 3]>,
-    faces: Vec<Vec<u32>>,
-}
-
-fn mesh_to_doc(mesh: &HalfEdgeMesh) -> MeshDoc {
-    let (positions, faces) = mesh.to_polygons();
-    MeshDoc {
-        positions: positions.iter().map(|p| p.to_array()).collect(),
-        faces,
-    }
-}
-
-fn mesh_from_doc(id: u64, doc: &MeshDoc) -> Result<SharedMesh, ProjectError> {
-    let positions: Vec<DVec3> = doc
-        .positions
-        .iter()
-        .map(|&p| DVec3::from_array(p))
-        .collect();
-    HalfEdgeMesh::from_polygons(&positions, &doc.faces)
-        .and_then(|mesh| mesh.validate().map(|()| SharedMesh::new(mesh)))
-        .map_err(|e| ProjectError::Invalid(format!("node {id} has an invalid mesh: {e}")))
-}
-
 fn kind_name(kind: NodeKind) -> &'static str {
     match kind {
         NodeKind::Group => "group",
@@ -214,6 +194,7 @@ fn parse_kind(name: &str) -> Result<NodeKind, ProjectError> {
 /// Serialises a scene to the current project format.
 pub fn scene_to_json(scene: &Scene) -> Result<String, ProjectError> {
     let mut nodes = Vec::with_capacity(scene.len());
+    let mut meshes = MeshWriter::new(scene);
     for (id, _) in scene.walk() {
         let node = scene.node(id).ok_or(ProjectError::Invalid(format!(
             "node {} vanished while saving",
@@ -236,6 +217,7 @@ pub fn scene_to_json(scene: &Scene) -> Result<String, ProjectError> {
         {
             return Err(ProjectError::NonFinite(id.raw()));
         }
+        let placed = meshes.place(node.edited.as_ref());
         nodes.push(NodeDoc {
             id: id.raw(),
             parent: node.parent.map(NodeId::raw),
@@ -244,7 +226,8 @@ pub fn scene_to_json(scene: &Scene) -> Result<String, ProjectError> {
             translation: t.translation.to_array(),
             rotation: t.rotation.to_array(),
             scale: t.scale.to_array(),
-            mesh: node.edited.as_ref().map(|m| mesh_to_doc(m)),
+            mesh: placed.inline,
+            mesh_ref: placed.slot,
             modifiers: node
                 .modifiers
                 .iter()
@@ -271,6 +254,7 @@ pub fn scene_to_json(scene: &Scene) -> Result<String, ProjectError> {
         scene: SceneDoc {
             next_id: scene.next_id(),
             nodes,
+            meshes: meshes.into_library(),
             materials: MaterialDoc::all(scene)?,
             next_material: scene.next_material,
             world: WorldDoc::from_world(&scene.world),
@@ -375,6 +359,7 @@ fn build_scene(data: SceneDoc, deferred: bool) -> Result<Scene, ProjectError> {
             .map_err(|e| ProjectError::Invalid(e.to_string()))?;
         scene.compositing = Some(graph);
     }
+    let library = mesh_doc::load_library(&data.meshes)?;
     for n in data.nodes {
         let numbers = [&n.translation[..], &n.rotation[..], &n.scale[..]].concat();
         if numbers.iter().any(|v| !v.is_finite()) {
@@ -392,14 +377,14 @@ fn build_scene(data: SceneDoc, deferred: bool) -> Result<Scene, ProjectError> {
         }
         let kind = parse_kind(&n.kind)?;
         let mut node = Node::new(NodeId::from_raw(n.id), n.name.clone(), kind);
-        if let Some(doc) = &n.mesh {
+        if let Some(mesh) = mesh_doc::node_mesh(n.id, n.mesh.as_ref(), n.mesh_ref, &library)? {
             if !matches!(kind, NodeKind::Mesh(_)) {
                 return Err(ProjectError::Invalid(format!(
                     "node {} has a mesh but is not a mesh node",
                     n.id
                 )));
             }
-            node.edited = Some(mesh_from_doc(n.id, doc)?);
+            node.edited = Some(mesh);
         }
         if !n.modifiers.is_empty() {
             if !matches!(kind, NodeKind::Mesh(_)) {
@@ -525,6 +510,7 @@ mod ao_doc;
 mod fog_doc;
 mod light_doc;
 mod material_doc;
+mod mesh_doc;
 mod migrations;
 mod modifier_doc;
 mod planet_doc;
@@ -537,6 +523,7 @@ mod world_doc;
 use ao_doc::AoDoc;
 use fog_doc::FogDoc;
 use light_doc::{LensDoc, LightDoc};
+use mesh_doc::{MeshDoc, MeshWriter};
 use planet_doc::PlanetDoc;
 use post_doc::PostDoc;
 use shadow_doc::ShadowDoc;
