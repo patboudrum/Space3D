@@ -75,4 +75,43 @@ pub enum ModelProblem {
         /// Index of the buffer in the document.
         index: usize,
     },
+    /// A binary STL shorter than its facet count says, or a file that is neither STL form.
+    #[error("the STL file is truncated or is not STL")]
+    StlTruncated,
+    /// An ASCII STL `vertex` line without three numbers.
+    #[error("line {line}: a vertex needs three numbers")]
+    StlVertex {
+        /// 1-based line number.
+        line: usize,
+    },
+    /// An ASCII STL solid whose vertices do not make whole triangles.
+    #[error("a solid holds {count} vertices, not a multiple of three")]
+    StlVertexCount {
+        /// Vertices of the solid.
+        count: usize,
+    },
+    /// The PLY header is missing, malformed or uses a type that does not exist.
+    #[error("the PLY header is missing or malformed")]
+    PlyHeader,
+    /// A PLY `format` other than ASCII or binary (little / big endian).
+    #[error("unsupported PLY format `{0}`")]
+    PlyFormat(String),
+    /// The data ends before the header's counts are met.
+    #[error("the PLY data ends too early")]
+    PlyTruncated,
+    /// An ASCII PLY value that is not a number, or a list count that cannot be one.
+    #[error("a PLY value is not a valid number")]
+    PlyBadValue,
+    /// The `vertex` element has no `x`, `y`, `z`.
+    #[error("the PLY vertices have no x, y, z")]
+    PlyNoPosition,
+    /// The `face` element has no `vertex_indices` list.
+    #[error("the PLY faces have no vertex_indices list")]
+    PlyNoFaces,
+    /// A face before the vertices it indexes.
+    #[error("the PLY faces come before the vertices")]
+    PlyFaceBeforeVertex,
+    /// A face index past the last vertex.
+    #[error("a PLY face index is out of range")]
+    PlyIndexOutOfRange,
 }

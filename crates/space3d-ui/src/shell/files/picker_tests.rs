@@ -108,13 +108,16 @@ fn save_as_proposes_the_folder_and_the_name() {
 }
 
 #[test]
-fn the_models_dialogs_list_the_three_formats() {
+fn the_models_dialogs_list_every_format() {
     let start = PathBuf::from("/m/ship.glb");
     let export = pick_spec(PathMode::Export, &start);
     assert_eq!(export.kind, PickKind::Save);
     assert_eq!(export.file_name.as_deref(), Some("ship.glb"));
     assert_eq!(export.directory, Some(PathBuf::from("/m")));
-    assert_eq!(export.filters[0].extensions, ["glb", "gltf", "obj"]);
+    assert_eq!(
+        export.filters[0].extensions,
+        ["glb", "gltf", "obj", "stl", "ply"]
+    );
     // A file to read is chosen by the user: only the folder is proposed.
     let import = pick_spec(PathMode::Import, &start);
     assert_eq!(import.kind, PickKind::Open);

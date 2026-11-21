@@ -74,8 +74,8 @@ fn a_file_that_cannot_be_read_is_reported_and_the_scene_is_kept() {
     let before = shell.scene_objects();
     let steps = shell.history.undo_len();
     let ctx = context();
-    let answer = reading(&mut shell, "/tmp/part.stl");
-    let refused = || ModelIoError::UnsupportedFormat(PathBuf::from("/tmp/part.stl"));
+    let answer = reading(&mut shell, "/tmp/part.fbx");
+    let refused = || ModelIoError::UnsupportedFormat(PathBuf::from("/tmp/part.fbx"));
     answer.send(Err(refused())).unwrap();
     frame(&ctx, &mut shell, None);
     assert!(!shell.importing_model());
@@ -85,7 +85,7 @@ fn a_file_that_cannot_be_read_is_reported_and_the_scene_is_kept() {
         shell.edit_error,
         Some(strings::import_failed(&refused().into()))
     );
-    assert!(shell.edit_error.as_deref().unwrap().contains("part.stl"));
+    assert!(shell.edit_error.as_deref().unwrap().contains("part.fbx"));
 }
 
 #[test]

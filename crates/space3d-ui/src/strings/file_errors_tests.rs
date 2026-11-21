@@ -120,6 +120,50 @@ fn every_model_error() -> Vec<ModelIoError> {
             path: path(),
             problem: ModelProblem::BufferTooShort { index: 2 },
         },
+        ModelIoError::Invalid {
+            path: path(),
+            problem: ModelProblem::StlTruncated,
+        },
+        ModelIoError::Invalid {
+            path: path(),
+            problem: ModelProblem::StlVertex { line: 8 },
+        },
+        ModelIoError::Invalid {
+            path: path(),
+            problem: ModelProblem::StlVertexCount { count: 4 },
+        },
+        ModelIoError::Invalid {
+            path: path(),
+            problem: ModelProblem::PlyHeader,
+        },
+        ModelIoError::Invalid {
+            path: path(),
+            problem: ModelProblem::PlyFormat("ascii_2".into()),
+        },
+        ModelIoError::Invalid {
+            path: path(),
+            problem: ModelProblem::PlyTruncated,
+        },
+        ModelIoError::Invalid {
+            path: path(),
+            problem: ModelProblem::PlyBadValue,
+        },
+        ModelIoError::Invalid {
+            path: path(),
+            problem: ModelProblem::PlyNoPosition,
+        },
+        ModelIoError::Invalid {
+            path: path(),
+            problem: ModelProblem::PlyNoFaces,
+        },
+        ModelIoError::Invalid {
+            path: path(),
+            problem: ModelProblem::PlyFaceBeforeVertex,
+        },
+        ModelIoError::Invalid {
+            path: path(),
+            problem: ModelProblem::PlyIndexOutOfRange,
+        },
         ModelIoError::NothingToImport,
         ModelIoError::NothingToExport,
         ModelIoError::NothingInSelection,
@@ -361,7 +405,7 @@ fn real_failures_of_the_io_layer_are_translated() {
     );
     let bad = space3d_io::load_project(&garbage).unwrap_err();
     assert!(file_failure(&bad.into()).contains("Fichier de projet mal formé"));
-    let model = space3d_io::import_model(&dir.join("a.stl")).unwrap_err();
+    let model = space3d_io::import_model(&dir.join("a.fbx")).unwrap_err();
     assert!(file_failure(&model.into()).starts_with("Type de fichier non pris en charge"));
     // Files our own readers refuse for what is inside them.
     let obj = dir.join("broken.obj");

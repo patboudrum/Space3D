@@ -247,7 +247,7 @@ fn nothing_to_write_in_the_selection_leaves_the_file_alone() {
     // A bad extension is still reported as such, not as an empty selection.
     let (scene, ship, _, _) = sample();
     assert!(matches!(
-        export_selection(&dir.path("x.stl"), &scene, ship),
+        export_selection(&dir.path("x.fbx"), &scene, ship),
         Err(ModelIoError::UnsupportedFormat(_))
     ));
 }

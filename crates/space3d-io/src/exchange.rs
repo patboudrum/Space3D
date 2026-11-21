@@ -27,11 +27,15 @@ pub enum ModelFormat {
     Gltf,
     /// Wavefront OBJ (`.obj`).
     Obj,
+    /// STL (`.stl`): a triangle soup, binary or ASCII.
+    Stl,
+    /// Stanford PLY (`.ply`): vertices and polygons, ASCII or binary.
+    Ply,
 }
 
 impl ModelFormat {
     /// Every supported format.
-    pub const ALL: [ModelFormat; 3] = [Self::Glb, Self::Gltf, Self::Obj];
+    pub const ALL: [ModelFormat; 5] = [Self::Glb, Self::Gltf, Self::Obj, Self::Stl, Self::Ply];
 
     /// File extension, lowercase, without the dot.
     pub fn extension(self) -> &'static str {
@@ -39,7 +43,14 @@ impl ModelFormat {
             Self::Glb => "glb",
             Self::Gltf => "gltf",
             Self::Obj => "obj",
+            Self::Stl => "stl",
+            Self::Ply => "ply",
         }
+    }
+
+    /// Whether a file of this format can hold a camera (only glTF does).
+    pub fn holds_camera(self) -> bool {
+        matches!(self, Self::Glb | Self::Gltf)
     }
 
     /// The format a path claims by its extension (case-insensitive).
@@ -60,8 +71,8 @@ pub enum ModelIoError {
         /// Underlying error.
         source: std::io::Error,
     },
-    /// The extension is not `.glb`, `.gltf` or `.obj`.
-    #[error("{}: unsupported file type (use .glb, .gltf or .obj)", .0.display())]
+    /// The extension is not `.glb`, `.gltf`, `.obj`, `.stl` or `.ply`.
+    #[error("{}: unsupported file type (use .glb, .gltf, .obj, .stl or .ply)", .0.display())]
     UnsupportedFormat(PathBuf),
     /// The file is bigger than [`MAX_MODEL_FILE_BYTES`].
     #[error("{}: file too large ({size} bytes)", .path.display())]

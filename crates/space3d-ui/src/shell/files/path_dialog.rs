@@ -65,7 +65,7 @@ impl Shell {
         let can_write_view = self.view.is_some()
             && target
                 .as_deref()
-                .is_some_and(|p| ModelFormat::from_path(p) != Some(ModelFormat::Obj));
+                .is_some_and(|p| ModelFormat::from_path(p).is_none_or(ModelFormat::holds_camera));
         let writes = matches!(d.mode, PathMode::SaveAs | PathMode::Export);
         let exists = writes && target.as_ref().is_some_and(|p| p.exists());
         let (title, ok_label) = match (d.mode, exists) {

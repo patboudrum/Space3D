@@ -31,7 +31,7 @@ pub(super) struct Picking {
 }
 
 /// Extensions of the model files the importer and exporter read and write.
-const MODEL_EXTENSIONS: [&str; 3] = ["glb", "gltf", "obj"];
+const MODEL_EXTENSIONS: [&str; 5] = ["glb", "gltf", "obj", "stl", "ply"];
 
 /// The dialog to show for `mode`, starting from `start` (a folder, or a file to propose).
 pub(super) fn pick_spec(mode: PathMode, start: &Path) -> PickSpec {

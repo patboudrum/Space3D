@@ -344,7 +344,7 @@ fn nothing_to_export_and_bad_extensions_are_refused() {
     assert_eq!(std::fs::read(&path).unwrap(), b"precious");
     assert!(!dir.path("keep.obj").exists());
     assert!(matches!(
-        export_model(&dir.path("x.stl"), &sample()),
+        export_model(&dir.path("x.fbx"), &sample()),
         Err(ModelIoError::UnsupportedFormat(_))
     ));
     assert!(matches!(

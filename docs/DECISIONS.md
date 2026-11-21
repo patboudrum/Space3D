@@ -2943,3 +2943,17 @@ Depuis ADR-0163, des nœuds peuvent tenir le même `SharedMesh` (instances glTF 
 - Plus de raison de refus anglaise écrite par notre code dans un message affiché. Ajouter une raison sans phrase FR/EN ne compile plus.
 - Reste cité tel quel : le détail du parseur glTF, les analyseurs de LUT / de graphe, `Corrupt` / `Engine` des booléens, et ce que disent OIDN et le système.
 - Aucune dépendance, aucun changement de format.
+
+## ADR-0169 — Formats STL et PLY, import et export (extra de P2.6)
+### Contexte
+Impression 3D, numérisation et outils de maillage échangent surtout des `.stl` et des `.ply`. Les deux sont des fichiers de géométrie seule : pas de hiérarchie, de matériaux, de lumières ni de caméras.
+### Décision
+- **Aucune dépendance** : lecteurs et écrivains maison (`stl.rs`, `ply.rs`, `soup.rs` partagé) ; les maillages passent par `build_mesh` (soudure des sommets égaux, réparation non manifold, repli polygones séparés), comme l'OBJ. `ModelFormat::{Stl, Ply}`, `ModelFormat::holds_camera` (le dialogue d'export n'offre la caméra qu'au glTF).
+- **STL import** : binaire reconnu par la taille (le fichier couvre au moins les `n` facettes annoncées ; l'en-tête peut commencer par « solid », des octets en trop sont ignorés) sinon ASCII commençant par `solid`. Binaire = un objet nommé d'après le fichier ; ASCII = un objet par `solid`. Normales de facettes ignorées (le sens des faces vient de l'enroulement). Sommets non multiples de trois, nombre illisible, fichier tronqué → `ModelProblem` traduit.
+- **PLY import** : ASCII, binaire petit et gros boutiste ; tous les types scalaires ; seuls `x y z` et `vertex_indices` / `vertex_index` (liste de n'importe quelle taille) sont gardés, le reste (couleurs, normales, UV, autres éléments) est lu puis ignoré. Un élément sans propriété est sauté sans boucler ; les nombres annoncés sont bornés (`MAX_IMPORTED_FACES`, sommets) et ne réservent jamais plus que ce que les données contiennent.
+- **Export** : tous les maillages visibles (modificateurs compris) fusionnés en un seul, en repère monde (`WorldSoup`), enroulement remis à l'endroit pour une transformation en miroir, unité et axe vertical du dialogue appliqués comme pour les autres formats. **STL binaire** (triangles en éventail, normale unitaire recalculée) ; **PLY binaire petit boutiste** (`float x y z`, faces `list uchar int`, polygones gardés ; une face de plus de 255 sommets est coupée en triangles). Coordonnées en `f32` (limite des deux formats) ; plus de 2 Gio → `ModelLimit::Geometry`.
+- Un `.stl` / `.ply` refusé dit pourquoi : onze nouvelles variantes `ModelProblem`, FR + EN.
+### Conséquences
+- Un export aplatit la scène : plus de hiérarchie ni de noms à la relecture (un objet), `ExportSummary.faces` compte les triangles (STL) ou les faces (PLY), `lights` = 0.
+- Matériaux, couleurs de sommets, UV et normales PLY ne sont pas repris. PLY ASCII n'est pas écrit (lecture seule). `.fbx` reste hors périmètre.
+- La détection binaire / ASCII du STL ne confond pas les deux : les 4 octets où un fichier ASCII a du texte se lisent comme des centaines de millions de facettes, plus que la taille du fichier (limitée à 512 Mio).

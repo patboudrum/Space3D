@@ -14,7 +14,10 @@ mod image_file;
 mod model_problem;
 mod mtl;
 mod obj;
+mod ply;
 mod project;
+mod soup;
+mod stl;
 
 use std::path::Path;
 
@@ -34,7 +37,7 @@ pub use project::{
     PROJECT_EXTENSION, ProjectIoError, load_project, load_project_deferred, save_project,
 };
 
-/// Reads a model file (`.glb`, `.gltf` or `.obj`, chosen by extension) into nodes that
+/// Reads a model file (`.glb`, `.gltf`, `.obj`, `.stl` or `.ply`, chosen by extension) into nodes that
 /// [`space3d_core::ImportNodes`] can add to a scene. Nothing is trusted: sizes, indices, paths
 /// and counts are checked, and a malformed file is an error, never a panic.
 pub fn import_model(path: &Path) -> Result<ImportedModel, ModelIoError> {
@@ -57,6 +60,8 @@ pub fn import_model_with(
     let mut model = match format {
         ModelFormat::Glb | ModelFormat::Gltf => gltf_import::import_gltf(path, &bytes, &stem),
         ModelFormat::Obj => obj::import_obj(path, &String::from_utf8_lossy(&bytes), &stem),
+        ModelFormat::Stl => stl::import_stl(path, &bytes, &stem),
+        ModelFormat::Ply => ply::import_ply(path, &bytes, &stem),
     }?;
     if !convention.is_identity() {
         for root in &mut model.roots {
@@ -146,6 +151,8 @@ pub fn export_model_with_camera(
     let (bytes, summary) = match format {
         ModelFormat::Glb => gltf_export::export_gltf(scene, true, camera)?,
         ModelFormat::Gltf => gltf_export::export_gltf(scene, false, camera)?,
+        ModelFormat::Stl => stl::export_stl(scene)?,
+        ModelFormat::Ply => ply::export_ply(scene)?,
         ModelFormat::Obj => {
             // Next to the `.obj`, named after it, without spaces (readers split on them).
             let stem = path

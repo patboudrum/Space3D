@@ -34,6 +34,19 @@ pub(super) fn model_problem(problem: &ModelProblem) -> String {
         ModelProblem::BadBase64 => t("error-model-base64"),
         ModelProblem::BadBufferUri(uri) => quoting("error-model-buffer-uri", uri),
         ModelProblem::BufferUriNotRelative(uri) => quoting("error-model-buffer-path", uri),
+        ModelProblem::StlTruncated => t("error-model-stl-truncated"),
+        ModelProblem::StlVertex { line: n } => line("error-model-stl-vertex", *n),
+        ModelProblem::StlVertexCount { count } => {
+            t_args("error-model-stl-count", &[("count", &count.to_string())])
+        }
+        ModelProblem::PlyHeader => t("error-model-ply-header"),
+        ModelProblem::PlyFormat(name) => quoting("error-model-ply-format", name),
+        ModelProblem::PlyTruncated => t("error-model-ply-truncated"),
+        ModelProblem::PlyBadValue => t("error-model-ply-value"),
+        ModelProblem::PlyNoPosition => t("error-model-ply-position"),
+        ModelProblem::PlyNoFaces => t("error-model-ply-faces"),
+        ModelProblem::PlyFaceBeforeVertex => t("error-model-ply-order"),
+        ModelProblem::PlyIndexOutOfRange => t("error-model-ply-index"),
         ModelProblem::BufferTooShort { index } => {
             t_args("error-model-buffer-short", &[("index", &index.to_string())])
         }
