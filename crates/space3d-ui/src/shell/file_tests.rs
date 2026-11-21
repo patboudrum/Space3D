@@ -8,7 +8,7 @@ use space3d_core::{AddNode, History, NodeId, NodeKind, PrimitiveKind, Scene};
 use super::*;
 use crate::{GpuSummary, Layouts, outliner::EditRequest};
 
-fn shell() -> (egui::Context, Shell) {
+pub(super) fn shell() -> (egui::Context, Shell) {
     let ctx = egui::Context::default();
     crate::apply_theme(&ctx);
     let gpu = GpuSummary {
@@ -19,7 +19,7 @@ fn shell() -> (egui::Context, Shell) {
     (ctx, Shell::new(Layouts::default(), gpu))
 }
 
-fn frame(ctx: &egui::Context, shell: &mut Shell, key: Option<(Key, Modifiers)>) {
+pub(super) fn frame(ctx: &egui::Context, shell: &mut Shell, key: Option<(Key, Modifiers)>) {
     let mut input = RawInput::default();
     if let Some((key, modifiers)) = key {
         input.events.push(Event::Key {
@@ -42,14 +42,14 @@ fn ctrl() -> Modifiers {
     }
 }
 
-fn edit(shell: &mut Shell) {
+pub(super) fn edit(shell: &mut Shell) {
     shell.apply(EditRequest::Add {
         kind: NodeKind::Mesh(PrimitiveKind::Cube),
         parent: None,
     });
 }
 
-fn temp_dir(name: &str) -> PathBuf {
+pub(super) fn temp_dir(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("space3d-ui-{}-{name}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
@@ -294,7 +294,8 @@ fn import_and_export_dialogs_hand_the_right_request_to_the_app() {
         shell.take_file_request(),
         Some(FileRequest::Export(
             dir.join("ship.glb"),
-            ModelConvention::SCENE
+            ModelConvention::SCENE,
+            None
         ))
     );
 
@@ -346,14 +347,16 @@ fn export_dialog_asks_for_the_selection_only_when_told_to_and_something_is_selec
         Some(FileRequest::ExportSelection(
             dir.join("part.obj"),
             node,
-            ModelConvention::SCENE
+            ModelConvention::SCENE,
+            None
         ))
     );
     assert_eq!(
         ask(&mut shell, Some(node), false),
         Some(FileRequest::Export(
             dir.join("part.obj"),
-            ModelConvention::SCENE
+            ModelConvention::SCENE,
+            None
         )),
         "box not ticked: everything"
     );
@@ -361,7 +364,8 @@ fn export_dialog_asks_for_the_selection_only_when_told_to_and_something_is_selec
         ask(&mut shell, None, true),
         Some(FileRequest::Export(
             dir.join("part.obj"),
-            ModelConvention::SCENE
+            ModelConvention::SCENE,
+            None
         )),
         "nothing selected: the box is disabled and ignored"
     );
@@ -409,7 +413,7 @@ fn import_and_export_dialogs_hand_over_the_unit_and_axis_and_remember_them() {
     let (_, request) = ask(&mut shell, PathMode::Export, Some(inches));
     assert_eq!(
         request,
-        Some(FileRequest::Export(dir.join("part.obj"), inches))
+        Some(FileRequest::Export(dir.join("part.obj"), inches, None))
     );
     // Each direction remembers its own choice.
     let (again, _) = ask(&mut shell, PathMode::Import, None);

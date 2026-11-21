@@ -143,6 +143,8 @@ model-up-z = Z (CAO, Blender)
 model-convention-hint-import = L'import multiplie les coordonnées par l'unité et redresse l'axe Z si besoin.
 model-convention-hint-export = L'export divise les coordonnées par l'unité et couche l'axe vertical sur Z si besoin.
 export-selection-hint = Seul l'objet sélectionné et ses enfants sont écrits.
+export-view-camera = Exporter la vue actuelle comme caméra
+export-view-hint = Écrit le point de vue de la Vue 3D (position, direction, champ) comme caméra du fichier glTF. Sans effet pour un .obj : il n'a pas de caméra.
 import-failed = Échec de l'importation : { $error }
 export-failed = Échec de l'exportation : { $error }
 import-done = { $file } importé : { $meshes } objets, { $faces } faces.
@@ -158,6 +160,7 @@ import-note-split =  { $count } objet(s) non « manifold » irréparable(s) : fa
 import-note-dropped =  { $count } face(s) dégénérée(s) ignorée(s).
 export-done = { $file } exporté : { $meshes } maillages, { $faces } faces.
 export-note-lights = { $count } lumière(s) écrite(s).
+export-note-camera = Vue actuelle écrite comme caméra.
 cmd-scene-import = Importation
 
 ## Réglages et récupération

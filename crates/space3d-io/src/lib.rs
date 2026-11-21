@@ -24,6 +24,7 @@ pub use exchange::{
     ExportSummary, ImportSummary, ImportedModel, MAX_IMPORTED_FACES, MAX_MODEL_FILE_BYTES,
     ModelFormat, ModelIoError, ModelLimit,
 };
+pub use gltf_camera::ExportCamera;
 pub use image_file::{
     ImageFormat, ImageIoError, ImageOptions, MAX_IMAGE_SIDE, Transfer, read_exr, write_image,
 };
@@ -82,10 +83,22 @@ pub fn export_selection_with(
     node: NodeId,
     convention: &ModelConvention,
 ) -> Result<ExportSummary, ModelIoError> {
+    export_selection_with_camera(path, scene, node, convention, None)
+}
+
+/// [`export_selection_with`] that also writes `camera` as a glTF camera (see
+/// [`export_model_with_camera`]).
+pub fn export_selection_with_camera(
+    path: &Path,
+    scene: &Scene,
+    node: NodeId,
+    convention: &ModelConvention,
+    camera: Option<&ExportCamera>,
+) -> Result<ExportSummary, ModelIoError> {
     let subset = scene
         .extract_subtree(node)
         .ok_or(ModelIoError::NothingInSelection)?;
-    export_model_with(path, &subset, convention).map_err(|err| match err {
+    export_model_with_camera(path, &subset, convention, camera).map_err(|err| match err {
         ModelIoError::NothingToExport => ModelIoError::NothingInSelection,
         other => other,
     })
@@ -104,7 +117,21 @@ pub fn export_model_with(
     scene: &Scene,
     convention: &ModelConvention,
 ) -> Result<ExportSummary, ModelIoError> {
+    export_model_with_camera(path, scene, convention, None)
+}
+
+/// [`export_model_with`] that also writes `camera` (a pose in the scene's own units and axes) as
+/// a perspective camera node of a glTF file. An OBJ file has no cameras: it is left out. A camera
+/// alone is not something to export: a scene without mesh or light is still refused.
+pub fn export_model_with_camera(
+    path: &Path,
+    scene: &Scene,
+    convention: &ModelConvention,
+    camera: Option<&ExportCamera>,
+) -> Result<ExportSummary, ModelIoError> {
     convention.check()?;
+    let camera = camera.map(|c| convention.camera_to_file(c));
+    let camera = camera.as_ref();
     let converted;
     let scene = if convention.is_identity() {
         scene
@@ -115,8 +142,8 @@ pub fn export_model_with(
     let format =
         ModelFormat::from_path(path).ok_or_else(|| ModelIoError::UnsupportedFormat(path.into()))?;
     let (bytes, summary) = match format {
-        ModelFormat::Glb => gltf_export::export_gltf(scene, true)?,
-        ModelFormat::Gltf => gltf_export::export_gltf(scene, false)?,
+        ModelFormat::Glb => gltf_export::export_gltf(scene, true, camera)?,
+        ModelFormat::Gltf => gltf_export::export_gltf(scene, false, camera)?,
         ModelFormat::Obj => {
             // Next to the `.obj`, named after it, without spaces (readers split on them).
             let stem = path

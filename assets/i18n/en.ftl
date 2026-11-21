@@ -143,6 +143,8 @@ model-up-z = Z (CAD, Blender)
 model-convention-hint-import = Import multiplies coordinates by the unit and stands a Z-up file upright.
 model-convention-hint-export = Export divides coordinates by the unit and lays the vertical axis on Z if asked.
 export-selection-hint = Only the selected object and its children are written.
+export-view-camera = Export the current view as a camera
+export-view-hint = Writes the 3D view's point of view (position, direction, field of view) as the glTF file's camera. No effect for an .obj: it has no camera.
 import-failed = Could not import: { $error }
 export-failed = Could not export: { $error }
 import-done = Imported { $file }: { $meshes } objects, { $faces } faces.
@@ -158,6 +160,7 @@ import-note-split =  { $count } non-manifold object(s) beyond repair: faces kept
 import-note-dropped =  { $count } degenerate face(s) skipped.
 export-done = Exported { $file }: { $meshes } meshes, { $faces } faces.
 export-note-lights = { $count } light(s) written.
+export-note-camera = Current view written as a camera.
 cmd-scene-import = Import
 
 ## Settings and recovery

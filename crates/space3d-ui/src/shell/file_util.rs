@@ -46,6 +46,16 @@ pub(super) fn list_projects(dir: &std::path::Path) -> Vec<PathBuf> {
     files
 }
 
+/// The "export the current view as a camera" box of the export dialog: unchecked by default,
+/// unavailable while there is no view yet or the file cannot hold a camera (OBJ).
+pub(super) fn view_camera_checkbox(ui: &mut egui::Ui, available: bool, with_view: &mut bool) {
+    ui.add_enabled(
+        available,
+        egui::Checkbox::new(with_view, strings::export_view_camera()),
+    )
+    .on_hover_text(strings::export_view_hint());
+}
+
 /// The "export the selection only" box of the export dialog: ticked by the user, unavailable
 /// while nothing is selected.
 pub(super) fn selection_checkbox(ui: &mut egui::Ui, available: bool, only: &mut bool) {

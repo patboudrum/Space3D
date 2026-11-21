@@ -337,6 +337,10 @@ texts! {
     export_selection_only => "export-selection-only";
     /// Tooltip of that checkbox.
     export_selection_hint => "export-selection-hint";
+    /// Export dialog checkbox: write the 3D view's point of view as a glTF camera.
+    export_view_camera => "export-view-camera";
+    /// Tooltip of that checkbox.
+    export_view_hint => "export-view-hint";
     /// Title of the "open project" dialog.
     open_title => "open-title";
     /// Title of the "save project as" dialog.

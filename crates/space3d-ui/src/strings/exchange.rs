@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use space3d_i18n::t_args;
+use space3d_i18n::{t, t_args};
 use space3d_io::{ExportSummary, ImportSummary};
 
 fn file_name(path: &Path) -> String {
@@ -61,6 +61,10 @@ pub fn export_done(summary: &ExportSummary, path: &Path) -> String {
             "export-note-lights",
             &[("count", &summary.lights.to_string())],
         );
+    }
+    if summary.camera {
+        text += " ";
+        text += &t("export-note-camera");
     }
     text
 }

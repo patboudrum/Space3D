@@ -9,6 +9,7 @@ use glam::{DQuat, DVec3};
 use space3d_core::{ImportedCamera, Transform};
 
 use crate::exchange::ModelIoError;
+use crate::gltf_camera::ExportCamera;
 
 /// Smallest and largest accepted [`ModelConvention::unit`] (a micrometre to a megametre).
 pub const UNIT_RANGE: (f64, f64) = (1e-6, 1e6);
@@ -81,6 +82,20 @@ impl ModelConvention {
             forward: turn * camera.forward,
             yfov: camera.yfov,
         }
+    }
+
+    /// A camera of the scene seen from the file (the inverse of [`Self::camera_to_scene`]).
+    pub(crate) fn camera_to_file(self, camera: &ExportCamera) -> ExportCamera {
+        let turn = match self.up {
+            UpAxis::Y => DQuat::IDENTITY,
+            UpAxis::Z => DQuat::from_rotation_x(std::f64::consts::FRAC_PI_2),
+        };
+        camera.scaled(
+            turn * camera.eye / self.unit,
+            turn * camera.forward,
+            turn * camera.up,
+            self.unit,
+        )
     }
 
     /// A scene's top-level transform seen from the file (the inverse of [`Self::to_scene`]).

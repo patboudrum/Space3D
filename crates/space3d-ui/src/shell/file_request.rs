@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 
 use space3d_core::NodeId;
-use space3d_io::ModelConvention;
+use space3d_io::{ExportCamera, ModelConvention};
 use space3d_platform::dialog::PickSpec;
 
 /// A disk operation the shell asks the application to perform.
@@ -16,11 +16,13 @@ pub enum FileRequest {
     /// Read the model file at this path (glTF or OBJ) written in this unit and vertical axis,
     /// then call [`Shell::model_imported`].
     Import(PathBuf, ModelConvention),
-    /// Write the scene's meshes to this model file in this unit and vertical axis, then call
+    /// Write the scene's meshes to this model file in this unit and vertical axis, with the
+    /// viewport's point of view as a glTF camera if one is given, then call
     /// [`Shell::model_exported`].
-    Export(PathBuf, ModelConvention),
-    /// Write only this object and what hangs under it, then call [`Shell::model_exported`].
-    ExportSelection(PathBuf, NodeId, ModelConvention),
+    Export(PathBuf, ModelConvention, Option<ExportCamera>),
+    /// Write only this object and what hangs under it (and the camera, if given), then call
+    /// [`Shell::model_exported`].
+    ExportSelection(PathBuf, NodeId, ModelConvention, Option<ExportCamera>),
     /// Open this system file picker on a worker (`space3d_platform::dialog::pick`), then call
     /// [`Shell::picker_opened`] with its channel, or [`Shell::picker_failed`].
     Pick(PickSpec),

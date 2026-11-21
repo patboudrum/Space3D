@@ -14,6 +14,7 @@ use space3d_core::{MaterialId, Node, NodeId, Scene};
 
 use crate::base64;
 use crate::exchange::{ExportSummary, ModelIoError, ModelLimit};
+use crate::gltf_camera::{self, ExportCamera};
 use crate::{gltf_light, gltf_material};
 
 const GLB_MAGIC: u32 = 0x4654_6C67; // "glTF"
@@ -32,10 +33,13 @@ fn not_finite(node: &str) -> ModelIoError {
     }
 }
 
-/// Builds the document. `binary` picks `.glb` (one file) over `.gltf` (base64 buffer).
+/// Builds the document. `binary` picks `.glb` (one file) over `.gltf` (base64 buffer). `camera`
+/// (already in the file's units and axes) is written as one more top-level node with a
+/// perspective camera; it never counts as something to export on its own.
 pub(crate) fn export_gltf(
     scene: &Scene,
     binary: bool,
+    camera: Option<&ExportCamera>,
 ) -> Result<(Vec<u8>, ExportSummary), ModelIoError> {
     let order = scene.walk();
     let index_of: HashMap<NodeId, usize> = order
@@ -117,11 +121,37 @@ pub(crate) fn export_gltf(
         return Err(ModelIoError::TooLarge(ModelLimit::Geometry));
     }
 
-    let roots: Vec<usize> = scene
+    let mut roots: Vec<usize> = scene
         .children(None)
         .iter()
         .filter_map(|r| index_of.get(r).copied())
         .collect();
+    let mut cameras: Vec<Value> = Vec::new();
+    if let Some(camera) = camera {
+        let (eye, rotation) = camera.pose()?;
+        let translation = eye.to_array().map(|v| v as f32);
+        let rotation = rotation.to_array().map(|v| v as f32);
+        let near = camera.near() as f32;
+        if ![&translation[..], &rotation[..], &[near, camera.yfov as f32]]
+            .iter()
+            .all(|part| part.iter().all(|v| v.is_finite()))
+        {
+            return Err(not_finite(gltf_camera::NODE_NAME));
+        }
+        cameras.push(json!({
+            "name": gltf_camera::NODE_NAME,
+            "type": "perspective",
+            "perspective": {"yfov": camera.yfov as f32, "znear": near},
+        }));
+        roots.push(nodes.len());
+        nodes.push(json!({
+            "name": gltf_camera::NODE_NAME,
+            "camera": 0,
+            "translation": translation,
+            "rotation": rotation,
+        }));
+        summary.camera = true;
+    }
     let mut buffer = json!({ "byteLength": bin.len() });
     if !binary {
         buffer["uri"] = json!(format!(
@@ -144,6 +174,9 @@ pub(crate) fn export_gltf(
     }
     if !materials.json.is_empty() {
         document["materials"] = json!(materials.json);
+    }
+    if !cameras.is_empty() {
+        document["cameras"] = json!(cameras);
     }
     if !lights.is_empty() {
         materials.extensions.insert(gltf_light::EXTENSION);

@@ -5,11 +5,11 @@
 use std::path::PathBuf;
 
 use egui::{Button, Key, Modifiers, RichText, ScrollArea, TextEdit};
-use space3d_io::{ModelConvention, PROJECT_EXTENSION};
+use space3d_io::{ModelConvention, ModelFormat, PROJECT_EXTENSION};
 
 use super::super::Shell;
 use super::super::convention_ui::convention_fields;
-use super::super::file_util::{dialog_window, selection_checkbox};
+use super::super::file_util::{dialog_window, selection_checkbox, view_camera_checkbox};
 use super::{DEFAULT_MODEL_EXTENSION, Dialog, FileRequest, PathMode};
 use crate::{strings, theme};
 
@@ -23,6 +23,9 @@ pub(super) struct PathDialog {
     pub(super) focus: bool,
     /// Export only the selected object (Export only; ignored while nothing is selected).
     pub(super) selection_only: bool,
+    /// Write the viewport's point of view as a glTF camera (Export only; unchecked by default,
+    /// ignored for an OBJ file or while there is no view).
+    pub(super) with_view: bool,
     /// Unit and vertical axis of the model file (Import and Export only).
     pub(super) convention: ModelConvention,
     /// The "Browse…" button was pressed: open the system picker.
@@ -58,6 +61,11 @@ impl Shell {
     pub(super) fn path_dialog(&mut self, ctx: &egui::Context, mut d: PathDialog) -> Option<Dialog> {
         let target = self.resolve(&d.text, d.mode);
         let selected = self.selection;
+        // Only a glTF file can hold a camera, and only once the viewport has drawn a view.
+        let can_write_view = self.view.is_some()
+            && target
+                .as_deref()
+                .is_some_and(|p| ModelFormat::from_path(p) != Some(ModelFormat::Obj));
         let writes = matches!(d.mode, PathMode::SaveAs | PathMode::Export);
         let exists = writes && target.as_ref().is_some_and(|p| p.exists());
         let (title, ok_label) = match (d.mode, exists) {
@@ -90,6 +98,7 @@ impl Shell {
             }
             if d.mode == PathMode::Export {
                 selection_checkbox(ui, selected.is_some(), &mut d.selection_only);
+                view_camera_checkbox(ui, can_write_view, &mut d.with_view);
             }
             if !d.found.is_empty() {
                 ui.add_space(6.0);
@@ -135,9 +144,13 @@ impl Shell {
                 }
                 PathMode::Export => {
                     self.files.export_convention = convention;
+                    let camera = self
+                        .view
+                        .filter(|_| d.with_view && can_write_view)
+                        .map(|view| view.export_camera());
                     match selected.filter(|_| d.selection_only) {
-                        Some(node) => FileRequest::ExportSelection(path, node, convention),
-                        None => FileRequest::Export(path, convention),
+                        Some(node) => FileRequest::ExportSelection(path, node, convention, camera),
+                        None => FileRequest::Export(path, convention, camera),
                     }
                 }
             });

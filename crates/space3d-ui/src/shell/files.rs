@@ -217,6 +217,7 @@ impl Shell {
             found,
             focus: true,
             selection_only: false,
+            with_view: false,
             convention: match mode {
                 PathMode::Import => self.files.import_convention,
                 PathMode::Export => self.files.export_convention,
@@ -281,6 +282,10 @@ impl Shell {
         (!cancel).then_some(Dialog::Confirm(action))
     }
 }
+
+#[cfg(test)]
+#[path = "export_view_tests.rs"]
+mod export_view_tests;
 
 #[cfg(test)]
 #[path = "file_tests.rs"]

@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 
 use space3d_core::NodeId;
 use space3d_io::{
-    ModelConvention, export_model_with, export_selection_with, import_model_with, load_project,
-    load_project_deferred, save_project,
+    ExportCamera, ModelConvention, export_model_with_camera, export_selection_with_camera,
+    import_model_with, load_project, load_project_deferred, save_project,
 };
 use space3d_platform::dialog::{self, PickSpec};
 use space3d_ui::{FileFailure, FileOp, FileRequest, Shell};
@@ -26,9 +26,11 @@ pub fn handle_requests(shell: &mut Shell, window: &Window) -> bool {
         FileRequest::Open(path) => open_in_background(shell, path),
         FileRequest::Save(path) => save(shell, path),
         FileRequest::Import(path, convention) => import_in_background(shell, path, convention),
-        FileRequest::Export(path, convention) => export(shell, &path, None, &convention),
-        FileRequest::ExportSelection(path, node, convention) => {
-            export(shell, &path, Some(node), &convention);
+        FileRequest::Export(path, convention, camera) => {
+            export(shell, &path, None, &convention, camera.as_ref());
+        }
+        FileRequest::ExportSelection(path, node, convention, camera) => {
+            export(shell, &path, Some(node), &convention, camera.as_ref());
         }
         FileRequest::Pick(spec) => pick(shell, &spec, window),
     }
@@ -137,10 +139,16 @@ fn import(shell: &mut Shell, path: &Path, convention: &ModelConvention) {
     }
 }
 
-fn export(shell: &mut Shell, path: &Path, only: Option<NodeId>, convention: &ModelConvention) {
+fn export(
+    shell: &mut Shell,
+    path: &Path,
+    only: Option<NodeId>,
+    convention: &ModelConvention,
+    camera: Option<&ExportCamera>,
+) {
     let result = match only {
-        Some(node) => export_selection_with(path, shell.scene(), node, convention),
-        None => export_model_with(path, shell.scene(), convention),
+        Some(node) => export_selection_with_camera(path, shell.scene(), node, convention, camera),
+        None => export_model_with_camera(path, shell.scene(), convention, camera),
     };
     match result {
         Ok(summary) => {

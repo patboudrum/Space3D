@@ -2903,3 +2903,16 @@ Un fichier glTF peut porter des caméras (perspective ou orthographique) comme n
 - Rien n'est stocké dans le projet : à la réouverture, la vue redevient celle de la session. Plusieurs plans de caméra nommés exigeraient de vrais nœuds caméra (autre ADR).
 - Un angle de vue très large (> ~92°) ou très étroit sort des bornes de l'objectif : la focale est ramenée à l'extrémité, le champ de vision de la vue diffère alors de celui du fichier.
 - Export d'une caméra (vue actuelle) : à faire à part (case dans le dialogue d'export).
+
+## ADR-0166 — Export de la vue actuelle en caméra glTF (extra de P2.6)
+### Contexte
+L'import (ADR-0165) place la Vue 3D sur la première caméra perspective d'un fichier. Sens inverse : écrire le point de vue courant pour qu'un autre outil (Blender…) retrouve le cadrage.
+### Décision
+- **Case « Exporter la vue actuelle comme caméra »** dans le dialogue d'export, **décochée à chaque ouverture** (pas de mémoire entre deux ouvertures). Grisée sans vue dessinée ou si la cible est un `.obj` (pas de caméra en OBJ : ignorée, `ExportSummary.camera = false`).
+- **Pose** : `ExportCamera { eye, forward, up, yfov }` en monde de la scène, lue sur `ViewportView` (`yfov = 2·atan(tan_half_fov)`). Nœud racine « Camera » ajouté en dernier, rotation = base `(droite, haut, -visée)` (`-Z` local = visée, `+Y` = haut de l'écran ; le haut est rendu perpendiculaire à la visée, le roulis est donc conservé). Caméra `perspective` sans `aspectRatio` (le lecteur choisit), `znear` fixe de 0,1 m, `zfar` absent (projection infinie, permise par glTF).
+- **Convention du fichier** : même unité et même axe vertical que les racines (`ModelConvention::camera_to_file`, inverse exact de `camera_to_scene` ; `znear` suit l'unité). Un aller-retour export → import rend la même pose et le même champ.
+- **Une caméra seule n'est pas un export** : une scène sans maillage ni lumière reste refusée (`NothingToExport`). Vue non finie, sans direction, haut le long de la visée ou champ hors de ]0, π[ → `NotFinite` sur « Camera », rien d'écrit.
+- API : `export_model_with_camera` / `export_selection_with_camera` (les fonctions `_with` existantes délèguent avec `None`) ; `FileRequest::Export` / `ExportSelection` portent un `Option<ExportCamera>`. Message `export-note-camera` (FR + EN). Aucune dépendance, aucun changement de format de projet.
+### Conséquences
+- Le champ écrit est celui de la vue (la focale de l'objectif global), sans la bascule de l'objectif ni les bornes de 10…400 mm (voir ADR-0165).
+- Une seule caméra ; plusieurs plans nommés exigeraient de vrais nœuds caméra. Le rapport d'aspect de la fenêtre n'est pas écrit.

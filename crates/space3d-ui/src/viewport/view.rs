@@ -25,6 +25,16 @@ impl ViewportView {
         f64::from(rect.width()) / f64::from(rect.height().max(1.0))
     }
 
+    /// This point of view as a glTF camera (the field of view is the vertical one).
+    pub fn export_camera(&self) -> space3d_io::ExportCamera {
+        space3d_io::ExportCamera::new(
+            self.eye,
+            self.forward,
+            self.up,
+            2.0 * self.tan_half_fov.atan(),
+        )
+    }
+
     /// Screen position of a world point inside `rect`, `None` when it is behind the camera.
     pub fn project(&self, point: DVec3, rect: Rect) -> Option<Pos2> {
         let rel = point - self.eye;

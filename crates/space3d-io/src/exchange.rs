@@ -200,6 +200,8 @@ pub struct ExportSummary {
     pub faces: usize,
     /// Lights written (glTF only; an OBJ file holds none).
     pub lights: usize,
+    /// The viewport's point of view was written as a camera (glTF only).
+    pub camera: bool,
 }
 
 /// A mesh built from a face soup.

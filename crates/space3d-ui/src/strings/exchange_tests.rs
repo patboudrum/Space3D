@@ -95,6 +95,7 @@ fn lights_are_counted_in_both_languages_and_in_the_export_message() {
         meshes: 1,
         faces: 2,
         lights: 2,
+        camera: false,
     };
     assert_eq!(
         super::export_done(&exported, Path::new("a.glb")),
@@ -125,6 +126,27 @@ fn the_camera_notes_are_translated() {
         import_done(&summary, Path::new("c.glb")),
         "c.glb importé : 2 objets, 12 faces. Vue placée sur la caméra du fichier. \
          2 autre(s) caméra(s) ignorée(s) (seule la première en perspective est reprise)."
+    );
+    set_language(Language::En);
+}
+
+#[test]
+fn the_exported_camera_note_is_translated() {
+    let exported = space3d_io::ExportSummary {
+        meshes: 1,
+        faces: 2,
+        lights: 0,
+        camera: true,
+    };
+    set_language(Language::En);
+    assert_eq!(
+        super::export_done(&exported, Path::new("a.glb")),
+        "Exported a.glb: 1 meshes, 2 faces. Current view written as a camera."
+    );
+    set_language(Language::Fr);
+    assert_eq!(
+        super::export_done(&exported, Path::new("a.glb")),
+        "a.glb exporté : 1 maillages, 2 faces. Vue actuelle écrite comme caméra."
     );
     set_language(Language::En);
 }
