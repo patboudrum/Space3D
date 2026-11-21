@@ -15,6 +15,9 @@ pub struct Repaired {
     /// Faces whose corner order was reversed to agree with their neighbours (or, for a closed
     /// piece that was inside out, to face outwards).
     pub flipped_faces: usize,
+    /// Which faces were reversed (one flag per input face), for callers that carry per-corner
+    /// data: a reversed face lists its corners the other way round.
+    pub flipped: Vec<bool>,
     /// Vertices added by splitting: pinched vertices and the ends of unjoined edges.
     pub split_vertices: usize,
     /// Edges left unjoined: a third (or fourth...) face on one edge, or two faces that cannot be
@@ -86,6 +89,7 @@ pub fn repair_polygons(positions: &[DVec3], faces: &[Vec<u32>]) -> Result<Repair
     Ok(Repaired {
         mesh,
         flipped_faces: flip.iter().filter(|&&f| f).count(),
+        flipped: flip,
         split_vertices: new_positions.len() - used,
         cut_edges,
     })

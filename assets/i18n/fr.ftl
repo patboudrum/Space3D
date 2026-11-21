@@ -154,6 +154,7 @@ import-note-lights =  { $count } lumière(s) ajoutée(s).
 import-note-lights-adjusted =  { $count } lumière(s) adaptée(s) (projecteur en point, valeur hors limites).
 import-note-materials =  { $count } matériau(x) ajouté(s).
 import-note-unresolved =  { $count } matériau(x) introuvable(s) : aspect par défaut.
+import-note-uvs =  { $count } objet(s) avec leurs coordonnées de texture (UV).
 import-note-instances =  { $count } objet(s) partagent le maillage d'un autre (instances).
 import-note-repaired =  { $count } objet(s) non « manifold » réparé(s).
 import-note-split =  { $count } objet(s) non « manifold » irréparable(s) : faces conservées séparées.

@@ -17,6 +17,10 @@ use crate::shared_mesh::SharedMesh;
 pub(super) struct MeshDoc {
     positions: Vec<[f64; 3]>,
     faces: Vec<Vec<u32>>,
+    /// The mesh's own texture coordinates, one per corner, faces one after the other (absent
+    /// when it has none: the triplanar projection is used).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    uvs: Vec<[f32; 2]>,
 }
 
 impl MeshDoc {
@@ -25,6 +29,7 @@ impl MeshDoc {
         Self {
             positions: positions.iter().map(|p| p.to_array()).collect(),
             faces,
+            uvs: mesh.corner_uvs().unwrap_or_default().to_vec(),
         }
     }
 
@@ -34,9 +39,15 @@ impl MeshDoc {
             .iter()
             .map(|&p| DVec3::from_array(p))
             .collect();
-        HalfEdgeMesh::from_polygons(&positions, &self.faces)
-            .and_then(|mesh| mesh.validate().map(|()| SharedMesh::new(mesh)))
-            .map_err(|e| ProjectError::Invalid(format!("{what} has an invalid mesh: {e}")))
+        let mut mesh = HalfEdgeMesh::from_polygons(&positions, &self.faces)
+            .and_then(|mesh| mesh.validate().map(|()| mesh))
+            .map_err(|e| ProjectError::Invalid(format!("{what} has an invalid mesh: {e}")))?;
+        if !self.uvs.is_empty() && !mesh.set_corner_uvs(self.uvs.clone()) {
+            return Err(ProjectError::Invalid(format!(
+                "{what} has texture coordinates that do not fit its corners"
+            )));
+        }
+        Ok(SharedMesh::new(mesh))
     }
 }
 

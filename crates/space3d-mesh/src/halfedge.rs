@@ -68,6 +68,8 @@ pub struct HalfEdgeMesh {
     pub(crate) halfedges: Vec<HalfEdge>,
     /// First half-edge of each face loop.
     pub(crate) face_halfedge: Vec<HalfEdgeId>,
+    /// Optional texture coordinate of each half-edge's corner (see `corner_uv.rs`).
+    pub(crate) corner_uvs: Option<Vec<[f32; 2]>>,
 }
 
 fn id32(n: usize) -> Result<u32, MeshError> {
@@ -153,6 +155,7 @@ impl HalfEdgeMesh {
             vertex_halfedge: resolved,
             halfedges,
             face_halfedge,
+            corner_uvs: None,
         };
 
         let mut outgoing = vec![0usize; vertex_count];

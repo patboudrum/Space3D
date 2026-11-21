@@ -9,65 +9,32 @@
 
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
-use std::path::{Component, Path};
+use std::path::Path;
 use std::sync::Arc;
 
 use glam::{DMat3, DMat4, DVec3};
 use space3d_core::{ImportedNode, MAX_MATERIALS, Material, MaterialId, Scene, Transform};
 
+use crate::build::{Uv, build_mesh_with_uvs};
 use crate::exchange::{
     ExportSummary, ImportSummary, ImportedModel, MAX_IMPORTED_FACES, ModelIoError, ModelLimit,
-    build_mesh,
 };
 use crate::gltf_material::assign;
 use crate::model_problem::ModelProblem;
 use crate::mtl;
-
-/// Largest `.mtl` read (a hostile file cannot exhaust memory).
-const MAX_MTL_BYTES: u64 = 16 * 1024 * 1024;
-/// Most `mtllib` lines honoured in one file.
-const MAX_LIBRARIES: usize = 8;
+use crate::obj_mtllib::read_libraries;
+use crate::obj_uv::{corner_uv, parse_vt};
 
 /// One OBJ object being read.
 struct Object {
     name: String,
     faces: Vec<Vec<u32>>,
+    /// For each face, the UV of each corner (`[0, 0]` where the corner names none).
+    uvs: Vec<Vec<Uv>>,
+    /// Some corner named a UV, so `uvs` means something.
+    has_uvs: bool,
     /// For each face, the `usemtl` name that was in force (a position in the names used).
     materials: Vec<Option<usize>>,
-}
-
-/// Reads `.mtl` files named by an `mtllib` line into `defs`. A name must be a relative path that
-/// stays inside the OBJ's folder (a hostile file cannot make us open anything else), and what is
-/// not found or not a regular file is skipped: the objects just arrive without that material.
-fn read_libraries(obj: &Path, rest: &str, defs: &mut HashMap<String, Material>, loads: &mut usize) {
-    let whole = rest.trim();
-    // A name may hold spaces; failing that the line is a list of names.
-    let mut candidates = vec![whole];
-    candidates.extend(whole.split_whitespace().filter(|_| whole.contains(' ')));
-    let dir = obj.parent().unwrap_or(Path::new(""));
-    for name in candidates {
-        let relative = Path::new(name);
-        let safe = !name.is_empty()
-            && relative
-                .components()
-                .all(|c| matches!(c, Component::Normal(_)));
-        if !safe || *loads >= MAX_LIBRARIES {
-            continue;
-        }
-        let file = dir.join(relative);
-        let regular =
-            std::fs::metadata(&file).is_ok_and(|m| m.is_file() && m.len() <= MAX_MTL_BYTES);
-        if !regular {
-            continue;
-        }
-        if let Ok(bytes) = std::fs::read(&file) {
-            *loads += 1;
-            mtl::parse(&String::from_utf8_lossy(&bytes), defs);
-            if name == whole {
-                return;
-            }
-        }
-    }
 }
 
 /// Parses an OBJ document. `fallback_name` names the objects that have no `o` / `g` line.
@@ -77,6 +44,7 @@ pub(crate) fn import_obj(
     fallback_name: &str,
 ) -> Result<ImportedModel, ModelIoError> {
     let mut positions: Vec<DVec3> = Vec::new();
+    let mut tex_coords: Vec<Uv> = Vec::new();
     let mut objects: Vec<Object> = Vec::new();
     let mut face_total = 0usize;
     let mut defs: HashMap<String, Material> = HashMap::new();
@@ -101,6 +69,13 @@ pub(crate) fn import_obj(
                 }
                 positions.push(DVec3::new(x, y, z));
             }
+            "vt" => {
+                if tex_coords.len() >= u32::MAX as usize / 2 {
+                    return Err(ModelIoError::TooLarge(ModelLimit::Vertices));
+                }
+                // An unreadable one keeps its place (corners count `vt` lines) but shows nothing.
+                tex_coords.push(parse_vt(rest).unwrap_or([0.0; 2]));
+            }
             "o" | "g" => {
                 let name = rest.trim();
                 // A name line right after another one renames the (still empty) object.
@@ -109,6 +84,8 @@ pub(crate) fn import_obj(
                     _ => objects.push(Object {
                         name: name.to_owned(),
                         faces: Vec::new(),
+                        uvs: Vec::new(),
+                        has_uvs: false,
                         materials: Vec::new(),
                     }),
                 }
@@ -129,6 +106,8 @@ pub(crate) fn import_obj(
             }
             "f" => {
                 let mut face = Vec::new();
+                let mut face_uvs = Vec::new();
+                let mut named_uv = false;
                 for corner in rest.split_whitespace() {
                     let raw = corner.split('/').next().unwrap_or("");
                     let index: i64 = raw
@@ -145,6 +124,9 @@ pub(crate) fn import_obj(
                         return Err(err(|line| ModelProblem::ObjFaceUndefinedVertex { line }));
                     }
                     face.push(resolved as u32);
+                    let uv = corner_uv(corner, &tex_coords);
+                    named_uv |= uv.is_some();
+                    face_uvs.push(uv.unwrap_or([0.0; 2]));
                 }
                 if face.len() < 3 {
                     return Err(err(|line| ModelProblem::ObjFaceTooShort { line }));
@@ -157,11 +139,15 @@ pub(crate) fn import_obj(
                     objects.push(Object {
                         name: String::new(),
                         faces: Vec::new(),
+                        uvs: Vec::new(),
+                        has_uvs: false,
                         materials: Vec::new(),
                     });
                 }
                 if let Some(object) = objects.last_mut() {
                     object.faces.push(face);
+                    object.uvs.push(face_uvs);
+                    object.has_uvs |= named_uv;
                     object.materials.push(current);
                 }
             }
@@ -189,13 +175,16 @@ pub(crate) fn import_obj(
     for Object {
         name,
         faces,
+        uvs,
+        has_uvs,
         materials: used_by_face,
     } in &objects
     {
-        let built = build_mesh(&positions, faces)?;
+        let built = build_mesh_with_uvs(&positions, faces, has_uvs.then_some(uvs.as_slice()))?;
         summary.dropped_faces += built.dropped;
         let Some(mesh) = built.mesh else { continue };
         summary.meshes += 1;
+        summary.uv_meshes += usize::from(mesh.has_corner_uvs());
         summary.faces += mesh.face_count();
         summary.repaired_meshes += usize::from(built.repaired);
         summary.split_meshes += usize::from(built.split);

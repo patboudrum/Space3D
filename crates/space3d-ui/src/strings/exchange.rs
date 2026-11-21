@@ -31,6 +31,7 @@ pub fn import_done(summary: &ImportSummary, path: &Path) -> String {
         ("import-note-lights-adjusted", summary.adjusted_lights),
         ("import-note-materials", summary.materials),
         ("import-note-unresolved", summary.unresolved_materials),
+        ("import-note-uvs", summary.uv_meshes),
         ("import-note-instances", summary.shared_meshes),
         ("import-note-repaired", summary.repaired_meshes),
         ("import-note-split", summary.split_meshes),

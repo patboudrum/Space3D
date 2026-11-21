@@ -21,9 +21,9 @@ use space3d_core::{
 };
 
 use crate::base64;
+use crate::build::{Uv, build_mesh_with_uvs};
 use crate::exchange::{
-    ImportSummary, ImportedModel, MAX_IMPORTED_FACES, ModelIoError, ModelLimit, build_mesh,
-    read_limited,
+    ImportSummary, ImportedModel, MAX_IMPORTED_FACES, ModelIoError, ModelLimit, read_limited,
 };
 use crate::model_problem::ModelProblem;
 use crate::{gltf_camera, gltf_light, gltf_material};
@@ -250,6 +250,7 @@ impl Importer<'_> {
         let per_face = converted.face_materials.clone();
         self.summary.meshes += 1;
         self.summary.faces += mesh.face_count();
+        self.summary.uv_meshes += usize::from(mesh.has_corner_uvs());
         self.summary.repaired_meshes += usize::from(converted.repaired);
         self.summary.split_meshes += usize::from(converted.split);
         self.summary.dropped_faces += converted.dropped;
@@ -260,6 +261,9 @@ impl Importer<'_> {
         let mut positions: Vec<DVec3> = Vec::new();
         let mut polygons: Vec<Vec<u32>> = Vec::new();
         let mut polygon_material: Vec<Option<usize>> = Vec::new();
+        // One UV per vertex, `[0, 0]` for a primitive that has none; kept only if any has.
+        let mut uvs: Vec<Uv> = Vec::new();
+        let mut any_uvs = false;
         for primitive in source.primitives() {
             let reader = primitive.reader(|b| self.buffers.get(b.index()).map(Vec::as_slice));
             let Some(read) = reader.read_positions() else {
@@ -268,6 +272,14 @@ impl Importer<'_> {
             let base = positions.len();
             positions.extend(read.map(|p| DVec3::from_array(p.map(f64::from))));
             let count = positions.len() - base;
+            // glTF puts the origin of an image at its top-left corner; the mesh stores UVs
+            // with `v` upwards (as OBJ does and as the triplanar projection does).
+            let tex_coords: Vec<Uv> = reader
+                .read_tex_coords(0)
+                .map(|t| t.into_f32().map(|[u, v]| [u, 1.0 - v]).collect())
+                .unwrap_or_default();
+            any_uvs |= !tex_coords.is_empty();
+            uvs.extend((0..count).map(|i| tex_coords.get(i).copied().unwrap_or([0.0; 2])));
             let indices: Vec<u32> = match reader.read_indices() {
                 Some(indices) => indices.into_u32().collect(),
                 None => (0..count as u32).collect(),
@@ -309,7 +321,13 @@ impl Importer<'_> {
         if polygons.is_empty() {
             return Ok(None);
         }
-        let built = build_mesh(&positions, &polygons)?;
+        let corner_uvs: Option<Vec<Vec<Uv>>> = any_uvs.then(|| {
+            polygons
+                .iter()
+                .map(|p| p.iter().map(|&i| uvs[i as usize]).collect())
+                .collect()
+        });
+        let built = build_mesh_with_uvs(&positions, &polygons, corner_uvs.as_deref())?;
         Ok(Some(Converted {
             face_materials: built.kept.iter().map(|&p| polygon_material[p]).collect(),
             mesh: built.mesh.map(Arc::new),

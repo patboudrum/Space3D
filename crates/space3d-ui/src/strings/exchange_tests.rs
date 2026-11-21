@@ -54,6 +54,7 @@ fn every_note_shows_up_once_and_in_order() {
         &ImportSummary {
             materials: 1,
             unresolved_materials: 1,
+            uv_meshes: 1,
             shared_meshes: 1,
             repaired_meshes: 1,
             split_meshes: 1,
@@ -66,8 +67,8 @@ fn every_note_shows_up_once_and_in_order() {
         text.find(needle)
             .unwrap_or_else(|| panic!("{needle} in {text}"))
     };
-    assert!(at("added") < at("not found") && at("not found") < at("instances"));
-    assert!(at("instances") < at("repaired"));
+    assert!(at("added") < at("not found") && at("not found") < at("texture coordinates"));
+    assert!(at("texture coordinates") < at("instances") && at("instances") < at("repaired"));
     assert!(at("repaired") < at("beyond repair") && at("beyond repair") < at("degenerate"));
     assert!(!text.contains("import-note"), "{text}");
 }
@@ -147,6 +148,25 @@ fn the_exported_camera_note_is_translated() {
     assert_eq!(
         super::export_done(&exported, Path::new("a.glb")),
         "a.glb exporté : 1 maillages, 2 faces. Vue actuelle écrite comme caméra."
+    );
+    set_language(Language::En);
+}
+
+#[test]
+fn texture_coordinates_are_counted_in_both_languages() {
+    let summary = ImportSummary {
+        uv_meshes: 2,
+        ..summary()
+    };
+    set_language(Language::En);
+    assert_eq!(
+        import_done(&summary, Path::new("ship.obj")),
+        "Imported ship.obj: 2 objects, 12 faces. 2 object(s) with their own texture coordinates (UVs)."
+    );
+    set_language(Language::Fr);
+    assert_eq!(
+        import_done(&summary, Path::new("ship.obj")),
+        "ship.obj importé : 2 objets, 12 faces. 2 objet(s) avec leurs coordonnées de texture (UV)."
     );
     set_language(Language::En);
 }

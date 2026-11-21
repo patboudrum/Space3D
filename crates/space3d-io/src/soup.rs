@@ -8,9 +8,9 @@ use std::sync::Arc;
 use glam::{DMat4, DVec3};
 use space3d_core::{ImportedNode, Scene, Transform};
 
+use crate::build::build_mesh;
 use crate::exchange::{
     ExportSummary, ImportSummary, ImportedModel, MAX_IMPORTED_FACES, ModelIoError, ModelLimit,
-    build_mesh,
 };
 
 /// Most vertices a soup may hold (the half-edge mesh indexes them with `u32`, with room to spare).

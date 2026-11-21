@@ -293,8 +293,12 @@ fn write_mesh(
         TARGET_ARRAY_BUFFER,
         json!({"componentType": COMPONENT_F32, "count": count, "type": "VEC3"}),
     );
+    // The mesh keeps `v` upwards; glTF counts it down from the top of the image.
     let uvs = out.accessor(
-        flat.uvs.iter().flatten().flat_map(|v| v.to_le_bytes()),
+        flat.uvs
+            .iter()
+            .flat_map(|&[u, v]| [u, 1.0 - v])
+            .flat_map(|v| v.to_le_bytes()),
         TARGET_ARRAY_BUFFER,
         json!({"componentType": COMPONENT_F32, "count": count, "type": "VEC2"}),
     );

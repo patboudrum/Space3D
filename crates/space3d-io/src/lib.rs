@@ -3,6 +3,7 @@
 //! Headless: no UI or windowing dependency.
 
 mod base64;
+mod build;
 mod convention;
 mod exchange;
 mod gltf_camera;
@@ -14,6 +15,8 @@ mod image_file;
 mod model_problem;
 mod mtl;
 mod obj;
+mod obj_mtllib;
+mod obj_uv;
 mod ply;
 mod project;
 mod soup;

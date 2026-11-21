@@ -31,7 +31,7 @@ use crate::scene::{Node, NodeId, NodeKind, Scene, Transform};
 /// Value of the `format` field of every project file.
 pub const PROJECT_FORMAT: &str = "space3d-project";
 /// Version written by this build.
-pub const PROJECT_VERSION: u32 = 29;
+pub const PROJECT_VERSION: u32 = 30;
 /// Oldest version this build can still read (older ones are rejected, see [`ProjectError::TooOld`]).
 pub const MIN_SUPPORTED_VERSION: u32 = 1;
 

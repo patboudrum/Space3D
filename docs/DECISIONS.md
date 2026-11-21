@@ -2957,3 +2957,18 @@ Impression 3D, numérisation et outils de maillage échangent surtout des `.stl`
 - Un export aplatit la scène : plus de hiérarchie ni de noms à la relecture (un objet), `ExportSummary.faces` compte les triangles (STL) ou les faces (PLY), `lights` = 0.
 - Matériaux, couleurs de sommets, UV et normales PLY ne sont pas repris. PLY ASCII n'est pas écrit (lecture seule). `.fbx` reste hors périmètre.
 - La détection binaire / ASCII du STL ne confond pas les deux : les 4 octets où un fichier ASCII a du texte se lisent comme des centaines de millions de facettes, plus que la taille du fichier (limitée à 512 Mio).
+
+## ADR-0170 — UV par coin stockées dans le maillage (extra de P2.6, tranche 1 des textures d'image)
+### Contexte
+Le maillage ne stockait pas d'UV : la Vue 3D, le traceur et les exports les recalculaient par projection triplanaire (`triplanar_uv`). Une texture d'image n'a de sens que si elle suit les UV du fichier importé. Le chantier « textures à l'import » est découpé en quatre tranches : **E2.6q** UV stockées (cet ADR), E2.6r bibliothèque d'images + carte de couleur de base dans le matériau (Vue 3D), E2.6s échantillonnage dans le traceur, E2.6t import / export des textures (glTF, `map_Kd`).
+### Décision
+- `HalfEdgeMesh.corner_uvs: Option<Vec<[f32; 2]>>`, **une UV par demi-arête** (le coin où elle commence), faces l'une après l'autre. Posée par `set_corner_uvs` (refus si le compte diffère ou si une valeur n'est pas finie, maillage inchangé), lue par `corner_uvs` / `corner_uv` / `has_corner_uvs` (`space3d-mesh/src/corner_uv.rs`).
+- **Le maillage est immuable et tous les opérateurs le reconstruisent par `from_polygons`, qui démarre sans UV** : une édition de topologie retombe donc sur le triplanaire au lieu d'afficher des coordonnées périmées (limite connue : déplacer un sommet fait aussi perdre les UV importées).
+- `FlatMesh.uvs` prend l'UV stockée, sinon la triplanaire : le viewport, le traceur CPU/GPU et les exports la lisent déjà par là, rien d'autre à changer. Le damier de contrôle, la coque et la carte d'émission, qui lisent `uv * uv_scale`, suivent donc les UV importées (échelle 1 = une cellule sur toute l'image).
+- **Convention : `v` vers le haut, origine en bas à gauche** (OBJ, Blender, triplanaire). glTF compte `v` depuis le haut de l'image : import `v' = 1 - v`, export `v = 1 - v'` (pour tous les maillages, y compris triplanaires, qui sortent ainsi à l'endroit).
+- Import : OBJ `vt` (indices positifs et négatifs, `v/vt/vn`), glTF `TEXCOORD_0` (toute largeur de composante normalisée). Les UV suivent leur coin à travers la soudure, la réparation (`Repaired.flipped` : une face retournée inverse l'ordre de ses UV) et le repli en polygones séparés (`build_mesh_with_uvs`, nouveau `build.rs`). Une référence `vt` inutilisable donne `[0, 0]` ; un fichier sans aucun `vt` / `TEXCOORD_0` n'a pas d'UV ; un glTF dont une primitive seulement en a donne `[0, 0]` aux autres. `ImportSummary.uv_meshes` + note `import-note-uvs` (FR + EN).
+- Fichier projet **format 30** : champ optionnel `uvs` (liste à plat en ordre de demi-arête) d'un maillage en ligne ou de la bibliothèque ; absent = pas d'UV ; longueur fausse = fichier refusé. Migration 29 → 30 vide.
+### Conséquences
+- Un fichier 30 est refusé par une version antérieure. L'OBJ et le glTF exportés écrivent les UV stockées (jusque-là, les triplanaires seules).
+- Les opérateurs (extrusion, biseau, booléen, miroir…) ne propagent pas les UV : à faire si les textures doivent survivre à l'édition (hors périmètre de cette tranche). STL / PLY ne portent pas d'UV.
+- Une même position avec deux UV (couture) reste deux coins : rien n'est fusionné.

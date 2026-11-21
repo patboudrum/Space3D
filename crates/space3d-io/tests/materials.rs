@@ -136,7 +136,9 @@ fn export_writes_normals_and_uvs_like_the_viewport_shows_them() {
     let normals: Vec<[f32; 3]> = reader.read_normals().unwrap().collect();
     let uvs: Vec<[f32; 2]> = reader.read_tex_coords(0).unwrap().into_f32().collect();
     assert_eq!(normals, flat.normals);
-    assert_eq!(uvs, flat.uvs);
+    // The mesh keeps `v` upwards, glTF counts it from the top of the image.
+    let expected: Vec<[f32; 2]> = flat.uvs.iter().map(|&[u, v]| [u, 1.0 - v]).collect();
+    assert_eq!(uvs, expected);
     for n in normals {
         let length = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
         assert!((length - 1.0).abs() < 1e-6, "unit normals, got {length}");
