@@ -60,6 +60,21 @@ impl Scene {
     }
 }
 
+impl Scene {
+    /// A copy of the scene whose top-level nodes have `change` applied to their local transform
+    /// (what lies below follows through the hierarchy). Used to write a scene in another unit or
+    /// orientation without touching it.
+    pub fn with_root_transforms(&self, change: impl Fn(&Transform) -> Transform) -> Scene {
+        let mut out = self.clone();
+        for id in self.roots.clone() {
+            if let Some(node) = out.nodes.get_mut(&id) {
+                node.transform = change(&node.transform);
+            }
+        }
+        out
+    }
+}
+
 /// `world` as a transform, or `None` if it does not decompose exactly.
 fn bake(world: DMat4) -> Option<Transform> {
     let (scale, rotation, translation) = world.to_scale_rotation_translation();

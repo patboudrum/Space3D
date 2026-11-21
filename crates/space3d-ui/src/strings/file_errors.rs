@@ -12,7 +12,7 @@ use std::path::Path;
 use space3d_core::ProjectError;
 use space3d_i18n::{t, t_args};
 use space3d_io::ProjectIoError;
-use space3d_io::{MAX_IMPORTED_FACES, MAX_MODEL_FILE_BYTES, ModelIoError, ModelLimit};
+use space3d_io::{MAX_IMPORTED_FACES, MAX_MODEL_FILE_BYTES, ModelIoError, ModelLimit, UNIT_RANGE};
 
 use super::errors::mesh_error;
 use super::scene_errors::scene_error;
@@ -126,6 +126,14 @@ fn model_io_error(error: &ModelIoError) -> String {
             t_args("error-model-not-finite-node", &[("node", node)])
         }
         ModelIoError::NotFinite { node: None } => t("error-model-not-finite"),
+        ModelIoError::InvalidUnit { unit } => t_args(
+            "error-model-invalid-unit",
+            &[
+                ("unit", &unit.to_string()),
+                ("low", &UNIT_RANGE.0.to_string()),
+                ("high", &UNIT_RANGE.1.to_string()),
+            ],
+        ),
         ModelIoError::Encode(detail) => with_detail("error-model-encode", detail),
     }
 }

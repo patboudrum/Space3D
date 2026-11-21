@@ -3,6 +3,7 @@
 //! Headless: no UI or windowing dependency.
 
 mod base64;
+mod convention;
 mod exchange;
 mod gltf_export;
 mod gltf_import;
@@ -16,6 +17,7 @@ use std::path::Path;
 
 use space3d_core::{NodeId, Scene};
 
+pub use convention::{ModelConvention, UNIT_RANGE, UpAxis};
 pub use exchange::{
     ExportSummary, ImportSummary, ImportedModel, MAX_IMPORTED_FACES, MAX_MODEL_FILE_BYTES,
     ModelFormat, ModelIoError, ModelLimit,
@@ -31,16 +33,32 @@ pub use project::{
 /// [`space3d_core::ImportNodes`] can add to a scene. Nothing is trusted: sizes, indices, paths
 /// and counts are checked, and a malformed file is an error, never a panic.
 pub fn import_model(path: &Path) -> Result<ImportedModel, ModelIoError> {
+    import_model_with(path, &ModelConvention::SCENE)
+}
+
+/// [`import_model`] for a file written in another unit or with another vertical axis: the
+/// top-level nodes are scaled and turned into the scene's convention.
+pub fn import_model_with(
+    path: &Path,
+    convention: &ModelConvention,
+) -> Result<ImportedModel, ModelIoError> {
+    convention.check()?;
     let format =
         ModelFormat::from_path(path).ok_or_else(|| ModelIoError::UnsupportedFormat(path.into()))?;
     let bytes = exchange::read_limited(path)?;
     let stem = path
         .file_stem()
         .map_or_else(|| "Model".into(), |s| s.to_string_lossy().into_owned());
-    match format {
+    let mut model = match format {
         ModelFormat::Glb | ModelFormat::Gltf => gltf_import::import_gltf(path, &bytes, &stem),
         ModelFormat::Obj => obj::import_obj(path, &String::from_utf8_lossy(&bytes), &stem),
+    }?;
+    if !convention.is_identity() {
+        for root in &mut model.roots {
+            root.transform = convention.to_scene(&root.transform);
+        }
     }
+    Ok(model)
 }
 
 /// Writes only `node` and what hangs under it, with the transforms they have in the scene
@@ -51,10 +69,20 @@ pub fn export_selection(
     scene: &Scene,
     node: NodeId,
 ) -> Result<ExportSummary, ModelIoError> {
+    export_selection_with(path, scene, node, &ModelConvention::SCENE)
+}
+
+/// [`export_selection`] in another unit and vertical axis (see [`export_model_with`]).
+pub fn export_selection_with(
+    path: &Path,
+    scene: &Scene,
+    node: NodeId,
+    convention: &ModelConvention,
+) -> Result<ExportSummary, ModelIoError> {
     let subset = scene
         .extract_subtree(node)
         .ok_or(ModelIoError::NothingInSelection)?;
-    export_model(path, &subset).map_err(|err| match err {
+    export_model_with(path, &subset, convention).map_err(|err| match err {
         ModelIoError::NothingToExport => ModelIoError::NothingInSelection,
         other => other,
     })
@@ -63,6 +91,24 @@ pub fn export_selection(
 /// Writes every mesh of `scene` to `path` (format chosen by extension), atomically. The mesh
 /// written for an object is the one shown in the viewport, modifiers included.
 pub fn export_model(path: &Path, scene: &Scene) -> Result<ExportSummary, ModelIoError> {
+    export_model_with(path, scene, &ModelConvention::SCENE)
+}
+
+/// [`export_model`] for a reader that wants another unit or vertical axis: the top-level nodes
+/// are scaled and turned from the scene's convention into the file's (the scene is not touched).
+pub fn export_model_with(
+    path: &Path,
+    scene: &Scene,
+    convention: &ModelConvention,
+) -> Result<ExportSummary, ModelIoError> {
+    convention.check()?;
+    let converted;
+    let scene = if convention.is_identity() {
+        scene
+    } else {
+        converted = scene.with_root_transforms(|t| convention.to_file(t));
+        &converted
+    };
     let format =
         ModelFormat::from_path(path).ok_or_else(|| ModelIoError::UnsupportedFormat(path.into()))?;
     let (bytes, summary) = match format {

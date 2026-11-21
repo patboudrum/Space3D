@@ -2808,3 +2808,18 @@ L'OBJ n'écrivait que des positions et ne lisait que la géométrie : un modèle
 - Aller-retour : couleur, métal, rugosité, spéculaire, vernis exacts ; l'émission l'est **en produit** (couleur × force), pas dans sa répartition.
 - Normales et UV **importées** toujours ignorées (le maillage ne les stocke pas) ; pas de textures ; un matériau importé est toujours ajouté (pas de fusion par nom) ; le nom d'un matériau perd ses espaces à l'export (`Hull Plate` → `Hull_Plate`).
 - Un `.obj` d'une autre appli avec un `.mtl` à un chemin absolu ou parent (`..`) arrive sans matériau (compté dans `unresolved_materials`).
+
+## ADR-0159 — Unité et axe vertical des fichiers de modèle (extra E2.6e, suite des ADR-0014 / 0157 / 0158)
+### Contexte
+La scène est en mètres, Y vers le haut, repère direct. Un fichier de CAO ou de Blender (Z vers le haut), ou en centimètres / millimètres / pouces, arrivait couché et cent fois trop grand ; un export pour ces outils avait le même défaut.
+### Décision
+- `ModelConvention { unit, up }` (`space3d-io/src/convention.rs`) : `unit` = mètres de la scène dans **une unité du fichier** (0,01 pour des centimètres), `up` ∈ {`Y`, `Z`}. Défaut = la scène (rien ne change). Un import multiplie par `unit` ; un export divise. Les deux choix gardent le sens du repère (Z-up = quart de tour autour de X : `(x, y, z)` du fichier → `(x, z, -y)` de la scène).
+- **Appliquée aux nœuds de premier niveau seulement** : échelle uniforme × rotation se composent exactement avec n'importe quelle transformation locale (translation × s·R, rotation R·r, échelle s·S), et la hiérarchie propage au reste. Aucun sommet n'est modifié : les maillages importés restent intacts, l'export travaille sur une copie de la scène (`Scene::with_root_transforms`, les maillages sont partagés) qui laisse l'originale telle quelle.
+- API : `import_model_with`, `export_model_with`, `export_selection_with` ; les fonctions sans `_with` gardent leur signature (convention de la scène). `unit` hors de 1e-6 … 1e6 ou non fini → `ModelIoError::InvalidUnit` (texte FR/EN), rien n'est lu ni écrit.
+- Interface : champs « Unité du fichier » (Mètre, Centimètre, Millimètre, Pouce, Pied ou facteur libre) et « Axe vertical du fichier » dans les dialogues d'import et d'export ; chaque sens retient son dernier choix pendant la session (pas écrit dans les réglages). `FileRequest::{Import, Export, ExportSelection}` portent la convention (donc plus `Eq`).
+- Pas de nouvelle dépendance ni de changement de format de projet.
+### Conséquences
+- Le glTF impose Y-up et le mètre : choisir Z-up ou une autre unité à l'export produit un fichier qui sort de la spécification, à la demande de l'utilisateur ; les défauts restent conformes.
+- Pas d'axes avant (forward) ni de repère gauche, ni `-Y` / `-Z` vers le haut : ajoutables comme variantes de `UpAxis` sans changer l'API.
+- L'unité du fichier n'est pas déduite (OBJ n'en a pas ; glTF suppose le mètre) : c'est un réglage manuel.
+- Un import d'un modèle déjà tourné ou mis à l'échelle porte la conversion sur ses racines : l'échelle d'un objet importé en centimètres vaut 0,01 (visible dans les propriétés).

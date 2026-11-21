@@ -1,0 +1,36 @@
+//! What the shell asks the application to do on disk, and how a failure is labelled.
+
+use std::path::PathBuf;
+
+use space3d_core::NodeId;
+use space3d_io::ModelConvention;
+
+/// A disk operation the shell asks the application to perform.
+#[derive(Debug, Clone, PartialEq)]
+pub enum FileRequest {
+    /// Load the project at this path, then call [`Shell::project_loaded`].
+    Open(PathBuf),
+    /// Write the current scene to this path, then call [`Shell::project_saved`].
+    Save(PathBuf),
+    /// Read the model file at this path (glTF or OBJ) written in this unit and vertical axis,
+    /// then call [`Shell::model_imported`].
+    Import(PathBuf, ModelConvention),
+    /// Write the scene's meshes to this model file in this unit and vertical axis, then call
+    /// [`Shell::model_exported`].
+    Export(PathBuf, ModelConvention),
+    /// Write only this object and what hangs under it, then call [`Shell::model_exported`].
+    ExportSelection(PathBuf, NodeId, ModelConvention),
+}
+
+/// Which operation failed, for the message shown to the user.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FileOp {
+    /// Opening a project.
+    Open,
+    /// Saving a project.
+    Save,
+    /// Importing a model file.
+    Import,
+    /// Exporting a model file.
+    Export,
+}

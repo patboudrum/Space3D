@@ -292,7 +292,10 @@ fn import_and_export_dialogs_hand_the_right_request_to_the_app() {
     frame(&ctx, &mut shell, Some((Key::Enter, Modifiers::NONE)));
     assert_eq!(
         shell.take_file_request(),
-        Some(FileRequest::Export(dir.join("ship.glb")))
+        Some(FileRequest::Export(
+            dir.join("ship.glb"),
+            ModelConvention::SCENE
+        ))
     );
 
     shell.open_path_dialog(PathMode::Import);
@@ -304,7 +307,10 @@ fn import_and_export_dialogs_hand_the_right_request_to_the_app() {
     frame(&ctx, &mut shell, Some((Key::Enter, Modifiers::NONE)));
     assert_eq!(
         shell.take_file_request(),
-        Some(FileRequest::Import(dir.join("parts.OBJ")))
+        Some(FileRequest::Import(
+            dir.join("parts.OBJ"),
+            ModelConvention::SCENE
+        ))
     );
     assert!(
         !shell.has_unsaved_changes(),
@@ -337,17 +343,100 @@ fn export_dialog_asks_for_the_selection_only_when_told_to_and_something_is_selec
     };
     assert_eq!(
         ask(&mut shell, Some(node), true),
-        Some(FileRequest::ExportSelection(dir.join("part.obj"), node))
+        Some(FileRequest::ExportSelection(
+            dir.join("part.obj"),
+            node,
+            ModelConvention::SCENE
+        ))
     );
     assert_eq!(
         ask(&mut shell, Some(node), false),
-        Some(FileRequest::Export(dir.join("part.obj"))),
+        Some(FileRequest::Export(
+            dir.join("part.obj"),
+            ModelConvention::SCENE
+        )),
         "box not ticked: everything"
     );
     assert_eq!(
         ask(&mut shell, None, true),
-        Some(FileRequest::Export(dir.join("part.obj"))),
+        Some(FileRequest::Export(
+            dir.join("part.obj"),
+            ModelConvention::SCENE
+        )),
         "nothing selected: the box is disabled and ignored"
     );
     let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn import_and_export_dialogs_hand_over_the_unit_and_axis_and_remember_them() {
+    use space3d_io::UpAxis;
+    let (ctx, mut shell) = shell();
+    let dir = temp_dir("convention");
+    shell.set_projects_dir(Some(dir.clone()));
+    edit(&mut shell);
+    let cm_z = ModelConvention {
+        unit: 0.01,
+        up: UpAxis::Z,
+    };
+    let inches = ModelConvention {
+        unit: 0.0254,
+        up: UpAxis::Y,
+    };
+
+    let ask = |shell: &mut Shell, mode: PathMode, set: Option<ModelConvention>| {
+        shell.open_path_dialog(mode);
+        let Some(Dialog::Path(d)) = &mut shell.files.dialog else {
+            panic!("expected a path dialog");
+        };
+        if let Some(convention) = set {
+            d.convention = convention;
+        }
+        let shown = d.convention;
+        d.text = "part.obj".into();
+        frame(&ctx, shell, None);
+        frame(&ctx, shell, None);
+        frame(&ctx, shell, Some((Key::Enter, Modifiers::NONE)));
+        (shown, shell.take_file_request())
+    };
+    let (start, _) = ask(&mut shell, PathMode::Import, None);
+    assert_eq!(start, ModelConvention::SCENE, "metres, Y up by default");
+    let (_, request) = ask(&mut shell, PathMode::Import, Some(cm_z));
+    assert_eq!(
+        request,
+        Some(FileRequest::Import(dir.join("part.obj"), cm_z))
+    );
+    let (_, request) = ask(&mut shell, PathMode::Export, Some(inches));
+    assert_eq!(
+        request,
+        Some(FileRequest::Export(dir.join("part.obj"), inches))
+    );
+    // Each direction remembers its own choice.
+    let (again, _) = ask(&mut shell, PathMode::Import, None);
+    assert_eq!(again, cm_z, "the import dialog reopens as it was left");
+    let (again, _) = ask(&mut shell, PathMode::Export, None);
+    assert_eq!(again, inches, "the export dialog too, independently");
+    // A cancelled dialog keeps nothing.
+    shell.open_path_dialog(PathMode::Import);
+    let Some(Dialog::Path(d)) = &mut shell.files.dialog else {
+        panic!("expected a path dialog");
+    };
+    d.convention = ModelConvention::SCENE;
+    frame(&ctx, &mut shell, None);
+    frame(&ctx, &mut shell, Some((Key::Escape, Modifiers::NONE)));
+    let (again, _) = ask(&mut shell, PathMode::Import, None);
+    assert_eq!(again, cm_z, "cancelling does not change the choice");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn the_unit_presets_are_recognised_by_their_value_only() {
+    use super::super::convention_ui::UnitPreset;
+    for preset in UnitPreset::ALL {
+        assert_eq!(UnitPreset::of(preset.metres()), Some(preset));
+    }
+    assert_eq!(UnitPreset::of(0.01), Some(UnitPreset::Centimetre));
+    assert_eq!(UnitPreset::of(0.0254), Some(UnitPreset::Inch));
+    assert_eq!(UnitPreset::of(0.011), None, "custom");
+    assert_eq!(UnitPreset::of(f64::NAN), None);
 }

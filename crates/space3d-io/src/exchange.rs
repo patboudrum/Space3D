@@ -100,6 +100,12 @@ pub enum ModelIoError {
         /// The node concerned when exporting; `None` for a vertex read from a file.
         node: Option<String>,
     },
+    /// The unit asked for is not a number between a micrometre and a megametre.
+    #[error("invalid file unit: {unit} (expected {} to {} metres)", crate::convention::UNIT_RANGE.0, crate::convention::UNIT_RANGE.1)]
+    InvalidUnit {
+        /// The value refused.
+        unit: f64,
+    },
     /// The document could not be serialised.
     #[error("cannot write the document: {0}")]
     Encode(String),

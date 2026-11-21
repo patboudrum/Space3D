@@ -63,6 +63,7 @@ fn every_model_error() -> Vec<ModelIoError> {
         ModelIoError::NothingToImport,
         ModelIoError::NothingToExport,
         ModelIoError::NothingInSelection,
+        ModelIoError::InvalidUnit { unit: 0.0 },
         ModelIoError::Mesh(MeshError::TooLarge),
         ModelIoError::NotFinite { node: None },
         ModelIoError::NotFinite {

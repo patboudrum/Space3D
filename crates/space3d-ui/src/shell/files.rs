@@ -7,44 +7,18 @@
 use std::path::PathBuf;
 
 use egui::{Button, Key, Modifiers, RichText, ScrollArea, TextEdit};
-use space3d_core::{NodeId, Scene};
-use space3d_io::PROJECT_EXTENSION;
+use space3d_core::Scene;
+use space3d_io::{ModelConvention, PROJECT_EXTENSION};
 
 use super::Shell;
+use super::convention_ui::convention_fields;
 use super::file_failure::FileFailure;
+pub(super) use super::file_request::{FileOp, FileRequest};
 use super::file_util::{dialog_window, list_projects, selection_checkbox, starting_scene};
 use crate::{strings, theme};
 
 /// Extension given to an export path typed without one.
 const DEFAULT_MODEL_EXTENSION: &str = "glb";
-
-/// A disk operation the shell asks the application to perform.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum FileRequest {
-    /// Load the project at this path, then call [`Shell::project_loaded`].
-    Open(PathBuf),
-    /// Write the current scene to this path, then call [`Shell::project_saved`].
-    Save(PathBuf),
-    /// Read the model file at this path (glTF or OBJ), then call [`Shell::model_imported`].
-    Import(PathBuf),
-    /// Write the scene's meshes to this model file, then call [`Shell::model_exported`].
-    Export(PathBuf),
-    /// Write only this object and what hangs under it, then call [`Shell::model_exported`].
-    ExportSelection(PathBuf, NodeId),
-}
-
-/// Which operation failed, for the message shown to the user.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum FileOp {
-    /// Opening a project.
-    Open,
-    /// Saving a project.
-    Save,
-    /// Importing a model file.
-    Import,
-    /// Exporting a model file.
-    Export,
-}
 
 /// Actions that discard the current project and therefore need a confirmation when it is dirty.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -72,6 +46,8 @@ struct PathDialog {
     focus: bool,
     /// Export only the selected object (Export only; ignored while nothing is selected).
     selection_only: bool,
+    /// Unit and vertical axis of the model file (Import and Export only).
+    convention: ModelConvention,
 }
 
 #[derive(Debug)]
@@ -90,6 +66,9 @@ pub(super) struct FileState {
     dialog: Option<Dialog>,
     request: Option<FileRequest>,
     pub(super) projects_dir: Option<PathBuf>,
+    /// What the user last chose for the files they import, and for the ones they export.
+    import_convention: ModelConvention,
+    export_convention: ModelConvention,
     /// The image export (dialog, progress, request).
     pub(super) image: super::image_export::ImageExportState,
     /// The user agreed to discard their changes and close the window.
@@ -235,6 +214,11 @@ impl Shell {
             found,
             focus: true,
             selection_only: false,
+            convention: match mode {
+                PathMode::Import => self.files.import_convention,
+                PathMode::Export => self.files.export_convention,
+                PathMode::Open | PathMode::SaveAs => ModelConvention::SCENE,
+            },
         }));
     }
 
@@ -345,6 +329,9 @@ impl Shell {
             if matches!(d.mode, PathMode::Import | PathMode::Export) {
                 ui.label(RichText::new(strings::model_formats()).color(theme::TEXT_DIM));
             }
+            if matches!(d.mode, PathMode::Import | PathMode::Export) {
+                convention_fields(ui, &mut d.convention, d.mode == PathMode::Import);
+            }
             if d.mode == PathMode::Export {
                 selection_checkbox(ui, selected.is_some(), &mut d.selection_only);
             }
@@ -376,14 +363,21 @@ impl Shell {
             return None;
         }
         if accept && let Some(path) = target {
+            let convention = d.convention;
             self.files.request = Some(match d.mode {
                 PathMode::Open => FileRequest::Open(path),
                 PathMode::SaveAs => FileRequest::Save(path),
-                PathMode::Import => FileRequest::Import(path),
-                PathMode::Export => match selected.filter(|_| d.selection_only) {
-                    Some(node) => FileRequest::ExportSelection(path, node),
-                    None => FileRequest::Export(path),
-                },
+                PathMode::Import => {
+                    self.files.import_convention = convention;
+                    FileRequest::Import(path, convention)
+                }
+                PathMode::Export => {
+                    self.files.export_convention = convention;
+                    match selected.filter(|_| d.selection_only) {
+                        Some(node) => FileRequest::ExportSelection(path, node, convention),
+                        None => FileRequest::Export(path, convention),
+                    }
+                }
             });
             return None;
         }

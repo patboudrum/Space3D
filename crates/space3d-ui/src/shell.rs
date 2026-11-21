@@ -4,8 +4,9 @@ use egui::{Align, Button, Frame, Id, Key, Layout, Margin, Modifiers, RichText};
 use egui_dock::{DockArea, TabViewer};
 use space3d_core::{History, Material, MaterialId, NodeId, Scene};
 
+pub(crate) use convention_ui::UnitPreset;
 pub use file_failure::FileFailure;
-pub use files::{FileOp, FileRequest};
+pub use file_request::{FileOp, FileRequest};
 pub use image_export::{IMAGE_SIZES, ImagePass, ImageRequest};
 pub use image_failure::{ImageFailure, PassesProblem, TileFailure};
 
@@ -460,11 +461,13 @@ mod boolean_preview;
 mod composite;
 #[cfg(test)]
 mod composite_tests;
+mod convention_ui;
 mod edit;
 mod element_edit;
 mod exchange;
 mod file_failure;
 mod file_menu;
+mod file_request;
 mod file_util;
 mod files;
 mod image_export;

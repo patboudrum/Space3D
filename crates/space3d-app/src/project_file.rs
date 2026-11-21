@@ -4,7 +4,8 @@ use std::path::{Path, PathBuf};
 
 use space3d_core::NodeId;
 use space3d_io::{
-    export_model, export_selection, import_model, load_project, load_project_deferred, save_project,
+    ModelConvention, export_model_with, export_selection_with, import_model_with, load_project,
+    load_project_deferred, save_project,
 };
 use space3d_ui::{FileFailure, FileOp, FileRequest, Shell};
 
@@ -22,9 +23,11 @@ pub fn handle_requests(shell: &mut Shell) -> bool {
     match request {
         FileRequest::Open(path) => open_in_background(shell, path),
         FileRequest::Save(path) => save(shell, path),
-        FileRequest::Import(path) => import(shell, &path),
-        FileRequest::Export(path) => export(shell, &path, None),
-        FileRequest::ExportSelection(path, node) => export(shell, &path, Some(node)),
+        FileRequest::Import(path, convention) => import(shell, &path, &convention),
+        FileRequest::Export(path, convention) => export(shell, &path, None, &convention),
+        FileRequest::ExportSelection(path, node, convention) => {
+            export(shell, &path, Some(node), &convention);
+        }
     }
     true
 }
@@ -39,7 +42,7 @@ pub fn open_from_env(shell: &mut Shell) {
 /// Imports the model named by `SPACE3D_IMPORT_MODEL`, if set.
 pub fn import_from_env(shell: &mut Shell) {
     if let Some(path) = std::env::var_os(IMPORT_ENV).filter(|p| !p.is_empty()) {
-        import(shell, Path::new(&path));
+        import(shell, Path::new(&path), &ModelConvention::SCENE);
     }
 }
 
@@ -88,8 +91,8 @@ fn save(shell: &mut Shell, path: PathBuf) {
     }
 }
 
-fn import(shell: &mut Shell, path: &Path) {
-    match import_model(path) {
+fn import(shell: &mut Shell, path: &Path, convention: &ModelConvention) {
+    match import_model_with(path, convention) {
         Ok(model) => {
             tracing::info!("model imported: {} ({:?})", path.display(), model.summary);
             shell.model_imported(model, path);
@@ -98,10 +101,10 @@ fn import(shell: &mut Shell, path: &Path) {
     }
 }
 
-fn export(shell: &mut Shell, path: &Path, only: Option<NodeId>) {
+fn export(shell: &mut Shell, path: &Path, only: Option<NodeId>, convention: &ModelConvention) {
     let result = match only {
-        Some(node) => export_selection(path, shell.scene(), node),
-        None => export_model(path, shell.scene()),
+        Some(node) => export_selection_with(path, shell.scene(), node, convention),
+        None => export_model_with(path, shell.scene(), convention),
     };
     match result {
         Ok(summary) => {
