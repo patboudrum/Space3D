@@ -54,6 +54,7 @@ fn every_note_shows_up_once_and_in_order() {
         &ImportSummary {
             materials: 1,
             unresolved_materials: 1,
+            repaired_meshes: 1,
             split_meshes: 1,
             dropped_faces: 1,
             ..summary()
@@ -64,7 +65,7 @@ fn every_note_shows_up_once_and_in_order() {
         text.find(needle)
             .unwrap_or_else(|| panic!("{needle} in {text}"))
     };
-    assert!(at("added") < at("not found") && at("not found") < at("non-manifold"));
-    assert!(at("non-manifold") < at("degenerate"));
+    assert!(at("added") < at("not found") && at("not found") < at("repaired"));
+    assert!(at("repaired") < at("beyond repair") && at("beyond repair") < at("degenerate"));
     assert!(!text.contains("import-note"), "{text}");
 }

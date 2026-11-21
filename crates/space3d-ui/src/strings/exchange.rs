@@ -27,6 +27,7 @@ pub fn import_done(summary: &ImportSummary, path: &Path) -> String {
     let notes = [
         ("import-note-materials", summary.materials),
         ("import-note-unresolved", summary.unresolved_materials),
+        ("import-note-repaired", summary.repaired_meshes),
         ("import-note-split", summary.split_meshes),
         ("import-note-dropped", summary.dropped_faces),
     ];

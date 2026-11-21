@@ -2849,3 +2849,14 @@ L'ADR-0007 avait écarté `rfd` (à l'époque GTK3 ou zbus/ashpd) : l'ouverture,
 ### Conséquences
 - La scène n'est modifiée qu'au retour : rien à défaire en cas d'annulation. Un second import ou une ouverture ne peuvent pas démarrer pendant l'attente (modal).
 - Un import annulé gaspille le calcul du thread jusqu'à sa fin (au plus quelques secondes aux limites actuelles).
+
+## ADR-0162 — Réparation des maillages non manifold importés (extra de P2.6)
+### Contexte
+Un OBJ / glTF dont les faces ne forment pas une variété (arête partagée par 3 faces, voisines enroulées en sens opposés, sommet « nœud papillon ») était gardé en **polygones séparés** (aucun sommet partagé) : valide, mais plus de sélection d'arêtes ni d'opérateurs utiles, et même un seul défaut défaisait tout le maillage.
+### Décision
+- **`space3d_mesh::repair_polygons(positions, faces)`** (`space3d-mesh/src/repair.rs`, sans dépendance) : (1) chaque arête à deux faces les joint ; sur une arête à plus de deux faces, la première face et la première enroulée à l'opposé (sinon la deuxième) restent jointes, les autres sont détachées ; (2) parcours en largeur par pièce : les faces jointes sont retournées pour s'accorder (la plus petite face de la pièce garde son sens) ; une jointure impossible (ruban tordu) est abandonnée ; une pièce **fermée** de volume signé négatif est retournée entièrement (« à l'envers ») ; (3) autour de chaque sommet, les coins reliés par une arête jointe gardent un sommet (union-find), les autres groupes en reçoivent une copie. Faces dans le même ordre qu'en entrée (les matériaux par face suivent) ; sommets inutilisés écartés ; résultat indépendant de l'ordre de hachage.
+- **`build_mesh`** : `from_polygons` d'abord ; sur refus (hors `TooLarge`), `repair_polygons` ; si elle est refusée à son tour (faces détachées qui retombent sur les mêmes copies d'une arête), **repli inchangé** sur les polygones séparés. `ImportSummary.repaired_meshes` (nouveau) et `split_meshes` (désormais : irréparables) ; un maillage dont seuls des sommets inutilisés ont été retirés ne compte pas comme réparé.
+- **Messages** : `import-note-repaired` (« N objet(s) non « manifold » réparé(s). ») et `import-note-split` reformulé (« irréparable(s) ») ; FR + EN.
+### Conséquences
+- Les trous restent des trous (aucun bouchage) ; une nageoire détachée garde ses propres sommets ; un modèle dont les faces sont toutes enroulées du même côté d'une arête à 3+ faces est réparé au mieux, pas de façon unique.
+- Pas de nouvelle dépendance, pas de changement de format de projet.

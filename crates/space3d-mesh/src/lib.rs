@@ -12,6 +12,7 @@ mod modifiers;
 mod ops;
 pub mod primitives;
 mod problem;
+mod repair;
 mod uv;
 mod validate;
 
@@ -29,4 +30,5 @@ pub use ops::{
     extrude_faces, inset_faces, region_border,
 };
 pub use problem::{Param, ParamProblem, SelectionProblem, UnsupportedCase};
+pub use repair::{Repaired, repair_polygons};
 pub use uv::triplanar_uv;

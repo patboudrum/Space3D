@@ -40,26 +40,88 @@ fn an_obj_with_split_vertices_is_welded_into_a_closed_mesh() {
 }
 
 #[test]
-fn non_manifold_or_inconsistent_meshes_survive_as_separate_polygons() {
+fn non_manifold_or_inconsistent_meshes_are_repaired() {
     let dir = TempDir::new("odd");
+    // (file, faces, vertices after the repair)
     let cases = [
-        // Three triangles on one edge.
+        // Three triangles on one edge: two stay joined, the third gets its own edge ends.
         (
             "v 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 -1 0\nv 0 0 1\nf 1 2 3\nf 1 2 4\nf 1 2 5\n",
             3,
+            7,
         ),
-        // Two triangles wound the same way along their shared edge.
-        ("v 0 0 0\nv 1 0 0\nv 0 1 0\nv 1 1 0\nf 1 2 3\nf 1 2 4\n", 2),
+        // Two triangles wound the same way along their shared edge: one is turned around.
+        (
+            "v 0 0 0\nv 1 0 0\nv 0 1 0\nv 1 1 0\nf 1 2 3\nf 1 2 4\n",
+            2,
+            4,
+        ),
+        // Two triangles that only touch at a corner: the pinched vertex is split.
+        (
+            "v 0 0 0\nv 1 0 0\nv 0 1 0\nv -1 0 0\nv 0 -1 0\nf 1 2 3\nf 1 4 5\n",
+            2,
+            6,
+        ),
     ];
-    for (i, (text, faces)) in cases.into_iter().enumerate() {
+    for (i, (text, faces, vertices)) in cases.into_iter().enumerate() {
         let path = dir.path(&format!("odd{i}.obj"));
         std::fs::write(&path, text).unwrap();
         let model = import_model(&path).unwrap();
-        assert_eq!(model.summary.split_meshes, 1, "case {i}");
+        assert_eq!(model.summary.repaired_meshes, 1, "case {i}");
+        assert_eq!(model.summary.split_meshes, 0, "case {i}");
         let mesh = model.roots[0].mesh.as_ref().unwrap();
-        assert_eq!(mesh.face_count(), faces);
+        assert_eq!(
+            (mesh.face_count(), mesh.vertex_count()),
+            (faces, vertices),
+            "case {i}"
+        );
         mesh.validate().unwrap();
     }
+}
+
+#[test]
+fn a_cube_with_one_face_wound_backwards_imports_closed_and_outward() {
+    let dir = TempDir::new("flipped");
+    let path = dir.path("cube.obj");
+    // Unit cube; the top face (5 6 7 8) is wound clockwise.
+    std::fs::write(
+        &path,
+        "v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nv 0 0 1\nv 1 0 1\nv 1 1 1\nv 0 1 1\n\
+         f 4 3 2 1\nf 8 7 6 5\nf 1 2 6 5\nf 2 3 7 6\nf 3 4 8 7\nf 4 1 5 8\n",
+    )
+    .unwrap();
+    let model = import_model(&path).unwrap();
+    assert_eq!(
+        (model.summary.repaired_meshes, model.summary.split_meshes),
+        (1, 0)
+    );
+    let mesh = model.roots[0].mesh.as_ref().unwrap();
+    assert!(mesh.is_closed());
+    assert_eq!((mesh.vertex_count(), mesh.face_count()), (8, 6));
+    assert!((mesh.signed_volume() - 1.0).abs() < 1e-12);
+}
+
+#[test]
+fn faces_that_cannot_be_repaired_stay_separate_and_are_counted_as_such() {
+    // The 5-vertex Möbius band cannot be wound consistently. Whatever the repair decides, the
+    // import must succeed with a valid mesh, counted as repaired or as split, never both.
+    let dir = TempDir::new("mobius");
+    let path = dir.path("m.obj");
+    let mut text = String::new();
+    for i in 0..5 {
+        let t = f64::from(i) * std::f64::consts::TAU / 5.0;
+        text += &format!("v {} {} {}\n", t.cos(), t.sin(), i % 2);
+    }
+    for i in 1..=5 {
+        text += &format!("f {} {} {}\n", i, i % 5 + 1, (i + 1) % 5 + 1);
+    }
+    std::fs::write(&path, text).unwrap();
+    let model = import_model(&path).unwrap();
+    let s = model.summary;
+    assert_eq!(s.repaired_meshes + s.split_meshes, 1);
+    let mesh = model.roots[0].mesh.as_ref().unwrap();
+    assert_eq!(mesh.face_count(), 5);
+    mesh.validate().unwrap();
 }
 
 #[test]

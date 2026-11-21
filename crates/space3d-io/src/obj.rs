@@ -191,6 +191,7 @@ pub(crate) fn import_obj(
         let Some(mesh) = built.mesh else { continue };
         summary.meshes += 1;
         summary.faces += mesh.face_count();
+        summary.repaired_meshes += usize::from(built.repaired);
         summary.split_meshes += usize::from(built.split);
         let name = if name.is_empty() { fallback_name } else { name };
         let per_face: Vec<Option<usize>> = built

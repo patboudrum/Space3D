@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 
 use glam::DVec3;
 use space3d_core::{HalfEdgeMesh, ImportedNode, Material, MeshError};
+use space3d_mesh::repair_polygons;
 use thiserror::Error;
 
 /// Largest model file read (a hostile or corrupt file cannot exhaust memory).
@@ -150,7 +151,10 @@ pub struct ImportSummary {
     pub meshes: usize,
     /// Faces over all meshes.
     pub faces: usize,
-    /// Meshes that are not manifold or are inconsistently wound: kept as unconnected polygons.
+    /// Meshes that were not manifold or were inconsistently wound and could be repaired: faces
+    /// re-wound, vertices and edges split (see `space3d_mesh::repair_polygons`).
+    pub repaired_meshes: usize,
+    /// Meshes that could not be repaired: kept as unconnected polygons.
     pub split_meshes: usize,
     /// Faces left out because they are degenerate (fewer than 3 distinct corners).
     pub dropped_faces: usize,
@@ -184,7 +188,9 @@ pub struct ExportSummary {
 /// A mesh built from a face soup.
 pub(crate) struct BuiltMesh {
     pub mesh: Option<HalfEdgeMesh>,
-    /// The faces could not share vertices (non-manifold input): each stands alone.
+    /// The input was not manifold and was repaired: faces re-wound, vertices split.
+    pub repaired: bool,
+    /// The faces could not share vertices (non-manifold input beyond repair): each stands alone.
     pub split: bool,
     pub dropped: usize,
     /// For each face of `mesh`, the index of the polygon it was built from.
@@ -195,8 +201,9 @@ pub(crate) struct BuiltMesh {
 ///
 /// `polygons` index into `positions` (callers guarantee the indices are in range). Only the
 /// vertices that faces use are kept. If the welded mesh is not manifold (an edge shared by three
-/// faces, neighbouring faces wound oppositely, a pinched vertex...), the faces are kept as
-/// unconnected polygons instead of failing the whole import.
+/// faces, neighbouring faces wound oppositely, a pinched vertex...), it is repaired
+/// ([`repair_polygons`]); if even that is refused, the faces are kept as unconnected polygons
+/// instead of failing the whole import.
 pub(crate) fn build_mesh(
     positions: &[DVec3],
     polygons: &[Vec<u32>],
@@ -250,6 +257,7 @@ pub(crate) fn build_mesh(
     if faces.is_empty() {
         return Ok(BuiltMesh {
             mesh: None,
+            repaired: false,
             split: false,
             dropped,
             kept,
@@ -259,12 +267,22 @@ pub(crate) fn build_mesh(
     match HalfEdgeMesh::from_polygons(&welded, &faces) {
         Ok(mesh) => Ok(BuiltMesh {
             mesh: Some(mesh),
+            repaired: false,
             split: false,
             dropped,
             kept,
         }),
         Err(MeshError::TooLarge) => Err(too_large(MeshError::TooLarge)),
         Err(_) => {
+            if let Ok(repaired) = repair_polygons(&welded, &faces) {
+                return Ok(BuiltMesh {
+                    repaired: repaired.changed(),
+                    mesh: Some(repaired.mesh),
+                    split: false,
+                    dropped,
+                    kept,
+                });
+            }
             // Every face gets its own vertices: always valid, never connected.
             let mut soup = Vec::new();
             let separate: Vec<Vec<u32>> = faces
@@ -281,6 +299,7 @@ pub(crate) fn build_mesh(
             let mesh = HalfEdgeMesh::from_polygons(&soup, &separate).map_err(too_large)?;
             Ok(BuiltMesh {
                 mesh: Some(mesh),
+                repaired: false,
                 split: true,
                 dropped,
                 kept,

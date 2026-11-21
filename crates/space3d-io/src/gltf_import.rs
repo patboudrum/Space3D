@@ -28,6 +28,7 @@ const MAX_DEPTH: usize = 256;
 /// A glTF mesh once converted: the geometry and what building it noticed.
 struct Converted {
     mesh: Option<HalfEdgeMesh>,
+    repaired: bool,
     split: bool,
     dropped: usize,
     /// For each face of `mesh`, the position (in the imported materials) of its primitive's
@@ -203,6 +204,7 @@ impl Importer<'_> {
         let per_face = converted.face_materials.clone();
         self.summary.meshes += 1;
         self.summary.faces += mesh.face_count();
+        self.summary.repaired_meshes += usize::from(converted.repaired);
         self.summary.split_meshes += usize::from(converted.split);
         self.summary.dropped_faces += converted.dropped;
         Ok(Some((mesh, per_face)))
@@ -262,6 +264,7 @@ impl Importer<'_> {
         Ok(Some(Converted {
             face_materials: built.kept.iter().map(|&p| polygon_material[p]).collect(),
             mesh: built.mesh,
+            repaired: built.repaired,
             split: built.split,
             dropped: built.dropped,
         }))
