@@ -36,6 +36,8 @@ Générateurs (seed+params) ─► Mesh ─► Scene (core, undo/redo) ─► Re
 
 **Scène 3D et édition (ADR-0010)** : l'app construit la liste d'objets (`SceneObject` fournie par le shell) puis la donne au renderer (`DrawObject`) ; l'UI reçoit la caméra (`ViewportView`) pour le picking (`space3d_core::pick`) et dessiner les gizmos. Un glisser n'est qu'un aperçu : une seule commande est enregistrée au relâchement.
 
+**Mode Easy (ADR-0175)** : `space3d-core::easy::compose` (headless) renvoie un `Batch` (une seule étape d'annulation) qui crée vaisseau, étoile, lumière, planète, ciel et halo ; `space3d-ui::shell::easy` n'ajoute que l'assistant (3 étapes) et la bascule Facile / Avancé (`Settings.ui_mode`).
+
 **Villes (ADR-0023)** : le nœud « Ville » est un nœud maillage (le sol) dont la recette est `city` ; `space3d-ui` expose `SceneCity` (recette + matrice + matériaux), `space3d-app::city::CityLayer` construit `city_model` hors du fil d'interface et le donne à `render_instanced`. `space3d-app` dépend donc aussi de `space3d-gen`.
 
 **Champs d'astéroïdes (ADR-0029)** : même schéma que la ville — nœud maillage (un rocher-repère) dont la recette est `asteroids` ; `space3d-ui` expose `SceneField`, `space3d-app::asteroids::FieldLayer` construit `asteroid_model` hors du fil d'interface et ajoute ses lots à ceux de la ville pour `render_instanced`.

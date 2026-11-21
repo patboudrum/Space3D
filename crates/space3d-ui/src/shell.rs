@@ -103,6 +103,8 @@ pub struct Shell {
     live_run: Option<stack_job::Run>,
     /// Boolean result computed and shown but not applied (see `boolean_preview`).
     boolean_preview: Option<boolean_preview::Preview>,
+    /// The Easy mode assistant (see `easy`).
+    easy: easy::EasyState,
 }
 
 impl Shell {
@@ -158,6 +160,7 @@ impl Shell {
             live_stacks: crate::scene_objects::LiveStacks::default(),
             live_run: None,
             boolean_preview: None,
+            easy: easy::EasyState::default(),
         }
     }
 
@@ -201,7 +204,11 @@ impl Shell {
         self.refresh_boolean_preview();
         self.properties
             .set_boolean_preview(self.boolean_preview_key());
-        let requests = self.docks(root);
+        let requests = if self.is_easy() {
+            self.easy_view(root)
+        } else {
+            self.docks(root)
+        };
         for request in requests {
             self.apply(request);
         }
@@ -239,7 +246,7 @@ impl Shell {
         self.file_shortcuts(ui);
         let keys = [Key::Num1, Key::Num2, Key::Num3, Key::Num4];
         for (ws, key) in Workspace::ALL.into_iter().zip(keys) {
-            if ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, key)) {
+            if !self.is_easy() && ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, key)) {
                 self.layouts.active = ws;
             }
         }
@@ -259,18 +266,24 @@ impl Shell {
                 );
                 ui.add_space(10.0);
                 ui.menu_button(strings::menu_file(), |ui| self.file_menu(ui));
-                let mut add_requests = Vec::new();
-                ui.menu_button(strings::menu_add(), |ui| {
-                    add_menu(ui, self.selection, &mut add_requests);
-                });
-                for request in add_requests {
-                    self.apply(request);
+                let easy = self.is_easy();
+                if !easy {
+                    let mut add_requests = Vec::new();
+                    ui.menu_button(strings::menu_add(), |ui| {
+                        add_menu(ui, self.selection, &mut add_requests);
+                    });
+                    for request in add_requests {
+                        self.apply(request);
+                    }
                 }
                 if ui.button(strings::settings_button()).clicked() {
                     self.settings_open = true;
                 }
                 ui.add_space(4.0);
-                for (index, ws) in Workspace::ALL.into_iter().enumerate() {
+                self.mode_switch(ui);
+                ui.add_space(4.0);
+                let workspaces = if easy { &[][..] } else { &Workspace::ALL[..] };
+                for (index, &ws) in workspaces.iter().enumerate() {
                     let selected = self.layouts.active == ws;
                     let text = RichText::new(strings::workspace_label(ws));
                     let button = if selected {
@@ -290,7 +303,7 @@ impl Shell {
                     }
                 }
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if ui.button(strings::reset_layout()).clicked() {
+                    if !easy && ui.button(strings::reset_layout()).clicked() {
                         self.layouts.reset(self.layouts.active);
                     }
                     ui.add_space(8.0);
@@ -487,6 +500,9 @@ mod composite;
 #[cfg(test)]
 mod composite_tests;
 mod convention_ui;
+mod easy;
+#[cfg(test)]
+mod easy_tests;
 mod edit;
 mod element_edit;
 mod exchange;

@@ -7,12 +7,14 @@
 mod ao_command;
 mod apply_modifiers;
 pub mod base64;
+mod batch;
 mod boolean;
 mod boolean_error;
 mod boolean_modifier;
 mod command;
 mod commands;
 mod compositing_command;
+mod easy;
 mod element_ops;
 mod emission_map;
 mod fog_command;
@@ -45,6 +47,7 @@ mod world_command;
 
 pub use ao_command::SetAo;
 pub use apply_modifiers::ApplyModifiers;
+pub use batch::Batch;
 pub use boolean::{BooleanJob, BooleanNodes, boolean_nodes, boolean_nodes_many};
 pub use boolean_error::{BooleanRefusal, SelectionError};
 pub use command::{Command, DEFAULT_MAX_DEPTH, History};
@@ -52,6 +55,9 @@ pub use commands::{
     AddNode, RemoveNode, RenameNode, ReparentNode, SetMesh, SetModifiers, SetTransform,
 };
 pub use compositing_command::SetCompositing;
+pub use easy::{
+    EasyAmbience, EasyChoice, EasyNames, EasyScene, EasyShip, EasyView, compose as compose_easy,
+};
 pub use element_ops::{
     EdgeKey, Element, ElementSelection, bevel_selected_edges, bevel_selected_vertices, edge_key,
     elements_centroid, find_halfedge, halfedge_key, transform_elements,

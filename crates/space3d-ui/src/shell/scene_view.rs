@@ -14,15 +14,17 @@ impl Shell {
     pub fn scene_objects(&self) -> Vec<SceneObject> {
         // With a modeling symmetry the mirror images of the selected faces are lit too, in
         // another tint.
+        // Easy mode is for looking: nothing is outlined (the selection is kept for Advanced).
+        let selection = self.selection.filter(|_| !self.is_easy());
         let images = super::mirror_selection::mirror_images(
             &self.scene,
-            self.selection,
+            selection,
             &self.faces,
             self.viewport.model_symmetry(),
         );
         let mut objects = scene_objects::collect_live(
             &self.scene,
-            self.selection,
+            selection,
             (&self.faces, &images),
             self.preview,
             (&self.face_preview, &self.modifier_preview),

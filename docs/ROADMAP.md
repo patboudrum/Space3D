@@ -156,7 +156,7 @@ Phases marquées *(ajoutée)* : détail non précisé dans le prompt initial, à
 - [x] **P8.8** Export EXR 16/32 + PNG/JPEG. DoD : EXR relu sans perte ; 8K. *(ADR-0120 ; `space3d-io/src/image_file.rs`, barre d'export de l'aperçu du compositeur, `app/composite/export.rs` ; EXR 8K relu bit à bit ; passes du traceur en fichiers EXR 32)* — **Step 8 terminé**
 
 ## Step 9 — Polish UX (`step-9-ux`) *(phases ajoutées)*
-- [ ] **P9.1** Mode Easy (scène réussie en ≤ 3 clics) + mode Avancé.
+- [x] **P9.1** Mode Easy (scène réussie en ≤ 3 clics) + mode Avancé. *(ADR-0175 ; `space3d-core/src/{batch,easy}.rs`, `space3d-ui/src/shell/easy.rs`, réglage `ui_mode`)*
 - [ ] **P9.2** Templates et bibliothèque à vignettes.
 - [ ] **P9.3** Onboarding, infobulles.
 - [ ] **P9.4** Raccourcis clavier configurables + palette de commandes.

@@ -5,6 +5,7 @@ mod asteroids;
 mod autosave;
 mod city;
 mod composite;
+mod dev_easy;
 mod fsutil;
 mod gpu;
 mod image_errors;

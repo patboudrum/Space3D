@@ -13,6 +13,7 @@ mod boolean;
 mod composite;
 mod composite_export;
 mod convention;
+mod easy;
 mod errors;
 mod exchange;
 mod file_errors;
@@ -52,6 +53,7 @@ pub use convention::{
     model_convention_hint, model_unit_label, model_unit_name, model_unit_prefix, model_unit_suffix,
     model_up_label, model_up_y, model_up_z,
 };
+pub use easy::{EasyText, easy, easy_ambience, easy_names, easy_ship};
 pub use errors::mesh_error;
 pub use exchange::{export_done, import_done};
 pub use file_errors::{export_failed, image_load_failed, import_failed, open_failed, save_failed};

@@ -3031,3 +3031,18 @@ Les textures PNG voyagent dans glTF (ADR-0173) ; un `.obj` n'a toujours que des 
 - Un `.obj` texturé en PNG arrive avec son image ; l'export puis la relecture rendent les mêmes pixels, sous le nom du fichier écrit (`modele_briques.png`) et non l'ancien nom.
 - Un `.mtl` qui écrit `Kd 0 0 0` avec une carte (certains outils) donne une image noire : la couleur est multipliée par l'image comme partout dans l'appli.
 - Une image d'un modèle sans PNG voisin (JPEG, fichier manquant) laisse le matériau uni avec la note existante.
+
+## ADR-0175 — Mode Easy et mode Avancé (P9.1)
+### Contexte
+Le cahier des charges demande un « mode Easy » où une scène réussie s'obtient en ≤ 3 clics, puis un affinage en mode Avancé. L'interface actuelle (4 espaces de travail, une dizaine de panneaux) suppose de connaître le chemin vaisseau → planète → étoile → lumière → monde → rendu.
+### Décision
+- **Trois clics** : (1) un style de vaisseau (Militaire / Cargo / Élégant / Alien = les presets du générateur de vaisseaux), (2) une ambiance (Planète bleue / Géante gazeuse / Monde de glace / Nébuleuse), (3) « Rendre l'image ». Chaque choix **compose la scène entière** : vaisseau, étoile (visible, éclaire), lumière principale côté caméra, planète (sauf Nébuleuse), ciel (`WorldParams` propre à l'ambiance), halo (bloom), et place la caméra de la Vue 3D en trois-quarts. Les valeurs par défaut (Militaire + Planète bleue) font que deux clics suffisent.
+- **Un seul pas d'annulation** par choix : nouvelle commande `Batch` (`space3d-core/src/batch.rs`, applique dans l'ordre, défait en sens inverse, annule ce qui a déjà tourné si l'une échoue). `compose` (`space3d-core/src/easy.rs`) renvoie ce `Batch` ; il est headless, déterministe (SplitMix64 sur « variation », jamais de RNG système) et testé sans UI.
+- **Rien n'est perdu** : un nouveau choix remplace seulement la scène facile précédente (groupe reconnu à sa structure : un groupe dont le premier enfant est un vaisseau généré) et, au premier choix, le cube de départ *intact* ; les objets de l'utilisateur restent. Tout est annulable.
+- **Les objets créés sont ordinaires** : le mode Avancé les édite tel quels (« Affiner en mode Avancé » ouvre l'espace Scène, le vaisseau reste sélectionné). Aucun changement du format projet.
+- **Le mode est un réglage** (`Settings.ui_mode`, `easy` / `advanced`, défaut `advanced`, ancien fichier = Avancé) basculé par deux boutons de la barre du haut ; en Facile, la barre cache le menu Ajouter, les espaces de travail et « Réinitialiser la disposition », et le centre affiche l'assistant + la Vue 3D / l'Image (le panneau d'aperçu de rendu existant). Les layouts docking ne sont pas touchés. La Vue 3D n'y surligne ni n'accroche de gizmo (la sélection reste pour l'Avancé).
+- **Hors périmètre** (P9.2+) : vignettes, modèles de scène à enregistrer, infobulles d'accueil, look du compositeur appliqué en un clic, réglages de qualité dans l'assistant.
+### Conséquences
+- Le mode par défaut reste Avancé : un utilisateur existant ne voit aucun changement ; un premier lancement sur Facile reste à décider (P9.3, onboarding).
+- La mise en scène est fixée en proportions de la taille du vaisseau (`easy.rs`) ; un style de vaisseau très différent pourrait demander d'autres proportions.
+- La Vue 3D du mode Facile garde sa barre d'outils d'édition et sa ligne d'aide (à épurer).

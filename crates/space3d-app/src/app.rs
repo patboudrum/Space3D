@@ -73,6 +73,8 @@ pub struct App {
     /// Dev hook `SPACE3D_DEV_RENDER`: open the Render workspace, start a render, and take the
     /// screenshot (`SPACE3D_SCREENSHOT`) once it is over.
     dev_render: bool,
+    /// Dev hook `SPACE3D_DEV_EASY` (see [`crate::dev_easy`]).
+    dev_easy: crate::dev_easy::DevEasy,
     /// Dev hook `SPACE3D_DEV_COMPOSITE` (see [`composite::DevHook`]).
     dev_composite: composite::DevHook,
     /// What the dev render's preview shows (`SPACE3D_DEV_RENDER=depth|normal|emission|id|ao`).
@@ -114,6 +116,7 @@ impl App {
             autosave: Autosave::new(),
             dev_export: image_export::DevExport::from_env(),
             dev_render: std::env::var_os("SPACE3D_DEV_RENDER").is_some(),
+            dev_easy: crate::dev_easy::DevEasy::from_env(),
             dev_composite: composite::DevHook::from_env(),
             dev_view: dev_view(std::env::var("SPACE3D_DEV_RENDER").ok().as_deref()),
             dev_frames: 0,
@@ -212,6 +215,7 @@ impl App {
             event_loop.exit(); // the dev export (`SPACE3D_EXPORT_IMAGE`) is over
             return;
         }
+        self.dev_easy.pick(shell, self.frames);
         // The dev render waits for the cities and fields to be built, so that the viewport has
         // framed them before the Render workspace takes over.
         if self.dev_render && self.frames >= 3 && !run.viewport.city_busy() {
@@ -228,7 +232,9 @@ impl App {
                         _ => {}
                     }
                     shell.set_render_view(self.dev_view);
-                    shell.request_render();
+                    if !self.dev_easy.render(shell) {
+                        shell.request_render();
+                    }
                 }
                 _ => {}
             }
