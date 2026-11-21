@@ -3,12 +3,14 @@
 //! The node hierarchy and local transforms are kept. The triangles of all the primitives of a
 //! glTF mesh are merged into one mesh whose equal positions are welded (glTF duplicates vertices
 //! wherever normals or UVs differ). The materials of the primitives become scene materials
-//! (see `gltf_material`), assigned to the whole object or to its faces. Normals and UVs (the mesh
+//! (see `gltf_material`), assigned to the whole object or to its faces. Nodes that use the same
+//! glTF mesh stay instances of one shared mesh. Normals and UVs (the mesh
 //! model stores neither: shading is flat, UVs are computed), textures, skins, animations, cameras
 //! and lights are ignored: they come with later phases.
 
 use std::collections::HashMap;
 use std::path::{Component, Path, PathBuf};
+use std::sync::Arc;
 
 use glam::{DQuat, DVec3};
 use gltf::buffer::Source;
@@ -27,7 +29,7 @@ const MAX_DEPTH: usize = 256;
 
 /// A glTF mesh once converted: the geometry and what building it noticed.
 struct Converted {
-    mesh: Option<HalfEdgeMesh>,
+    mesh: Option<Arc<HalfEdgeMesh>>,
     repaired: bool,
     split: bool,
     dropped: usize,
@@ -41,6 +43,8 @@ struct Importer<'a> {
     fallback_name: &'a str,
     buffers: Vec<Vec<u8>>,
     converted: HashMap<usize, Option<Converted>>,
+    /// glTF meshes already handed to a node (a second node is an instance of the first).
+    placed: std::collections::HashSet<usize>,
     visited: Vec<bool>,
     triangles: usize,
     summary: ImportSummary,
@@ -77,6 +81,7 @@ fn import(path: &Path, bytes: &[u8], fallback_name: &str) -> Result<ImportedMode
         fallback_name,
         buffers,
         converted: HashMap::new(),
+        placed: std::collections::HashSet::new(),
         visited: vec![false; document.nodes().len()],
         triangles: 0,
         summary: ImportSummary::default(),
@@ -184,13 +189,13 @@ impl Importer<'_> {
         }))
     }
 
-    /// The mesh of a glTF mesh (converted once, then copied for every node that uses it) with the
+    /// The mesh of a glTF mesh (converted once, then shared by every node that uses it) with the
     /// scene material of each face (a position in the list of imported materials).
     #[allow(clippy::type_complexity)]
     fn mesh(
         &mut self,
         source: &gltf::Mesh,
-    ) -> Result<Option<(HalfEdgeMesh, Vec<Option<usize>>)>, ModelIoError> {
+    ) -> Result<Option<(Arc<HalfEdgeMesh>, Vec<Option<usize>>)>, ModelIoError> {
         if !self.converted.contains_key(&source.index()) {
             let converted = self.convert(source)?;
             self.converted.insert(source.index(), converted);
@@ -201,6 +206,8 @@ impl Importer<'_> {
         let Some(mesh) = converted.mesh.clone() else {
             return Ok(None);
         };
+        // The same `Arc` for every node of this glTF mesh: they become instances.
+        self.summary.shared_meshes += usize::from(!self.placed.insert(source.index()));
         let per_face = converted.face_materials.clone();
         self.summary.meshes += 1;
         self.summary.faces += mesh.face_count();
@@ -263,7 +270,7 @@ impl Importer<'_> {
         let built = build_mesh(&positions, &polygons)?;
         Ok(Some(Converted {
             face_materials: built.kept.iter().map(|&p| polygon_material[p]).collect(),
-            mesh: built.mesh,
+            mesh: built.mesh.map(Arc::new),
             repaired: built.repaired,
             split: built.split,
             dropped: built.dropped,

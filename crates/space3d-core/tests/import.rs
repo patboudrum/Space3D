@@ -10,7 +10,7 @@ fn node(name: &str, mesh: bool, children: Vec<ImportedNode>) -> ImportedNode {
     ImportedNode {
         name: name.into(),
         transform: Transform::from_translation(DVec3::new(1.0, 0.0, 0.0)),
-        mesh: mesh.then(|| PrimitiveKind::Cube.mesh().clone()),
+        mesh: mesh.then(|| std::sync::Arc::new(PrimitiveKind::Cube.mesh().clone())),
         material: None,
         face_materials: Vec::new(),
         children,

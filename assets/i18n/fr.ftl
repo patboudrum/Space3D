@@ -148,6 +148,7 @@ export-failed = Échec de l'exportation : { $error }
 import-done = { $file } importé : { $meshes } objets, { $faces } faces.
 import-note-materials =  { $count } matériau(x) ajouté(s).
 import-note-unresolved =  { $count } matériau(x) introuvable(s) : aspect par défaut.
+import-note-instances =  { $count } objet(s) partagent le maillage d'un autre (instances).
 import-note-repaired =  { $count } objet(s) non « manifold » réparé(s).
 import-note-split =  { $count } objet(s) non « manifold » irréparable(s) : faces conservées séparées.
 import-note-dropped =  { $count } face(s) dégénérée(s) ignorée(s).

@@ -4,6 +4,9 @@
 //! them ids and puts them at the top level of the scene. Imported meshes are ordinary edited
 //! meshes (`Node::edited`), so they save, render and edit like any other object.
 
+use std::collections::HashMap;
+use std::sync::Arc;
+
 use space3d_mesh::HalfEdgeMesh;
 
 use crate::command::Command;
@@ -22,8 +25,10 @@ pub struct ImportedNode {
     pub name: String,
     /// Local transform relative to the parent.
     pub transform: Transform,
-    /// Geometry; `None` for a pure container.
-    pub mesh: Option<HalfEdgeMesh>,
+    /// Geometry; `None` for a pure container. Nodes holding the same `Arc` become **instances**
+    /// of one shared mesh (same identity: one GPU buffer, written once on export); editing one
+    /// of them gives it a mesh of its own and leaves the others untouched.
+    pub mesh: Option<Arc<HalfEdgeMesh>>,
     /// Material of the whole object: a position in the list given to [`ImportNodes::new`]
     /// (a position out of range means no material).
     pub material: Option<usize>,
@@ -80,11 +85,13 @@ impl ImportNodes {
             .map(|m| (scene.allocate_material_id(), m))
             .collect();
         let ids: Vec<MaterialId> = materials.iter().map(|&(id, _)| id).collect();
+        // One identity per mesh, also across the trees of one import.
+        let mut shared = HashMap::new();
         let trees = roots
             .into_iter()
             .map(|root| {
                 let mut nodes = Vec::with_capacity(root.count());
-                flatten(scene, root, None, &ids, &mut nodes);
+                flatten(scene, root, None, &ids, &mut shared, &mut nodes);
                 nodes
             })
             .collect();
@@ -117,6 +124,7 @@ fn flatten(
     node: ImportedNode,
     parent: Option<NodeId>,
     ids: &[MaterialId],
+    shared: &mut HashMap<*const HalfEdgeMesh, SharedMesh>,
     out: &mut Vec<Node>,
 ) {
     let id = scene.allocate_id();
@@ -126,7 +134,14 @@ fn flatten(
     match node.mesh {
         Some(mesh) => {
             let faces = mesh.face_count();
-            built.edited = Some(SharedMesh::new(mesh));
+            // The map keeps each `Arc` alive, so its address cannot be reused by another mesh.
+            let key = Arc::as_ptr(&mesh);
+            built.edited = Some(
+                shared
+                    .entry(key)
+                    .or_insert_with(|| SharedMesh::from_arc(mesh))
+                    .clone(),
+            );
             built.material = node.material.and_then(|i| ids.get(i)).copied();
             built.face_materials = node
                 .face_materials
@@ -142,7 +157,7 @@ fn flatten(
     let mut children = Vec::with_capacity(node.children.len());
     for child in node.children {
         children.push(out.len());
-        flatten(scene, child, Some(id), ids, out);
+        flatten(scene, child, Some(id), ids, shared, out);
     }
     out[slot].children = children.into_iter().map(|i| out[i].id).collect();
 }

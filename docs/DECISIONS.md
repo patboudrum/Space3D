@@ -2860,3 +2860,16 @@ Un OBJ / glTF dont les faces ne forment pas une variété (arête partagée par 
 ### Conséquences
 - Les trous restent des trous (aucun bouchage) ; une nageoire détachée garde ses propres sommets ; un modèle dont les faces sont toutes enroulées du même côté d'une arête à 3+ faces est réparé au mieux, pas de façon unique.
 - Pas de nouvelle dépendance, pas de changement de format de projet.
+
+## ADR-0163 — Instances glTF conservées à l'import (extra de P2.6)
+### Contexte
+Plusieurs nœuds glTF peuvent référencer le même `mesh` (rangées de sièges, hublots, boulons). L'import en faisait une copie par nœud : mémoire multipliée, un tampon GPU par copie, et un ré-export qui réécrivait la géométrie N fois. Le moteur sait déjà partager : `SharedMesh` est un `Arc` à identité stable, clef des tampons GPU, et l'export glTF dédoublonne par identité.
+### Décision
+- **`ImportedNode.mesh` devient `Option<Arc<HalfEdgeMesh>>`** : les nœuds qui tiennent le même `Arc` sont des instances. `ImportNodes::new` donne **une seule `SharedMesh`** (`SharedMesh::from_arc`) par `Arc` distinct, y compris entre les arbres d'un même import ; la table garde les `Arc` vivants (une adresse ne peut pas être réutilisée).
+- Le lecteur glTF convertit chaque `mesh` une fois et distribue des clones d'`Arc` ; l'OBJ emballe simplement ses maillages. Matériaux (objet et par face) inchangés : ils viennent du `mesh` glTF, donc identiques pour toutes les instances.
+- **Modifier une instance** la détache : `SetMesh` installe un nouveau `SharedMesh`, les autres gardent l'ancien ; l'annulation remet le partage.
+- `ImportSummary.shared_meshes` (nouveau, déjà compté dans `meshes` / `faces`) et note `import-note-instances` (FR + EN).
+### Conséquences
+- Mémoire et tampons GPU : un par `mesh` glTF, quel que soit le nombre de nœuds ; l'export les réécrit une fois (aller-retour glTF fermé).
+- **Limite** : le fichier projet stocke encore un maillage par nœud (pas de dédoublonnage) ; à la réouverture les instances redeviennent des copies indépendantes. Dédoublonner à l'enregistrement = changement de format (à faire à part).
+- Pas de nouvelle dépendance ; `ImportedNode.mesh` change de type (API interne, tests adaptés).

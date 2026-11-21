@@ -31,6 +31,15 @@ impl SharedMesh {
         }
     }
 
+    /// Wraps a mesh that is already shared (several imported nodes using one glTF mesh) under a
+    /// new identity: every holder of the same `Arc` should be given the same [`SharedMesh`].
+    pub fn from_arc(mesh: Arc<HalfEdgeMesh>) -> Self {
+        Self {
+            id: NEXT_ID.fetch_add(1, Ordering::Relaxed),
+            mesh,
+        }
+    }
+
     /// A built-in primitive: its id (`< 1000`) is fixed by its position in the primitive list.
     pub(crate) fn builtin(id: u64, mesh: HalfEdgeMesh) -> Self {
         debug_assert!(id < FIRST_EDITED_ID);

@@ -148,6 +148,7 @@ export-failed = Could not export: { $error }
 import-done = Imported { $file }: { $meshes } objects, { $faces } faces.
 import-note-materials =  { $count } material(s) added.
 import-note-unresolved =  { $count } material(s) not found: default look.
+import-note-instances =  { $count } object(s) share another one's mesh (instances).
 import-note-repaired =  { $count } non-manifold object(s) repaired.
 import-note-split =  { $count } non-manifold object(s) beyond repair: faces kept separate.
 import-note-dropped =  { $count } degenerate face(s) skipped.

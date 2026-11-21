@@ -156,6 +156,9 @@ pub struct ImportSummary {
     pub repaired_meshes: usize,
     /// Meshes that could not be repaired: kept as unconnected polygons.
     pub split_meshes: usize,
+    /// Nodes that reuse the mesh of an earlier node (glTF instances): they share its geometry
+    /// instead of holding a copy. Already counted in `meshes` and `faces`.
+    pub shared_meshes: usize,
     /// Faces left out because they are degenerate (fewer than 3 distinct corners).
     pub dropped_faces: usize,
     /// Materials read from the file and added to the scene's library.

@@ -10,6 +10,7 @@
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
 use std::path::{Component, Path};
+use std::sync::Arc;
 
 use glam::{DMat3, DMat4, DVec3};
 use space3d_core::{ImportedNode, MAX_MATERIALS, Material, MaterialId, Scene, Transform};
@@ -203,7 +204,7 @@ pub(crate) fn import_obj(
         roots.push(ImportedNode {
             name: name.to_owned(),
             transform: Transform::IDENTITY,
-            mesh: Some(mesh),
+            mesh: Some(Arc::new(mesh)),
             material,
             face_materials,
             children: Vec::new(),
