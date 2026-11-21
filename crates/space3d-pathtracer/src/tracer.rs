@@ -8,6 +8,7 @@
 use wgpu::util::DeviceExt;
 use wgpu::{BindGroup, BindGroupEntry, Buffer, BufferUsages, ComputePipeline, Device, Queue};
 
+use crate::base_maps::BaseMaps;
 use crate::bodies::{BODIES_SIZE, body_bytes};
 use crate::instances::Geometry;
 use crate::material::material_bytes;
@@ -173,6 +174,7 @@ impl PathTracer {
             usage: BufferUsages::UNIFORM | BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
+        let maps = BaseMaps::build(&self.device, &self.queue, &scene.images);
         let bind = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("pt_bind"),
             layout: &self.pipelines.tracer.get_bind_group_layout(0),
@@ -224,6 +226,14 @@ impl PathTracer {
                 BindGroupEntry {
                     binding: 11,
                     resource: id_buffer.as_entire_binding(),
+                },
+                BindGroupEntry {
+                    binding: 12,
+                    resource: wgpu::BindingResource::TextureView(&maps.view),
+                },
+                BindGroupEntry {
+                    binding: 13,
+                    resource: wgpu::BindingResource::Sampler(&maps.sampler),
                 },
             ],
         });

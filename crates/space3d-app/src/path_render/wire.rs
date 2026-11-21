@@ -22,6 +22,7 @@ pub fn wire(
                 cities: shell.scene_cities(),
                 fields: shell.scene_fields(),
                 materials: shell.materials(),
+                images: shell.images(),
                 lights: shell.scene_lights(),
                 volumes: shell.scene_volumes(),
                 world: shell.world(),

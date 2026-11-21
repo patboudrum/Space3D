@@ -1,7 +1,8 @@
 //! The compute pipeline: shader sources put together, bind group layout.
 
 use wgpu::{
-    BindGroupLayoutEntry, BindingType, BufferBindingType, ComputePipeline, Device, ShaderStages,
+    BindGroupLayoutEntry, BindingType, BufferBindingType, ComputePipeline, Device,
+    SamplerBindingType, ShaderStages, TextureSampleType, TextureViewDimension,
 };
 
 /// Bytes of the uniform block: 75 `vec4` (see `Params` in `pathtrace.wgsl`): the camera, sky,
@@ -32,7 +33,7 @@ pub(crate) struct Pipelines {
 
 /// Compiles the tracer. Bindings: 0 parameters, 1 nodes, 2 triangles, 3 materials, 4 lights,
 /// 5 accumulation (written), 6 sky sampling table, 7 emissive triangles, 8 multiple-scattering
-/// table (uniform), 9 planets and stars (uniform), 10 instances, 11 identifier of each triangle.
+/// table (uniform), 9 planets and stars (uniform), 10 instances, 11 identifier of each triangle, 12 base colour maps (texture array), 13 their sampler.
 /// The lights are a uniform (binding 4): a device offers eight storage buffers per stage, and
 /// these are eight. Past 64 lights the lamps live in the emissive buffer (binding 7, `lamps.rs`).
 pub(crate) fn create(device: &Device) -> Pipelines {
@@ -80,6 +81,24 @@ pub(crate) fn create(device: &Device) -> Pipelines {
     .into_iter()
     .enumerate()
     .map(|(i, ty)| buffer(i as u32, ty))
+    .chain([
+        BindGroupLayoutEntry {
+            binding: 12,
+            visibility: ShaderStages::COMPUTE,
+            ty: BindingType::Texture {
+                sample_type: TextureSampleType::Float { filterable: true },
+                view_dimension: TextureViewDimension::D2Array,
+                multisampled: false,
+            },
+            count: None,
+        },
+        BindGroupLayoutEntry {
+            binding: 13,
+            visibility: ShaderStages::COMPUTE,
+            ty: BindingType::Sampler(SamplerBindingType::Filtering),
+            count: None,
+        },
+    ])
     .collect();
     let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some("pathtrace_layout"),

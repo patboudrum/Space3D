@@ -62,6 +62,13 @@ fn layers(m: Material, t: Tri, bary: vec2<f32>, n_in: vec3<f32>, footprint: f32,
     let uv = tri_uv(t, bary.x, bary.y);
     var s = Pbr(m.base.rgb, m.base.w, clamp(m.emission.w, 0.05, 1.0), m.extra.x, m.extra.y, m.extra.z);
     var n = n_in;
+    if m.hull1.w > 0.5 && u32(m.hull1.w) <= textureNumLayers(base_maps) {
+        // The base colour picture: UV `v` runs up, the image's first row is its top; sRGB
+        // is decoded by the texture. No mips: the pixel's own samples do the filtering.
+        let st = uv * m.emap1.w;
+        let texel = textureSampleLevel(base_maps, base_map_sampler, vec2<f32>(st.x, 1.0 - st.y), u32(m.hull1.w) - 1u, 0.0);
+        s.albedo = s.albedo * texel.rgb;
+    }
     if m.extra.w > 0.0 {
         // Test checkerboard on the triplanar UVs: every other cell is darker.
         let cell = vec2<i32>(floor(uv * m.extra.w));

@@ -2989,3 +2989,18 @@ Les UV sont stockées (ADR-0170) ; il manque des images à y poser. Tranches : E
 - Un fichier 31 est refusé par une version antérieure. Les images sont dans le projet (un PNG par image en base64, ~+33 %) : pas de fichiers liés, le projet reste autonome.
 - Les mips sont moyennés en lumière linéaire, mais le rééchantillonnage au côté de la couche se fait sur les octets sRGB (écart négligeable pour un redimensionnement modéré). Une image très allongée perd de la résolution sur son grand côté (couches carrées).
 - Les opérateurs de maillage perdent toujours les UV importées (ADR-0170) : l'image d'un objet importé retombe sur le triplanaire après une édition de topologie.
+
+## ADR-0172 — La carte de couleur de base dans le traceur CPU et GPU (extra de P2.6, tranche 3 des textures d'image)
+### Contexte
+La Vue 3D montre la carte de couleur de base d'un matériau (ADR-0171) mais un rendu path-tracé l'ignorait : image et rendu final différaient. Cette tranche (E2.6s) apprend aux deux traceurs à la lire, avec la même sémantique que la Vue 3D.
+### Décision
+- **Aucune dépendance.** `PtScene.images: Vec<ImageData>` (sRGB 8 bits, lignes du haut vers le bas) et `PtMaterial.base_map: Option<u32>` (indice dans cette liste ; hors liste = pas d'image). `uv_scale` règle aussi les images, comme dans la Vue 3D (`st = uv * uv_scale`, `v` vers le haut, ligne 0 de l'image en haut, répétition). `ImageData`, `layer_side` et `resample` passent de `space3d-render` à `space3d-mesh` (`image_layers.rs`) pour que le traceur, qui ne dépend pas de `render` (ARCHITECTURE), partage le dimensionnement et le rééchantillonnage des couches ; `render` les ré-exporte.
+- **GPU** (`space3d-pathtracer/src/base_maps.rs`, `pathtrace_layers.wgsl`) : les images sont les couches carrées d'un `texture_2d_array` `Rgba8UnormSrgb` (liaisons 12 et 13 ; huit tampons de stockage déjà pris, une texture n'en compte pas). Une couche blanche 1 × 1 sans image garde la liaison valide. L'entrée de matériau (112 octets) ne grandit pas : la couche + 1 est le flottant 19 (`hull1.w`), l'échelle le 27 (`emap1.w`). `textureSampleLevel` au niveau 0, bilinéaire, avant le damier et la coque, qui voient donc la couleur déjà teintée.
+- **Pas de mips dans le traceur.** Un traceur moyenne déjà de nombreux échantillons décalés par pixel : cela filtre une image réduite mieux (et sans flou) qu'une chaîne préfiltrée. Le prix est du bruit à très peu d'échantillons sur une grande image lointaine.
+- **CPU** (`cpu/base_map.rs`) : bilinéaire répété sur l'image **à sa taille** (pas de rééchantillonnage carré), décodage sRGB par table, UV interpolées aux coordonnées barycentriques du point touché ; le matériau du chemin est une copie à la couleur teintée. `CpuLimit::SurfaceLayers` ne compte donc pas la carte.
+- **Application** : `SceneData.images` (la bibliothèque du projet) ; la couche d'une image est sa place dans la bibliothèque, comme pour la Vue 3D.
+### Conséquences
+- Un rendu path-tracé montre l'image sur les objets, GPU comme CPU ; un test les compare.
+- Seule la couleur de base est lue (pas l'alpha, ni émission / rugosité / normales).
+- Le CPU échantillonne l'image telle quelle, le GPU après passage au côté carré : à très forte non-uniformité de forme les deux diffèrent d'un texel.
+- Les exports glTF / OBJ ne l'écrivent toujours pas (E2.6t).

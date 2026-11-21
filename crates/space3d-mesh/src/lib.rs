@@ -9,6 +9,7 @@ mod error;
 mod flat;
 mod geometry;
 mod halfedge;
+mod image_layers;
 mod modifiers;
 mod ops;
 pub mod primitives;
@@ -20,6 +21,7 @@ mod validate;
 pub use error::{BooleanError, MeshError};
 pub use flat::{FlatMesh, RayHit};
 pub use halfedge::{FaceId, HalfEdgeId, HalfEdgeMesh, VertexId};
+pub use image_layers::{ImageData, MAX_LAYER_SIDE, layer_side, resample};
 pub use modifiers::{
     ArrayParams, Axis, BooleanParams, ClipSide, Evaluation, MAX_ARRAY_ANGLE, MAX_ARRAY_COUNT,
     MAX_MODIFIED_FACES, MirrorParams, ModifiedMesh, Modifier, ModifierKind, NO_SOURCE_FACE,

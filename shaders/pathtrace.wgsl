@@ -35,9 +35,9 @@ struct Material {
     emission: vec4<f32>, // rgb = emitted radiance, w = roughness
     extra: vec4<f32>,    // x = specular, y = clear coat, z = its roughness, w = checker scale (0 = off)
     hull0: vec4<f32>,    // the viewport's hull and emission-map blocks (hull.wgsl, emission.wgsl)
-    hull1: vec4<f32>,
+    hull1: vec4<f32>,    // w = base colour picture: layer + 1 (0 = none)
     emap0: vec4<f32>,
-    emap1: vec4<f32>,
+    emap1: vec4<f32>,    // w = UV scale of the picture
 }
 
 struct Light {
@@ -81,6 +81,8 @@ struct Params {
 @group(0) @binding(6) var<storage, read> env_cdf: array<f32>;
 @group(0) @binding(7) var<storage, read> emitters: array<LNode>; // the light tree
 @group(0) @binding(10) var<storage, read> instances: array<Instance>;
+@group(0) @binding(12) var base_maps: texture_2d_array<f32>;  // base colour pictures, one per layer
+@group(0) @binding(13) var base_map_sampler: sampler;
 
 var<private> rng: u32;
 // A ring is crossed or stopped by a roll against its density: a fixed roll in `0..1` makes that

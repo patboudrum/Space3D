@@ -8,7 +8,6 @@ use std::collections::HashMap;
 use wgpu::{BindGroup, Buffer, BufferUsages, Device, Queue, Texture, TextureFormat, TextureView};
 
 use crate::ao::AoUniform;
-use crate::base_maps::ImageData;
 use crate::camera::Camera;
 use crate::casters::Casters;
 use crate::cull::View;
@@ -32,6 +31,7 @@ use crate::slots::{self, ObjectSlots};
 use crate::target::Target;
 use crate::volumes::{DrawVolume, VolumeBuffer};
 use crate::window::Window;
+use space3d_mesh::ImageData;
 use space3d_mesh::{FlatMesh, primitives};
 use space3d_spacekit::{
     AoParams, FogParams, LensParams, PostParams, ShadowParams, WorldParams, lighting,

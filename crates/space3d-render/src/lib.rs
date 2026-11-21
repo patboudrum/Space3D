@@ -35,7 +35,6 @@ mod viewport;
 mod volumes;
 mod window;
 
-pub use base_maps::{ImageData, MAX_LAYER_SIDE};
 pub use camera::Camera;
 pub use instances::{Instance, InstanceBatch, InstanceStats, LodLevel};
 pub use lights::DrawLight;
@@ -44,6 +43,7 @@ pub use mesh::{DrawObject, MeshKey};
 pub use pass::{
     DEPTH_MAX, DEPTH_MIN, DEPTH_NONE, Pass, decode_depth, decode_id, encode_depth, encode_id,
 };
+pub use space3d_mesh::{ImageData, MAX_LAYER_SIDE};
 pub use viewport::{
     COLOR_FORMAT, DEPTH_FORMAT, DISPLAY_FORMAT, Export, ExportError, ExportOptions, ExportStatus,
     MAX_SAMPLES, MAX_SIDE, PLANET_MESH, ViewportRenderer,

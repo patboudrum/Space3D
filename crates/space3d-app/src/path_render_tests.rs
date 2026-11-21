@@ -314,6 +314,7 @@ fn empty_data() -> crate::path_scene::SceneData {
         cities: Vec::new(),
         fields: Vec::new(),
         materials: Vec::new(),
+        images: Vec::new(),
         lights: Vec::new(),
         volumes: Vec::new(),
         world: space3d_ui::WorldParams::default(),

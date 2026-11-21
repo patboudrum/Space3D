@@ -5,12 +5,12 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use space3d_pathtracer::{
-    DEFAULT_SMOOTH_ANGLE, PtCamera, PtEmissionMap, PtHull, PtLight, PtMaterial, PtObject, PtPlanet,
-    PtScene, PtStar, PtVolume,
+    DEFAULT_SMOOTH_ANGLE, ImageData, PtCamera, PtEmissionMap, PtHull, PtLight, PtMaterial,
+    PtObject, PtPlanet, PtScene, PtStar, PtVolume,
 };
 use space3d_ui::{
-    EmissionPattern, FogParams, Material, MaterialId, SceneCity, SceneField, SceneLight,
-    SceneObject, SceneVolume, ViewportView, WorldParams,
+    EmissionPattern, FogParams, ImageId, Material, MaterialId, SceneCity, SceneField, SceneImage,
+    SceneLight, SceneObject, SceneVolume, ViewportView, WorldParams,
 };
 
 use crate::path_layers::{city_objects, field_objects};
@@ -23,6 +23,7 @@ pub struct SceneData {
     pub cities: Vec<SceneCity>,
     pub fields: Vec<SceneField>,
     pub materials: Vec<(MaterialId, Material)>,
+    pub images: Vec<(ImageId, SceneImage)>,
     pub lights: Vec<SceneLight>,
     pub volumes: Vec<SceneVolume>,
     pub world: WorldParams,
@@ -40,8 +41,27 @@ pub fn build(data: &SceneData) -> PtScene {
         .collect();
     let index_of =
         |id: Option<MaterialId>| id.and_then(|id| indices.get(&id).copied()).unwrap_or(0);
+    // Layer of a picture: its place in the library.
+    let layers: HashMap<ImageId, u32> = data
+        .images
+        .iter()
+        .enumerate()
+        .map(|(i, (id, _))| (*id, i as u32))
+        .collect();
     let mut scene = PtScene {
-        materials: data.materials.iter().map(|(_, m)| material(m)).collect(),
+        materials: data
+            .materials
+            .iter()
+            .map(|(_, m)| material(m, &layers))
+            .collect(),
+        images: data
+            .images
+            .iter()
+            .map(|(_, image)| ImageData {
+                size: [image.width(), image.height()],
+                rgba: image.rgba().clone(),
+            })
+            .collect(),
         lights: data
             .lights
             .iter()
@@ -118,8 +138,9 @@ pub fn camera(view: &ViewportView) -> PtCamera {
     }
 }
 
-/// A scene material as the tracer takes it (the emission colour carries its strength).
-fn material(m: &Material) -> PtMaterial {
+/// A scene material as the tracer takes it (the emission colour carries its strength);
+/// `layers` places its base colour picture in the scene's list of pictures.
+fn material(m: &Material, layers: &HashMap<ImageId, u32>) -> PtMaterial {
     PtMaterial {
         base_color: m.base_color,
         metallic: m.metallic,
@@ -150,6 +171,7 @@ fn material(m: &Material) -> PtMaterial {
             variation: m.emission_map.variation,
             seed: m.emission_map.seed,
         },
+        base_map: m.base_map.and_then(|id| layers.get(&id).copied()),
         checker: m.checker,
         uv_scale: m.uv_scale,
     }
@@ -165,7 +187,7 @@ mod tests {
         let mut m = Material::new("glow");
         m.emission = [1.0, 0.5, 0.0];
         m.emission_strength = 4.0;
-        assert_eq!(material(&m).emission, [4.0, 2.0, 0.0]);
+        assert_eq!(material(&m, &HashMap::new()).emission, [4.0, 2.0, 0.0]);
     }
 
     #[test]
@@ -190,6 +212,7 @@ mod tests {
             cities: Vec::new(),
             fields: Vec::new(),
             materials: Vec::new(),
+            images: Vec::new(),
             lights: Vec::new(),
             volumes: Vec::new(),
             world,

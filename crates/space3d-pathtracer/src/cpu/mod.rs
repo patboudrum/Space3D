@@ -9,6 +9,7 @@
 //! [`CpuRender::step`] draws one sample of a band of `options.tile` rows, short enough to
 //! cancel between steps, like the GPU's tiles.
 
+mod base_map;
 mod path;
 mod surface;
 mod trace;
@@ -102,6 +103,7 @@ impl CpuRender {
         let world = World {
             bvh: Bvh::build(tris),
             materials,
+            images: scene.images.clone(),
             lights: scene
                 .lights
                 .iter()

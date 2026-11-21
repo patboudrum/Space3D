@@ -103,9 +103,13 @@ pub struct PtMaterial {
     pub hull: PtHull,
     /// Lit areas of the emission.
     pub emission_map: PtEmissionMap,
+    /// Index into [`crate::PtScene::images`] of the picture that multiplies the base colour
+    /// (glTF's `baseColorTexture x baseColorFactor`; alpha ignored). An index past the list
+    /// means no picture.
+    pub base_map: Option<u32>,
     /// Multiply the colour by a checkerboard of the triplanar UVs.
     pub checker: bool,
-    /// Checker cells per UV unit.
+    /// Checker cells per UV unit; the picture's repeats per UV unit.
     pub uv_scale: f32,
 }
 
@@ -121,6 +125,7 @@ impl PtMaterial {
         clearcoat_roughness: 0.1,
         hull: PtHull::OFF,
         emission_map: PtEmissionMap::SOLID,
+        base_map: None,
         checker: false,
         uv_scale: 1.0,
     };
@@ -131,7 +136,8 @@ impl PtMaterial {
     }
 }
 
-/// Bytes per palette entry in the shader: seven `vec4`.
+/// Bytes per palette entry in the shader: seven `vec4`. Floats 19 (`hull1.w`) and 27
+/// (`emap1.w`) are the picture's layer plus one (0 = none) and the UV scale.
 pub(crate) const MATERIAL_SIZE: usize = 112;
 
 /// The palette as the shader reads it: entry 0 is the default material, then `palette`.
@@ -161,7 +167,7 @@ pub(crate) fn material_bytes(palette: &[PtMaterial]) -> Vec<u8> {
             h.wear,
             h.dirt,
             h.seed as f32,
-            0.0,
+            m.base_map.map_or(0.0, |layer| layer as f32 + 1.0),
             e.pattern as f32,
             e.cell_size,
             e.aspect,
@@ -169,7 +175,7 @@ pub(crate) fn material_bytes(palette: &[PtMaterial]) -> Vec<u8> {
             e.lit,
             e.variation,
             e.seed as f32,
-            0.0,
+            m.uv_scale,
         ]));
     }
     out
@@ -207,6 +213,7 @@ mod tests {
                 variation: 0.5,
                 seed: 11,
             },
+            base_map: Some(3),
             checker: true,
             uv_scale: 2.0,
         };
@@ -220,9 +227,9 @@ mod tests {
         assert_eq!([f(4), f(5), f(6), f(7)], [0.6, 0.7, 0.8, 0.5]);
         assert_eq!([f(8), f(9), f(10), f(11)], [0.25, 0.75, 0.125, 2.0]);
         assert_eq!([f(12), f(13), f(14), f(15)], [0.1, 0.2, 0.3, 0.4]);
-        assert_eq!([f(16), f(17), f(18)], [0.5, 0.6, 7.0]);
+        assert_eq!([f(16), f(17), f(18), f(19)], [0.5, 0.6, 7.0, 4.0]);
         assert_eq!([f(20), f(21), f(22), f(23)], [2.0, 0.7, 0.8, 0.9]);
-        assert_eq!([f(24), f(25), f(26)], [0.6, 0.5, 11.0]);
+        assert_eq!([f(24), f(25), f(26), f(27)], [0.6, 0.5, 11.0, 2.0]);
     }
 
     #[test]

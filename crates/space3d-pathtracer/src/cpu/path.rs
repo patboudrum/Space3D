@@ -5,7 +5,9 @@
 use std::f32::consts::PI;
 
 use glam::Vec3;
+use space3d_mesh::ImageData;
 
+use super::base_map;
 use super::surface::{Surface, frame, luma};
 use super::trace::trace;
 use crate::bvh::{Bvh, Tri};
@@ -45,6 +47,8 @@ pub(super) struct World {
     pub bvh: Bvh,
     /// The palette: the default material, then the scene's.
     pub materials: Vec<PtMaterial>,
+    /// The pictures materials may wear (`PtMaterial::base_map` indexes them).
+    pub images: Vec<ImageData>,
     pub lights: Vec<LightRecord>,
     pub sky: Vec3,
     pub bounces: u32,
@@ -75,13 +79,18 @@ struct Shading {
     lift: Vec3,
 }
 
+/// Barycentric weights of the corners 1 and 2 where the ray (`o`, `d`) crosses the triangle.
+fn barycentric(t: &Tri, o: Vec3, d: Vec3) -> (f32, f32) {
+    let (e1, e2) = (v3(t.e1), v3(t.e2));
+    let pv = d.cross(e2);
+    let s = (o - v3(t.v0)) / e1.dot(pv);
+    (s.dot(pv), d.dot(s.cross(e1)))
+}
+
 fn shading(t: &Tri, o: Vec3, d: Vec3) -> Shading {
     let (e1, e2) = (v3(t.e1), v3(t.e2));
     let mut ng = e1.cross(e2).normalize();
-    // Barycentric weights of the corners 1 and 2.
-    let pv = d.cross(e2);
-    let s = (o - v3(t.v0)) / e1.dot(pv);
-    let b = (s.dot(pv), d.dot(s.cross(e1)));
+    let b = barycentric(t, o, d);
     if ng.dot(d) > 0.0 {
         ng = -ng;
     }
@@ -228,6 +237,14 @@ impl World {
                 .materials
                 .get(tri.material as usize)
                 .unwrap_or(&self.materials[0]);
+            let worn;
+            let m = match base_map::tinted(&self.images, m, tri, barycentric(tri, o, d)) {
+                Some(t) => {
+                    worn = t;
+                    &worn
+                }
+                None => m,
+            };
             let sh = shading(tri, o, d);
             let albedo = Vec3::from(m.base_color);
             first.get_or_insert((albedo.min(Vec3::ONE), sh.n));

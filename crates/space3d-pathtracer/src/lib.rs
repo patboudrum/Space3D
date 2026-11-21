@@ -9,6 +9,7 @@
 
 mod ao;
 mod background;
+mod base_maps;
 mod bodies;
 mod bvh;
 mod cpu;
@@ -43,6 +44,7 @@ pub use material::{PtEmissionMap, PtHull, PtMaterial};
 pub use passes::Passes;
 pub use readback::{Features, Snapshot};
 pub use scene::{DEFAULT_SMOOTH_ANGLE, MAX_LIGHTS, PtCamera, PtLight, PtObject, PtScene};
+pub use space3d_mesh::ImageData;
 pub use space3d_spacekit::VolumeShape;
 pub use space3d_spacekit::{FogNoise, MAX_NOISE_OCTAVES};
 pub use tracer::{PathTracer, Progress, PtError, Render, RenderOptions};

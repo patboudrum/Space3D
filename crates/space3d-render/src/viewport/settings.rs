@@ -5,10 +5,10 @@
 use space3d_spacekit::{AoParams, FogParams, LensParams, PostParams, ShadowParams, WorldParams};
 
 use super::ViewportRenderer;
-use crate::base_maps::ImageData;
 use crate::lights::DrawLight;
 use crate::material::MaterialParams;
 use crate::volumes::DrawVolume;
+use space3d_mesh::ImageData;
 
 impl ViewportRenderer {
     /// Sets the materials objects can refer to: [`DrawObject::material`] `i` (from 1) is

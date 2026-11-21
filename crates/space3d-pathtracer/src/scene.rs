@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use glam::{DMat4, DVec3};
-use space3d_mesh::FlatMesh;
+use space3d_mesh::{FlatMesh, ImageData};
 use space3d_spacekit::{FogParams, LightParams, WorldParams};
 
 use crate::bodies::{PtPlanet, PtStar};
@@ -70,6 +70,9 @@ pub struct PtScene {
     pub objects: Vec<PtObject>,
     /// Materials `1..` of the palette (index 0 is the built-in default).
     pub materials: Vec<PtMaterial>,
+    /// The pictures materials can wear as their base colour ([`PtMaterial::base_map`] is an index
+    /// into this list); sRGB, 8 bits, rows from the top.
+    pub images: Vec<ImageData>,
     /// The lights (invisible to the camera: only their light is traced).
     pub lights: Vec<PtLight>,
     /// Planets and their rings: exact spheres and discs (not triangles), with the viewport's

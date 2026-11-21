@@ -9,8 +9,9 @@ use wgpu::{
     BufferBindingType, BufferDescriptor, BufferUsages, Device, Queue, ShaderStages,
 };
 
-use crate::base_maps::{BaseMaps, ImageData};
+use crate::base_maps::BaseMaps;
 use crate::mesh::{f32_bytes, u32_bytes};
+use space3d_mesh::ImageData;
 
 /// Size in bytes of one palette entry in the shader (`base`, `emission`, `params`, `coat`, `hull0`, `hull1`, `emap0`, `emap1`: 8 x `vec4`).
 pub const MATERIAL_SIZE: usize = 128;
