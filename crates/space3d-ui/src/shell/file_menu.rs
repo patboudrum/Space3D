@@ -4,7 +4,7 @@ use egui::Button;
 
 use super::Shell;
 use super::files::{Guarded, PathMode};
-use crate::strings;
+use crate::strings::{self, WelcomeText};
 
 impl Shell {
     /// Content of the "File" menu.
@@ -34,16 +34,25 @@ impl Shell {
             ui.close();
         }
         ui.separator();
-        if ui.button(strings::file_import()).clicked() {
+        let entry = ui
+            .button(strings::file_import())
+            .on_hover_text(strings::welcome(WelcomeText::ImportHint));
+        if entry.clicked() {
             self.open_path_dialog(PathMode::Import);
             ui.close();
         }
-        if ui.button(strings::file_export()).clicked() {
+        let entry = ui
+            .button(strings::file_export())
+            .on_hover_text(strings::welcome(WelcomeText::ExportHint));
+        if entry.clicked() {
             self.open_path_dialog(PathMode::Export);
             ui.close();
         }
         ui.separator();
-        if ui.button(strings::image_menu()).clicked() {
+        let entry = ui
+            .button(strings::image_menu())
+            .on_hover_text(strings::welcome(WelcomeText::ImageHint));
+        if entry.clicked() {
             self.open_image_dialog();
             ui.close();
         }

@@ -3058,3 +3058,17 @@ Le cahier des charges veut une « bibliothèque à vignettes de presets et modè
 ### Conséquences
 - Changer un modèle, le générateur de vaisseaux, la composition Facile ou le traceur demande de relancer le script (≈ 2 minutes, GPU ou Vulkan logiciel) et de commiter les PNG (≈ 0,9 Mo en tout).
 - Hors périmètre (à ajouter à la ROADMAP) : enregistrer ses propres modèles, vignettes pour les styles de vaisseau et les ambiances, modèles qui ne passent pas par l'assistant (ville, station), bibliothèque de matériaux à vignettes.
+
+## ADR-0177 — Fenêtre d'accueil et infobulles de la barre du haut (P9.3)
+### Contexte
+Le mode Facile (ADR-0175) et les modèles (ADR-0176) existent, mais un premier lancement tombait sur l'interface Avancée sans explication, et la question « Facile ou Avancé au premier lancement ? » était restée ouverte. L'appli compte déjà environ 120 infobulles ; il manquait celles de la barre du haut et des entrées d'import / export.
+### Décision
+- **Le premier lancement ne choisit pas pour l'utilisateur** : une fenêtre « Bienvenue dans Space3D » présente les deux modes (une phrase chacun), trois conseils (infobulles, annuler, galerie de modèles) et deux boutons, « Commencer en mode Facile » / « … Avancé ». Fermer la fenêtre garde le mode courant (Avancé par défaut, donc un utilisateur qui l'ignore ne voit aucun changement d'interface).
+- **Réglage `Settings.onboarded`** (booléen, défaut `false`) : mis à `true` par n'importe quelle réponse. Les fichiers de réglages d'avant P9.3 n'ont pas le champ : leur propriétaire voit l'accueil une fois (il présente les deux modes, c'est voulu), puis plus jamais. Le format du fichier de réglages garde sa version (champ ajouté avec défaut). Aucun changement du format projet.
+- **L'accueil est ouvert par `Shell::set_settings`** (donc par l'appli au démarrage, jamais par `Shell::new` : les tests et les captures de dev ne sont pas masqués). Les hooks de dev `SPACE3D_DEV_*` le ferment.
+- **Menu « Aide → Bienvenue… »** pour le rouvrir à tout moment ; premier élément d'un menu Aide qui pourra accueillir les raccourcis (P9.4).
+- **Infobulles ajoutées** : menus Fichier et Ajouter, Réglages, Réinitialiser la disposition, Importer / Exporter le modèle, Exporter l'image. Textes FR/EN dans `strings/welcome.rs` (clés `welcome-*`, `hint-*`).
+### Conséquences
+- Pas de visite guidée pas à pas ni de surbrillance des éléments : l'accueil est une fenêtre unique, volontairement courte.
+- Les autres boutons sans infobulle ne sont pas recensés automatiquement (pas de test qui les détecte) ; à compléter au fil des phases.
+- Un clic réel sur les boutons de l'accueil n'est vérifié que par appels de méthodes (pas d'outil de clic sous Wayland ici).

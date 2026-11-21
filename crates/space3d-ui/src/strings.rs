@@ -36,6 +36,7 @@ mod shadows;
 mod star;
 mod templates;
 mod volume;
+mod welcome;
 mod world;
 pub use ao::{AoText, ao};
 pub use boolean::{
@@ -95,6 +96,7 @@ pub use shadows::{ShadowText, shadows};
 pub use star::{StarText, star, star_kind_name};
 pub use templates::{TemplateText, template_hint, template_name, template_text};
 pub use volume::{VolumeText, volume, volume_shape_name};
+pub use welcome::{WelcomeText, welcome};
 pub use world::{WorldText, world};
 
 /// Label of a workspace tab in the top bar.

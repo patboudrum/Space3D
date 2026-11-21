@@ -52,6 +52,10 @@ impl DevEasy {
         if self.done || frames < 2 {
             return;
         }
+        if self.gallery || self.template.is_some() || self.picks.is_some() {
+            // The welcome window would cover what the hook is asked to show.
+            shell.close_welcome();
+        }
         if self.gallery {
             self.done = true;
             shell.set_ui_mode(UiMode::Advanced);

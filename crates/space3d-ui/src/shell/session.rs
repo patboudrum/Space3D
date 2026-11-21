@@ -17,6 +17,8 @@ impl Shell {
     /// Installs settings (loaded at startup) and applies the language.
     pub fn set_settings(&mut self, settings: Settings) {
         space3d_i18n::set_language(settings.language.resolve());
+        // A first launch (or a settings file from before the welcome window) opens the welcome.
+        self.welcome_open = !settings.onboarded;
         self.settings = settings;
     }
 

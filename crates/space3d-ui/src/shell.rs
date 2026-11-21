@@ -20,7 +20,7 @@ use crate::render_panel::RenderPanel;
 use crate::render_settings::RenderSettings;
 use crate::scene_objects::Preview;
 use crate::settings::Settings;
-use crate::strings;
+use crate::strings::{self, WelcomeText};
 use crate::theme;
 use crate::viewport::{ViewportContext, ViewportFrame, ViewportPanel, ViewportView};
 use crate::workspace::{Panel, Workspace};
@@ -107,6 +107,8 @@ pub struct Shell {
     easy: easy::EasyState,
     /// The template gallery (see `templates`).
     templates: templates::Templates,
+    /// Whether the welcome window is showing (see `welcome`).
+    welcome_open: bool,
 }
 
 impl Shell {
@@ -164,6 +166,7 @@ impl Shell {
             boolean_preview: None,
             easy: easy::EasyState::default(),
             templates: templates::Templates::default(),
+            welcome_open: false,
         }
     }
 
@@ -232,6 +235,7 @@ impl Shell {
         self.show_picker(&ctx);
         self.show_dialogs(&ctx);
         self.templates_window(&ctx);
+        self.welcome_window(&ctx);
         self.settings_window(&ctx);
         self.recovery_dialog(&ctx);
     }
@@ -269,20 +273,30 @@ impl Shell {
                         .color(theme::ACCENT),
                 );
                 ui.add_space(10.0);
-                ui.menu_button(strings::menu_file(), |ui| self.file_menu(ui));
+                ui.menu_button(strings::menu_file(), |ui| self.file_menu(ui))
+                    .response
+                    .on_hover_text(strings::welcome(WelcomeText::FileMenuHint));
                 let easy = self.is_easy();
                 if !easy {
                     let mut add_requests = Vec::new();
                     ui.menu_button(strings::menu_add(), |ui| {
                         add_menu(ui, self.selection, &mut add_requests);
-                    });
+                    })
+                    .response
+                    .on_hover_text(strings::welcome(WelcomeText::AddMenuHint));
                     for request in add_requests {
                         self.apply(request);
                     }
                 }
-                if ui.button(strings::settings_button()).clicked() {
+                let settings = ui
+                    .button(strings::settings_button())
+                    .on_hover_text(strings::welcome(WelcomeText::SettingsHint));
+                if settings.clicked() {
                     self.settings_open = true;
                 }
+                ui.menu_button(strings::welcome(WelcomeText::HelpMenu), |ui| {
+                    self.help_menu(ui);
+                });
                 ui.add_space(4.0);
                 self.mode_switch(ui);
                 ui.add_space(4.0);
@@ -307,7 +321,12 @@ impl Shell {
                     }
                 }
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if !easy && ui.button(strings::reset_layout()).clicked() {
+                    let reset = !easy
+                        && ui
+                            .button(strings::reset_layout())
+                            .on_hover_text(strings::welcome(WelcomeText::ResetLayoutHint))
+                            .clicked();
+                    if reset {
                         self.layouts.reset(self.layouts.active);
                     }
                     ui.add_space(8.0);
@@ -531,6 +550,9 @@ mod stack_job;
 mod templates;
 #[cfg(test)]
 mod templates_tests;
+mod welcome;
+#[cfg(test)]
+mod welcome_tests;
 
 #[cfg(test)]
 mod apply_job_tests;

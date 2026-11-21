@@ -57,6 +57,8 @@ pub struct Settings {
     pub render: RenderSettings,
     /// Easy assistant or the full set of workspaces.
     pub ui_mode: UiMode,
+    /// The welcome window was answered (or closed): it is not shown again by itself.
+    pub onboarded: bool,
 }
 
 impl Default for Settings {
@@ -68,6 +70,7 @@ impl Default for Settings {
             autosave_minutes: 2,
             render: RenderSettings::default(),
             ui_mode: UiMode::default(),
+            onboarded: false,
         }
     }
 }
@@ -121,6 +124,7 @@ mod tests {
                 oidn_device: crate::OidnDevice::Gpu,
             },
             ui_mode: UiMode::Easy,
+            onboarded: true,
             ..Settings::default()
         };
         assert_eq!(Settings::from_json(&settings.to_json()).unwrap(), settings);
@@ -138,6 +142,20 @@ mod tests {
         let old = Settings::from_json(r#"{"language":"fr"}"#).unwrap();
         assert_eq!(old.ui_mode, UiMode::Advanced);
         assert!(Settings::from_json(r#"{"ui_mode":"expert"}"#).is_err());
+    }
+
+    #[test]
+    fn an_old_file_has_not_seen_the_welcome_yet() {
+        assert!(
+            !Settings::from_json(r#"{"language":"fr"}"#)
+                .unwrap()
+                .onboarded
+        );
+        assert!(
+            Settings::from_json(r#"{"onboarded":true}"#)
+                .unwrap()
+                .onboarded
+        );
     }
 
     #[test]

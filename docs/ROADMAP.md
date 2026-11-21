@@ -159,7 +159,8 @@ Phases marquées *(ajoutée)* : détail non précisé dans le prompt initial, à
 - [x] **P9.1** Mode Easy (scène réussie en ≤ 3 clics) + mode Avancé. *(ADR-0175 ; `space3d-core/src/{batch,easy}.rs`, `space3d-ui/src/shell/easy.rs`, réglage `ui_mode`)*
 - [x] **P9.2** Templates et bibliothèque à vignettes. *(ADR-0176 ; `space3d-core/src/templates.rs`, `space3d-ui/src/shell/templates.rs`, `assets/templates/*.png`, `scripts/gen-template-thumbs.sh` ; 8 modèles, galerie dans l'assistant Facile et « Fichier → Nouveau depuis un modèle… »)*
   - [ ] *(extra, issu de P9.2)* Enregistrer ses propres modèles ; vignettes pour les styles de vaisseau, les ambiances et les matériaux ; modèles hors assistant (ville, station) ; l'export d'image temps réel dessine la grille d'édition (à masquer).
-- [ ] **P9.3** Onboarding, infobulles.
+- [x] **P9.3** Onboarding, infobulles. *(ADR-0177 ; `space3d-ui/src/shell/welcome.rs`, réglage `onboarded`, menu Aide ; fenêtre d'accueil au premier lancement avec choix Facile / Avancé)*
+  - [ ] *(extra, issu de P9.3)* Visite guidée avec surbrillance des éléments ; recenser les boutons sans infobulle (test) ; sélecteur de langue dans l'accueil.
 - [ ] **P9.4** Raccourcis clavier configurables + palette de commandes.
 - [ ] **P9.5** Passe de performance (profilage, LOD, mémoire).
 - [ ] **P9.6** Bases d'accessibilité (contraste, taille de police, AccessKit).
