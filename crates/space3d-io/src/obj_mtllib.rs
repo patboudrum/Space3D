@@ -1,11 +1,8 @@
 //! The `.mtl` libraries an OBJ file names (`mtllib`), read safely.
 
-use std::collections::HashMap;
 use std::path::{Component, Path};
 
-use space3d_core::Material;
-
-use crate::mtl;
+use crate::mtl::{self, Defined};
 
 /// Largest `.mtl` read (a hostile file cannot exhaust memory).
 const MAX_MTL_BYTES: u64 = 16 * 1024 * 1024;
@@ -15,12 +12,7 @@ pub(crate) const MAX_LIBRARIES: usize = 8;
 /// Reads `.mtl` files named by an `mtllib` line into `defs`. A name must be a relative path that
 /// stays inside the OBJ's folder (a hostile file cannot make us open anything else), and what is
 /// not found or not a regular file is skipped: the objects just arrive without that material.
-pub(crate) fn read_libraries(
-    obj: &Path,
-    rest: &str,
-    defs: &mut HashMap<String, Material>,
-    loads: &mut usize,
-) {
+pub(crate) fn read_libraries(obj: &Path, rest: &str, defs: &mut Defined, loads: &mut usize) {
     let whole = rest.trim();
     // A name may hold spaces; failing that the line is a list of names.
     let mut candidates = vec![whole];
@@ -43,7 +35,11 @@ pub(crate) fn read_libraries(
         }
         if let Ok(bytes) = std::fs::read(&file) {
             *loads += 1;
-            mtl::parse(&String::from_utf8_lossy(&bytes), defs);
+            mtl::parse(
+                &String::from_utf8_lossy(&bytes),
+                file.parent().unwrap_or(dir),
+                defs,
+            );
             if name == whole {
                 return;
             }

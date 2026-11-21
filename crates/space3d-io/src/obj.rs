@@ -3,17 +3,16 @@
 //! Written by hand rather than through a crate so polygons stay polygons (no forced
 //! triangulation) and numbers round-trip exactly (Rust prints the shortest text that reads back
 //! as the same `f64`). Export writes the geometry plus flat normals (`vn`), triplanar UVs (`vt`)
-//! and the materials (`usemtl`, with a `.mtl` next to the file, see `mtl`). Import reads the
-//! geometry and the materials; normals, texture coordinates, lines and points are ignored (the
-//! mesh does not store them).
+//! and the materials (`usemtl`, with a `.mtl` next to the file, see `mtl`, and the base colour
+//! pictures as PNGs next to it, see `obj_texture`). Import reads the geometry, the texture
+//! coordinates, the materials and their pictures; normals, lines and points are ignored.
 
-use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
 use std::path::Path;
 use std::sync::Arc;
 
 use glam::{DMat3, DMat4, DVec3};
-use space3d_core::{ImportedNode, MAX_MATERIALS, Material, MaterialId, Scene, Transform};
+use space3d_core::{ImportedNode, MAX_MATERIALS, Material, Scene, Transform};
 
 use crate::build::{Uv, build_mesh_with_uvs};
 use crate::exchange::{
@@ -21,8 +20,10 @@ use crate::exchange::{
 };
 use crate::gltf_material::assign;
 use crate::model_problem::ModelProblem;
-use crate::mtl;
+use crate::mtl::{self, Defined};
+use crate::obj_library::{Library, line_name};
 use crate::obj_mtllib::read_libraries;
+use crate::obj_texture;
 use crate::obj_uv::{corner_uv, parse_vt};
 
 /// One OBJ object being read.
@@ -47,7 +48,7 @@ pub(crate) fn import_obj(
     let mut tex_coords: Vec<Uv> = Vec::new();
     let mut objects: Vec<Object> = Vec::new();
     let mut face_total = 0usize;
-    let mut defs: HashMap<String, Material> = HashMap::new();
+    let mut defs = Defined::default();
     let mut loads = 0usize;
     let mut used: Vec<String> = Vec::new();
     let mut current: Option<usize> = None;
@@ -159,18 +160,25 @@ pub(crate) fn import_obj(
     // The materials `usemtl` named, in order of first use; the ones no library defines are left
     // out (their faces get the default look) and counted.
     let mut materials: Vec<Material> = Vec::new();
+    let mut base_maps: Vec<Option<usize>> = Vec::new();
+    let mut pictures = obj_texture::Pictures::default();
     let slots: Vec<Option<usize>> = used
         .iter()
         .map(|name| {
-            let found = defs.get(name);
+            let found = defs.materials.get(name);
             summary.unresolved_materials += usize::from(found.is_none());
             found.map(|m| {
                 materials.push(m.clone());
+                let map = defs.base_maps.get(name).and_then(|r| pictures.load(r));
+                summary.skipped_images +=
+                    usize::from(map.is_none() && defs.base_maps.contains_key(name));
+                base_maps.push(map);
                 materials.len() - 1
             })
         })
         .collect();
     summary.materials = materials.len();
+    summary.images = pictures.images.len();
     let mut roots = Vec::new();
     for Object {
         name,
@@ -212,20 +220,11 @@ pub(crate) fn import_obj(
     Ok(ImportedModel {
         roots,
         materials,
+        images: pictures.images,
+        base_maps,
         camera: None,
         summary,
-        ..ImportedModel::default()
     })
-}
-
-/// A name that fits on one OBJ line.
-fn line_name(name: &str) -> String {
-    let clean: String = name
-        .chars()
-        .map(|c| if c.is_control() { '_' } else { c })
-        .collect();
-    let clean = clean.trim();
-    if clean.is_empty() { "Object" } else { clean }.to_owned()
 }
 
 /// What `export_obj` produced.
@@ -234,34 +233,9 @@ pub(crate) struct ObjExport {
     pub obj: String,
     /// The `.mtl` text, when any face has a material.
     pub mtl: Option<String>,
+    /// The picture files to write next to the `.mtl`: name and PNG bytes.
+    pub pictures: Vec<(String, Vec<u8>)>,
     pub summary: ExportSummary,
-}
-
-/// The materials written so far, under names that are unique and free of spaces.
-#[derive(Default)]
-struct Library {
-    names: HashMap<MaterialId, String>,
-    taken: HashSet<String>,
-    order: Vec<MaterialId>,
-}
-
-impl Library {
-    /// The name of material `id` in the library, adding it the first time. `None` if the scene
-    /// has no such material.
-    fn name(&mut self, scene: &Scene, id: MaterialId) -> Option<&str> {
-        if !self.names.contains_key(&id) {
-            let base = mtl::token(&scene.material(id)?.name);
-            let mut name = base.clone();
-            let mut n = 1;
-            while name == mtl::NO_MATERIAL || !self.taken.insert(name.clone()) {
-                n += 1;
-                name = format!("{base}_{n}");
-            }
-            self.names.insert(id, name);
-            self.order.push(id);
-        }
-        self.names.get(&id).map(String::as_str)
-    }
 }
 
 /// Writes every mesh of the scene as one OBJ object, with its world transform applied (OBJ has no
@@ -364,15 +338,37 @@ pub(crate) fn export_obj(scene: &Scene, mtl_name: &str) -> Result<ObjExport, Mod
         return Err(ModelIoError::NothingToExport);
     }
     let mut obj = String::from("# Space3D\n");
-    let mtl = (!library.order.is_empty()).then(|| {
+    let mut pictures = Vec::new();
+    let mtl = if library.order.is_empty() {
+        None
+    } else {
         let _ = writeln!(obj, "mtllib {mtl_name}");
-        let entries: Vec<(String, &Material)> = library
+        let used: Vec<(String, &Material)> = library
             .order
             .iter()
             .filter_map(|&id| Some((library.names.get(&id)?.clone(), scene.material(id)?)))
             .collect();
-        mtl::write(&entries)
-    });
+        let prefix = mtl_name.strip_suffix(".mtl").unwrap_or(mtl_name);
+        let materials: Vec<&Material> = used.iter().map(|(_, m)| *m).collect();
+        let written = obj_texture::plan(scene, prefix, &materials)?;
+        let entries: Vec<mtl::Entry> = used
+            .into_iter()
+            .zip(written.files)
+            .map(|((name, material), map)| mtl::Entry {
+                name,
+                material,
+                map,
+            })
+            .collect();
+        pictures = written.pngs;
+        summary.images = pictures.len();
+        Some(mtl::write(&entries))
+    };
     obj.push_str(&body);
-    Ok(ObjExport { obj, mtl, summary })
+    Ok(ObjExport {
+        obj,
+        mtl,
+        pictures,
+        summary,
+    })
 }

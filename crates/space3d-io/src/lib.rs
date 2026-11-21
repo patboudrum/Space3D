@@ -15,7 +15,9 @@ mod image_file;
 mod model_problem;
 mod mtl;
 mod obj;
+mod obj_library;
 mod obj_mtllib;
+mod obj_texture;
 mod obj_uv;
 mod ply;
 mod project;
@@ -166,7 +168,13 @@ pub fn export_model_with_camera(
             let name = format!("{}.mtl", mtl::token(&stem));
             let library = path.with_file_name(&name);
             let export = obj::export_obj(scene, &name)?;
-            // The library goes first: if the `.obj` then fails, nothing refers to a missing file.
+            // The pictures and the library go first: if the `.obj` then fails, nothing refers to
+            // a missing file. A picture is named after the `.obj`, so no other file is replaced.
+            for (file, png) in &export.pictures {
+                let target = path.with_file_name(file);
+                exchange::write_atomic(&target, png)
+                    .map_err(exchange::ModelIoError::io(&target))?;
+            }
             if let Some(text) = &export.mtl {
                 exchange::write_atomic(&library, text.as_bytes())
                     .map_err(exchange::ModelIoError::io(&library))?;

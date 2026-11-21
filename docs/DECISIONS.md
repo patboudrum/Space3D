@@ -3018,3 +3018,16 @@ La bibliothèque d'images (ADR-0171) et les deux traceurs (ADR-0172) lisent la c
 - Un modèle glTF texturé en PNG arrive avec son image dans le panneau Matériaux, la Vue 3D et les deux traceurs ; l'export puis la relecture rendent les mêmes pixels (alpha compris).
 - Beaucoup de modèles réels utilisent du JPEG : ils s'importent sans leur texture tant que le décodeur n'est pas décidé.
 - `ExportSummary.images` et deux notes FR/EN (`import-note-images`, `import-note-images-skipped`, `export-note-images`).
+
+## ADR-0174 — `map_Kd` dans OBJ (extra de P2.6, tranche 5 des textures d'image)
+### Contexte
+Les textures PNG voyagent dans glTF (ADR-0173) ; un `.obj` n'a toujours que des couleurs unies. Dans OBJ, la couleur de base d'une image se dit `map_Kd` dans le `.mtl`, avec un fichier à côté.
+### Décision
+- **Aucune dépendance, format projet inchangé, PNG seulement** (comme glTF ; le décodeur JPEG reste à décider avec l'utilisateur).
+- **Import** (`obj_texture.rs`, `mtl.rs`) : `map_Kd [options] fichier` → image PNG cherchée dans le dossier **du `.mtl` qui l'a écrite**. Les options (`-s`, `-o`, `-t`, `-clamp`, `-bm`…) sont sautées et ignorées (les images se répètent) ; le reste de la ligne est le nom (les espaces sont permis). `\\` est lu comme `/` (fichiers faits sous Windows) ; `./` est ignoré ; un chemin contenant `..` est **refusé** ; un chemin absolu (`C:\Users\…\bois.png`, `/home/…`) retombe sur **son dernier composant** cherché à côté du `.mtl` (cas courant des fichiers déplacés, sans possibilité de sortir du dossier). Seuls les matériaux **utilisés** par un `usemtl` chargent leur image ; une image nommée par plusieurs matériaux est lue une fois (clé : chemin résolu). Bornes : `MAX_IMAGES`, `MAX_IMAGE_FILE`, 256 Mio de pixels, fichier ordinaire seulement. Une image absente, illisible, non PNG ou au-delà des bornes est ignorée : le matériau reste uni et compte dans `skipped_images` (même note qu'en glTF). Une ligne `map_Kd` sans nom n'est pas un échec. Une redéfinition de matériau efface l'ancienne carte. Le nom de l'image est celui du fichier. Les `vt` d'OBJ ont déjà `v` vers le haut (ADR-0170) : aucune conversion.
+- **Export** : chaque image utilisée par un matériau écrit est encodée une fois en PNG à côté du `.obj`, sous le nom `<nom du .obj>_<nom de l'image sans extension>.png` (sans espace, unique : `_2`, `_3`…), et le matériau reçoit `map_Kd <fichier>`. Le préfixe du `.obj` évite d'écraser une image sans rapport de l'utilisateur ; les images écrites sont les premières du lot, avant le `.mtl` et le `.obj` (un échec ne laisse pas de référence vers un fichier absent). Aucune image écrite si aucun matériau n'en utilise. `ExportSummary.images` les compte.
+- **Hors périmètre** : autres cartes (`map_Ks`, `map_Bump`, `map_d`…), options de `map_Kd`, alpha.
+### Conséquences
+- Un `.obj` texturé en PNG arrive avec son image ; l'export puis la relecture rendent les mêmes pixels, sous le nom du fichier écrit (`modele_briques.png`) et non l'ancien nom.
+- Un `.mtl` qui écrit `Kd 0 0 0` avec une carte (certains outils) donne une image noire : la couleur est multipliée par l'image comme partout dans l'appli.
+- Une image d'un modèle sans PNG voisin (JPEG, fichier manquant) laisse le matériau uni avec la note existante.

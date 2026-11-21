@@ -20,8 +20,8 @@ use crate::gltf_export::Buffers;
 use crate::gltf_import::sibling;
 
 /// Most decoded pixel bytes one import keeps (a file of many large pictures cannot exhaust memory).
-const MAX_IMPORTED_PIXELS: usize = 256 << 20;
-const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
+pub(crate) const MAX_IMPORTED_PIXELS: usize = 256 << 20;
+pub(crate) const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
 
 /// The pictures of a glTF document that materials use, read once each.
 #[derive(Default)]

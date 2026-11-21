@@ -2,14 +2,16 @@
 //!
 //! What travels: base colour (`Kd`), specular level (`Ks`, the mean of its channels), emission
 //! (`Ke`, colour times strength), metallic (`Pm`), roughness (`Pr`, or the legacy `Ns` shininess
-//! when `Pr` is absent) and clear coat (`Pc`, `Pcr`). Textures (`map_*`), transparency and the
-//! illumination model are ignored: the scene holds no images yet.
+//! when `Pr` is absent) and clear coat (`Pc`, `Pcr`), plus the base colour picture (`map_Kd`: its
+//! file name travels, see `obj_texture`). Other textures (`map_*`), `map_Kd` options such as
+//! `-s` / `-o`, transparency and the illumination model are ignored.
 //!
 //! `Ke` keeps the *product* of colour and strength: an emission above 1 comes back as a colour
 //! with a strength, which renders the same but is not the split that was written.
 
 use std::collections::HashMap;
 use std::fmt::Write as _;
+use std::path::{Path, PathBuf};
 
 use space3d_core::{MAX_EMISSION_STRENGTH, MAX_MATERIAL_NAME, MAX_MATERIALS, Material};
 
@@ -35,10 +37,23 @@ pub(crate) fn token(name: &str) -> String {
     }
 }
 
+/// One material of a library being written: its unique name, its values and the file of its
+/// base colour picture (next to the library).
+pub(crate) struct Entry<'a> {
+    pub name: String,
+    pub material: &'a Material,
+    pub map: Option<String>,
+}
+
 /// The library text for `materials` (names already made unique and space-free).
-pub(crate) fn write(materials: &[(String, &Material)]) -> String {
+pub(crate) fn write(materials: &[Entry]) -> String {
     let mut out = String::from("# Space3D\n");
-    for (name, m) in materials {
+    for Entry {
+        name,
+        material: m,
+        map,
+    } in materials
+    {
         let _ = writeln!(out, "\nnewmtl {name}");
         let [r, g, b] = m.base_color;
         let _ = writeln!(out, "Kd {r} {g} {b}");
@@ -55,6 +70,9 @@ pub(crate) fn write(materials: &[(String, &Material)]) -> String {
             let _ = writeln!(out, "Pc {}", m.clearcoat);
             let _ = writeln!(out, "Pcr {}", m.clearcoat_roughness);
         }
+        if let Some(file) = map {
+            let _ = writeln!(out, "map_Kd {file}");
+        }
         out.push_str("d 1\nillum 2\n");
     }
     out
@@ -66,6 +84,8 @@ struct Pending {
     shininess: Option<f32>,
     roughness_given: bool,
     emission: Option<[f32; 3]>,
+    /// The `map_Kd` file name, as written.
+    base_map: Option<String>,
 }
 
 impl Pending {
@@ -75,10 +95,11 @@ impl Pending {
             shininess: None,
             roughness_given: false,
             emission: None,
+            base_map: None,
         }
     }
 
-    fn finish(mut self) -> Material {
+    fn finish(mut self) -> (Material, Option<String>) {
         let m = &mut self.material;
         if !self.roughness_given
             && let Some(ns) = self.shininess
@@ -96,8 +117,39 @@ impl Pending {
                 m.emission_strength = peak.min(MAX_EMISSION_STRENGTH);
             }
         }
-        self.material
+        (self.material, self.base_map)
     }
+}
+
+/// The file a `map_Kd` line names: the options (`-s 1 1 1`, `-clamp on`, ...) are skipped, the
+/// rest of the line is the name (it may hold spaces). `None` when no name is left.
+fn map_file(rest: &str) -> Option<String> {
+    // How many arguments each option takes (`-o` / `-s` / `-t` take up to three numbers).
+    fn arguments(option: &str) -> (usize, bool) {
+        match option {
+            "-o" | "-s" | "-t" => (3, true),
+            "-mm" => (2, false),
+            _ => (1, false),
+        }
+    }
+    let mut tokens = rest.split_whitespace().peekable();
+    while let Some(&token) = tokens.peek() {
+        if !token.starts_with('-') || token.len() < 2 {
+            break;
+        }
+        tokens.next();
+        let (count, numeric) = arguments(token);
+        for _ in 0..count {
+            let take = tokens
+                .peek()
+                .is_some_and(|t| !numeric || t.parse::<f32>().is_ok());
+            if take {
+                tokens.next();
+            }
+        }
+    }
+    let name = tokens.collect::<Vec<_>>().join(" ");
+    (!name.is_empty()).then_some(name)
 }
 
 /// Every number of `rest`; `None` if one is not a finite number.
@@ -125,22 +177,47 @@ fn colour(rest: &str, open: bool) -> Option<[f32; 3]> {
     Some(rgb.map(|c| if open { c.max(0.0) } else { c.clamp(0.0, 1.0) }))
 }
 
+/// A `map_Kd` file name and the folder of the library that said it (the name is relative to it).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct MapRef {
+    pub dir: PathBuf,
+    pub file: String,
+}
+
+/// What the libraries define: the materials, and the `map_Kd` of those that have one.
+#[derive(Default)]
+pub(crate) struct Defined {
+    pub materials: HashMap<String, Material>,
+    pub base_maps: HashMap<String, MapRef>,
+}
+
 /// Reads a library. Unknown lines are ignored, bad numbers leave the default; a hostile file can
 /// define at most [`MAX_MATERIALS`] materials. Later definitions of a name replace earlier ones.
-pub(crate) fn parse(text: &str, into: &mut HashMap<String, Material>) {
+pub(crate) fn parse(text: &str, dir: &Path, into: &mut Defined) {
     let mut current: Option<(String, Pending)> = None;
-    fn close(current: &mut Option<(String, Pending)>, into: &mut HashMap<String, Material>) {
+    let close = |current: &mut Option<(String, Pending)>, into: &mut Defined| {
         if let Some((name, pending)) = current.take() {
-            into.insert(name, pending.finish());
+            let (material, map) = pending.finish();
+            match map {
+                Some(file) => into.base_maps.insert(
+                    name.clone(),
+                    MapRef {
+                        dir: dir.to_path_buf(),
+                        file,
+                    },
+                ),
+                None => into.base_maps.remove(&name),
+            };
+            into.materials.insert(name, material);
         }
-    }
+    };
     for line in text.lines() {
         let line = line.trim();
         let (key, rest) = line.split_once(char::is_whitespace).unwrap_or((line, ""));
         let rest = rest.trim();
         if key == "newmtl" {
             close(&mut current, into);
-            if into.len() >= MAX_MATERIALS {
+            if into.materials.len() >= MAX_MATERIALS {
                 break;
             }
             let name: String = rest.chars().take(MAX_MATERIAL_NAME).collect();
@@ -176,6 +253,7 @@ pub(crate) fn parse(text: &str, into: &mut HashMap<String, Material>) {
                     .or(p.shininess)
             }
             "Pc" => m.clearcoat = unit(rest).unwrap_or(m.clearcoat),
+            "map_Kd" => p.base_map = map_file(rest).or(p.base_map.take()),
             "Pcr" => m.clearcoat_roughness = unit(rest).unwrap_or(m.clearcoat_roughness),
             _ => {}
         }
@@ -188,9 +266,31 @@ mod tests {
     use super::*;
 
     fn read(text: &str) -> HashMap<String, Material> {
-        let mut out = HashMap::new();
-        parse(text, &mut out);
-        out
+        let mut out = Defined::default();
+        parse(text, Path::new(""), &mut out);
+        out.materials
+    }
+
+    fn maps(text: &str) -> HashMap<String, String> {
+        let mut out = Defined::default();
+        parse(text, Path::new("d"), &mut out);
+        out.base_maps
+            .into_iter()
+            .map(|(k, v)| (k, v.file))
+            .collect()
+    }
+
+    #[test]
+    fn a_map_name_skips_options_and_keeps_spaces() {
+        let all = maps(
+            "newmtl a\nmap_Kd wood.png\nnewmtl b\nmap_Kd -s 2 2 1 -o 0.5 0 -clamp on my skin.png\n\
+             newmtl c\nmap_Kd -bm 1\nnewmtl d\nmap_Kd one.png\nmap_Kd\nnewmtl e\nmap_Kd x.png\nnewmtl e\n",
+        );
+        assert_eq!(all["a"], "wood.png");
+        assert_eq!(all["b"], "my skin.png");
+        assert!(!all.contains_key("c"), "options alone name no file");
+        assert_eq!(all["d"], "one.png", "an empty line keeps the earlier name");
+        assert!(!all.contains_key("e"), "a redefinition drops the old map");
     }
 
     #[test]
