@@ -948,6 +948,9 @@ apply-run-waiting = Un booléen de la pile n'est pas encore calculé : réessaye
 open-run-title = Ouverture
 open-run-progress = Lecture de « { $name } »…
 open-run-cancelled = Ouverture annulée : le projet n'a pas changé.
+import-run-title = Importation
+import-run-progress = Lecture de « { $name } »…
+import-run-cancelled = Importation annulée : la scène n'a pas changé.
 
 ## Erreurs du moteur de maillage et des booléens
 error-boolean-needs-tool = Un booléen demande un second objet.

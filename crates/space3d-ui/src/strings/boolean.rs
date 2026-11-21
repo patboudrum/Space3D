@@ -67,3 +67,18 @@ pub fn opening_progress(name: &str) -> String {
 pub fn opening_cancelled() -> String {
     t("open-run-cancelled")
 }
+
+/// Title of the window shown while a model file is read.
+pub fn importing_title() -> String {
+    t("import-run-title")
+}
+
+/// Message of that window.
+pub fn importing_progress(name: &str) -> String {
+    t_args("import-run-progress", &[("name", name)])
+}
+
+/// Status bar: the user stopped the import, the scene is unchanged.
+pub fn importing_cancelled() -> String {
+    t("import-run-cancelled")
+}

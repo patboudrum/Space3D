@@ -2837,3 +2837,15 @@ L'ADR-0007 avait écarté `rfd` (à l'époque GTK3 ou zbus/ashpd) : l'ouverture,
 - Linux sans portail ni service : un seul essai raté (Ctrl+O ouvre alors la fenêtre de l'appli). Un utilisateur qui ferme le dialogue en moins de 300 ms active ce repli par erreur (rare, sans perte).
 - Non vérifié : Windows (dialogues système via `rfd`, CI seulement), Wayland avec fenêtre parente exportée.
 - Pas de mémoire du dernier dossier, pas de sélecteur pour l'export d'image ni les LUT (champs de chemin conservés).
+
+## ADR-0161 — Import de modèle hors du thread UI (extra de P2.6, calqué sur l'ADR-0146)
+### Contexte
+`FileRequest::Import` lisait et analysait le glTF / OBJ sur le thread de l'interface : un gros fichier (jusqu'à `MAX_MODEL_FILE_BYTES`, soudure des sommets, matériaux) figeait la fenêtre sans moyen d'annuler.
+### Décision
+- **Application** : `import_in_background` (`space3d-app/src/project_file.rs`) lance un thread `import-model` qui exécute `import_model_with` (lecture, analyse, conversion d'unité et d'axe) et envoie le `Result<ImportedModel, ModelIoError>` sur un canal ; `Shell::model_loading(path, receiver)` le reçoit. L'import au démarrage (`SPACE3D_IMPORT_MODEL`) reste synchrone.
+- **Shell** (`shell/importing.rs`) : relève du canal à chaque image (`poll_importing`, sans attendre) ; à l'arrivée, `model_imported` ajoute le modèle comme **un seul pas d'annulation** (inchangé) ; échec ou thread mort → `file_failed(Import, …)`. Modal « Importation — Lecture de « nom »… » avec barre animée et « Annuler » / Échap : la réponse tardive est ignorée (le canal n'a plus de récepteur), la scène, l'historique et l'état « modifié » ne bougent pas. Raccourcis bloqués pendant la lecture.
+- **Progression** : barre indéterminée (comme l'ouverture de projet) ; les lecteurs ne publient pas d'avancement. **Annulation** : on abandonne le résultat, le thread finit sa lecture en arrière-plan (bornée par les limites de taille déjà en place) ; pas d'interruption coopérative.
+- Pas de nouvelle dépendance, pas de changement de format.
+### Conséquences
+- La scène n'est modifiée qu'au retour : rien à défaire en cas d'annulation. Un second import ou une ouverture ne peuvent pas démarrer pendant l'attente (modal).
+- Un import annulé gaspille le calcul du thread jusqu'à sa fin (au plus quelques secondes aux limites actuelles).

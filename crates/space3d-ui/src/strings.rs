@@ -36,11 +36,11 @@ mod volume;
 mod world;
 pub use ao::{AoText, ao};
 pub use boolean::{
-    apply_cancelled, apply_title, cancelled as boolean_cancelled, opening_cancelled,
-    opening_progress, opening_title, preview_ready as boolean_preview_ready,
-    preview_stale as boolean_preview_stale, progress as boolean_progress,
-    stack_progress as boolean_stack_progress, stack_skipped as boolean_stack_skipped,
-    title as boolean_title,
+    apply_cancelled, apply_title, cancelled as boolean_cancelled, importing_cancelled,
+    importing_progress, importing_title, opening_cancelled, opening_progress, opening_title,
+    preview_ready as boolean_preview_ready, preview_stale as boolean_preview_stale,
+    progress as boolean_progress, stack_progress as boolean_stack_progress,
+    stack_skipped as boolean_stack_skipped, title as boolean_title,
 };
 pub use composite::{
     CompositeText, blend_mode, composite, composite_look, composite_look_hint, composite_node,

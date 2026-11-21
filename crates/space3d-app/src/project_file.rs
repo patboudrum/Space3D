@@ -25,7 +25,7 @@ pub fn handle_requests(shell: &mut Shell, window: &Window) -> bool {
     match request {
         FileRequest::Open(path) => open_in_background(shell, path),
         FileRequest::Save(path) => save(shell, path),
-        FileRequest::Import(path, convention) => import(shell, &path, &convention),
+        FileRequest::Import(path, convention) => import_in_background(shell, path, convention),
         FileRequest::Export(path, convention) => export(shell, &path, None, &convention),
         FileRequest::ExportSelection(path, node, convention) => {
             export(shell, &path, Some(node), &convention);
@@ -102,6 +102,31 @@ fn save(shell: &mut Shell, path: PathBuf) {
     }
 }
 
+/// Reads and parses the model on a worker: the shell shows a cancellable window meanwhile and
+/// adds the model to the scene when it arrives.
+fn import_in_background(shell: &mut Shell, path: PathBuf, convention: ModelConvention) {
+    let (sender, receiver) = std::sync::mpsc::channel();
+    let worker_path = path.clone();
+    let spawned = std::thread::Builder::new()
+        .name("import-model".into())
+        .spawn(move || {
+            let outcome = import_model_with(&worker_path, &convention).inspect(|model| {
+                tracing::info!(
+                    "model read: {} ({:?})",
+                    worker_path.display(),
+                    model.summary
+                );
+            });
+            // The receiver is gone when the user cancelled: nobody to tell.
+            let _ = sender.send(outcome);
+        });
+    match spawned {
+        Ok(_) => shell.model_loading(path, receiver),
+        Err(err) => shell.file_failed(FileOp::Import, FileFailure::WorkerStart(err)),
+    }
+}
+
+/// Reads the model at once (startup, dev tools).
 fn import(shell: &mut Shell, path: &Path, convention: &ModelConvention) {
     match import_model_with(path, convention) {
         Ok(model) => {
@@ -125,3 +150,7 @@ fn export(shell: &mut Shell, path: &Path, only: Option<NodeId>, convention: &Mod
         Err(err) => shell.file_failed(FileOp::Export, err),
     }
 }
+
+#[cfg(test)]
+#[path = "project_file_tests.rs"]
+mod tests;

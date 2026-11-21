@@ -948,6 +948,9 @@ apply-run-waiting = A boolean of the stack is not computed yet: try again in a m
 open-run-title = Opening
 open-run-progress = Reading "{ $name }"…
 open-run-cancelled = Opening cancelled: the project is unchanged.
+import-run-title = Importing
+import-run-progress = Reading "{ $name }"…
+import-run-cancelled = Import cancelled: the scene is unchanged.
 
 ## Mesh engine and boolean errors
 error-boolean-needs-tool = A boolean needs a second object.

@@ -9,6 +9,7 @@ pub use file_failure::FileFailure;
 pub use file_request::{FileOp, FileRequest};
 pub use image_export::{IMAGE_SIZES, ImagePass, ImageRequest};
 pub use image_failure::{ImageFailure, PassesProblem, TileFailure};
+pub use importing::ImportOutcome;
 
 use crate::GpuSummary;
 use crate::composite_panel::CompositePanel;
@@ -85,6 +86,8 @@ pub struct Shell {
     apply_run: Option<apply_job::Run>,
     /// Project being read on a worker (see `opening`).
     opening: Option<opening::Opening>,
+    /// Model being read on a worker (see `importing`).
+    importing: Option<importing::Importing>,
     /// Boolean of a modifier stack being computed on a worker (see `stack_job`).
     stack_run: Option<stack_job::Run>,
     /// Booleans of the stacks being previewed, asked by the drawing and computed by a worker.
@@ -138,6 +141,7 @@ impl Shell {
             boolean_run: None,
             apply_run: None,
             opening: None,
+            importing: None,
             stack_run: None,
             live_stacks: crate::scene_objects::LiveStacks::default(),
             live_run: None,
@@ -173,7 +177,7 @@ impl Shell {
     /// Draws the whole shell for one frame.
     pub fn show(&mut self, root: &mut egui::Ui) {
         self.viewport.begin_frame();
-        if self.opening.is_none() && !self.picking_file() {
+        if self.opening.is_none() && self.importing.is_none() && !self.picking_file() {
             self.handle_shortcuts(root);
         }
         self.top_bar(root);
@@ -192,10 +196,12 @@ impl Shell {
         self.poll_live_stacks(&ctx);
         self.poll_apply(&ctx);
         self.poll_opening(&ctx);
+        self.poll_importing(&ctx);
         self.poll_picker(&ctx);
         self.show_boolean_run(&ctx);
         self.show_apply_run(&ctx);
         self.show_opening(&ctx);
+        self.show_importing(&ctx);
         self.show_picker(&ctx);
         self.show_dialogs(&ctx);
         self.settings_window(&ctx);
@@ -474,6 +480,7 @@ mod file_util;
 mod files;
 mod image_export;
 mod image_failure;
+mod importing;
 mod light_edit;
 mod live_stack;
 mod material_add;
