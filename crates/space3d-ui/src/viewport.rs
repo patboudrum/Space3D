@@ -41,6 +41,8 @@ pub struct ViewportFrame {
     pub zoom: f32,
     /// The user asked to go back to the default view.
     pub reset: bool,
+    /// World box `(min, max)` the camera should be brought to look at (a model was imported).
+    pub frame_bounds: Option<(glam::DVec3, glam::DVec3)>,
 }
 
 /// What a click in the viewport selects.

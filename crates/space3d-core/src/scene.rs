@@ -22,6 +22,8 @@ use crate::modifiers::{Evaluated, evaluate_modifiers};
 use crate::primitive::PrimitiveKind;
 use crate::shared_mesh::SharedMesh;
 
+#[path = "scene_bounds.rs"]
+mod bounds;
 #[path = "scene_extract.rs"]
 mod extract;
 

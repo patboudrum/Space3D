@@ -87,3 +87,61 @@ fn failures_are_reported_in_the_status_bar() {
         Some("Could not export: The scene holds no mesh to export.")
     );
 }
+
+fn drawn_frame(shell: &mut Shell) -> Option<crate::ViewportFrame> {
+    let ctx = egui::Context::default();
+    let input = egui::RawInput {
+        screen_rect: Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(1280.0, 800.0),
+        )),
+        ..Default::default()
+    };
+    let mut output = ctx.run_ui(input, |ui| shell.show(ui));
+    output.textures_delta.clear();
+    shell.take_viewport_frame()
+}
+
+#[test]
+fn an_import_brings_the_camera_to_the_new_object_once() {
+    let dir = temp_dir("framing");
+    let path = dir.join("far.glb");
+    let mut shell = shell();
+    let before = drawn_frame(&mut shell).expect("the viewport is visible");
+    assert_eq!(before.frame_bounds, None, "nothing asked yet");
+
+    // The starting scene's cube, moved a long way away, then exported and imported again.
+    let moved = shell.scene().children(None)[0];
+    let mut transform = shell.scene().node(moved).unwrap().transform;
+    transform.translation = glam::DVec3::new(500.0, 0.0, 0.0);
+    shell
+        .history
+        .execute(
+            &mut shell.scene,
+            space3d_core::SetTransform::new(moved, transform),
+        )
+        .unwrap();
+    let only = space3d_io::export_selection(&path, shell.scene(), moved).unwrap();
+    assert!(only.meshes > 0);
+    let model = import_model(&path).unwrap();
+    let existing = shell.scene().len();
+    shell.model_imported(model, &path);
+    assert_eq!(shell.scene().len(), existing + 1);
+
+    let (lo, hi) = drawn_frame(&mut shell).unwrap().frame_bounds.unwrap();
+    assert!(
+        (lo.x - 499.0).abs() < 1.0 && (hi.x - 501.0).abs() < 1.0,
+        "{lo} {hi}"
+    );
+    assert_eq!(
+        drawn_frame(&mut shell).unwrap().frame_bounds,
+        None,
+        "asked once, not on every frame"
+    );
+
+    // A failed import leaves the camera alone.
+    let err = import_model(&dir.join("missing.obj")).unwrap_err();
+    shell.file_failed(FileOp::Import, err);
+    assert_eq!(drawn_frame(&mut shell).unwrap().frame_bounds, None);
+    let _ = std::fs::remove_dir_all(dir);
+}

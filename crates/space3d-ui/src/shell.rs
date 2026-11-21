@@ -86,6 +86,8 @@ pub struct Shell {
     apply_run: Option<apply_job::Run>,
     /// Project being read on a worker (see `opening`).
     opening: Option<opening::Opening>,
+    /// World box the camera must be brought to look at, handed over with the next viewport frame.
+    camera_framing: Option<(glam::DVec3, glam::DVec3)>,
     /// Model being read on a worker (see `importing`).
     importing: Option<importing::Importing>,
     /// Boolean of a modifier stack being computed on a worker (see `stack_job`).
@@ -141,6 +143,7 @@ impl Shell {
             boolean_run: None,
             apply_run: None,
             opening: None,
+            camera_framing: None,
             importing: None,
             stack_run: None,
             live_stacks: crate::scene_objects::LiveStacks::default(),
@@ -171,7 +174,10 @@ impl Shell {
 
     /// Size and gestures of the 3D viewport for the frame just drawn (`None` if it is hidden).
     pub fn take_viewport_frame(&mut self) -> Option<ViewportFrame> {
-        self.viewport.take_frame()
+        let mut frame = self.viewport.take_frame()?;
+        // A camera move asked for while the viewport was hidden waits for the next frame drawn.
+        frame.frame_bounds = self.camera_framing.take();
+        Some(frame)
     }
 
     /// Draws the whole shell for one frame.

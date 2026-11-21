@@ -20,10 +20,12 @@ impl Shell {
             Err(err) => return self.finish_import(Err(err)),
         };
         let first = command.first_root();
+        let roots = command.roots();
         let result = self.history.execute(&mut self.scene, command);
         if result.is_ok() {
             self.files.mark_dirty();
             self.selection = first;
+            self.camera_framing = self.scene.world_bounds(&roots);
             self.faces.clear();
             self.clear_previews();
         }

@@ -9,6 +9,8 @@ const ORBIT_SPEED: f64 = 0.005;
 const ZOOM_SPEED: f64 = 0.0015;
 /// Closest / farthest orbit distance, in world units.
 const DISTANCE_RANGE: (f64, f64) = (1e-3, 1e12);
+/// Share of the view left around a framed box.
+const FRAME_MARGIN: f64 = 1.15;
 /// Pitch is kept this far from the poles (radians) to avoid a degenerate up vector.
 const POLE_MARGIN: f64 = 0.01;
 
@@ -43,6 +45,22 @@ impl Camera {
     /// Back to the default framing.
     pub fn reset(&mut self) {
         *self = Self::default();
+    }
+
+    /// Looks at the middle of the box `(min, max)` from far enough for its bounding sphere to fit
+    /// the view (a little margin around), keeping the viewing direction. `aspect` is width over
+    /// height. A box that is not finite changes nothing.
+    pub fn frame_bounds(&mut self, (min, max): (DVec3, DVec3), aspect: f64) {
+        let centre = (min + max) * 0.5;
+        let radius = (max - min).length() * 0.5;
+        if !centre.is_finite() || !radius.is_finite() {
+            return;
+        }
+        let half_v = self.fov_y * 0.5;
+        let half_h = (half_v.tan() * aspect.max(1e-3)).atan();
+        self.target = centre;
+        self.distance = (radius * FRAME_MARGIN / half_v.min(half_h).sin())
+            .clamp(DISTANCE_RANGE.0, DISTANCE_RANGE.1);
     }
 
     /// Rotates around the target by a mouse drag in pixels.
@@ -122,6 +140,47 @@ mod tests {
             ..Camera::default()
         };
         assert!(((cam.eye() - cam.target).length() - cam.distance).abs() < 1e-12);
+    }
+
+    #[test]
+    fn a_framed_box_fits_the_view_in_a_wide_and_a_tall_window() {
+        let corners = |lo: DVec3, hi: DVec3| {
+            (0..8).map(move |i| {
+                DVec3::new(
+                    if i & 1 == 0 { lo.x } else { hi.x },
+                    if i & 2 == 0 { lo.y } else { hi.y },
+                    if i & 4 == 0 { lo.z } else { hi.z },
+                )
+            })
+        };
+        let (lo, hi) = (DVec3::new(90.0, -2.0, -30.0), DVec3::new(130.0, 6.0, 10.0));
+        for aspect in [2.5_f32, 0.4] {
+            let mut cam = Camera::default();
+            let (yaw, pitch) = (cam.yaw, cam.pitch);
+            cam.frame_bounds((lo, hi), f64::from(aspect));
+            assert_eq!((cam.yaw, cam.pitch), (yaw, pitch), "direction kept");
+            assert!((cam.target - (lo + hi) * 0.5).length() < 1e-9);
+            let view_proj = cam.view_proj(aspect);
+            for corner in corners(lo, hi) {
+                let clip = view_proj * Vec4::from((cam.to_camera_relative(corner), 1.0));
+                let ndc = clip / clip.w;
+                assert!(
+                    clip.w > 0.0 && ndc.x.abs() <= 1.0 && ndc.y.abs() <= 1.0,
+                    "aspect {aspect}: {corner} -> {ndc}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn framing_a_point_or_a_broken_box_stays_sane() {
+        let mut cam = Camera::default();
+        cam.frame_bounds((DVec3::ONE, DVec3::ONE), 1.0);
+        assert_eq!(cam.target, DVec3::ONE);
+        assert!(cam.distance >= DISTANCE_RANGE.0 && cam.distance.is_finite());
+        let before = cam;
+        cam.frame_bounds((DVec3::NAN, DVec3::ONE), 1.0);
+        assert_eq!(cam, before);
     }
 
     #[test]

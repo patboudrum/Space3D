@@ -100,6 +100,10 @@ impl ViewportBridge {
         }
         // The lens sets the field of view; picking and gizmos read it back through `view()`.
         self.camera.fov_y = lens.fov_y();
+        if let Some(bounds) = frame.frame_bounds {
+            let [width, height] = frame.size_px.map(f64::from);
+            self.camera.frame_bounds(bounds, width / height.max(1.0));
+        }
         let [ox, oy] = frame.orbit.map(f64::from);
         let [px, py] = frame.pan.map(f64::from);
         self.camera.orbit(ox, oy);
