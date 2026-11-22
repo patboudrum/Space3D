@@ -107,7 +107,10 @@ impl Shell {
                 ui.add_space(4.0);
                 self.keymap_section(ui, &mut settings.keymap);
                 ui.add_space(8.0);
-                if ui.button(strings::button_close()).clicked() {
+                let close = ui
+                    .button(strings::button_close())
+                    .on_hover_text(strings::button_hint(strings::ButtonHint::Close));
+                if close.clicked() {
                     self.settings_open = false;
                 }
             });

@@ -8,6 +8,7 @@ use egui::{Button, ComboBox, Key, Modifiers, ProgressBar, RichText, TextEdit};
 
 use super::file_util::dialog_window;
 use super::{ImageFailure, Shell};
+use crate::strings::ButtonHint;
 use crate::{strings, theme};
 
 /// Extension given to an image path typed without one.
@@ -183,7 +184,7 @@ impl Shell {
                 let percent = (progress * 100.0).clamp(0.0, 100.0);
                 ui.label(strings::image_progress(percent as u32));
                 ui.add(ProgressBar::new(progress.clamp(0.0, 1.0)).desired_width(320.0));
-                cancel = ui.button(strings::button_cancel()).clicked();
+                cancel = super::file_util::cancel_button(ui);
             });
             self.files.image.cancel |=
                 cancel || ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape));
@@ -229,14 +230,19 @@ impl Shell {
                 }
                 ui.add_space(8.0);
                 ui.horizontal(|ui| {
-                    let label = if exists {
-                        strings::button_replace()
+                    let (label, hint) = if exists {
+                        (strings::button_replace(), ButtonHint::Replace)
                     } else {
-                        strings::image_button()
+                        (strings::image_button(), ButtonHint::ExportImage)
                     };
+                    let hint = strings::button_hint(hint);
                     let ready = target.is_some() && d.passes.iter().any(|&on| on);
-                    accept |= ui.add_enabled(ready, Button::new(label)).clicked();
-                    cancel |= ui.button(strings::button_cancel()).clicked();
+                    accept |= ui
+                        .add_enabled(ready, Button::new(label))
+                        .on_hover_text(&hint)
+                        .on_disabled_hover_text(&hint)
+                        .clicked();
+                    cancel |= super::file_util::cancel_button(ui);
                 });
             });
         cancel |= ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape));

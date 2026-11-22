@@ -215,12 +215,23 @@ impl RenderPanel {
             });
         });
         ui.add_space(8.0);
-        let (label, command) = if running {
-            (RenderText::Cancel, RenderCommand::Cancel)
+        let (label, command, hint) = if running {
+            (
+                RenderText::Cancel,
+                RenderCommand::Cancel,
+                strings::ButtonHint::CancelRender,
+            )
         } else {
-            (RenderText::Start, RenderCommand::Start)
+            (
+                RenderText::Start,
+                RenderCommand::Start,
+                strings::ButtonHint::StartRender,
+            )
         };
-        if ui.add(Button::new(strings::render(label))).clicked() {
+        let button = ui
+            .add(Button::new(strings::render(label)))
+            .on_hover_text(strings::button_hint(hint));
+        if button.clicked() {
             self.command = Some(command);
         }
         self.progress(ui);

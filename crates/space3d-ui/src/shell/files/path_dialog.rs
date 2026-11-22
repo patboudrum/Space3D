@@ -11,6 +11,7 @@ use super::super::Shell;
 use super::super::convention_ui::convention_fields;
 use super::super::file_util::{dialog_window, selection_checkbox, view_camera_checkbox};
 use super::{DEFAULT_MODEL_EXTENSION, Dialog, FileRequest, PathMode};
+use crate::strings::ButtonHint;
 use crate::{strings, theme};
 
 #[derive(Debug)]
@@ -68,12 +69,32 @@ impl Shell {
                 .is_some_and(|p| ModelFormat::from_path(p).is_none_or(ModelFormat::holds_camera));
         let writes = matches!(d.mode, PathMode::SaveAs | PathMode::Export);
         let exists = writes && target.as_ref().is_some_and(|p| p.exists());
-        let (title, ok_label) = match (d.mode, exists) {
-            (PathMode::Open, _) => (strings::open_title(), strings::button_open()),
-            (PathMode::Import, _) => (strings::import_title(), strings::button_import()),
-            (PathMode::Image, _) => (strings::add_image_title(), strings::button_load_image()),
-            (PathMode::SaveAs, false) => (strings::save_as_title(), strings::button_save()),
-            (PathMode::Export, false) => (strings::export_title(), strings::button_export()),
+        let (title, ok_label, ok_hint) = match (d.mode, exists) {
+            (PathMode::Open, _) => (
+                strings::open_title(),
+                strings::button_open(),
+                ButtonHint::Open,
+            ),
+            (PathMode::Import, _) => (
+                strings::import_title(),
+                strings::button_import(),
+                ButtonHint::Import,
+            ),
+            (PathMode::Image, _) => (
+                strings::add_image_title(),
+                strings::button_load_image(),
+                ButtonHint::LoadImage,
+            ),
+            (PathMode::SaveAs, false) => (
+                strings::save_as_title(),
+                strings::button_save(),
+                ButtonHint::Save,
+            ),
+            (PathMode::Export, false) => (
+                strings::export_title(),
+                strings::button_export(),
+                ButtonHint::Export,
+            ),
             (_, true) => (
                 if d.mode == PathMode::Export {
                     strings::export_title()
@@ -81,6 +102,7 @@ impl Shell {
                     strings::save_as_title()
                 },
                 strings::button_replace(),
+                ButtonHint::Replace,
             ),
         };
         let (mut accept, mut cancel) = (false, false);
@@ -118,11 +140,19 @@ impl Shell {
             }
             ui.add_space(8.0);
             ui.horizontal(|ui| {
+                let hint = strings::button_hint(ok_hint);
                 accept |= ui
                     .add_enabled(target.is_some(), Button::new(ok_label))
+                    .on_hover_text(&hint)
+                    .on_disabled_hover_text(&hint)
                     .clicked();
-                cancel |= ui.button(strings::button_cancel()).clicked();
-                if self.files.native && ui.button(strings::button_browse()).clicked() {
+                cancel |= super::super::file_util::cancel_button(ui);
+                if self.files.native
+                    && ui
+                        .button(strings::button_browse())
+                        .on_hover_text(strings::button_hint(ButtonHint::Browse))
+                        .clicked()
+                {
                     d.browse = true;
                 }
             });

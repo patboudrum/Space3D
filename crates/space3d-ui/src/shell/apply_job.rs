@@ -140,7 +140,7 @@ impl Shell {
                     .desired_width(320.0)
                     .animate(true),
             );
-            cancel = ui.button(strings::button_cancel()).clicked();
+            cancel = super::file_util::cancel_button(ui);
         });
         if cancel || ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
             self.cancel_apply();

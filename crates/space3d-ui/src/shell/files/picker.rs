@@ -207,7 +207,7 @@ impl Shell {
         egui::Modal::new(egui::Id::new("file_picker")).show(ctx, |ui| {
             ui.label(strings::picker_open());
             ui.add(ProgressBar::new(0.0).desired_width(320.0).animate(true));
-            cancel = ui.button(strings::button_cancel()).clicked();
+            cancel = super::super::file_util::cancel_button(ui);
         });
         if cancel {
             self.files.picking = None;

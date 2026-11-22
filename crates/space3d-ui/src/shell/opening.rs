@@ -99,7 +99,7 @@ impl Shell {
             ui.heading(strings::opening_title());
             ui.label(strings::opening_progress(&name));
             ui.add(ProgressBar::new(0.0).desired_width(320.0).animate(true));
-            cancel = ui.button(strings::button_cancel()).clicked();
+            cancel = super::file_util::cancel_button(ui);
         });
         if cancel || ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
             self.opening = None;

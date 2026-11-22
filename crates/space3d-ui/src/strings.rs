@@ -11,6 +11,7 @@ use crate::workspace::{Panel, Workspace};
 mod access;
 mod ao;
 mod boolean;
+mod buttons;
 mod composite;
 mod composite_export;
 mod convention;
@@ -50,6 +51,7 @@ pub use boolean::{
     progress as boolean_progress, stack_progress as boolean_stack_progress,
     stack_skipped as boolean_stack_skipped, title as boolean_title,
 };
+pub use buttons::{ButtonHint, button_hint};
 pub use composite::{
     CompositeText, blend_mode, composite, composite_look, composite_look_hint, composite_node,
     composite_source, glare_mode, gradient_shape,

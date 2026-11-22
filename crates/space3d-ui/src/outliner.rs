@@ -312,7 +312,11 @@ impl OutlinerPanel {
     ) {
         ui.horizontal_wrapped(|ui| {
             ui.menu_button(strings::menu_add(), |ui| add_menu(ui, selected, out));
-            let delete = ui.add_enabled(selected.is_some(), egui::Button::new(strings::delete()));
+            let hint = strings::button_hint(strings::ButtonHint::Delete);
+            let delete = ui
+                .add_enabled(selected.is_some(), egui::Button::new(strings::delete()))
+                .on_hover_text(&hint)
+                .on_disabled_hover_text(&hint);
             if delete.clicked()
                 && let Some(id) = selected
             {
@@ -420,7 +424,10 @@ impl OutlinerPanel {
                 out.push(EditRequest::MoveToRoot(id));
                 ui.close();
             }
-            if ui.button(strings::delete()).clicked() {
+            let delete = ui
+                .button(strings::delete())
+                .on_hover_text(strings::button_hint(strings::ButtonHint::Delete));
+            if delete.clicked() {
                 out.push(EditRequest::Remove(id));
                 ui.close();
             }

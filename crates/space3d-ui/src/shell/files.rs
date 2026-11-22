@@ -262,7 +262,7 @@ impl Shell {
             ui.add_space(8.0);
             ui.horizontal(|ui| {
                 discard = ui.button(strings::button_discard()).clicked();
-                cancel = ui.button(strings::button_cancel()).clicked();
+                cancel = super::file_util::cancel_button(ui);
             });
         });
         cancel |= ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape));

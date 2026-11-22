@@ -330,7 +330,7 @@ impl Shell {
                 };
                 let button = egui::Button::new(strings::template_text(label));
                 accept |= ui.add_enabled(stem.is_some(), button).clicked();
-                cancel = ui.button(strings::button_cancel()).clicked();
+                cancel = super::file_util::cancel_button(ui);
             });
         });
         cancel |= ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape));
@@ -353,7 +353,7 @@ impl Shell {
                 delete = ui
                     .button(strings::template_text(TemplateText::Delete))
                     .clicked();
-                cancel = ui.button(strings::button_cancel()).clicked();
+                cancel = super::file_util::cancel_button(ui);
             });
         });
         cancel |= ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape));

@@ -31,6 +31,13 @@ pub(super) fn dialog_window(title: &str) -> egui::Window<'_> {
         .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
 }
 
+/// The "Cancel" button of a dialog, with its tooltip; true when clicked.
+pub(super) fn cancel_button(ui: &mut egui::Ui) -> bool {
+    ui.button(strings::button_cancel())
+        .on_hover_text(strings::button_hint(strings::ButtonHint::Cancel))
+        .clicked()
+}
+
 /// Project files of a folder, sorted by name (unreadable folder: empty list).
 pub(super) fn list_projects(dir: &std::path::Path) -> Vec<PathBuf> {
     let Ok(entries) = std::fs::read_dir(dir) else {

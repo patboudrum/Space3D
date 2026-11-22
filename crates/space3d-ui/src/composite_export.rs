@@ -82,8 +82,10 @@ impl ExportBar {
                 ready,
                 egui::Button::new(strings::composite_export(ExportText::Button)),
             );
+            let hint = strings::composite_export(ExportText::Hint);
             if button
-                .on_hover_text(strings::composite_export(ExportText::Hint))
+                .on_hover_text(&hint)
+                .on_disabled_hover_text(&hint)
                 .clicked()
             {
                 self.asked = Some((self.text.clone(), self.options, self.passes));

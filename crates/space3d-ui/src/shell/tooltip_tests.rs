@@ -205,17 +205,9 @@ const NO_TOOLTIP_YET: &[&str] = &[
     "Add",
     "Apply",
     "Autosave",
-    "Cancel",
-    "Close",
-    "Delete",
-    "Export",
-    "Export image",
     "Help",
     "Keyboard shortcuts",
     "Looks",
-    "New variation",
-    "Open",
-    "Start render",
     "Templates",
 ];
 
@@ -366,7 +358,9 @@ fn the_census_sees_the_buttons_and_tells_tooltips_apart() {
     let without = seen.iter().filter(|s| !s.tip).count();
     assert!(seen.len() >= 400, "only {} buttons seen", seen.len());
     assert!(with >= 100, "only {with} buttons with a tooltip");
-    assert!(without >= 100, "only {without} buttons without a tooltip");
+    // Choices among options, section headers and node names never have one: the census must
+    // keep telling them apart from the buttons that do, even once the known list is empty.
+    assert!(without >= 20, "only {without} buttons without a tooltip");
     for context in [
         "Advanced/Render",
         "Easy/Model",

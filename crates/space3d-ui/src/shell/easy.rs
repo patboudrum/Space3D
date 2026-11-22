@@ -322,7 +322,8 @@ impl Shell {
         }
         let vary = ui
             .add_enabled(built, Button::new(strings::easy(EasyText::Vary)))
-            .on_hover_text(strings::easy(EasyText::VaryHint));
+            .on_hover_text(strings::easy(EasyText::VaryHint))
+            .on_disabled_hover_text(strings::easy(EasyText::VaryHint));
         if vary.clicked() {
             self.easy_vary();
         }
