@@ -259,6 +259,8 @@ impl ViewportRenderer {
         // view's while the tile is drawn.
         self.window = Some(window);
         self.pass = job.pass;
+        // The grid is an editing aid: it is not part of the picture.
+        let grid = std::mem::replace(&mut self.grid, false);
         std::mem::swap(&mut self.target, &mut job.target);
         std::mem::swap(&mut self.post_fx, &mut job.post_fx);
         job.settings.swap(self);
@@ -267,6 +269,7 @@ impl ViewportRenderer {
         std::mem::swap(&mut self.post_fx, &mut job.post_fx);
         std::mem::swap(&mut self.target, &mut job.target);
         self.window = None;
+        self.grid = grid;
         self.pass = Pass::Beauty;
 
         let target = job.target.as_ref().expect("export target");

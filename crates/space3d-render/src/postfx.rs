@@ -93,13 +93,13 @@ impl PostFx {
 
     /// The end of a frame, once the scene and its overlays are drawn into `scene_view`: the TAA
     /// resolve, the depth-of-field blur if `blur`, the grid (when `any` full-screen effect moved
-    /// it out of the main pass) and the bloom, ending in the visible texture.
+    /// it out of the main pass, and `grid` is on) and the bloom, ending in the visible texture.
     pub fn finish(
         &mut self,
         (device, queue, encoder): (&Device, &Queue, &mut CommandEncoder),
         (pipelines, globals): (&Pipelines, &BindGroup),
         (target, camera): (&Target, &Camera),
-        (post, scene_view, blur, any): (&PostParams, &TextureView, bool, bool),
+        (post, scene_view, blur, any, grid): (&PostParams, &TextureView, bool, bool, bool),
     ) {
         let taa = post.taa;
         if taa {
@@ -107,7 +107,9 @@ impl PostFx {
             // shifted depth after it, it would blink along the silhouettes, and without a depth
             // the resolve would drag it along when the camera moves.
             let depth = &target.depth_view;
-            dof::encode_grid(encoder, &pipelines.grid_taa, globals, scene_view, depth);
+            if grid {
+                dof::encode_grid(encoder, &pipelines.grid_taa, globals, scene_view, depth);
+            }
             self.resolve(
                 (device, queue, encoder),
                 (pipelines, globals),
@@ -118,8 +120,8 @@ impl PostFx {
         if blur {
             // What the blur reads: the resolved picture with TAA, else the scene as drawn.
             let source = self.dof_bind().filter(|_| taa).unwrap_or(&target.dof_bind);
-            dof::finish(encoder, pipelines, globals, (target, source), !taa);
-        } else if any && !taa {
+            dof::finish(encoder, pipelines, globals, (target, source), !taa && grid);
+        } else if any && !taa && grid {
             let (color, depth) = (&target.color_view, &target.depth_view);
             dof::encode_grid(encoder, &pipelines.grid, globals, color, depth);
         }

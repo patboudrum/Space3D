@@ -3117,3 +3117,13 @@ Rien ne permettait de lire l'interface autrement qu'à la taille de conception, 
 - Les couleurs d'état (erreur, avertissement, accent) restent au niveau AA en contraste élevé, pas AAA.
 - Les panneaux du dock gardent leur largeur : à 150–200 % le panneau Propriétés se rogne (il se redimensionne à la main).
 - Non vérifié avec un vrai lecteur d'écran (Orca / NVDA) : l'arbre est testé, pas la lecture.
+
+## ADR-0181 — La grille d'édition n'est jamais dans une image exportée (E9.2a)
+### Contexte
+L'export d'image temps réel (Fichier → Exporter l'image, rendu par tuiles) passait par le même chemin de dessin que la Vue 3D : la grille d'édition y apparaissait. Rencontré en essayant d'en tirer les vignettes des modèles (ADR-0176) ; ce sera aussi le cas des vignettes des modèles de l'utilisateur.
+### Décision
+- `ViewportRenderer` a un drapeau `grid` (vrai par défaut, `set_grid` pour la Vue 3D). La grille est dessinée à quatre endroits selon les effets actifs (passe principale, avant la résolution TAA, après le flou de profondeur de champ, après un effet plein écran) : les quatre le consultent.
+- `step_export` le coupe le temps de dessiner une tuile et le **rétablit ensuite** : la Vue 3D garde sa grille et aucun appelant n'a à y penser. L'export ne copie pas ce drapeau avec ses autres réglages parce que ce n'est pas un réglage de la scène.
+### Conséquences
+- Pas de changement de format, de dépendance ni d'interface. Un export temps réel est maintenant utilisable pour une vignette (sans le path tracer).
+- Pas de réglage « grille » dans l'interface pour l'instant (`set_grid` n'est appelé par personne hors tests).

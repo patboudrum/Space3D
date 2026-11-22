@@ -88,6 +88,8 @@ pub struct ViewportRenderer {
     pass: Pass,
     /// What the last frame cost and drew.
     stats: FrameStats,
+    /// Whether the editing grid is drawn (an export never draws it).
+    grid: bool,
 }
 
 impl ViewportRenderer {
@@ -142,6 +144,7 @@ impl ViewportRenderer {
             ao: AoParams::default(),
             post: PostParams::default(),
             post_fx: PostFx::default(),
+            grid: true,
             shadow_maps,
             material_buffers,
             slots,
@@ -198,6 +201,11 @@ impl ViewportRenderer {
         true
     }
 
+    /// Shows or hides the editing grid in the live view (an export never draws it).
+    pub fn set_grid(&mut self, visible: bool) {
+        self.grid = visible;
+    }
+
     /// View of the rendered image (gamma-encoded bytes) for sampling by the UI.
     pub fn display_view(&self) -> Option<&TextureView> {
         self.target.as_ref().map(|t| &t.display_view)
@@ -250,6 +258,7 @@ impl ViewportRenderer {
             ..self.ao
         };
         let blur = self.lens.dof;
+        let grid = self.grid;
         let taa = self.post.taa;
         let fog = self.fog.enabled;
         let ao = ao_params.enabled;
@@ -389,7 +398,7 @@ impl ViewportRenderer {
             depth: &target.depth_view,
             // With depth of field, fog, volumes, occlusion or TAA the grid comes after them instead, sharp
             // and clear.
-            grid: !blur && !post && !aov,
+            grid: grid && !blur && !post && !aov,
             // Emitted light is opaque (black where nothing glows); the rest is transparent there.
             aov: aov.then_some(if pass == Pass::Emission {
                 wgpu::Color::BLACK
@@ -434,7 +443,7 @@ impl ViewportRenderer {
                 (&self.device, &self.queue, &mut encoder),
                 (&self.pipelines, &self.globals_bind),
                 (target, camera),
-                (&self.post, scene_view, blur, post),
+                (&self.post, scene_view, blur, post, grid),
             );
         }
         self.queue.submit([encoder.finish()]);
