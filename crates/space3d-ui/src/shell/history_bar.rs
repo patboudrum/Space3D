@@ -33,7 +33,11 @@ impl Shell {
         );
         let redo = ui.add_enabled(self.history.redo_len() > 0, Button::new(strings::redo()));
         self.tour.note(TourTarget::History, redo.rect);
-        if redo.on_hover_text(hint).clicked() {
+        if redo
+            .on_hover_text(&hint)
+            .on_disabled_hover_text(&hint)
+            .clicked()
+        {
             self.redo();
         }
         let hint = strings::history_hint(
@@ -43,7 +47,11 @@ impl Shell {
         );
         let undo = ui.add_enabled(self.history.undo_len() > 0, Button::new(strings::undo()));
         self.tour.note(TourTarget::History, undo.rect);
-        if undo.on_hover_text(hint).clicked() {
+        if undo
+            .on_hover_text(&hint)
+            .on_disabled_hover_text(&hint)
+            .clicked()
+        {
             self.undo();
         }
     }

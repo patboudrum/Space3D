@@ -119,7 +119,10 @@ impl Shell {
                     ui.label(format!("• {}", strings::welcome(tip)));
                 }
                 ui.add_space(4.0);
-                if ui.button(strings::tour(TourText::Start)).clicked() {
+                let tour = ui
+                    .button(strings::tour(TourText::Start))
+                    .on_hover_text(strings::tour(TourText::StartHint));
+                if tour.clicked() {
                     self.start_tour();
                 }
                 ui.label(

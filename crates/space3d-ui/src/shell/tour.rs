@@ -332,18 +332,22 @@ fn card_content(ui: &mut egui::Ui, target: TourTarget, step: usize, total: usize
             .color(theme::text_dim()),
     );
     ui.horizontal(|ui| {
-        if ui.button(strings::tour(TourText::Skip)).clicked() {
+        let skip = ui
+            .button(strings::tour(TourText::Skip))
+            .on_hover_text(strings::tour(TourText::SkipHint));
+        if skip.clicked() {
             action = TourAction::Close;
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let last = step + 1 == total;
-            let next = if last {
-                TourText::Finish
+            let (next, hint) = if last {
+                (TourText::Finish, TourText::FinishHint)
             } else {
-                TourText::Next
+                (TourText::Next, TourText::NextHint)
             };
             if ui
                 .button(RichText::new(strings::tour(next)).strong())
+                .on_hover_text(strings::tour(hint))
                 .clicked()
             {
                 action = TourAction::Next;
@@ -352,6 +356,8 @@ fn card_content(ui: &mut egui::Ui, target: TourTarget, step: usize, total: usize
                 step > 0,
                 egui::Button::new(strings::tour(TourText::Previous)),
             );
+            let hint = strings::tour(TourText::PreviousHint);
+            let back = back.on_hover_text(&hint).on_disabled_hover_text(&hint);
             if back.clicked() {
                 action = TourAction::Previous;
             }

@@ -11,18 +11,28 @@ pub enum TourText {
     Next,
     Finish,
     Skip,
+    StartHint,
+    PreviousHint,
+    NextHint,
+    FinishHint,
+    SkipHint,
 }
 
 impl TourText {
     /// Every text, for the tests.
     #[cfg(test)]
-    pub const ALL: [TourText; 6] = [
+    pub const ALL: [TourText; 11] = [
         TourText::Entry,
         TourText::Start,
         TourText::Previous,
         TourText::Next,
         TourText::Finish,
         TourText::Skip,
+        TourText::StartHint,
+        TourText::PreviousHint,
+        TourText::NextHint,
+        TourText::FinishHint,
+        TourText::SkipHint,
     ];
 
     /// The message key of this text.
@@ -34,6 +44,11 @@ impl TourText {
             TourText::Next => "tour-next",
             TourText::Finish => "tour-finish",
             TourText::Skip => "tour-skip",
+            TourText::StartHint => "tour-start-hint",
+            TourText::PreviousHint => "tour-previous-hint",
+            TourText::NextHint => "tour-next-hint",
+            TourText::FinishHint => "tour-finish-hint",
+            TourText::SkipHint => "tour-skip-hint",
         }
     }
 }

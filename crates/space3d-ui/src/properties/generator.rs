@@ -52,7 +52,9 @@ impl PropertiesPanel {
                 ui.label(text(GenText::Style))
                     .on_hover_text(text(GenText::StyleHint));
                 for preset in styles {
-                    let button = ui.add(Button::new(strings::preset_label(preset)));
+                    let button = ui
+                        .add(Button::new(strings::preset_label(preset)))
+                        .on_hover_text(text(GenText::StyleHint));
                     self.mark(&format!("gen-preset-{}", preset.id), &button);
                     if button.clicked() {
                         match recipe.with_preset(preset.id) {
