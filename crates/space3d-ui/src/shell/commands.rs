@@ -2,7 +2,7 @@
 
 use super::Shell;
 use super::files::{Guarded, PathMode};
-use crate::commands::Command;
+use crate::commands::{Command, Scope};
 use crate::outliner::EditRequest;
 use crate::settings::UiMode;
 use crate::strings;
@@ -16,6 +16,10 @@ impl Shell {
             Command::Undo => self.history.undo_len() > 0,
             Command::Redo => self.history.redo_len() > 0,
             Command::DeleteSelection => self.selection.is_some() && !self.is_easy(),
+            Command::Extrude | Command::Inset | Command::Bevel => {
+                self.selection.is_some() && !self.is_easy() && self.viewport.is_shown()
+            }
+            c if c.scope() == Scope::Viewport => self.viewport.is_shown(),
             Command::Workspace(_) | Command::ResetLayout => !self.is_easy(),
             _ => true,
         }
@@ -57,6 +61,16 @@ impl Shell {
             Command::Settings => self.settings_open = true,
             Command::Welcome => self.open_welcome(),
             Command::Palette => self.open_palette(),
+            Command::ToolMove
+            | Command::ToolRotate
+            | Command::ToolScale
+            | Command::ModeObject
+            | Command::ModeFace
+            | Command::ModeEdge
+            | Command::ModeVertex
+            | Command::Extrude
+            | Command::Inset
+            | Command::Bevel => self.viewport.queue(command),
             Command::Performance => {
                 self.settings.show_perf = !self.settings.show_perf;
                 if !self.settings.show_perf {
@@ -94,6 +108,10 @@ impl Shell {
         // A focused text field keeps Ctrl+Z and the like (e.g. renaming a node).
         let typing = ui.ctx().egui_wants_keyboard_input();
         for (command, shortcut) in self.settings.keymap.bindings() {
+            // The 3D view listens to its own keys (only while the pointer is over it).
+            if command.scope() == Scope::Viewport {
+                continue;
+            }
             if typing && !command.works_in_text_field() {
                 continue;
             }

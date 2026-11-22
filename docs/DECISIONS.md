@@ -3270,3 +3270,16 @@ Le recensement d'ADR-0190 laissait 27 libellés de boutons sans infobulle. Les v
 ### Conséquences
 - Limite : un bouton que la souris n'atteint pas dans le recensement (défilé hors de son panneau) n'est pas vérifié ; c'est le cas de « Appliquer » de la section Booléen, dont l'infobulle est ajoutée mais non prouvée par le test.
 - Les menus fermés ne sont toujours pas ouverts par le test.
+
+## ADR-0193 — Les touches de la Vue 3D dans le registre de commandes (extra de P9.4)
+### Contexte
+ADR-0178 avait laissé hors du registre les touches de la Vue 3D (W / E / R, 1–4, Suppr, Maj+E / I / B) : elles étaient écrites en dur dans `viewport.rs` et `viewport/modal.rs`. Elles n'étaient ni modifiables ni dans la palette. Aucune dépendance, format projet inchangé.
+### Décision
+- **10 commandes de plus** (`Command::{ToolMove, ToolRotate, ToolScale, ModeObject, ModeFace, ModeEdge, ModeVertex, Extrude, Inset, Bevel}`, textes FR/EN « Vue 3D : … ») ; `DeleteSelection` prend `Suppr` par défaut. Chaque commande a une **portée** (`Scope::{Global, Viewport}`) : globale = écoutée partout, donc Ctrl / Alt / touche F obligatoire (règle d'ADR-0178) ; Vue 3D = écoutée seulement quand le pointeur est sur la vue et qu'aucun champ texte n'a le clavier, donc **une touche nue est permise**. Réservées pour la Vue 3D : Échap, Entrée, Retour arrière, Tab (elles pilotent l'opérateur en cours et le focus) → `BindError::ReservedKey`.
+- **Un seul espace de touches** : un raccourci Vue 3D et un raccourci global ne peuvent pas être identiques (`Taken`), la détection de conflit reste dans `Keymap::owner`. `Keymap::view_bindings` donne la partie Vue 3D (plus de modificateurs d'abord, donc Maj+E avant E).
+- **Côté vue** : `viewport/keys.rs` (nouveau) remplace `handle_keys` / `start_modal_on_key`. Le shell donne le keymap à la vue à chaque image (`set_keys`, reconstruit seulement s'il a changé). `Shell::handle_shortcuts` saute les commandes de portée Vue 3D.
+- **Palette** : une commande Vue 3D est mise en **file** (`ViewportPanel::queue`) et faite à la prochaine image dessinée de la vue ; la file est vidée si la vue n'était pas dessinée l'image d'avant (espaces Rendu / Compositing, onglet Image du mode Facile), pour qu'un ordre ne parte pas au retour. La palette ne propose ces commandes que si la vue est à l'écran ; les opérateurs exigent en plus une sélection hors mode Facile. Un opérateur lancé de la palette suit le pointeur à partir du **milieu de la vue** quand le pointeur est ailleurs.
+### Conséquences
+- Changement de comportement : `Suppr` est désormais la commande « Supprimer la sélection » (désactivée en mode Facile, où la vue n'a de toute façon aucune sélection).
+- La palette ne sait pas si l'opérateur peut démarrer (c'est `op_request`, dans la vue, qui le décide) : sélection présente mais mode / éléments inadaptés → rien ne se passe, comme au clavier.
+- Restent de l'extra de P9.4 : ajout d'objets et d'opérateurs de maillage dans la palette, test du garde « champ texte », menu Aide > Raccourcis.

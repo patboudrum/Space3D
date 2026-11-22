@@ -1,6 +1,7 @@
 //! The keymap: text form, refusals, resets, and what a hand-edited file can do.
 
 use super::*;
+use crate::commands::Scope;
 use crate::settings::Settings;
 use crate::workspace::Workspace;
 
@@ -186,4 +187,69 @@ fn a_default_shortcut_taken_by_a_custom_one_is_not_given_twice() {
     assert_eq!(keymap.shortcut(Command::Open), Some(ctrl(Key::S)));
     assert_eq!(keymap.shortcut(Command::Save), None);
     let _ = Workspace::ALL;
+}
+
+#[test]
+fn a_3d_view_command_may_have_a_plain_key_but_not_a_reserved_one() {
+    let mut keymap = Keymap::default();
+    let plain = |key| KeyboardShortcut::new(Modifiers::NONE, key);
+    assert_eq!(keymap.bind(Command::ToolMove, plain(Key::G)), Ok(()));
+    assert_eq!(keymap.shortcut(Command::ToolMove), Some(plain(Key::G)));
+    for reserved in [Key::Escape, Key::Enter, Key::Backspace, Key::Tab] {
+        assert_eq!(
+            keymap.bind(Command::ToolScale, plain(reserved)),
+            Err(BindError::ReservedKey)
+        );
+    }
+    // A global command still needs Ctrl / Alt / F-key.
+    assert_eq!(
+        keymap.bind(Command::Save, plain(Key::H)),
+        Err(BindError::NeedsModifier)
+    );
+    // And the key space is shared: W is Move's no more, but Ctrl+Z stays Undo's.
+    assert_eq!(
+        keymap.bind(Command::ToolScale, plain(Key::G)),
+        Err(BindError::Taken(Command::ToolMove))
+    );
+    assert_eq!(
+        keymap.bind(Command::ToolScale, ctrl(Key::Z)),
+        Err(BindError::Taken(Command::Undo))
+    );
+    assert_eq!(keymap.bind(Command::ToolScale, plain(Key::W)), Ok(()));
+}
+
+#[test]
+fn the_view_bindings_are_the_defaults_of_the_3d_view_only() {
+    let list = Keymap::default().view_bindings();
+    assert_eq!(list.len(), 11);
+    assert!(list.iter().all(|(c, _)| c.scope() == Scope::Viewport));
+    // Shift+E is tried before E.
+    let shift_e = list
+        .iter()
+        .position(|(c, _)| *c == Command::Extrude)
+        .unwrap();
+    let e = list
+        .iter()
+        .position(|(c, _)| *c == Command::ToolRotate)
+        .unwrap();
+    assert!(shift_e < e);
+}
+
+#[test]
+fn a_hand_edited_file_keeps_plain_view_keys_and_drops_reserved_ones() {
+    let keymap: Keymap =
+        serde_json::from_str(r#"{"tool-move": "G", "tool-scale": "Escape", "save": "S"}"#).unwrap();
+    let keymap = keymap.sanitized();
+    assert_eq!(
+        keymap.shortcut(Command::ToolMove),
+        Some(KeyboardShortcut::new(Modifiers::NONE, Key::G))
+    );
+    assert_eq!(
+        keymap.shortcut(Command::ToolScale),
+        Command::ToolScale.default_shortcut()
+    );
+    assert_eq!(
+        keymap.shortcut(Command::Save),
+        Command::Save.default_shortcut()
+    );
 }

@@ -305,3 +305,61 @@ fn texts_exist_in_both_languages() {
         .contains("Maj")
     );
 }
+
+#[test]
+fn the_palette_runs_3d_view_commands_only_while_the_view_is_on_screen() {
+    let (ctx, mut shell) = shell();
+    assert!(
+        !shell.command_enabled(Command::ToolRotate),
+        "nothing drawn yet"
+    );
+    idle(&ctx, &mut shell);
+    assert!(shell.command_enabled(Command::ToolRotate));
+    assert!(shell.run_command(Command::ToolRotate));
+    idle(&ctx, &mut shell);
+    assert_eq!(
+        shell.viewport.active_tool(),
+        crate::viewport::GizmoMode::Rotate
+    );
+    // Operators need something selected; the render workspace has no 3D view.
+    assert!(!shell.command_enabled(Command::Bevel) || shell.selection.is_some());
+    shell.layouts.active = Workspace::Render;
+    idle(&ctx, &mut shell);
+    idle(&ctx, &mut shell);
+    assert!(!shell.command_enabled(Command::ToolMove));
+    assert!(!shell.run_command(Command::ToolMove));
+    shell.layouts.active = Workspace::Model;
+    idle(&ctx, &mut shell);
+    assert_eq!(
+        shell.viewport.active_tool(),
+        crate::viewport::GizmoMode::Rotate
+    );
+}
+
+#[test]
+fn the_palette_finds_the_3d_view_commands_and_shows_their_keys() {
+    let (ctx, mut shell) = shell();
+    idle(&ctx, &mut shell);
+    let found = shell.palette_matches("3D view: extrude");
+    assert_eq!(found.first(), Some(&Command::Extrude));
+    assert_eq!(shell.shortcut_text(Command::Extrude).unwrap(), "Shift+E");
+    assert_eq!(shell.shortcut_text(Command::ToolMove).unwrap(), "W");
+    // A rebound key changes the palette's text too.
+    let mut settings = Settings::default();
+    let g = KeyboardShortcut::new(Modifiers::NONE, Key::G);
+    settings.keymap.bind(Command::ToolMove, g).unwrap();
+    shell.set_settings(settings);
+    assert_eq!(shell.shortcut_text(Command::ToolMove).unwrap(), "G");
+}
+
+#[test]
+fn a_plain_view_key_does_nothing_unless_the_pointer_is_over_the_view() {
+    let (ctx, mut shell) = shell();
+    idle(&ctx, &mut shell);
+    press(&ctx, &mut shell, Key::E, Modifiers::NONE);
+    press(&ctx, &mut shell, Key::E, Modifiers::NONE);
+    assert_eq!(
+        shell.viewport.active_tool(),
+        crate::viewport::GizmoMode::Move
+    );
+}

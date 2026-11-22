@@ -9,13 +9,15 @@ use std::collections::BTreeMap;
 use egui::{Key, KeyboardShortcut, Modifiers};
 use serde::{Deserialize, Serialize};
 
-use crate::commands::Command;
+use crate::commands::{Command, Scope};
 
 /// Why a shortcut was refused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BindError {
     /// The shortcut would catch a plain key (typing, viewport tools): it needs Ctrl or Alt.
     NeedsModifier,
+    /// Escape, Enter, Backspace and Tab keep their meaning in the 3D view and in dialogs.
+    ReservedKey,
     /// Another command already has it.
     Taken(Command),
 }
@@ -32,14 +34,32 @@ fn normalized(shortcut: KeyboardShortcut) -> KeyboardShortcut {
     KeyboardShortcut::new(modifiers, shortcut.logical_key)
 }
 
-/// Whether `shortcut` may be bound: with Ctrl or Alt, or a function key (plain letters belong to
-/// text fields and to the viewport tools).
-pub fn is_bindable(shortcut: &KeyboardShortcut) -> bool {
+/// Why `command` cannot have `shortcut`, if it cannot. A global command needs Ctrl or Alt, or a
+/// function key (plain letters belong to text fields); a 3D view command may have a plain key,
+/// except the ones that steer the operator in progress and the focus.
+pub fn check_bindable(command: Command, shortcut: &KeyboardShortcut) -> Result<(), BindError> {
+    if command.scope() == Scope::Viewport {
+        let reserved = [Key::Escape, Key::Enter, Key::Backspace, Key::Tab];
+        return if reserved.contains(&shortcut.logical_key) {
+            Err(BindError::ReservedKey)
+        } else {
+            Ok(())
+        };
+    }
     let function = shortcut.logical_key.name().starts_with('F')
         && shortcut.logical_key.name()[1..]
             .chars()
             .all(|c| c.is_ascii_digit());
-    shortcut.modifiers.command || shortcut.modifiers.alt || function
+    if shortcut.modifiers.command || shortcut.modifiers.alt || function {
+        Ok(())
+    } else {
+        Err(BindError::NeedsModifier)
+    }
+}
+
+/// Whether `command` may have `shortcut` (see [`check_bindable`]).
+pub fn is_bindable(command: Command, shortcut: &KeyboardShortcut) -> bool {
+    check_bindable(command, shortcut).is_ok()
 }
 
 /// The text stored in the settings file: `Ctrl+Shift+S`.
@@ -106,9 +126,7 @@ impl Keymap {
     /// Gives `command` a new shortcut.
     pub fn bind(&mut self, command: Command, shortcut: KeyboardShortcut) -> Result<(), BindError> {
         let shortcut = normalized(shortcut);
-        if !is_bindable(&shortcut) {
-            return Err(BindError::NeedsModifier);
-        }
+        check_bindable(command, &shortcut)?;
         if let Some(other) = self.owner(&shortcut, command) {
             return Err(BindError::Taken(other));
         }
@@ -165,6 +183,13 @@ impl Keymap {
         list
     }
 
+    /// The shortcuts the 3D view listens to, most modifiers first.
+    pub fn view_bindings(&self) -> Vec<(Command, KeyboardShortcut)> {
+        let mut list = self.bindings();
+        list.retain(|(c, _)| c.scope() == Scope::Viewport);
+        list
+    }
+
     /// The keymap of a settings file read from disk, made safe to use.
     pub fn sanitized(self) -> Keymap {
         let mut clean = Keymap::default();
@@ -173,7 +198,7 @@ impl Keymap {
                 continue;
             };
             match decode(text).map(normalized) {
-                Some(s) if is_bindable(&s) => clean.store(command, Some(s)),
+                Some(s) if is_bindable(command, &s) => clean.store(command, Some(s)),
                 None if text.is_empty() => clean.store(command, None),
                 _ => {} // unreadable or too loose: the default stays
             }

@@ -20,7 +20,7 @@ fn default_shortcuts_are_usable_and_distinct() {
     let mut seen = Vec::new();
     for command in Command::ALL {
         if let Some(shortcut) = command.default_shortcut() {
-            assert!(is_bindable(&shortcut), "{command:?}");
+            assert!(is_bindable(command, &shortcut), "{command:?}");
             assert!(!seen.contains(&shortcut), "{command:?} shares its shortcut");
             seen.push(shortcut);
         }

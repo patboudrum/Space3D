@@ -25,7 +25,7 @@ const POINTS_PER_SEGMENT: f32 = 50.0;
 /// An operator waiting for its value.
 #[derive(Debug, Clone)]
 pub(super) struct Modal {
-    op: MeshOp,
+    pub(super) op: MeshOp,
     /// Where the pointer was when the operator started.
     origin: Pos2,
     /// The value at that moment.
@@ -82,24 +82,14 @@ impl Modal {
 }
 
 impl ViewportPanel {
-    /// Shortcut that starts an operator, if one was pressed and the selection allows it.
-    pub(super) fn start_modal_on_key(&mut self, ui: &Ui, rect: Rect, ctx: &ViewportContext) {
-        let op = ui.input_mut(|i| {
-            if i.consume_key(Modifiers::SHIFT, Key::E) {
-                Some(MeshOp::Extrude)
-            } else if i.consume_key(Modifiers::NONE, Key::I) {
-                Some(MeshOp::Inset)
-            } else if i.consume_key(Modifiers::NONE, Key::B) {
-                Some(MeshOp::Bevel)
-            } else {
-                None
-            }
-        });
-        let Some(op) = op else { return };
+    /// Starts `op` if the selection allows it; its amount follows the pointer (or the middle
+    /// of the view when the pointer is elsewhere, e.g. the command came from the palette).
+    pub(super) fn start_modal(&mut self, op: MeshOp, ui: &Ui, rect: Rect, ctx: &ViewportContext) {
         let base = self.amounts.get(op);
         if op_request(self.mode, ctx, op, base, &self.amounts).is_some() {
             let origin = ui
                 .input(|i| i.pointer.latest_pos())
+                .filter(|p| rect.contains(*p))
                 .unwrap_or(rect.center());
             self.modal = Some(Modal {
                 op,

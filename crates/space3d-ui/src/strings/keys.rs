@@ -20,12 +20,13 @@ pub enum KeysText {
     Reset,
     ResetAll,
     NeedsModifier,
+    ReservedKey,
 }
 
 impl KeysText {
     /// Every text, for the tests.
     #[cfg(test)]
-    pub const ALL: [KeysText; 11] = [
+    pub const ALL: [KeysText; 12] = [
         KeysText::PaletteTitle,
         KeysText::PaletteHint,
         KeysText::PaletteEmpty,
@@ -37,6 +38,7 @@ impl KeysText {
         KeysText::Reset,
         KeysText::ResetAll,
         KeysText::NeedsModifier,
+        KeysText::ReservedKey,
     ];
 
     /// The message key of this text.
@@ -53,6 +55,7 @@ impl KeysText {
             KeysText::Reset => "keys-reset",
             KeysText::ResetAll => "keys-reset-all",
             KeysText::NeedsModifier => "keys-needs-modifier",
+            KeysText::ReservedKey => "keys-reserved-key",
         }
     }
 }
@@ -89,6 +92,7 @@ pub fn shortcut_text(shortcut: &KeyboardShortcut) -> String {
 pub fn bind_error(error: BindError) -> String {
     match error {
         BindError::NeedsModifier => keys(KeysText::NeedsModifier),
+        BindError::ReservedKey => keys(KeysText::ReservedKey),
         BindError::Taken(other) => t_args("keys-taken", &[("command", &command_name(other))]),
     }
 }

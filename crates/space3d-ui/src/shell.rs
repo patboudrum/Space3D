@@ -224,6 +224,7 @@ impl Shell {
     pub fn show(&mut self, root: &mut egui::Ui) {
         self.sync_appearance(root.ctx());
         self.viewport.begin_frame();
+        self.viewport.set_keys(&self.settings.keymap);
         self.tour.begin_frame();
         let busy = self.opening.is_some() || self.importing.is_some() || self.picking_file();
         if !busy && !self.tour.active() {

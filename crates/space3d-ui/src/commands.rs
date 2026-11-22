@@ -49,11 +49,41 @@ pub enum Command {
     Palette,
     /// Show or hide the performance overlay of the 3D view.
     Performance,
+    /// 3D view: the Move gizmo.
+    ToolMove,
+    /// 3D view: the Rotate gizmo.
+    ToolRotate,
+    /// 3D view: the Scale gizmo.
+    ToolScale,
+    /// 3D view: click selects whole objects.
+    ModeObject,
+    /// 3D view: click selects faces.
+    ModeFace,
+    /// 3D view: click selects edges.
+    ModeEdge,
+    /// 3D view: click selects vertices.
+    ModeVertex,
+    /// 3D view: start the extrude operator.
+    Extrude,
+    /// 3D view: start the inset operator.
+    Inset,
+    /// 3D view: start the bevel operator.
+    Bevel,
+}
+
+/// Where a shortcut is listened to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Scope {
+    /// Anywhere in the application, so it needs Ctrl or Alt (or a function key): a plain key
+    /// belongs to the text field that has the keyboard.
+    Global,
+    /// Only while the pointer is over the 3D view and no text field is active: a plain key is fine.
+    Viewport,
 }
 
 impl Command {
     /// Every command, in the order the palette lists them without a search.
-    pub const ALL: [Command; 22] = [
+    pub const ALL: [Command; 32] = [
         Command::New,
         Command::Open,
         Command::Save,
@@ -76,6 +106,16 @@ impl Command {
         Command::Welcome,
         Command::Palette,
         Command::Performance,
+        Command::ToolMove,
+        Command::ToolRotate,
+        Command::ToolScale,
+        Command::ModeObject,
+        Command::ModeFace,
+        Command::ModeEdge,
+        Command::ModeVertex,
+        Command::Extrude,
+        Command::Inset,
+        Command::Bevel,
     ];
 
     /// The stable name stored in the settings file.
@@ -103,6 +143,16 @@ impl Command {
             Command::Welcome => "welcome",
             Command::Palette => "palette",
             Command::Performance => "performance",
+            Command::ToolMove => "tool-move",
+            Command::ToolRotate => "tool-rotate",
+            Command::ToolScale => "tool-scale",
+            Command::ModeObject => "mode-object",
+            Command::ModeFace => "mode-face",
+            Command::ModeEdge => "mode-edge",
+            Command::ModeVertex => "mode-vertex",
+            Command::Extrude => "extrude",
+            Command::Inset => "inset",
+            Command::Bevel => "bevel",
         }
     }
 
@@ -119,6 +169,7 @@ impl Command {
     /// The shortcut the command has until the user changes it.
     pub fn default_shortcut(self) -> Option<KeyboardShortcut> {
         let ctrl = |key| Some(KeyboardShortcut::new(Modifiers::COMMAND, key));
+        let plain = |key| Some(KeyboardShortcut::new(Modifiers::NONE, key));
         match self {
             Command::Undo => ctrl(Key::Z),
             Command::Redo => ctrl(Key::Y),
@@ -136,7 +187,36 @@ impl Command {
             Command::Workspace(Workspace::Composite) => ctrl(Key::Num4),
             Command::Settings => ctrl(Key::Comma),
             Command::Palette => ctrl(Key::K),
+            Command::ToolMove => plain(Key::W),
+            Command::ToolRotate => plain(Key::E),
+            Command::ToolScale => plain(Key::R),
+            Command::ModeObject => plain(Key::Num1),
+            Command::ModeFace => plain(Key::Num2),
+            Command::ModeEdge => plain(Key::Num3),
+            Command::ModeVertex => plain(Key::Num4),
+            Command::DeleteSelection => plain(Key::Delete),
+            Command::Extrude => Some(KeyboardShortcut::new(Modifiers::SHIFT, Key::E)),
+            Command::Inset => plain(Key::I),
+            Command::Bevel => plain(Key::B),
             _ => None,
+        }
+    }
+
+    /// Where the shortcut of the command is listened to.
+    pub fn scope(self) -> Scope {
+        match self {
+            Command::ToolMove
+            | Command::ToolRotate
+            | Command::ToolScale
+            | Command::ModeObject
+            | Command::ModeFace
+            | Command::ModeEdge
+            | Command::ModeVertex
+            | Command::DeleteSelection
+            | Command::Extrude
+            | Command::Inset
+            | Command::Bevel => Scope::Viewport,
+            _ => Scope::Global,
         }
     }
 

@@ -504,3 +504,86 @@ mod elements;
 mod mirror_plane;
 mod multi;
 mod operators;
+
+fn view_keymap(edit: impl FnOnce(&mut crate::keymap::Keymap)) -> crate::keymap::Keymap {
+    let mut keymap = crate::keymap::Keymap::default();
+    edit(&mut keymap);
+    keymap
+}
+
+fn plain(key: Key) -> egui::KeyboardShortcut {
+    egui::KeyboardShortcut::new(Modifiers::NONE, key)
+}
+
+#[test]
+fn a_rebound_tool_key_replaces_the_old_one() {
+    use crate::commands::Command;
+    let mut h = Harness::new();
+    h.panel.set_keys(&view_keymap(|k| {
+        k.bind(Command::ToolRotate, plain(Key::G)).unwrap();
+    }));
+    h.hover();
+    h.frame(vec![key(Key::E)], Modifiers::NONE);
+    assert_eq!(h.panel.tool, GizmoMode::Move, "E is free now");
+    h.frame(vec![key(Key::G)], Modifiers::NONE);
+    assert_eq!(h.panel.tool, GizmoMode::Rotate);
+}
+
+#[test]
+fn an_unbound_view_key_does_nothing_and_delete_can_move() {
+    use crate::commands::Command;
+    let mut h = Harness::new();
+    h.selection = Some(h.cube);
+    h.panel.set_keys(&view_keymap(|k| {
+        k.unbind(Command::ToolScale);
+        k.bind(Command::DeleteSelection, plain(Key::X)).unwrap();
+    }));
+    h.hover();
+    h.frame(vec![key(Key::R)], Modifiers::NONE);
+    assert_eq!(h.panel.tool, GizmoMode::Move);
+    let (_, requests) = h.frame(vec![key(Key::Delete)], Modifiers::NONE);
+    assert!(requests.is_empty());
+    let (_, requests) = h.frame(vec![key(Key::X)], Modifiers::NONE);
+    assert_eq!(requests, vec![EditRequest::Remove(h.cube)]);
+}
+
+#[test]
+fn a_rebound_operator_key_starts_the_operator() {
+    use crate::commands::Command;
+    let mut h = face_harness();
+    h.panel.set_keys(&view_keymap(|k| {
+        k.bind(Command::Inset, plain(Key::J)).unwrap();
+    }));
+    h.frame(vec![key(Key::I)], Modifiers::NONE);
+    assert!(h.panel.modal.is_none(), "I is free now");
+    h.frame(vec![key(Key::J)], Modifiers::NONE);
+    assert_eq!(h.panel.modal.as_ref().map(|m| m.op), Some(MeshOp::Inset));
+}
+
+#[test]
+fn a_queued_command_runs_on_the_next_frame_and_only_if_the_view_is_drawn() {
+    use crate::commands::Command;
+    let mut h = Harness::new();
+    h.frame(vec![], Modifiers::NONE);
+    h.panel.queue(Command::ToolScale);
+    h.panel.queue(Command::Save); // not a view command: ignored
+    h.frame(vec![], Modifiers::NONE);
+    assert_eq!(h.panel.tool, GizmoMode::Scale, "no hover needed");
+    // Queued while the view was off screen: forgotten, not fired when it comes back.
+    h.panel.begin_frame();
+    h.panel.begin_frame();
+    h.panel.queue(Command::ToolRotate);
+    h.panel.begin_frame();
+    h.frame(vec![], Modifiers::NONE);
+    assert_eq!(h.panel.tool, GizmoMode::Scale);
+}
+
+#[test]
+fn a_queued_operator_starts_at_the_middle_of_the_view() {
+    use crate::commands::Command;
+    let mut h = face_harness();
+    h.panel.queue(Command::Bevel);
+    h.frame(vec![], Modifiers::NONE);
+    let modal = h.panel.modal.as_ref().expect("bevel started");
+    assert_eq!(modal.op, MeshOp::Bevel);
+}

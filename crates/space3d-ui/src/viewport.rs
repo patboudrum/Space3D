@@ -3,8 +3,8 @@
 //! touches the renderer; it reports what the user did.
 
 use egui::{
-    Align, Align2, Button, FontId, Key, Layout, Modifiers, PointerButton, Rect, RichText, Sense,
-    TextureId, Ui, UiBuilder, Vec2, pos2,
+    Align, Align2, Button, FontId, Key, Layout, PointerButton, Rect, RichText, Sense, TextureId,
+    Ui, UiBuilder, Vec2, pos2,
 };
 use space3d_core::{Axis, NodeId, Pick, Scene, Transform, pick};
 
@@ -16,6 +16,7 @@ mod elements;
 mod face_tools;
 mod gizmo;
 mod gizmo_drive;
+mod keys;
 mod light_markers;
 mod mirror_plane;
 mod modal;
@@ -118,6 +119,13 @@ pub(crate) struct ViewportPanel {
     /// of faces, edges or vertices apply to their mirror image too. UI state, not saved.
     symmetry: Option<Axis>,
     tool: GizmoMode,
+    /// What the keyboard does in the view.
+    keys: keys::ViewKeys,
+    /// Commands the palette asked for, done on the next frame the view is drawn.
+    queued: Vec<crate::commands::Command>,
+    /// Whether the view was drawn last shell frame / has been drawn in this one.
+    shown_last: bool,
+    shown_now: bool,
     drag: Option<gizmo::Drag>,
     /// Last transform previewed by the drag in progress.
     last_preview: Option<Transform>,
@@ -142,6 +150,7 @@ impl ViewportPanel {
     /// Forgets last frame's input (call once at the start of each shell frame).
     pub fn begin_frame(&mut self) {
         self.frame = None;
+        self.age_queue();
     }
 
     /// The modeling symmetry axis in force: `None` in object mode, where nothing is mirrored.
@@ -164,6 +173,7 @@ impl ViewportPanel {
 
     /// Draws the viewport; records camera gestures and appends edit requests to `out`.
     pub fn show(&mut self, ui: &mut Ui, ctx: &ViewportContext, out: &mut Vec<EditRequest>) {
+        self.shown_now = true;
         let rect = ui.available_rect_before_wrap();
         let response = ui.allocate_rect(rect, Sense::click_and_drag());
         let ppp = ui.ctx().pixels_per_point();
@@ -249,44 +259,6 @@ impl ViewportPanel {
             None => {
                 ui.painter().rect_filled(rect, 0.0, theme::BG_DEEP);
             }
-        }
-    }
-
-    /// Tool and mode shortcuts (only while the pointer is over the viewport and no text field is active).
-    fn handle_keys(
-        &mut self,
-        ui: &Ui,
-        response: &egui::Response,
-        rect: Rect,
-        ctx: &ViewportContext,
-        out: &mut Vec<EditRequest>,
-    ) {
-        if !response.hovered() || ui.ctx().egui_wants_keyboard_input() {
-            return;
-        }
-        self.start_modal_on_key(ui, rect, ctx);
-        if self.modal.is_some() {
-            return;
-        }
-        let pressed = |key| ui.input_mut(|i| i.consume_key(Modifiers::NONE, key));
-        if pressed(Key::W) {
-            self.tool = GizmoMode::Move;
-        } else if pressed(Key::E) {
-            self.tool = GizmoMode::Rotate;
-        } else if pressed(Key::R) {
-            self.tool = GizmoMode::Scale;
-        } else if pressed(Key::Num1) {
-            self.set_mode(SelectMode::Object, ctx, out);
-        } else if pressed(Key::Num2) {
-            self.set_mode(SelectMode::Face, ctx, out);
-        } else if pressed(Key::Num3) {
-            self.set_mode(SelectMode::Edge, ctx, out);
-        } else if pressed(Key::Num4) {
-            self.set_mode(SelectMode::Vertex, ctx, out);
-        } else if pressed(Key::Delete)
-            && let Some(id) = ctx.selection
-        {
-            out.push(EditRequest::Remove(id));
         }
     }
 
