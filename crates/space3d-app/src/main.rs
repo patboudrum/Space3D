@@ -21,6 +21,7 @@ mod path_render;
 mod path_render_tests;
 mod path_save;
 mod path_scene;
+mod pose_hold;
 mod project_file;
 mod screenshot;
 mod settings_store;

@@ -67,6 +67,7 @@ pub fn easy_names() -> EasyNames {
     EasyNames {
         group: t("easy-group"),
         ship: super::generator_name("ship"),
+        city: super::generator_name("city"),
         planet: t("easy-planet"),
         star: t("easy-star"),
         light: super::light_kind_name(space3d_core::LightKind::Sun),

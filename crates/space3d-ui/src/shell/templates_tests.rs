@@ -1,6 +1,6 @@
 //! Scene templates in the shell: one click, one undo step, in both modes.
 
-use space3d_core::{AddNode, NodeKind, PrimitiveKind, TEMPLATES};
+use space3d_core::{AddNode, NodeKind, PrimitiveKind, TEMPLATES, TemplateScene};
 
 use super::*;
 use crate::settings::UiMode;
@@ -27,6 +27,29 @@ fn ships(shell: &Shell) -> usize {
                 .is_some_and(|recipe| recipe.generator == "ship")
         })
         .count()
+}
+
+fn cities(shell: &Shell) -> usize {
+    let scene = shell.scene();
+    scene
+        .walk()
+        .into_iter()
+        .filter(|&(id, _)| {
+            scene
+                .node(id)
+                .and_then(|n| n.generator.as_ref())
+                .is_some_and(|recipe| recipe.generator == "city")
+        })
+        .count()
+}
+
+/// Ids of the templates that build a city.
+fn city_templates() -> Vec<&'static str> {
+    TEMPLATES
+        .iter()
+        .filter(|t| matches!(t.scene, TemplateScene::City(_)))
+        .map(|t| t.id)
+        .collect()
 }
 
 fn cube_only(shell: &Shell) -> bool {
@@ -124,10 +147,13 @@ fn a_template_builds_the_ship_of_its_own_choice_and_variation() {
     // The reference is made the way a user would: the two picks, then "New variation" as many
     // times as the template says. The shell starts from other picks, which must not leak in.
     for template in TEMPLATES {
+        let TemplateScene::Ship(choice) = template.scene else {
+            continue;
+        };
         let mut reference = shell();
-        reference.easy_pick_ship(template.choice.ship);
-        reference.easy_pick_ambience(template.choice.ambience);
-        for _ in 0..template.choice.variation {
+        reference.easy_pick_ship(choice.ship);
+        reference.easy_pick_ambience(choice.ambience);
+        for _ in 0..choice.variation {
             reference.easy_vary();
         }
         let mut built = shell();
@@ -140,6 +166,75 @@ fn a_template_builds_the_ship_of_its_own_choice_and_variation() {
             "{}",
             template.id
         );
+    }
+}
+
+#[test]
+fn a_city_template_builds_a_city_and_a_ship_in_one_undo_step() {
+    let ids = city_templates();
+    assert!(ids.len() >= 4, "{ids:?}");
+    for id in ids {
+        let mut shell = shell();
+        assert!(shell.apply_template(id), "{id}");
+        assert_eq!((cities(&shell), ships(&shell)), (1, 1), "{id}");
+        // The city is what is selected, and the camera stands among its towers.
+        let selected = shell.selection().expect("a selection");
+        let node = shell.scene().node(selected).unwrap();
+        assert_eq!(node.generator.as_ref().unwrap().generator, "city", "{id}");
+        assert!(shell.camera_pose.is_some(), "{id}");
+        draw_gallery(&mut shell);
+        shell.undo();
+        assert!(cube_only(&shell), "{id}");
+        shell.redo();
+        assert_eq!(cities(&shell), 1, "{id}");
+    }
+}
+
+#[test]
+fn city_and_ship_templates_replace_each_other() {
+    let mut shell = shell();
+    shell.apply_template("patrol");
+    shell.apply_template("megalopolis");
+    assert_eq!((cities(&shell), ships(&shell)), (1, 1));
+    shell.apply_template("neon-night");
+    assert_eq!((cities(&shell), ships(&shell)), (1, 1));
+    shell.apply_template("hunter");
+    assert_eq!((cities(&shell), ships(&shell)), (0, 1));
+    shell.undo();
+    assert_eq!(cities(&shell), 1);
+}
+
+#[test]
+fn a_new_variation_of_a_city_template_is_another_city_and_picks_leave_the_city() {
+    let city_seed = |shell: &Shell| {
+        let scene = shell.scene();
+        scene
+            .walk()
+            .into_iter()
+            .find_map(|(id, _)| {
+                let recipe = scene.node(id)?.generator.as_ref()?;
+                (recipe.generator == "city").then_some(recipe.seed)
+            })
+            .expect("a city")
+    };
+    let mut shell = shell();
+    shell.apply_template("outpost");
+    let first = city_seed(&shell);
+    shell.easy_vary();
+    assert_ne!(city_seed(&shell), first);
+    assert_eq!(cities(&shell), 1, "the variation replaces the city");
+    // Picking a ship goes back to the assistant's own scenes.
+    shell.easy_pick_ship(space3d_core::EasyShip::Cargo);
+    assert_eq!((cities(&shell), ships(&shell)), (0, 1));
+}
+
+#[test]
+fn the_thumbnails_of_two_templates_are_not_the_same_picture() {
+    let thumbnails = super::templates::THUMBNAILS;
+    for (i, (a, bytes_a)) in thumbnails.iter().enumerate() {
+        for (b, bytes_b) in &thumbnails[i + 1..] {
+            assert_ne!(bytes_a, bytes_b, "{a} and {b} share a thumbnail");
+        }
     }
 }
 

@@ -146,6 +146,8 @@ pub struct EasyNames {
     pub group: String,
     /// The ship.
     pub ship: String,
+    /// The city (city templates only).
+    pub city: String,
     /// The planet.
     pub planet: String,
     /// The star.
@@ -174,21 +176,21 @@ pub struct EasyScene {
     pub command: Batch,
     /// The group holding the new scene.
     pub group: NodeId,
-    /// The ship, to select.
+    /// The main object, to select: the ship (the city for a city scene).
     pub ship: NodeId,
     /// The camera that frames it.
     pub view: EasyView,
 }
 
 /// Next number of a seed stream (`SplitMix64`; portable).
-fn mix(seed: u64, salt: u64) -> u64 {
+pub(crate) fn mix(seed: u64, salt: u64) -> u64 {
     let mut z = seed.wrapping_add(salt.wrapping_mul(0x9E37_79B9_7F4A_7C15));
     z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
     z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
     z ^ (z >> 31)
 }
 
-fn at(translation: DVec3, scale: f64) -> Transform {
+pub(crate) fn at(translation: DVec3, scale: f64) -> Transform {
     Transform {
         translation,
         scale: DVec3::splat(scale),

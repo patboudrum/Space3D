@@ -25,6 +25,7 @@ fn names() -> EasyNames {
     EasyNames {
         group: "Easy".into(),
         ship: "Ship".into(),
+        city: "City".into(),
         planet: "Planet".into(),
         star: "Star".into(),
         light: "Sun".into(),

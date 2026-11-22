@@ -326,8 +326,10 @@ impl App {
                     .dev_composite
                     .pending(self.frames, run.composite.busy())
                     || run.composite.busy();
+                // (`dev_frames` stays at 0 while a city is built: the render has not started yet.)
                 if self.dev_render
                     && (self.frames < 8
+                        || self.dev_frames < 10
                         || run.path.status().running
                         || run.path.passes_busy()
                         || composite_pending)

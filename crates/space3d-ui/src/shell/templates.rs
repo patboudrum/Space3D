@@ -29,7 +29,7 @@ macro_rules! thumbnail {
 }
 
 /// Thumbnails by template id (a test checks that every template has one).
-pub(super) const THUMBNAILS: [(&str, &[u8]); 8] = [
+pub(super) const THUMBNAILS: [(&str, &[u8]); 12] = [
     thumbnail!("patrol"),
     thumbnail!("freighter"),
     thumbnail!("yacht"),
@@ -38,6 +38,10 @@ pub(super) const THUMBNAILS: [(&str, &[u8]); 8] = [
     thumbnail!("gunship"),
     thumbnail!("courier"),
     thumbnail!("wreck"),
+    thumbnail!("megalopolis"),
+    thumbnail!("neon-night"),
+    thumbnail!("outpost"),
+    thumbnail!("gas-giant-city"),
 ];
 
 /// Width of a thumbnail in the gallery window.
@@ -81,7 +85,7 @@ impl Shell {
         let Some(template) = template_by_id(id) else {
             return false;
         };
-        self.easy.set_choice(template.choice);
+        self.easy.set_choice(template.scene);
         // The 3D view must be on screen for the camera to move.
         if matches!(
             self.layouts.active,

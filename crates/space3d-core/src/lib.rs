@@ -11,6 +11,7 @@ mod batch;
 mod boolean;
 mod boolean_error;
 mod boolean_modifier;
+mod city_scene;
 mod command;
 mod commands;
 mod compositing_command;
@@ -52,6 +53,7 @@ pub use apply_modifiers::ApplyModifiers;
 pub use batch::Batch;
 pub use boolean::{BooleanJob, BooleanNodes, boolean_nodes, boolean_nodes_many};
 pub use boolean_error::{BooleanRefusal, SelectionError};
+pub use city_scene::{CityChoice, CityStyle, compose as compose_city};
 pub use command::{Command, DEFAULT_MAX_DEPTH, History};
 pub use commands::{
     AddNode, RemoveNode, RenameNode, ReparentNode, SetMesh, SetModifiers, SetTransform,
@@ -130,6 +132,8 @@ pub use space3d_spacekit::{WorldError, WorldLight, WorldParams, lighting};
 pub use stack_job::StackJob;
 pub use star_command::SetStar;
 pub use surface_style::GeneratedMesh;
-pub use templates::{MAX_TEMPLATE_STEM, TEMPLATES, Template, template_by_id, template_stem};
+pub use templates::{
+    MAX_TEMPLATE_STEM, TEMPLATES, Template, TemplateScene, template_by_id, template_stem,
+};
 pub use volume_command::SetVolume;
 pub use world_command::SetWorld;

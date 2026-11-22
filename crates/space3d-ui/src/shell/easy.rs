@@ -5,7 +5,8 @@
 
 use egui::{Button, Frame, Margin, ProgressBar, RichText, Ui};
 use space3d_core::{
-    EasyAmbience, EasyChoice, EasyShip, NodeId, NodeKind, PrimitiveKind, compose_easy,
+    CityChoice, CityStyle, EasyAmbience, EasyChoice, EasyScene, EasyShip, NodeId, NodeKind,
+    PrimitiveKind, SceneError, TemplateScene, compose_city, compose_easy,
 };
 
 use super::Shell;
@@ -32,6 +33,8 @@ pub(super) enum EasyTab {
 pub(super) struct EasyState {
     pub(super) ship: Option<EasyShip>,
     pub(super) ambience: Option<EasyAmbience>,
+    /// The style of the city the last template built; `None` when the scene is a ship scene.
+    city: Option<CityStyle>,
     variation: u64,
     /// The group of the scene the assistant built, to replace when the choice changes.
     group: Option<NodeId>,
@@ -39,11 +42,21 @@ pub(super) struct EasyState {
 }
 
 impl EasyState {
-    /// Takes the picks of a template (the scene is built by the caller).
-    pub(super) fn set_choice(&mut self, choice: EasyChoice) {
-        self.ship = Some(choice.ship);
-        self.ambience = Some(choice.ambience);
-        self.variation = choice.variation;
+    /// Takes the picks of a template (the scene is built by the caller). A city template leaves
+    /// the ship and ambience picks as they were: they come back with the next pick.
+    pub(super) fn set_choice(&mut self, scene: TemplateScene) {
+        match scene {
+            TemplateScene::Ship(choice) => {
+                self.ship = Some(choice.ship);
+                self.ambience = Some(choice.ambience);
+                self.variation = choice.variation;
+                self.city = None;
+            }
+            TemplateScene::City(choice) => {
+                self.city = Some(choice.style);
+                self.variation = choice.variation;
+            }
+        }
     }
 }
 
@@ -64,12 +77,14 @@ impl Shell {
     /// Picks the ship and builds the scene (the click that opens the assistant's first step).
     pub fn easy_pick_ship(&mut self, ship: EasyShip) {
         self.easy.ship = Some(ship);
+        self.easy.city = None;
         self.easy_build();
     }
 
     /// Picks the setting and builds the scene.
     pub fn easy_pick_ambience(&mut self, ambience: EasyAmbience) {
         self.easy.ambience = Some(ambience);
+        self.easy.city = None;
         self.easy_build();
     }
 
@@ -90,12 +105,12 @@ impl Shell {
     fn easy_replaced(&self) -> Vec<NodeId> {
         let scene = &self.scene;
         let built_before = self.easy.group.filter(|&group| {
-            let ship = scene.children(Some(group)).first().copied();
+            let main = scene.children(Some(group)).first().copied();
             scene.node(group).is_some_and(|n| n.kind == NodeKind::Group)
-                && ship
+                && main
                     .and_then(|id| scene.node(id))
                     .and_then(|n| n.generator.as_ref())
-                    .is_some_and(|recipe| recipe.generator == "ship")
+                    .is_some_and(|recipe| matches!(recipe.generator.as_str(), "ship" | "city"))
         });
         if let Some(group) = built_before {
             return vec![group];
@@ -115,14 +130,27 @@ impl Shell {
         }
     }
 
-    pub(super) fn easy_build(&mut self) {
+    /// Builds the scene of the current picks (a city if a city template was the last choice).
+    fn easy_compose(&mut self, replace: &[NodeId]) -> Result<EasyScene, SceneError> {
+        let names = strings::easy_names();
+        if let Some(style) = self.easy.city {
+            let choice = CityChoice {
+                style,
+                variation: self.easy.variation,
+            };
+            return compose_city(&mut self.scene, choice, &names, replace);
+        }
         let choice = EasyChoice {
             ship: self.easy.ship.unwrap_or(EasyShip::Military),
             ambience: self.easy.ambience.unwrap_or(EasyAmbience::BluePlanet),
             variation: self.easy.variation,
         };
+        compose_easy(&mut self.scene, choice, &names, replace)
+    }
+
+    pub(super) fn easy_build(&mut self) {
         let replace = self.easy_replaced();
-        let built = compose_easy(&mut self.scene, choice, &strings::easy_names(), &replace);
+        let built = self.easy_compose(&replace);
         let result = built.and_then(|easy| {
             let (group, ship, view) = (easy.group, easy.ship, easy.view);
             self.history.execute(&mut self.scene, easy.command)?;

@@ -3,15 +3,25 @@
 //! builds the same scene on every machine, and the thumbnails shipped with the application are
 //! renders of exactly these choices.
 
+use crate::city_scene::{CityChoice, CityStyle};
 use crate::easy::{EasyAmbience, EasyChoice, EasyShip};
+
+/// What a template builds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TemplateScene {
+    /// A ship above a world: what [`compose_easy`](crate::compose_easy) builds.
+    Ship(EasyChoice),
+    /// A city with a ship hovering over it: what [`compose_city`](crate::compose_city) builds.
+    City(CityChoice),
+}
 
 /// One ready-made scene.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Template {
     /// Stable lowercase id: the stem of the thumbnail file and of the i18n keys.
     pub id: &'static str,
-    /// What [`compose`](crate::compose_easy) builds for it.
-    pub choice: EasyChoice,
+    /// What it builds.
+    pub scene: TemplateScene,
 }
 
 const fn template(
@@ -22,16 +32,23 @@ const fn template(
 ) -> Template {
     Template {
         id,
-        choice: EasyChoice {
+        scene: TemplateScene::Ship(EasyChoice {
             ship,
             ambience,
             variation,
-        },
+        }),
+    }
+}
+
+const fn city(id: &'static str, style: CityStyle, variation: u64) -> Template {
+    Template {
+        id,
+        scene: TemplateScene::City(CityChoice { style, variation }),
     }
 }
 
 /// Every template, in the order the gallery lists them.
-pub const TEMPLATES: [Template; 8] = [
+pub const TEMPLATES: [Template; 12] = [
     template("patrol", EasyShip::Military, EasyAmbience::BluePlanet, 0),
     template("freighter", EasyShip::Cargo, EasyAmbience::GasGiant, 0),
     template("yacht", EasyShip::Sleek, EasyAmbience::BluePlanet, 1),
@@ -40,6 +57,10 @@ pub const TEMPLATES: [Template; 8] = [
     template("gunship", EasyShip::Military, EasyAmbience::Nebula, 1),
     template("courier", EasyShip::Sleek, EasyAmbience::GasGiant, 2),
     template("wreck", EasyShip::Alien, EasyAmbience::IceWorld, 0),
+    city("megalopolis", CityStyle::Sunset, 0),
+    city("neon-night", CityStyle::Neon, 0),
+    city("outpost", CityStyle::Outpost, 0),
+    city("gas-giant-city", CityStyle::GasGiantSky, 0),
 ];
 
 /// The template with this id.

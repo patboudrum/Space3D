@@ -18,6 +18,7 @@ use space3d_ui::{
 use crate::asteroids::FieldLayer;
 use crate::city::CityLayer;
 use crate::image_export::{Event, ImageExporter};
+use crate::pose_hold::PoseHold;
 
 /// What the ID pass writes for a scene node: its number plus one (0 is "nothing").
 pub fn object_id(node: space3d_ui::NodeId) -> u32 {
@@ -37,6 +38,10 @@ pub struct ViewportBridge {
     export_event: Option<Event>,
     /// What the last frame cost and drew, for the performance overlay.
     perf: PerfReport,
+    /// A point of view the UI asked for (a template's camera) while a city or field was still
+    /// being built: when that one lands, the camera goes back to it instead of standing off the
+    /// new object. Dropped by any camera gesture, or once nothing is being built.
+    held_pose: PoseHold,
 }
 
 impl ViewportBridge {
@@ -53,6 +58,7 @@ impl ViewportBridge {
             exporter: ImageExporter::default(),
             export_event: None,
             perf: PerfReport::default(),
+            held_pose: PoseHold::default(),
         }
     }
 
@@ -70,6 +76,17 @@ impl ViewportBridge {
     /// it is ready).
     pub fn city_busy(&self) -> bool {
         self.cities.busy() || self.fields.busy()
+    }
+
+    /// Looks at a freshly built city or field from outside (they are far larger than the default
+    /// view), unless a template's point of view is waiting for them.
+    fn focus_on(&mut self, centre: glam::DVec3, extent: f64) {
+        if let Some(pose) = self.held_pose.pose() {
+            self.camera.look_from(pose.eye, pose.forward, pose.look_at);
+        } else {
+            self.camera.target = centre;
+            self.camera.distance = extent * 1.5;
+        }
     }
 
     /// The camera as the UI needs it for picking and gizmos.
@@ -111,12 +128,17 @@ impl ViewportBridge {
         self.camera.fov_y = lens.fov_y();
         if let Some(pose) = frame.view_pose {
             self.camera.look_from(pose.eye, pose.forward, pose.look_at);
+            self.held_pose.set(pose);
         } else if let Some(bounds) = frame.frame_bounds {
             let [width, height] = frame.size_px.map(f64::from);
             self.camera.frame_bounds(bounds, width / height.max(1.0));
+            self.held_pose.drop_pose();
         }
         let [ox, oy] = frame.orbit.map(f64::from);
         let [px, py] = frame.pan.map(f64::from);
+        if frame.orbit != [0.0; 2] || frame.pan != [0.0; 2] || frame.zoom != 0.0 {
+            self.held_pose.drop_pose();
+        }
         self.camera.orbit(ox, oy);
         self.camera.pan(px, py, f64::from(frame.size_px[1]));
         self.camera.zoom(f64::from(frame.zoom));
@@ -209,17 +231,15 @@ impl ViewportBridge {
             self.cities
                 .update(&mut self.renderer, cities, &index_of, frame.size_px[1]);
         if let Some(focus) = city_frame.focus {
-            // A city is far larger than the default view: look at it from outside.
-            self.camera.target = focus.center;
-            self.camera.distance = focus.extent * 1.5;
+            self.focus_on(focus.center, focus.extent);
         }
         let field_frame =
             self.fields
                 .update(&mut self.renderer, fields, &index_of, frame.size_px[1]);
         if let Some(focus) = field_frame.focus {
-            self.camera.target = focus.center;
-            self.camera.distance = focus.extent * 1.5;
+            self.focus_on(focus.center, focus.extent);
         }
+        self.held_pose.end_frame(self.city_busy());
         let mut batches = city_frame.batches;
         batches.extend(field_frame.batches);
         // An export that was asked for starts with the scene of this very frame.
