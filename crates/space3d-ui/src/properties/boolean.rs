@@ -189,10 +189,13 @@ impl PropertiesPanel {
                         }
                     });
                 }
+                let hint = strings::button_hint(strings::ButtonHint::BooleanApply);
                 ui.add_enabled(
                     key.is_some(),
                     egui::Button::new(text(PropText::BooleanApply)),
                 )
+                .on_hover_text(&hint)
+                .on_disabled_hover_text(&hint)
             })
             .inner;
         self.mark("boolean-apply", &apply);

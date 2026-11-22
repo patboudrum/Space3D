@@ -309,7 +309,10 @@ impl Shell {
                 let help = ui.menu_button(strings::welcome(WelcomeText::HelpMenu), |ui| {
                     self.help_menu(ui);
                 });
-                self.tour.note(TourTarget::Help, help.response.rect);
+                let help = help
+                    .response
+                    .on_hover_text(strings::button_hint(strings::ButtonHint::Help));
+                self.tour.note(TourTarget::Help, help.rect);
                 let palette = ui.button(strings::keys(KeysText::PaletteButton));
                 let hint = self.shortcut_text(Command::Palette).unwrap_or_default();
                 self.tour.note(TourTarget::Palette, palette.rect);

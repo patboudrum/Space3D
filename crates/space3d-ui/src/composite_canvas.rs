@@ -60,7 +60,7 @@ pub(crate) fn show(
 ) -> bool {
     let mut changed = false;
     ui.horizontal_wrapped(|ui| {
-        ui.menu_button(strings::composite(CompositeText::Add), |ui| {
+        let add = ui.menu_button(strings::composite(CompositeText::Add), |ui| {
             for kind in addable(graph) {
                 if ui.button(strings::composite_node(&kind)).clicked() {
                     let n = graph.nodes().len() as f32 % 8.0;
@@ -71,7 +71,9 @@ pub(crate) fn show(
                 }
             }
         });
-        ui.menu_button(strings::composite(CompositeText::Looks), |ui| {
+        add.response
+            .on_hover_text(strings::button_hint(strings::ButtonHint::CompositeAdd));
+        let looks = ui.menu_button(strings::composite(CompositeText::Looks), |ui| {
             ui.label(
                 RichText::new(strings::composite(CompositeText::LooksHint))
                     .color(theme::text_dim()),
@@ -92,6 +94,9 @@ pub(crate) fn show(
                 }
             }
         });
+        looks
+            .response
+            .on_hover_text(strings::composite(CompositeText::LooksHint));
         let reset = ui.button(strings::composite(CompositeText::Reset));
         if reset
             .on_hover_text(strings::composite(CompositeText::ResetHint))

@@ -311,7 +311,9 @@ impl OutlinerPanel {
         out: &mut Vec<EditRequest>,
     ) {
         ui.horizontal_wrapped(|ui| {
-            ui.menu_button(strings::menu_add(), |ui| add_menu(ui, selected, out));
+            ui.menu_button(strings::menu_add(), |ui| add_menu(ui, selected, out))
+                .response
+                .on_hover_text(strings::welcome(strings::WelcomeText::AddMenuHint));
             let hint = strings::button_hint(strings::ButtonHint::Delete);
             let delete = ui
                 .add_enabled(selected.is_some(), egui::Button::new(strings::delete()))

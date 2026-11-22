@@ -93,7 +93,8 @@ impl Shell {
                             }
                         });
                 });
-                ui.checkbox(&mut settings.autosave, strings::settings_autosave());
+                ui.checkbox(&mut settings.autosave, strings::settings_autosave())
+                    .on_hover_text(strings::button_hint(strings::ButtonHint::Autosave));
                 ui.add_enabled_ui(settings.autosave, |ui| {
                     ui.horizontal(|ui| {
                         ui.label(strings::settings_autosave_minutes());

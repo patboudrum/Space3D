@@ -6,7 +6,7 @@
 //!
 //! Two rules come out of it:
 //! * a control with **no visible label** (icon, bare check box) must have a tooltip, always;
-//! * a labelled button may go without one only if it is in [`NO_TOOLTIP_YET`]. The list is exact
+//! * a labelled button may go without one only if it is in [`NO_TOOLTIP_YET`] (empty since E9.3e). The list is exact
 //!   in both directions: a new button without a tooltip fails, and so does a listed button that
 //!   got its tooltip (remove it from the list). It can only shrink.
 //!
@@ -199,17 +199,7 @@ fn census(ctx: &egui::Context, shell: &mut Shell, context: &str, out: &mut BTree
 /// Labelled buttons known to go without a tooltip (English labels, as the test runs in English).
 /// Fix one by adding `.on_hover_text(..)` and remove it here; never add to this list a button
 /// whose action is not obvious from its label.
-const NO_TOOLTIP_YET: &[&str] = &[
-    "+ Add",
-    "+ Add modifier",
-    "Add",
-    "Apply",
-    "Autosave",
-    "Help",
-    "Keyboard shortcuts",
-    "Looks",
-    "Templates",
-];
+const NO_TOOLTIP_YET: &[&str] = &[];
 
 /// Collapsible sections of the properties panel (egui reports them as plain buttons).
 const SECTION_HEADERS: &[&str] = &[
@@ -267,6 +257,25 @@ fn nodes() -> Vec<(String, Setup)> {
                 })
             }),
         ),
+        (
+            // Two cubes, the selected one with a modifier: the boolean section lists the other
+            // cube and "Apply" (modifiers) is enabled.
+            "cube with a modifier".into(),
+            Box::new(|s| {
+                use space3d_core::{ArrayParams, Modifier, ModifierKind, NodeKind, PrimitiveKind};
+                for _ in 0..2 {
+                    s.apply(EditRequest::Add {
+                        kind: NodeKind::Mesh(PrimitiveKind::Cube),
+                        parent: None,
+                    });
+                }
+                let node = s.selection().expect("the new cube is selected");
+                s.apply(EditRequest::SetModifiers {
+                    node,
+                    modifiers: vec![Modifier::new(ModifierKind::Array(ArrayParams::default()))],
+                });
+            }),
+        ),
     ];
     for generator in space3d_core::generators() {
         let id = generator.id();
@@ -297,6 +306,16 @@ fn dialogs() -> Vec<Dialog> {
         ("open project", |s| {
             s.open_path_dialog(files::PathMode::Open)
         }),
+        ("save project", |s| {
+            s.open_path_dialog(files::PathMode::SaveAs)
+        }),
+        ("import model", |s| {
+            s.open_path_dialog(files::PathMode::Import)
+        }),
+        ("export model", |s| {
+            s.open_path_dialog(files::PathMode::Export)
+        }),
+        ("load image", |s| s.open_path_dialog(files::PathMode::Image)),
     ]
 }
 
@@ -358,9 +377,9 @@ fn the_census_sees_the_buttons_and_tells_tooltips_apart() {
     let without = seen.iter().filter(|s| !s.tip).count();
     assert!(seen.len() >= 400, "only {} buttons seen", seen.len());
     assert!(with >= 100, "only {with} buttons with a tooltip");
-    // Choices among options, section headers and node names never have one: the census must
-    // keep telling them apart from the buttons that do, even once the known list is empty.
-    assert!(without >= 20, "only {without} buttons without a tooltip");
+    // The list of buttons without a tooltip is empty: what proves the census can tell a
+    // missing tooltip is the ratchet below, which fails on the first one that comes back.
+    assert_eq!(without, 0, "buttons without a tooltip: {without}");
     for context in [
         "Advanced/Render",
         "Easy/Model",
@@ -409,7 +428,11 @@ fn labelled_buttons_without_a_tooltip_are_exactly_the_known_list() {
 #[test]
 #[ignore = "prints the census"]
 fn print_the_census() {
-    for label in untipped(census_all()) {
+    let seen = census_all();
+    for button in seen.iter().filter(|s| !s.tip) {
+        println!("{:?} ({}) in {}", button.label, button.role, button.context);
+    }
+    for label in untipped(seen) {
         println!("    {label:?},");
     }
 }

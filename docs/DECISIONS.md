@@ -3258,3 +3258,15 @@ La langue ne se réglait que dans Réglages, une fenêtre qu'un utilisateur qui 
 - Pas de nouvelle langue : le sélecteur suit `LanguagePref` (reste de l'extra de P1.6 : langues supplémentaires).
 - Le libellé « Langue / Language » vient de la langue courante (`settings-language`), pas d'un texte bilingue en dur.
 
+
+## ADR-0192 — `NO_TOOLTIP_YET` vidé : une infobulle aussi sur les contrôles désactivés (extra de P9.3)
+### Contexte
+Le recensement d'ADR-0190 laissait 27 libellés de boutons sans infobulle. Les vider était la dette annoncée.
+### Décision
+- **Les 27 libellés ont désormais une infobulle FR/EN** ; `NO_TOOLTIP_YET` est **vide** (`&[]`) et le cliquet reste actif : tout nouveau bouton avec libellé sans infobulle fait échouer le test. Pas de dépendance, format projet inchangé.
+- **Piège d'egui** : `on_hover_text` n'affiche rien sur un contrôle **désactivé** ; il faut aussi `on_disabled_hover_text`. C'était la cause de plusieurs « sans infobulle » (Annuler / Rétablir sans historique, Précédent à la première étape, Exporter sans image, Appliquer sans modificateur, boutons ^ v × d'un modificateur seul, cases de l'export). Corrigé aux endroits concernés.
+- **Textes** : module `strings/buttons.rs` (`ButtonHint` : Annuler, Fermer, Ouvrir, Importer, Enregistrer, Remplacer, Exporter, Charger, Parcourir, Exporter l'image, Supprimer, Lancer / Annuler le rendu, Aide, Ajouter (composition), Appliquer (booléen), Sauvegarde auto) ; hints de la visite dans `TourText`. « Annuler » passe par un seul helper `file_util::cancel_button` (11 boîtes de dialogue). Les styles de vaisseau, le menu Ajouter, Looks, les sections repliables réutilisent leurs textes d'aide existants.
+- **Recensement élargi** : un nœud « cube avec un modificateur » et les boîtes Enregistrer sous / Importer / Exporter / Charger une image ont été ajoutés aux états dessinés (ils ont trouvé 2 vraies lacunes de plus : cases de l'export, boutons ^ v ×). La vérification « au moins 100 sans infobulle » est devenue « zéro » ; c'est le cliquet qui prouve que le détecteur voit un manque (mutations).
+### Conséquences
+- Limite : un bouton que la souris n'atteint pas dans le recensement (défilé hors de son panneau) n'est pas vérifié ; c'est le cas de « Appliquer » de la section Booléen, dont l'infobulle est ajoutée mais non prouvée par le test.
+- Les menus fermés ne sont toujours pas ouverts par le test.

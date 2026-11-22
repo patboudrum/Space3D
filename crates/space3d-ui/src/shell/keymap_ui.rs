@@ -72,7 +72,7 @@ fn capture(ui: &Ui) -> Option<Captured> {
 impl Shell {
     /// The "Keyboard shortcuts" section: one row per command.
     pub(super) fn keymap_section(&mut self, ui: &mut Ui, keymap: &mut Keymap) {
-        CollapsingHeader::new(strings::keys(KeysText::Section))
+        let section = CollapsingHeader::new(strings::keys(KeysText::Section))
             .id_salt("keymap")
             .show(ui, |ui| {
                 ui.label(RichText::new(strings::keys(KeysText::Intro)).color(theme::text_dim()));
@@ -96,6 +96,9 @@ impl Shell {
                     self.rebind = Default::default();
                 }
             });
+        section
+            .header_response
+            .on_hover_text(strings::keys(KeysText::Intro));
     }
 
     fn keymap_row(&mut self, ui: &mut Ui, keymap: &mut Keymap, command: Command) {

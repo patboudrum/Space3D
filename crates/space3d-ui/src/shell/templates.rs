@@ -129,7 +129,7 @@ impl Shell {
     pub(super) fn easy_templates(&mut self, ui: &mut Ui) {
         let title = strings::template_text(TemplateText::Section);
         let (mut picked, mut user) = (None, None);
-        egui::CollapsingHeader::new(RichText::new(title).strong())
+        let section = egui::CollapsingHeader::new(RichText::new(title).strong())
             .default_open(true)
             .show(ui, |ui| {
                 ui.label(
@@ -140,6 +140,9 @@ impl Shell {
                 picked = self.template_gallery(ui, ASSISTANT_COLUMNS);
                 user = self.user_templates_section(ui, ASSISTANT_COLUMNS);
             });
+        section
+            .header_response
+            .on_hover_text(strings::template_text(TemplateText::Hint));
         if let Some(id) = picked {
             self.apply_template(id);
         }

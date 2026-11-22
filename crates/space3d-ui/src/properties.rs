@@ -290,7 +290,9 @@ impl PropertiesPanel {
                         ui.close();
                     }
                 });
-                self.mark("add", &add.response);
+                let add_hint = strings::properties(PropText::ModifiersHint);
+                let add_response = add.response.on_hover_text(add_hint);
+                self.mark("add", &add_response);
                 // Only what is recorded can be baked: not while a drag is pending.
                 let bakeable = stack == node.modifiers && stack.iter().any(|m| m.enabled);
                 let apply = ui
@@ -298,7 +300,8 @@ impl PropertiesPanel {
                         bakeable,
                         egui::Button::new(strings::properties(PropText::ApplyModifiers)),
                     )
-                    .on_hover_text(strings::properties(PropText::ApplyModifiersHint));
+                    .on_hover_text(strings::properties(PropText::ApplyModifiersHint))
+                    .on_disabled_hover_text(strings::properties(PropText::ApplyModifiersHint));
                 self.mark("apply", &apply);
                 if apply.clicked() {
                     requests.push(EditRequest::ApplyModifiers { node: node.id });
@@ -414,7 +417,8 @@ impl PropertiesPanel {
                 let mut button = |ui: &mut Ui, label: &str, hint: PropText, enabled: bool, m| {
                     let r = ui
                         .add_enabled(enabled, icon_button(label))
-                        .on_hover_text(strings::properties(hint));
+                        .on_hover_text(strings::properties(hint))
+                        .on_disabled_hover_text(strings::properties(hint));
                     self.mark(&format!("{m:?}-{index}"), &r);
                     if r.clicked() {
                         step = Some(m);

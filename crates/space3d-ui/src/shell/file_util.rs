@@ -60,7 +60,8 @@ pub(super) fn view_camera_checkbox(ui: &mut egui::Ui, available: bool, with_view
         available,
         egui::Checkbox::new(with_view, strings::export_view_camera()),
     )
-    .on_hover_text(strings::export_view_hint());
+    .on_hover_text(strings::export_view_hint())
+    .on_disabled_hover_text(strings::export_view_hint());
 }
 
 /// The "export the selection only" box of the export dialog: ticked by the user, unavailable
@@ -70,5 +71,6 @@ pub(super) fn selection_checkbox(ui: &mut egui::Ui, available: bool, only: &mut 
         available,
         egui::Checkbox::new(only, strings::export_selection_only()),
     )
-    .on_hover_text(strings::export_selection_hint());
+    .on_hover_text(strings::export_selection_hint())
+    .on_disabled_hover_text(strings::export_selection_hint());
 }
