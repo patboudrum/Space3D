@@ -29,7 +29,7 @@ macro_rules! thumbnail {
 }
 
 /// Thumbnails by template id (a test checks that every template has one).
-pub(super) const THUMBNAILS: [(&str, &[u8]); 12] = [
+pub(super) const THUMBNAILS: [(&str, &[u8]); 16] = [
     thumbnail!("patrol"),
     thumbnail!("freighter"),
     thumbnail!("yacht"),
@@ -42,6 +42,10 @@ pub(super) const THUMBNAILS: [(&str, &[u8]); 12] = [
     thumbnail!("neon-night"),
     thumbnail!("outpost"),
     thumbnail!("gas-giant-city"),
+    thumbnail!("orbital-wheel"),
+    thumbnail!("gas-giant-truss"),
+    thumbnail!("nebula-hub"),
+    thumbnail!("derelict"),
 ];
 
 /// Width of a thumbnail in the gallery window.

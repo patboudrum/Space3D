@@ -148,6 +148,10 @@ pub struct EasyNames {
     pub ship: String,
     /// The city (city templates only).
     pub city: String,
+    /// The station (station templates only).
+    pub station: String,
+    /// The wreck (the derelict station template only).
+    pub debris: String,
     /// The planet.
     pub planet: String,
     /// The star.

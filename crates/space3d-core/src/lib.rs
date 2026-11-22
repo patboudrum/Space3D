@@ -43,6 +43,7 @@ mod shadow_command;
 mod shared_mesh;
 mod stack_job;
 mod star_command;
+mod station_scene;
 mod surface_style;
 mod templates;
 mod volume_command;
@@ -131,6 +132,7 @@ pub use space3d_spacekit::{VOLUME_DENSITY_RANGE, VolumeError, VolumeParams, Volu
 pub use space3d_spacekit::{WorldError, WorldLight, WorldParams, lighting};
 pub use stack_job::StackJob;
 pub use star_command::SetStar;
+pub use station_scene::{StationChoice, StationStyle, compose as compose_station};
 pub use surface_style::GeneratedMesh;
 pub use templates::{
     MAX_TEMPLATE_STEM, TEMPLATES, Template, TemplateScene, template_by_id, template_stem,

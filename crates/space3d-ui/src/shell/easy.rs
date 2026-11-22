@@ -6,7 +6,8 @@
 use egui::{Button, Frame, Margin, ProgressBar, RichText, Ui};
 use space3d_core::{
     CityChoice, CityStyle, EasyAmbience, EasyChoice, EasyScene, EasyShip, NodeId, NodeKind,
-    PrimitiveKind, SceneError, TemplateScene, compose_city, compose_easy,
+    PrimitiveKind, SceneError, StationChoice, StationStyle, TemplateScene, compose_city,
+    compose_easy, compose_station,
 };
 
 use super::Shell;
@@ -33,8 +34,10 @@ pub(super) enum EasyTab {
 pub(super) struct EasyState {
     pub(super) ship: Option<EasyShip>,
     pub(super) ambience: Option<EasyAmbience>,
-    /// The style of the city the last template built; `None` when the scene is a ship scene.
+    /// The style of the city the last template built; `None` when the scene is not a city.
     city: Option<CityStyle>,
+    /// The style of the station the last template built; `None` when it is not a station.
+    station: Option<StationStyle>,
     variation: u64,
     /// The group of the scene the assistant built, to replace when the choice changes.
     group: Option<NodeId>,
@@ -42,8 +45,9 @@ pub(super) struct EasyState {
 }
 
 impl EasyState {
-    /// Takes the picks of a template (the scene is built by the caller). A city template leaves
-    /// the ship and ambience picks as they were: they come back with the next pick.
+    /// Takes the picks of a template (the scene is built by the caller). A city or station
+    /// template leaves the ship and ambience picks as they were: they come back with the next
+    /// pick.
     pub(super) fn set_choice(&mut self, scene: TemplateScene) {
         match scene {
             TemplateScene::Ship(choice) => {
@@ -51,9 +55,16 @@ impl EasyState {
                 self.ambience = Some(choice.ambience);
                 self.variation = choice.variation;
                 self.city = None;
+                self.station = None;
             }
             TemplateScene::City(choice) => {
                 self.city = Some(choice.style);
+                self.station = None;
+                self.variation = choice.variation;
+            }
+            TemplateScene::Station(choice) => {
+                self.station = Some(choice.style);
+                self.city = None;
                 self.variation = choice.variation;
             }
         }
@@ -78,6 +89,7 @@ impl Shell {
     pub fn easy_pick_ship(&mut self, ship: EasyShip) {
         self.easy.ship = Some(ship);
         self.easy.city = None;
+        self.easy.station = None;
         self.easy_build();
     }
 
@@ -85,6 +97,7 @@ impl Shell {
     pub fn easy_pick_ambience(&mut self, ambience: EasyAmbience) {
         self.easy.ambience = Some(ambience);
         self.easy.city = None;
+        self.easy.station = None;
         self.easy_build();
     }
 
@@ -110,7 +123,12 @@ impl Shell {
                 && main
                     .and_then(|id| scene.node(id))
                     .and_then(|n| n.generator.as_ref())
-                    .is_some_and(|recipe| matches!(recipe.generator.as_str(), "ship" | "city"))
+                    .is_some_and(|recipe| {
+                        matches!(
+                            recipe.generator.as_str(),
+                            "ship" | "city" | "station" | "debris"
+                        )
+                    })
         });
         if let Some(group) = built_before {
             return vec![group];
@@ -139,6 +157,13 @@ impl Shell {
                 variation: self.easy.variation,
             };
             return compose_city(&mut self.scene, choice, &names, replace);
+        }
+        if let Some(style) = self.easy.station {
+            let choice = StationChoice {
+                style,
+                variation: self.easy.variation,
+            };
+            return compose_station(&mut self.scene, choice, &names, replace);
         }
         let choice = EasyChoice {
             ship: self.easy.ship.unwrap_or(EasyShip::Military),

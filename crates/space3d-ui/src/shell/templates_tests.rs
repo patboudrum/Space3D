@@ -43,6 +43,30 @@ fn cities(shell: &Shell) -> usize {
         .count()
 }
 
+/// Nodes made by the generator `name`.
+fn made_by(shell: &Shell, name: &str) -> usize {
+    let scene = shell.scene();
+    scene
+        .walk()
+        .into_iter()
+        .filter(|&(id, _)| {
+            scene
+                .node(id)
+                .and_then(|n| n.generator.as_ref())
+                .is_some_and(|recipe| recipe.generator == name)
+        })
+        .count()
+}
+
+/// Ids of the templates that build a station or a wreck.
+fn station_templates() -> Vec<&'static str> {
+    TEMPLATES
+        .iter()
+        .filter(|t| matches!(t.scene, TemplateScene::Station(_)))
+        .map(|t| t.id)
+        .collect()
+}
+
 /// Ids of the templates that build a city.
 fn city_templates() -> Vec<&'static str> {
     TEMPLATES
@@ -188,6 +212,69 @@ fn a_city_template_builds_a_city_and_a_ship_in_one_undo_step() {
         shell.redo();
         assert_eq!(cities(&shell), 1, "{id}");
     }
+}
+
+#[test]
+fn a_station_template_builds_a_structure_and_a_ship_in_one_undo_step() {
+    let ids = station_templates();
+    assert!(ids.len() >= 4, "{ids:?}");
+    for id in ids {
+        let mut shell = shell();
+        assert!(shell.apply_template(id), "{id}");
+        let main = made_by(&shell, "station") + made_by(&shell, "debris");
+        assert_eq!((main, ships(&shell)), (1, 1), "{id}");
+        // The structure is what is selected, and the camera is placed by the template.
+        let selected = shell.selection().expect("a selection");
+        let node = shell.scene().node(selected).unwrap();
+        let generator = &node.generator.as_ref().unwrap().generator;
+        assert!(["station", "debris"].contains(&generator.as_str()), "{id}");
+        assert!(shell.camera_pose.is_some(), "{id}");
+        draw_gallery(&mut shell);
+        shell.undo();
+        assert!(cube_only(&shell), "{id}");
+        shell.redo();
+        assert_eq!(
+            made_by(&shell, "station") + made_by(&shell, "debris"),
+            1,
+            "{id}"
+        );
+    }
+}
+
+#[test]
+fn station_templates_replace_ship_and_city_scenes_and_vary() {
+    let mut shell = shell();
+    shell.apply_template("megalopolis");
+    shell.apply_template("orbital-wheel");
+    assert_eq!((cities(&shell), made_by(&shell, "station")), (0, 1));
+    shell.apply_template("derelict");
+    assert_eq!(
+        (made_by(&shell, "station"), made_by(&shell, "debris")),
+        (0, 1)
+    );
+    assert_eq!(ships(&shell), 1);
+    // A new variation replaces the wreck by another one, not by a ship scene.
+    let seed = |shell: &Shell| {
+        let scene = shell.scene();
+        scene
+            .walk()
+            .into_iter()
+            .find_map(|(id, _)| {
+                let recipe = scene.node(id)?.generator.as_ref()?;
+                (recipe.generator == "debris").then_some(recipe.seed)
+            })
+            .expect("a wreck")
+    };
+    let first = seed(&shell);
+    shell.easy_vary();
+    assert_ne!(seed(&shell), first);
+    assert_eq!(made_by(&shell, "debris"), 1);
+    // Picking a ship goes back to the assistant's own scenes.
+    shell.easy_pick_ship(space3d_core::EasyShip::Cargo);
+    assert_eq!((made_by(&shell, "debris"), ships(&shell)), (0, 1));
+    shell.apply_template("hunter");
+    shell.apply_template("nebula-hub");
+    assert_eq!((made_by(&shell, "station"), ships(&shell)), (1, 1));
 }
 
 #[test]

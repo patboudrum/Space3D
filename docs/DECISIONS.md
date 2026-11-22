@@ -3205,3 +3205,15 @@ Seconde moitié de l'extra de P4.7 (liste du kit de `MASTER_PROMPT.md`) : après
 - Maillage grossier, pièces qui se chevauchent (coques séparées d'un même objet). Pas de présets de style ni de dérive animée.
 - Reste du supplément : **modèles de scène « station »** (et pourquoi pas « épave »).
 
+
+## ADR-0188 — Modèles de scène « station » (extra de P9.2)
+### Contexte
+Dernier point de l'extra de P9.2 : les générateurs `station` (ADR-0186) et `debris` (ADR-0187) existent, mais la galerie de modèles ne montrait que des vaisseaux (ADR-0181 à 0185) et des villes.
+### Décision
+- **3ᵉ variante `TemplateScene::Station(StationChoice)`** et `compose_station` (`space3d-core/src/station_scene.rs`), construit comme `compose_city` : un seul `Batch` (un pas d'annulation), déterministe, tout est un nœud ordinaire (structure = générateur `station` ou `debris`, vaisseau, étoile, lumière, planète éventuelle, ciel, bloom). La structure est à l'origine ; la caméra est sur un cercle autour d'elle (vue trois-quarts) et le vaisseau flotte entre les deux, à gauche de la ligne de visée.
+- **4 modèles** (`StationStyle`) : `orbital-wheel` (roue sur monde bleu, yacht), `gas-giant-truss` (ossature devant une géante gazeuse, cargo), `nebula-hub` (noyau dans une nébuleuse, canonnière, sans planète), `derelict` (épave `debris` sur monde de glace, vaisseau alien). Vignettes path-traçées `assets/templates/*.png` (`scripts/gen-template-thumbs.sh`, reconnaît désormais `station(`), textes FR/EN.
+- `EasyNames` gagne `station` et `debris` (nom des nœuds). Assistant Facile : `EasyState.station` ; « Nouvelle variation » varie la station après un modèle de station ; choisir un vaisseau / une ambiance revient aux scènes de l'assistant ; `easy_replaced` reconnaît aussi `station` et `debris`.
+- Aucune dépendance, format projet inchangé.
+### Conséquences
+- Les vaisseaux sont petits sur les vignettes (la caméra cadre la structure) ; les vignettes ne se mettent pas à jour toutes seules.
+- Clôt l'extra de P9.2.

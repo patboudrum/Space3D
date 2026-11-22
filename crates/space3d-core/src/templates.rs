@@ -5,6 +5,7 @@
 
 use crate::city_scene::{CityChoice, CityStyle};
 use crate::easy::{EasyAmbience, EasyChoice, EasyShip};
+use crate::station_scene::{StationChoice, StationStyle};
 
 /// What a template builds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -13,6 +14,9 @@ pub enum TemplateScene {
     Ship(EasyChoice),
     /// A city with a ship hovering over it: what [`compose_city`](crate::compose_city) builds.
     City(CityChoice),
+    /// A station or a wreck with a ship beside it: what
+    /// [`compose_station`](crate::compose_station) builds.
+    Station(StationChoice),
 }
 
 /// One ready-made scene.
@@ -47,8 +51,15 @@ const fn city(id: &'static str, style: CityStyle, variation: u64) -> Template {
     }
 }
 
+const fn station(id: &'static str, style: StationStyle, variation: u64) -> Template {
+    Template {
+        id,
+        scene: TemplateScene::Station(StationChoice { style, variation }),
+    }
+}
+
 /// Every template, in the order the gallery lists them.
-pub const TEMPLATES: [Template; 12] = [
+pub const TEMPLATES: [Template; 16] = [
     template("patrol", EasyShip::Military, EasyAmbience::BluePlanet, 0),
     template("freighter", EasyShip::Cargo, EasyAmbience::GasGiant, 0),
     template("yacht", EasyShip::Sleek, EasyAmbience::BluePlanet, 1),
@@ -61,6 +72,10 @@ pub const TEMPLATES: [Template; 12] = [
     city("neon-night", CityStyle::Neon, 0),
     city("outpost", CityStyle::Outpost, 0),
     city("gas-giant-city", CityStyle::GasGiantSky, 0),
+    station("orbital-wheel", StationStyle::Orbital, 0),
+    station("gas-giant-truss", StationStyle::Truss, 0),
+    station("nebula-hub", StationStyle::Hub, 0),
+    station("derelict", StationStyle::Derelict, 0),
 ];
 
 /// The template with this id.
