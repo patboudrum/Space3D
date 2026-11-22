@@ -251,6 +251,7 @@ impl Shell {
                     name: name.clone(),
                     hint: strings::template_text(TemplateText::UserHint),
                     texture: self.user_templates.texture(ui.ctx(), name),
+                    selected: false,
                 })
                 .collect::<Vec<_>>();
             let delete = strings::template_text(TemplateText::Delete);

@@ -32,7 +32,7 @@ macro_rules! thumbnail {
 }
 
 /// An embedded file as a slice (a tuple field does not coerce the array by itself).
-const fn bytes(file: &'static [u8]) -> &'static [u8] {
+pub(super) const fn bytes(file: &'static [u8]) -> &'static [u8] {
     file
 }
 
@@ -71,20 +71,30 @@ impl Templates {
     fn texture(&mut self, ctx: &Context, id: &'static str) -> Option<&TextureHandle> {
         if !self.textures.contains_key(id) {
             let bytes = THUMBNAILS.iter().find(|(name, _)| *name == id)?.1;
-            let image = match SceneImage::from_png(id, bytes) {
-                Ok(image) => image,
-                Err(err) => {
-                    tracing::error!("template thumbnail {id}: {err}");
-                    return None;
-                }
-            };
-            let size = [image.width() as usize, image.height() as usize];
-            let color = ColorImage::from_rgba_unmultiplied(size, image.rgba());
-            let handle = ctx.load_texture(format!("template-{id}"), color, TextureOptions::LINEAR);
+            let handle = upload_thumbnail(ctx, "template", id, bytes)?;
             self.textures.insert(id, handle);
         }
         self.textures.get(id)
     }
+}
+
+/// Decodes a PNG thumbnail and uploads it; `None` (logged) if the file is unreadable.
+pub(super) fn upload_thumbnail(
+    ctx: &Context,
+    family: &str,
+    id: &str,
+    bytes: &[u8],
+) -> Option<TextureHandle> {
+    let image = match SceneImage::from_png(id, bytes) {
+        Ok(image) => image,
+        Err(err) => {
+            tracing::error!("{family} thumbnail {id}: {err}");
+            return None;
+        }
+    };
+    let size = [image.width() as usize, image.height() as usize];
+    let color = ColorImage::from_rgba_unmultiplied(size, image.rgba());
+    Some(ctx.load_texture(format!("{family}-{id}"), color, TextureOptions::LINEAR))
 }
 
 impl Shell {
@@ -121,6 +131,7 @@ impl Shell {
                     .templates
                     .texture(ui.ctx(), template.id)
                     .map(TextureHandle::id),
+                selected: false,
             })
             .collect();
         let index = draw_cells(
@@ -196,6 +207,8 @@ pub(super) struct Cell {
     pub(super) hint: String,
     /// The picture, once uploaded.
     pub(super) texture: Option<TextureId>,
+    /// Whether it is the current choice (drawn pressed).
+    pub(super) selected: bool,
 }
 
 /// `cells` in a grid of `columns`; returns the one clicked. `menu` fills the context menu
@@ -219,13 +232,16 @@ pub(super) fn draw_cells(
             for (index, cell) in cells.iter().enumerate() {
                 ui.vertical(|ui| {
                     let response = match cell.texture {
-                        Some(texture) => ui.add(Button::image(
-                            Image::new((texture, size))
-                                .fit_to_exact_size(size)
-                                // The picture is the button's only content: its name for a screen reader.
-                                .alt_text(&cell.name),
-                        )),
-                        None => ui.add_sized(size, Button::new(&cell.name)),
+                        Some(texture) => ui.add(
+                            Button::image(
+                                Image::new((texture, size))
+                                    .fit_to_exact_size(size)
+                                    // The picture is the button's only content: its name for a screen reader.
+                                    .alt_text(&cell.name),
+                            )
+                            .selected(cell.selected),
+                        ),
+                        None => ui.add_sized(size, Button::new(&cell.name).selected(cell.selected)),
                     };
                     let response = response.on_hover_text(&cell.hint);
                     response.context_menu(|ui| menu(ui, index));

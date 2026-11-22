@@ -30,8 +30,8 @@ pub(super) enum EasyTab {
 /// The assistant's choices so far.
 #[derive(Debug, Default)]
 pub(super) struct EasyState {
-    ship: Option<EasyShip>,
-    ambience: Option<EasyAmbience>,
+    pub(super) ship: Option<EasyShip>,
+    pub(super) ambience: Option<EasyAmbience>,
     variation: u64,
     /// The group of the scene the assistant built, to replace when the choice changes.
     group: Option<NodeId>,
@@ -225,35 +225,11 @@ impl Shell {
         ui.add_space(12.0);
 
         ui.label(RichText::new(strings::easy(EasyText::StepShip)).strong());
-        let mut ship = None;
-        ui.horizontal_wrapped(|ui| {
-            for style in EasyShip::ALL {
-                let selected = self.easy.ship == Some(style);
-                let button = Button::new(strings::easy_ship(style)).selected(selected);
-                let response = ui
-                    .add(button)
-                    .on_hover_text(strings::easy(EasyText::ShipHint));
-                if response.clicked() {
-                    ship = Some(style);
-                }
-            }
-        });
+        let ship = self.easy_ship_grid(ui);
         ui.add_space(10.0);
 
         ui.label(RichText::new(strings::easy(EasyText::StepAmbience)).strong());
-        let mut ambience = None;
-        ui.horizontal_wrapped(|ui| {
-            for choice in EasyAmbience::ALL {
-                let selected = self.easy.ambience == Some(choice);
-                let button = Button::new(strings::easy_ambience(choice)).selected(selected);
-                let response = ui
-                    .add(button)
-                    .on_hover_text(strings::easy(EasyText::AmbienceHint));
-                if response.clicked() {
-                    ambience = Some(choice);
-                }
-            }
-        });
+        let ambience = self.easy_ambience_grid(ui);
         ui.add_space(10.0);
 
         ui.label(RichText::new(strings::easy(EasyText::StepRender)).strong());

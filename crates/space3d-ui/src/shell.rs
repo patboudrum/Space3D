@@ -111,6 +111,8 @@ pub struct Shell {
     easy: easy::EasyState,
     /// The template gallery (see `templates`).
     templates: templates::Templates,
+    /// Thumbnails of the Easy assistant's choices (see `easy_thumbs`).
+    easy_thumbs: easy_thumbs::EasyThumbs,
     /// The user's own templates (see `user_templates`).
     user_templates: user_templates::UserTemplates,
     /// Whether the welcome window is showing (see `welcome`).
@@ -177,6 +179,7 @@ impl Shell {
             boolean_preview: None,
             easy: easy::EasyState::default(),
             templates: templates::Templates::default(),
+            easy_thumbs: easy_thumbs::EasyThumbs::default(),
             user_templates: user_templates::UserTemplates::default(),
             welcome_open: false,
             palette: palette::Palette::default(),
@@ -528,6 +531,9 @@ mod convention_ui;
 mod easy;
 #[cfg(test)]
 mod easy_tests;
+mod easy_thumbs;
+#[cfg(test)]
+mod easy_thumbs_tests;
 mod edit;
 mod element_edit;
 mod exchange;

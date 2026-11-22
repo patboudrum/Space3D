@@ -3141,3 +3141,14 @@ La galerie (ADR-0176) n'offre que 8 modèles figés. L'utilisateur qui a mis une
 - Le dossier est dans la configuration (`~/.config/space3d/templates`, `%APPDATA%\Space3D\templates`) : il suit `SPACE3D_CONFIG_DIR`. Un projet de très grande taille donne un modèle aussi gros (pas de limite).
 - La suppression au clic droit n'est pas accessible au clavier (à reprendre avec l'audit d'accessibilité) ; pas de renommage (enregistrer sous un autre nom, supprimer l'ancien).
 - Pas de commande de palette « Enregistrer comme modèle » ; pas de modèles de ville / station, ni de vignettes pour styles, ambiances et matériaux (reste de l'extra de P9.2).
+
+## ADR-0183 — Vignettes des choix de l'assistant Facile (E9.2c)
+### Contexte
+L'assistant Facile choisit un style de vaisseau et une ambiance avec des boutons de texte : il faut cliquer pour savoir à quoi ressemble « Alien » ou « Monde de glace ». La galerie de modèles (ADR-0176) a déjà des vignettes.
+### Décision
+- **8 vignettes** 320 × 180 dans `assets/easy/{ship,ambience}-<id>.png`, embarquées (`include_bytes!`), décodées au premier affichage. Ce sont de vrais rendus path-traçés de l'appli, rognés comme ceux des modèles : `scripts/gen-easy-thumbs.sh` (≈ 30 s). Les styles de vaisseau sont montrés devant la nébuleuse (pas de planète qui concurrence la coque), les ambiances avec le vaisseau par défaut (militaire).
+- **Mêmes cellules que la galerie** (`draw_cells`), qui gagnent un drapeau `selected` : le choix courant est dessiné enfoncé. Une grille à 2 colonnes remplace les deux rangées de boutons ; le nom reste sous l'image (et sert de texte alternatif au lecteur d'écran). Le chargement de texture est factorisé (`upload_thumbnail`).
+- **Matériaux : non fait ici.** Les 36 presets sont dans un menu, pas dans l'assistant, et leur vignette est un rendu d'échantillon (sphère sur fond neutre), pas une scène Facile : autre chaîne de rendu, donc ligne distincte de la feuille de route.
+### Conséquences
+- Une vignette ne se met pas à jour toute seule (relancer le script après un changement du générateur, de la composition ou du traceur). Un test vérifie que chaque choix a une image 16:9 qui se décode et que deux choix n'ont pas la même image.
+- Ajouter un style ou une ambiance sans vignette fait échouer le test (la clé `ship-<id>` / `ambience-<id>` manque) ; en production, le bouton retombe sur le nom en texte.
