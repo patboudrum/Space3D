@@ -37,6 +37,7 @@ mod scene_errors;
 mod shadows;
 mod star;
 mod templates;
+mod tour;
 mod volume;
 mod welcome;
 mod world;
@@ -101,6 +102,7 @@ pub use star::{StarText, star, star_kind_name};
 pub use templates::{
     TemplateText, template_delete_body, template_hint, template_name, template_saved, template_text,
 };
+pub use tour::{TourText, tour, tour_progress, tour_step};
 pub use volume::{VolumeText, volume, volume_shape_name};
 pub use welcome::{WelcomeText, welcome};
 pub use world::{WorldText, world};

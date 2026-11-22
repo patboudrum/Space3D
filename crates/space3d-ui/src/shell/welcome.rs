@@ -6,7 +6,7 @@ use egui::{Button, Context, RichText, Ui, vec2};
 use super::Shell;
 use super::file_util::dialog_window;
 use crate::settings::UiMode;
-use crate::strings::{self, WelcomeText};
+use crate::strings::{self, TourText, WelcomeText};
 use crate::theme;
 
 /// Width of the window's content, in points.
@@ -39,6 +39,10 @@ impl Shell {
     pub(super) fn help_menu(&mut self, ui: &mut Ui) {
         if ui.button(strings::welcome(WelcomeText::Entry)).clicked() {
             self.open_welcome();
+            ui.close();
+        }
+        if ui.button(strings::tour(TourText::Entry)).clicked() {
+            self.start_tour();
             ui.close();
         }
     }
@@ -96,6 +100,9 @@ impl Shell {
                     ui.label(format!("• {}", strings::welcome(tip)));
                 }
                 ui.add_space(4.0);
+                if ui.button(strings::tour(TourText::Start)).clicked() {
+                    self.start_tour();
+                }
                 ui.label(
                     RichText::new(strings::welcome(WelcomeText::Change))
                         .small()

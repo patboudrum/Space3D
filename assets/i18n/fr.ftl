@@ -1334,6 +1334,37 @@ hint-image = Enregistre l'image de la vue en PNG, en haute résolution.
 hint-file-menu = Projets, modèles de scène, import et export.
 hint-add-menu = Ajoute un objet à la scène : forme, lumière, planète, vaisseau…
 
+# Visite guidée (extra de P9.3)
+tour-entry = Visite guidée
+tour-start = Faire la visite guidée
+tour-previous = Précédent
+tour-next = Suivant
+tour-finish = Terminer
+tour-skip = Passer
+tour-progress = Étape { $n } sur { $total }
+tour-file-title = Le menu Fichier
+tour-file-body = Nouveau projet, ouverture, enregistrement, modèles de scène, import et export du modèle 3D ou de l'image.
+tour-add-title = Le menu Ajouter
+tour-add-body = Ajoute un objet à la scène : forme, lumière, planète, vaisseau, ville… Il apparaît dans la liste des objets.
+tour-workspaces-title = Les espaces de travail
+tour-workspaces-body = Modélisation, Scène, Rendu et Composition : chaque onglet réorganise les panneaux selon la tâche. Vous pouvez glisser les panneaux pour les déplacer.
+tour-outliner-title = La liste des objets
+tour-outliner-body = Tout ce que contient la scène, en arbre. Un clic sélectionne un objet, un double-clic le renomme, le clic droit ouvre ses actions.
+tour-viewport-title = La vue 3D
+tour-viewport-body = Votre scène en temps réel. Orbite : clic milieu ou Alt+clic ; zoom : molette ; sélection : clic.
+tour-properties-title = Les propriétés
+tour-properties-body = Les réglages de l'objet sélectionné : position, matériau, modificateurs… Chaque changement est annulable.
+tour-history-title = Annuler et rétablir
+tour-history-body = Toutes les modifications passent par l'historique : Ctrl+Z annule, Ctrl+Y rétablit. L'infobulle dit quelle action sera annulée.
+tour-palette-title = La palette de commandes
+tour-palette-body = Tapez quelques lettres pour trouver et lancer n'importe quelle commande, sans chercher dans les menus.
+tour-mode-title = Facile ou Avancé
+tour-mode-body = Basculez à tout moment : Facile pour un assistant en trois clics, Avancé pour tous les panneaux et réglages.
+tour-help-title = Besoin d'aide ?
+tour-help-body = Le menu Aide rouvre la fenêtre de bienvenue et cette visite guidée. Les infobulles expliquent chaque bouton.
+tour-assistant-title = L'assistant
+tour-assistant-body = Choisissez un style de vaisseau et une ambiance, puis lancez « Rendre l'image » : tout le reste est fait pour vous.
+
 # Palette de commandes et raccourcis clavier (P9.4)
 palette-title = Palette de commandes
 palette-hint = Tapez une commande…

@@ -3217,3 +3217,18 @@ Dernier point de l'extra de P9.2 : les générateurs `station` (ADR-0186) et `de
 ### Conséquences
 - Les vaisseaux sont petits sur les vignettes (la caméra cadre la structure) ; les vignettes ne se mettent pas à jour toutes seules.
 - Clôt l'extra de P9.2.
+
+
+## ADR-0189 — Visite guidée avec surbrillance (extra de P9.3)
+### Contexte
+L'accueil (ADR-0177) dit ce que sont les deux modes mais ne montre pas où est chaque chose. Le reste de l'extra de P9.3 : visite guidée avec surbrillance des éléments.
+### Décision
+- **`shell/tour.rs`** : un voile sombre sur la fenêtre, un trou autour de l'élément expliqué (cadre accent) et une carte (titre, texte, « Étape n sur N », Passer / Précédent / Suivant ou Terminer). **10 étapes en Avancé** (Fichier, Ajouter, espaces de travail, hiérarchie, Vue 3D, propriétés, annuler / rétablir, palette, Facile / Avancé, Aide), **6 en Facile** (assistant, Vue 3D, mode, historique, palette, Aide).
+- **Les éléments sont repérés par le dessin lui-même** : le shell note (`Tour::note`) le rectangle de chaque élément à chaque image, la visite les retrouve en fin d'image. Pas de coordonnées en dur : la visite suit le redimensionnement, la taille du texte, la langue. Un élément absent (panneau fermé) donne une carte centrée sans surbrillance, jamais une erreur.
+- **Placement de la carte** (`card_position`, fonction pure testée) : sous l'élément, sinon au-dessus, sinon à côté, sinon dedans (élément plein écran) ; toujours dans la fenêtre.
+- **Pendant la visite** : le voile prend les clics, les raccourcis clavier dorment (`handle_shortcuts` n'est pas appelé), Échap quitte, → / Entrée suivant, ← précédent. En Avancé, le démarrage passe à l'espace « Modélisation » (celui qui a les panneaux cités). Changer de mode en cours de route termine la visite si l'étape n'existe plus.
+- **Accès** : menu Aide > « Visite guidée », bouton dans l'accueil (qui se ferme et mémorise la réponse). Textes FR/EN par clé `tour-<étape>-title|body`. Hook de dev `SPACE3D_DEV_TOUR=<n>`.
+- Aucune dépendance, format projet inchangé, rien n'est mémorisé de plus (la visite ne se lance jamais toute seule).
+### Conséquences
+- Le voile n'est pas un vrai « tutoriel interactif » : on ne demande pas à l'utilisateur de cliquer sur l'élément. Les cibles sont des rectangles : les éléments de menus ouverts ne sont pas montrables.
+- Reste de l'extra de P9.3 : recenser les boutons sans infobulle (test), sélecteur de langue dans l'accueil.

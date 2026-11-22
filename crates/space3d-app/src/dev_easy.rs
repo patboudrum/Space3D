@@ -8,6 +8,9 @@
 //! (`SPACE3D_DEV_PALETTE=` alone lists every command), and `SPACE3D_DEV_SETTINGS=1` the settings,
 //! `SPACE3D_DEV_PERF=1` the performance overlay.
 //!
+//! Dev hook `SPACE3D_DEV_TOUR=<n>`: starts the guided tour at its step `n` (0-based; with
+//! `SPACE3D_DEV_EASY` set, in Easy mode).
+//!
 //! Dev hook `SPACE3D_DEV_MATERIAL=<preset id>`: replaces the scene with the material sample of that
 //! preset (a lit sphere), in Easy mode so that `SPACE3D_DEV_RENDER` photographs it like the other
 //! thumbnails (`scripts/gen-material-thumbs.sh`).
@@ -35,6 +38,7 @@ pub struct DevEasy {
     done: bool,
     save_template: Option<String>,
     material: Option<String>,
+    tour: Option<usize>,
 }
 
 impl DevEasy {
@@ -47,6 +51,9 @@ impl DevEasy {
         let perf = std::env::var_os("SPACE3D_DEV_PERF").is_some();
         let save_template = std::env::var("SPACE3D_DEV_SAVE_TEMPLATE").ok();
         let material = std::env::var("SPACE3D_DEV_MATERIAL").ok();
+        let tour = std::env::var("SPACE3D_DEV_TOUR")
+            .ok()
+            .and_then(|v| v.parse().ok());
         let Ok(value) = std::env::var("SPACE3D_DEV_EASY") else {
             return Self {
                 template,
@@ -56,6 +63,7 @@ impl DevEasy {
                 perf,
                 save_template,
                 material,
+                tour,
                 ..Self::default()
             };
         };
@@ -78,6 +86,7 @@ impl DevEasy {
             done: false,
             save_template,
             material,
+            tour,
         }
     }
 
@@ -90,6 +99,12 @@ impl DevEasy {
             self.perf = false;
             shell.close_welcome();
             shell.run_command(space3d_ui::Command::Performance);
+        }
+        if let Some(step) = self.tour.take() {
+            shell.start_tour();
+            for _ in 0..step {
+                shell.tour_next();
+            }
         }
         if self.palette.is_some() || self.settings {
             self.done = true;

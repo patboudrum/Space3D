@@ -11,6 +11,7 @@ use space3d_core::{
 };
 
 use super::Shell;
+use super::tour::TourTarget;
 use crate::outliner::EditRequest;
 use crate::render_panel::RenderCommand;
 use crate::settings::UiMode;
@@ -229,10 +230,12 @@ impl Shell {
             .frame(frame)
             .exact_size(ASSISTANT_WIDTH)
             .show(root, |ui| {
+                self.tour.note(TourTarget::Assistant, ui.max_rect());
                 egui::ScrollArea::vertical().show(ui, |ui| self.easy_assistant(ui));
             });
         let frame = Frame::new().fill(theme::BG_DEEP);
         egui::CentralPanel::default().frame(frame).show(root, |ui| {
+            self.tour.note(TourTarget::Viewport, ui.max_rect());
             ui.horizontal(|ui| {
                 let tabs = [
                     (EasyTab::View3d, EasyText::Tab3d),

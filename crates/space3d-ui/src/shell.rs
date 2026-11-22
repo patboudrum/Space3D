@@ -26,6 +26,7 @@ use crate::strings::{self, KeysText, WelcomeText};
 use crate::theme;
 use crate::viewport::{ViewportContext, ViewportFrame, ViewportPanel, ViewportView};
 use crate::workspace::{Panel, Workspace};
+use tour::TourTarget;
 
 /// UI state of the whole window: layouts of every workspace plus what the status bar shows.
 pub struct Shell {
@@ -117,6 +118,8 @@ pub struct Shell {
     user_templates: user_templates::UserTemplates,
     /// Whether the welcome window is showing (see `welcome`).
     welcome_open: bool,
+    /// The guided tour (see `tour`).
+    tour: tour::Tour,
     /// The command palette (see `palette`).
     palette: palette::Palette,
     /// The shortcut being changed in the settings (see `keymap_ui`).
@@ -182,6 +185,7 @@ impl Shell {
             easy_thumbs: easy_thumbs::EasyThumbs::default(),
             user_templates: user_templates::UserTemplates::default(),
             welcome_open: false,
+            tour: tour::Tour::default(),
             palette: palette::Palette::default(),
             rebind: keymap_ui::Rebind::default(),
         }
@@ -220,7 +224,9 @@ impl Shell {
     pub fn show(&mut self, root: &mut egui::Ui) {
         self.sync_appearance(root.ctx());
         self.viewport.begin_frame();
-        if self.opening.is_none() && self.importing.is_none() && !self.picking_file() {
+        self.tour.begin_frame();
+        let busy = self.opening.is_some() || self.importing.is_some() || self.picking_file();
+        if !busy && !self.tour.active() {
             self.handle_shortcuts(root);
         }
         self.top_bar(root);
@@ -258,6 +264,7 @@ impl Shell {
         self.palette_window(&ctx);
         self.settings_window(&ctx);
         self.recovery_dialog(&ctx);
+        self.tour_overlay(&ctx);
     }
 
     fn top_bar(&mut self, root: &mut egui::Ui) {
@@ -274,17 +281,21 @@ impl Shell {
                         .color(theme::ACCENT),
                 );
                 ui.add_space(10.0);
-                ui.menu_button(strings::menu_file(), |ui| self.file_menu(ui))
+                let file = ui
+                    .menu_button(strings::menu_file(), |ui| self.file_menu(ui))
                     .response
                     .on_hover_text(strings::welcome(WelcomeText::FileMenuHint));
+                self.tour.note(TourTarget::FileMenu, file.rect);
                 let easy = self.is_easy();
                 if !easy {
                     let mut add_requests = Vec::new();
-                    ui.menu_button(strings::menu_add(), |ui| {
-                        add_menu(ui, self.selection, &mut add_requests);
-                    })
-                    .response
-                    .on_hover_text(strings::welcome(WelcomeText::AddMenuHint));
+                    let add = ui
+                        .menu_button(strings::menu_add(), |ui| {
+                            add_menu(ui, self.selection, &mut add_requests);
+                        })
+                        .response
+                        .on_hover_text(strings::welcome(WelcomeText::AddMenuHint));
+                    self.tour.note(TourTarget::AddMenu, add.rect);
                     for request in add_requests {
                         self.apply(request);
                     }
@@ -295,16 +306,19 @@ impl Shell {
                 if settings.clicked() {
                     self.settings_open = true;
                 }
-                ui.menu_button(strings::welcome(WelcomeText::HelpMenu), |ui| {
+                let help = ui.menu_button(strings::welcome(WelcomeText::HelpMenu), |ui| {
                     self.help_menu(ui);
                 });
+                self.tour.note(TourTarget::Help, help.response.rect);
                 let palette = ui.button(strings::keys(KeysText::PaletteButton));
                 let hint = self.shortcut_text(Command::Palette).unwrap_or_default();
+                self.tour.note(TourTarget::Palette, palette.rect);
                 if palette.on_hover_text(hint).clicked() {
                     self.open_palette();
                 }
                 ui.add_space(4.0);
-                self.mode_switch(ui);
+                let modes = ui.horizontal(|ui| self.mode_switch(ui)).response;
+                self.tour.note(TourTarget::ModeSwitch, modes.rect);
                 ui.add_space(4.0);
                 let workspaces = if easy { &[][..] } else { &Workspace::ALL[..] };
                 for &ws in workspaces {
@@ -323,6 +337,7 @@ impl Shell {
                         self.shortcut_text(Command::Workspace(ws))
                             .unwrap_or_default(),
                     );
+                    self.tour.note(TourTarget::Workspaces, response.rect);
                     if response.clicked() {
                         self.layouts.active = ws;
                     }
@@ -431,6 +446,7 @@ impl Shell {
                         view: self.view,
                         log_path: self.log_path.as_deref(),
                         requests: &mut requests,
+                        tour: &mut self.tour,
                     },
                 );
         });
@@ -455,6 +471,7 @@ struct PanelViewer<'a> {
     view: Option<ViewportView>,
     log_path: Option<&'a std::path::Path>,
     requests: &'a mut Vec<EditRequest>,
+    tour: &'a mut tour::Tour,
 }
 
 impl TabViewer for PanelViewer<'_> {
@@ -473,6 +490,15 @@ impl TabViewer for PanelViewer<'_> {
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, tab: &mut Panel) {
+        let target = match tab {
+            Panel::Viewport => Some(TourTarget::Viewport),
+            Panel::Outliner => Some(TourTarget::Outliner),
+            Panel::Properties => Some(TourTarget::Properties),
+            _ => None,
+        };
+        if let Some(target) = target {
+            self.tour.note(target, ui.max_rect());
+        }
         if *tab == Panel::Viewport {
             let context = ViewportContext {
                 scene: self.scene,
@@ -566,6 +592,9 @@ mod stack_job;
 mod templates;
 #[cfg(test)]
 mod templates_tests;
+mod tour;
+#[cfg(test)]
+mod tour_tests;
 mod user_templates;
 #[cfg(test)]
 mod user_templates_tests;
