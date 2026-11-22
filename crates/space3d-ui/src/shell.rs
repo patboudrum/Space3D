@@ -592,6 +592,8 @@ mod stack_job;
 mod templates;
 #[cfg(test)]
 mod templates_tests;
+#[cfg(test)]
+mod tooltip_tests;
 mod tour;
 #[cfg(test)]
 mod tour_tests;

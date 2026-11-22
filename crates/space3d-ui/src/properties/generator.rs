@@ -155,7 +155,9 @@ fn param_widget(
             recipe.params.set(def.id, ParamValue::Int(v));
         }
         (ParamKind::Bool { .. }, Some(ParamValue::Bool(mut v))) => {
-            let check = ui.checkbox(&mut v, "");
+            let check = ui
+                .checkbox(&mut v, "")
+                .on_hover_text(strings::param_label(generator, def));
             out.mark(name, &check);
             out.commit |= check.changed();
             recipe.params.set(def.id, ParamValue::Bool(v));

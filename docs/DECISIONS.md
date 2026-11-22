@@ -3232,3 +3232,16 @@ L'accueil (ADR-0177) dit ce que sont les deux modes mais ne montre pas où est c
 ### Conséquences
 - Le voile n'est pas un vrai « tutoriel interactif » : on ne demande pas à l'utilisateur de cliquer sur l'élément. Les cibles sont des rectangles : les éléments de menus ouverts ne sont pas montrables.
 - Reste de l'extra de P9.3 : recenser les boutons sans infobulle (test), sélecteur de langue dans l'accueil.
+
+## ADR-0190 — Recensement des boutons sans infobulle, par test (extra de P9.3)
+### Contexte
+Les infobulles (P9.3) sont ajoutées à la main, bouton par bouton ; rien n'empêchait un nouveau bouton d'icône sans explication, ni de savoir combien en manquent. Le reste de l'extra de P9.3 : recenser les boutons sans infobulle, par un test.
+### Décision
+- **`shell/tooltip_tests.rs`** (test seul, aucun code de production sauf un correctif) : on dessine le vrai shell (4 espaces de travail × 2 modes, un nœud de chaque type sélectionné dont tous les générateurs, 7 boîtes de dialogue), on lit tous les boutons / cases à cocher dans l'arbre d'accessibilité d'egui, on **survole chacun à la souris** (délai d'infobulle ramené à 0) et on lit `Response::is_tooltip_open`. Plus fiable qu'une lecture du code source : une infobulle posée seulement quand le bouton est actif, ou jamais atteinte, se voit. Un bouton que la souris ne peut pas atteindre (sous une fenêtre) est ignoré, pas compté contre le code.
+- **Règle dure** : tout contrôle **sans libellé** (icône, case seule) a une infobulle. Elle a trouvé un vrai trou : la case des paramètres booléens des générateurs (corrigé : infobulle = nom du paramètre).
+- **Règle de cliquet** : un bouton avec libellé sans infobulle doit figurer dans `NO_TOOLTIP_YET` (27 libellés anglais). La liste est exacte dans les deux sens : un nouveau bouton sans infobulle fait échouer le test, et un bouton listé qui a reçu son infobulle aussi (il faut le retirer) ; elle ne peut que rétrécir.
+- **Non comptés** : les choix parmi des options (onglets, styles : le libellé est le choix), les en-têtes de sections repliables, les noms des nœuds dans la hiérarchie, le bouton de fermeture propre aux fenêtres egui, la palette de commandes. Pas de dépendance ; `Id::from_high_entropy_bits` (`unsafe` par contrat d'egui, pas pour la mémoire) sert à retrouver la réponse d'un nœud d'accessibilité.
+### Conséquences
+- Les 27 boutons de la liste sont de la dette connue, pas un jugement : « Annuler » / « Rétablir » n'ont d'infobulle que si le bouton est actif, « Appliquer », « Supprimer », « Lancer le rendu » mériteraient la leur. À traiter par lots, chaque retrait de la liste étant vérifié par le test.
+- Les menus fermés ne sont pas ouverts par le test (leurs éléments ne sont donc pas recensés) ; le choix des états est une liste dans le test, à compléter si un nouveau panneau apparaît.
+- Reste de l'extra de P9.3 : sélecteur de langue dans l'accueil.
