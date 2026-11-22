@@ -6,6 +6,7 @@ use thiserror::Error;
 use crate::asteroids::Asteroids;
 use crate::building::Building;
 use crate::city_generator::City;
+use crate::debris::Debris;
 use crate::params::{ParamDef, ParamError, Params};
 use crate::pylon::Pylon;
 use crate::rng::GenRng;
@@ -72,11 +73,12 @@ static CITY: City = City;
 static ROBOT: Robot = Robot;
 static ASTEROIDS: Asteroids = Asteroids;
 static STATION: Station = Station;
+static DEBRIS: Debris = Debris;
 
 /// Every built-in generator, in menu order.
 pub fn generators() -> &'static [&'static dyn Generator] {
-    static ALL: [&dyn Generator; 7] = [
-        &PYLON, &SHIP, &BUILDING, &CITY, &ROBOT, &ASTEROIDS, &STATION,
+    static ALL: [&dyn Generator; 8] = [
+        &PYLON, &SHIP, &BUILDING, &CITY, &ROBOT, &ASTEROIDS, &STATION, &DEBRIS,
     ];
     &ALL
 }

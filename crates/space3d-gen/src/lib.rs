@@ -34,6 +34,9 @@
 //! Stations (P4.7 extra): the `station` generator — a spinning wheel, a truss with modules or a
 //! hub with docking arms, with lit windows, glowing docking mouths and a beacon.
 //!
+//! Debris (P4.7 extra): the `debris` generator — a cloud of scrap, a broken ship or a dead
+//! satellite, with lit cockpit windows, red emergency lights and an antenna beacon.
+//!
 //! Headless and deterministic (CLAUDE.md): randomness comes only from [`GenRng`].
 
 mod asteroids;
@@ -44,6 +47,9 @@ mod building_tower;
 mod city;
 mod city_generator;
 mod city_model;
+mod debris;
+mod debris_kinds;
+mod debris_parts;
 mod generator;
 mod greeble_parts;
 mod params;

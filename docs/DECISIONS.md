@@ -3192,3 +3192,16 @@ Le kit spatial de `MASTER_PROMPT.md` listait des stations et des débris, laiss�
 ### Conséquences
 - Pas de présets de style pour les stations ni de rotation animée (non prévus). Les **débris** (autre moitié de l'extra) et les **modèles de scène « station »** restent à faire.
 - Maillage grossier (16 côtés par cylindre) : une station pèse quelques centaines de faces, sans instanciation.
+
+## ADR-0187 — Générateur de débris spatiaux (extra de P4.7)
+### Contexte
+Seconde moitié de l'extra de P4.7 (liste du kit de `MASTER_PROMPT.md`) : après les stations (ADR-0186), il manquait les débris.
+### Décision
+- **Un générateur `debris`** dans `space3d-gen` (`debris.rs` : schéma et `Generate` ; `debris_kinds.rs` : les trois types ; `debris_parts.rs` : orientation aléatoire, boîte tournée, fragment). Aucune dépendance, aucun changement du format projet : une recette comme la station (menu Ajouter / Générateurs, panneau construit depuis le schéma, textes FR/EN `gen-debris-*`).
+- **Trois types** : `scrap` (nuage de plaques, tiges, réservoirs et blocs en rotation libre ; les dégâts l'étalent), `wreck` (épave : cockpit intact avec fenêtres, moteur à tuyère, nervures et longerons que les dégâts cassent, plaques de coque arrachées, fragments alentour), `satellite` (satellite mort : corps, un panneau intact et un autre plié et raccourci, antenne à balise, parabole désaxée, réservoirs, fragments).
+- **Paramètres** : `kind`, `size` (1 – 2000, étendue totale : rien ne dépasse `±size/2` **sur les trois axes**), `pieces` (0 – 80 fragments ; la ferraille en a toujours au moins un), `damage` (0 – 1), `lights` (feux de secours rouges `Port` sur certains fragments et le cockpit, balise `Beacon` du satellite, tuyère `Glow` de l'épave). Mêmes étiquettes `Surface` que les stations : matériaux déjà fournis.
+- **Déterminisme** : chaque fragment tire dans son propre sous-flux (`fork("shard", i)`), donc ajouter un fragment ne bouge pas les autres ; un point dans la boule utilise `sqrt` (exact en IEEE), pas `cbrt`.
+### Conséquences
+- Maillage grossier, pièces qui se chevauchent (coques séparées d'un même objet). Pas de présets de style ni de dérive animée.
+- Reste du supplément : **modèles de scène « station »** (et pourquoi pas « épave »).
+
