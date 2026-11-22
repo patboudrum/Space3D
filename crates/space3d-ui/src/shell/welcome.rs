@@ -5,6 +5,7 @@ use egui::{Button, Context, RichText, Ui, vec2};
 
 use super::Shell;
 use super::file_util::dialog_window;
+use super::session::{LANGUAGE_CHOICES, language_label};
 use crate::settings::UiMode;
 use crate::strings::{self, TourText, WelcomeText};
 use crate::theme;
@@ -47,6 +48,22 @@ impl Shell {
         }
     }
 
+    /// The language row of the welcome window: switching applies at once, the window stays open
+    /// and is not counted as answered.
+    fn welcome_language(&mut self, ui: &mut Ui) {
+        ui.horizontal(|ui| {
+            ui.label(strings::settings_language());
+            let hint = strings::welcome(WelcomeText::LanguageHint);
+            for pref in LANGUAGE_CHOICES {
+                let chosen = self.settings.language == pref;
+                let button = ui.selectable_label(chosen, language_label(pref));
+                if button.on_hover_text(&hint).clicked() && !chosen {
+                    self.set_language_pref(pref);
+                }
+            }
+        });
+    }
+
     /// One mode of the welcome window: its name, what it is, and the button that starts in it.
     fn welcome_mode(&mut self, ui: &mut Ui, mode: UiMode) {
         let (title, body, start) = match mode {
@@ -86,6 +103,8 @@ impl Shell {
             .open(&mut open)
             .show(ctx, |ui| {
                 ui.set_width(WIDTH);
+                self.welcome_language(ui);
+                ui.add_space(4.0);
                 ui.label(strings::welcome(WelcomeText::Intro));
                 ui.add_space(8.0);
                 self.welcome_mode(ui, UiMode::Easy);

@@ -23,6 +23,13 @@ impl Shell {
         self.settings = settings;
     }
 
+    /// Switches the interface language now (settings window and welcome window). Unlike
+    /// [`Shell::set_settings`] it leaves the welcome window as it is.
+    pub fn set_language_pref(&mut self, pref: LanguagePref) {
+        self.settings.language = pref;
+        space3d_i18n::set_language(pref.resolve());
+    }
+
     /// Sends the text size and contrast of the settings to egui when they changed.
     pub(super) fn sync_appearance(&mut self, ctx: &egui::Context) {
         let look = self.settings.appearance.clamped();
@@ -74,16 +81,15 @@ impl Shell {
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
                     ui.label(strings::settings_language());
-                    let label = |pref| match pref {
-                        LanguagePref::Auto => strings::language_auto(),
-                        LanguagePref::Fr => Language::Fr.native_name().to_owned(),
-                        LanguagePref::En => Language::En.native_name().to_owned(),
-                    };
                     ComboBox::from_id_salt("language")
-                        .selected_text(label(settings.language))
+                        .selected_text(language_label(settings.language))
                         .show_ui(ui, |ui| {
-                            for pref in [LanguagePref::Auto, LanguagePref::Fr, LanguagePref::En] {
-                                ui.selectable_value(&mut settings.language, pref, label(pref));
+                            for pref in LANGUAGE_CHOICES {
+                                ui.selectable_value(
+                                    &mut settings.language,
+                                    pref,
+                                    language_label(pref),
+                                );
                             }
                         });
                 });
@@ -132,6 +138,20 @@ impl Shell {
         } else if ignore {
             self.recovery = None;
         }
+    }
+}
+
+/// The language choices, in the order they are listed.
+pub(super) const LANGUAGE_CHOICES: [LanguagePref; 3] =
+    [LanguagePref::Auto, LanguagePref::Fr, LanguagePref::En];
+
+/// Name of a language choice: a language is always named in itself, so it can be found whatever
+/// language is showing.
+pub(super) fn language_label(pref: LanguagePref) -> String {
+    match pref {
+        LanguagePref::Auto => strings::language_auto(),
+        LanguagePref::Fr => Language::Fr.native_name().to_owned(),
+        LanguagePref::En => Language::En.native_name().to_owned(),
     }
 }
 

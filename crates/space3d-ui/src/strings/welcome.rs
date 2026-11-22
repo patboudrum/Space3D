@@ -27,12 +27,13 @@ pub enum WelcomeText {
     ImageHint,
     FileMenuHint,
     AddMenuHint,
+    LanguageHint,
 }
 
 impl WelcomeText {
     /// Every text, for the tests.
     #[cfg(test)]
-    pub const ALL: [WelcomeText; 22] = [
+    pub const ALL: [WelcomeText; 23] = [
         WelcomeText::HelpMenu,
         WelcomeText::Entry,
         WelcomeText::Title,
@@ -55,6 +56,7 @@ impl WelcomeText {
         WelcomeText::ImageHint,
         WelcomeText::FileMenuHint,
         WelcomeText::AddMenuHint,
+        WelcomeText::LanguageHint,
     ];
 
     /// The message key of this text.
@@ -82,6 +84,7 @@ impl WelcomeText {
             WelcomeText::ImageHint => "hint-image",
             WelcomeText::FileMenuHint => "hint-file-menu",
             WelcomeText::AddMenuHint => "hint-add-menu",
+            WelcomeText::LanguageHint => "welcome-language-hint",
         }
     }
 }

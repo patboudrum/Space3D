@@ -132,3 +132,125 @@ fn the_welcome_texts_match_what_the_keys_promise() {
     keys.dedup();
     assert_eq!(keys.len(), WelcomeText::ALL.len());
 }
+
+/// Draws one frame with the accessibility tree on, optionally with a pointer event, and returns
+/// the centre of the control that carries `label` (if the tree shows one).
+fn frame_finding(
+    ctx: &egui::Context,
+    shell: &mut Shell,
+    events: Vec<egui::Event>,
+    label: &str,
+) -> Option<egui::Pos2> {
+    let input = egui::RawInput {
+        screen_rect: Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(1600.0, 1000.0),
+        )),
+        time: Some(ctx.cumulative_pass_nr() as f64 * 0.1),
+        predicted_dt: 0.1,
+        events,
+        ..egui::RawInput::default()
+    };
+    let mut output = ctx.run_ui(input, |ui| shell.show(ui));
+    output.textures_delta.clear();
+    let tree = output.platform_output.accesskit_update?;
+    let (_, node) = tree
+        .nodes
+        .iter()
+        .find(|(_, n)| n.label() == Some(label) && n.bounds().is_some())?;
+    let b = node.bounds()?;
+    Some(egui::pos2(
+        ((b.x0 + b.x1) / 2.0) as f32,
+        ((b.y0 + b.y1) / 2.0) as f32,
+    ))
+}
+
+/// A real click (move, press, release) on the control labelled `label`.
+fn click(ctx: &egui::Context, shell: &mut Shell, label: &str) {
+    // egui places a new window one frame late: let it settle before aiming.
+    for _ in 0..3 {
+        frame_finding(ctx, shell, vec![], label);
+    }
+    let at = frame_finding(ctx, shell, vec![], label)
+        .unwrap_or_else(|| panic!("no control labelled {label:?} on screen"));
+    for events in [
+        vec![egui::Event::PointerMoved(at)],
+        vec![egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed: true,
+            modifiers: egui::Modifiers::NONE,
+        }],
+        vec![egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed: false,
+            modifiers: egui::Modifiers::NONE,
+        }],
+    ] {
+        frame_finding(ctx, shell, events, label);
+    }
+    frame_finding(ctx, shell, vec![], label);
+}
+
+fn welcome_context() -> (egui::Context, Shell) {
+    let mut shell = shell();
+    let ctx = egui::Context::default();
+    crate::apply_theme(&ctx);
+    ctx.enable_accesskit();
+    shell.set_settings(Settings {
+        language: space3d_i18n::LanguagePref::En,
+        ..Settings::default()
+    });
+    (ctx, shell)
+}
+
+#[test]
+fn a_click_on_a_language_switches_the_welcome_at_once_and_leaves_it_open() {
+    use space3d_i18n::LanguagePref;
+    let (ctx, mut shell) = welcome_context();
+    assert!(
+        frame_finding(&ctx, &mut shell, vec![], "Français").is_some(),
+        "the language choices are on the welcome window"
+    );
+    click(&ctx, &mut shell, "Français");
+    assert_eq!(shell.settings().language, LanguagePref::Fr);
+    assert_eq!(
+        crate::strings::welcome(WelcomeText::Title),
+        "Bienvenue dans Space3D"
+    );
+    assert!(shell.welcome_is_open(), "choosing a language is no answer");
+    assert!(!shell.settings().onboarded);
+    // The window now reads in French, and English is one click away (named in itself).
+    assert!(frame_finding(&ctx, &mut shell, vec![], "Commencer en mode Facile").is_some());
+    click(&ctx, &mut shell, "English");
+    assert_eq!(shell.settings().language, LanguagePref::En);
+    assert!(frame_finding(&ctx, &mut shell, vec![], "Start in Easy mode").is_some());
+    assert!(shell.welcome_is_open());
+}
+
+#[test]
+fn the_chosen_language_is_saved_with_the_mode_answer_and_kept_at_next_start() {
+    use space3d_i18n::LanguagePref;
+    let (ctx, mut shell) = welcome_context();
+    click(&ctx, &mut shell, "Français");
+    shell.choose_start_mode(UiMode::Easy);
+    let saved = Settings::from_json(&shell.settings().to_json()).unwrap();
+    assert_eq!(saved.language, LanguagePref::Fr);
+    space3d_i18n::set_language(space3d_i18n::Language::En);
+    shell.set_settings(saved);
+    assert_eq!(crate::strings::welcome(WelcomeText::Entry), "Bienvenue…");
+    assert!(!shell.welcome_is_open());
+    space3d_i18n::set_language(space3d_i18n::Language::En);
+}
+
+#[test]
+fn the_language_choice_follows_the_settings_window_choice() {
+    use space3d_i18n::LanguagePref;
+    let (_, mut shell) = welcome_context();
+    shell.set_language_pref(LanguagePref::Auto);
+    assert_eq!(shell.settings().language, LanguagePref::Auto);
+    shell.set_language_pref(LanguagePref::Fr);
+    assert_eq!(space3d_i18n::language(), space3d_i18n::Language::Fr);
+    space3d_i18n::set_language(space3d_i18n::Language::En);
+}

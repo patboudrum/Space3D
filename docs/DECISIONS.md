@@ -3245,3 +3245,16 @@ Les infobulles (P9.3) sont ajoutées à la main, bouton par bouton ; rien n'emp�
 - Les 27 boutons de la liste sont de la dette connue, pas un jugement : « Annuler » / « Rétablir » n'ont d'infobulle que si le bouton est actif, « Appliquer », « Supprimer », « Lancer le rendu » mériteraient la leur. À traiter par lots, chaque retrait de la liste étant vérifié par le test.
 - Les menus fermés ne sont pas ouverts par le test (leurs éléments ne sont donc pas recensés) ; le choix des états est une liste dans le test, à compléter si un nouveau panneau apparaît.
 - Reste de l'extra de P9.3 : sélecteur de langue dans l'accueil.
+
+## ADR-0191 — Sélecteur de langue dans l'accueil (extra de P9.3)
+### Contexte
+La langue ne se réglait que dans Réglages, une fenêtre qu'un utilisateur qui ne lit pas la langue affichée (OS en anglais, utilisateur francophone, ou l'inverse) n'a aucune raison d'ouvrir. Dernier reste de l'extra de P9.3 ; l'extra de P1.6 « sélecteur de langue au premier lancement » est couvert par le même changement.
+### Décision
+- **Une rangée « Langue » en tête de l'accueil** : trois choix `Langue du système / Français / English` (`LanguagePref`), sur la même liste et les mêmes libellés que la fenêtre Réglages (`LANGUAGE_CHOICES`, `language_label` partagés dans `shell/session.rs`). Chaque langue porte son propre nom, pour être retrouvée quelle que soit la langue affichée.
+- **Bascule à chaud** : `Shell::set_language_pref` change le réglage et la langue du fil ; l'accueil se redessine aussitôt dans la nouvelle langue.
+- **Choisir une langue n'est pas répondre à l'accueil** : il reste ouvert et `onboarded` n'est pas touché (d'où une méthode à part : `set_settings` rouvrirait l'accueil d'après `onboarded`). La langue est enregistrée avec le réglage au prochain enregistrement (réponse de mode ou fermeture).
+- Une infobulle (`welcome-language-hint`, FR/EN) ; aucune dépendance, format projet et fichier de réglages inchangés.
+### Conséquences
+- Pas de nouvelle langue : le sélecteur suit `LanguagePref` (reste de l'extra de P1.6 : langues supplémentaires).
+- Le libellé « Langue / Language » vient de la langue courante (`settings-language`), pas d'un texte bilingue en dur.
+

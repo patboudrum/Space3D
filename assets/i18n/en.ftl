@@ -1326,6 +1326,7 @@ welcome-tip-templates = "File > New from a template…" opens the gallery of rea
 welcome-change = This guide can be reopened from the Help menu.
 welcome-start-easy = Start in Easy mode
 welcome-start-advanced = Start in Advanced mode
+welcome-language-hint = Language of the interface; it changes right away and can be changed later in the settings.
 hint-settings = Language, autosave and render settings.
 hint-reset-layout = Puts the panels of this workspace back where they started.
 hint-import = Loads a 3D model (glTF, OBJ, STL, PLY) into the scene.

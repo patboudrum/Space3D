@@ -1326,6 +1326,7 @@ welcome-tip-templates = « Fichier > Nouveau depuis un modèle… » ouvre la ga
 welcome-change = Ce guide se rouvre depuis le menu Aide.
 welcome-start-easy = Commencer en mode Facile
 welcome-start-advanced = Commencer en mode Avancé
+welcome-language-hint = Langue de l'interface : elle change tout de suite et se règle aussi plus tard dans les réglages.
 hint-settings = Langue, sauvegarde automatique et réglages du rendu.
 hint-reset-layout = Remet les panneaux de cet espace de travail à leur place d'origine.
 hint-import = Charge un modèle 3D (glTF, OBJ, STL, PLY) dans la scène.
