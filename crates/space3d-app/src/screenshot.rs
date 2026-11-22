@@ -1,5 +1,5 @@
 //! Dev helper: `SPACE3D_SCREENSHOT=out.png` saves one capture of the window, then exits.
-//! Works on any compositor (the frame is read back from the GPU, not from the screen).
+//! `SPACE3D_SCREENSHOT_DELAY=<seconds>` waits before capturing. Works on any compositor (the frame is read back from the GPU, not from the screen).
 
 use std::path::PathBuf;
 
@@ -12,6 +12,9 @@ const WARMUP_FRAMES: u64 = 15;
 pub struct Screenshot {
     path: PathBuf,
     requested: bool,
+    /// `SPACE3D_SCREENSHOT_DELAY=<seconds>`: wait this long after the start (so that a script can
+    /// click through menus first; a mouse move after the delay wakes the app up to capture).
+    ready_at: Option<std::time::Instant>,
 }
 
 impl Screenshot {
@@ -21,12 +24,19 @@ impl Screenshot {
         Some(Self {
             path: PathBuf::from(path),
             requested: false,
+            ready_at: std::env::var("SPACE3D_SCREENSHOT_DELAY")
+                .ok()
+                .and_then(|v| v.parse::<f64>().ok())
+                .map(|secs| std::time::Instant::now() + std::time::Duration::from_secs_f64(secs)),
         })
     }
 
     /// Capture request to hand to the painter for this frame (empty = no capture).
     pub fn capture_request(&mut self, frame: u64) -> Vec<UserData> {
-        if frame >= WARMUP_FRAMES && !self.requested {
+        let waited = self
+            .ready_at
+            .is_none_or(|at| std::time::Instant::now() >= at);
+        if frame >= WARMUP_FRAMES && waited && !self.requested {
             self.requested = true;
             vec![UserData::default()]
         } else {

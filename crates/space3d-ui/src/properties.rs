@@ -31,6 +31,7 @@ mod mirror_link;
 mod outcome;
 mod planet;
 mod post;
+mod preset_thumbs;
 mod reorder;
 mod shadows;
 mod star;
@@ -74,6 +75,8 @@ pub(crate) struct PropertiesPanel {
     ao_draft: Option<space3d_core::AoParams>,
     /// Post-processing being edited by a drag or typing, not yet recorded.
     post_draft: Option<space3d_core::PostParams>,
+    /// Thumbnails of the material presets (see `preset_thumbs`).
+    preset_thumbs: preset_thumbs::PresetThumbs,
     /// Where the widgets of the last frame were (tests click on them).
     #[cfg(test)]
     pub(crate) marks: Vec<(String, egui::Rect)>,

@@ -3152,3 +3152,16 @@ L'assistant Facile choisit un style de vaisseau et une ambiance avec des boutons
 ### Conséquences
 - Une vignette ne se met pas à jour toute seule (relancer le script après un changement du générateur, de la composition ou du traceur). Un test vérifie que chaque choix a une image 16:9 qui se décode et que deux choix n'ont pas la même image.
 - Ajouter un style ou une ambiance sans vignette fait échouer le test (la clé `ship-<id>` / `ambience-<id>` manque) ; en production, le bouton retombe sur le nom en texte.
+
+## ADR-0184 — Vignettes des préréglages de matériaux (E9.2d)
+### Contexte
+Le menu « Matériau → Préréglages » (35 looks en 6 catégories) n'a que des noms : « Hull battle-damaged » ou « Lacquer blue » ne disent rien sans essai.
+### Décision
+- **Une vignette carrée 128 × 128 par préréglage** dans `assets/materials/<id>.png` (≈ 13 Ko, 450 Ko en tout), embarquée et décodée au premier affichage. Le menu de chaque catégorie est une grille de 4 colonnes de vignettes 64 pt avec le nom dessous (et en info-bulle / texte alternatif).
+- **Rendu d'échantillon** : `space3d_core::material_sample` construit, comme `compose` pour l'assistant, un lot annulable en un pas : une sphère portant le préréglage, un soleil, deux lumières de surface (grande à gauche que les métaux reflètent, contre-jour froid) et un ciel clair neutre (sans étoiles ni teinte, pour ne pas colorer les échantillons). Déterministe. Le script `scripts/gen-material-thumbs.sh` (≈ 3 min, tous les préréglages ou ceux passés en argument) rend chaque échantillon par le vrai path tracer de l'appli (hook `SPACE3D_DEV_MATERIAL=<id>`, mode Facile pour le même cadrage que les autres vignettes) et rogne le carré central.
+- **Code partagé** : le chargement d'une vignette (`crate::thumbnail::{bytes, upload}`) sort de la galerie de modèles pour servir aux trois usages (modèles, assistant, préréglages). `properties/preset_thumbs.rs` tient la liste, le cache et la grille ; les repères de test `preset-<id>` sont conservés.
+- **Outil de dev** : `SPACE3D_SCREENSHOT_DELAY=<secondes>` retarde la capture (pour des clics scriptés avant).
+### Conséquences
+- Une vignette ne se met pas à jour toute seule ; un test vérifie que chaque préréglage a une image carrée qui se décode, légère, et que deux préréglages n'ont pas la même image. Ajouter un préréglage sans vignette fait échouer ce test ; en production le bouton retombe sur le nom en texte.
+- Sur une sphère, les préréglages de coque (plaques) montrent un joint en croix aux pôles ; le chrome, qui ne reflète que le ciel et les lumières, reste sombre. Les noms longs sont tronqués (info-bulle).
+- Reste de l'extra de P9.2 : modèles hors assistant (ville, station).

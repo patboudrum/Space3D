@@ -291,3 +291,30 @@ fn painting_several_faces_is_one_undo_step() {
     assert_eq!(faces[4], faces[5]);
     assert!(faces[4].is_some());
 }
+
+#[test]
+fn a_material_sample_replaces_the_scene_in_one_undo_step_and_frames_the_sphere() {
+    let (mut shell, _) = shell_with_cube();
+    assert!(shell.apply_material_sample("gold"));
+    let scene = shell.scene();
+    // The sphere and its three lights; the cube is gone.
+    assert_eq!(scene.len(), 4);
+    assert!(scene.walk().into_iter().all(|(id, _)| {
+        scene
+            .node(id)
+            .is_some_and(|n| n.kind != NodeKind::Mesh(PrimitiveKind::Cube))
+    }));
+    assert_eq!(scene.material_count(), 1);
+    assert!(shell.selection().is_some());
+    shell.undo();
+    assert_eq!(shell.scene().material_count(), 0);
+    assert!(!shell.scene().is_empty(), "the cube comes back");
+}
+
+#[test]
+fn an_unknown_material_sample_changes_nothing() {
+    let (mut shell, _) = shell_with_cube();
+    let before = shell.scene().len();
+    assert!(!shell.apply_material_sample("no-such-preset"));
+    assert_eq!(shell.scene().len(), before);
+}

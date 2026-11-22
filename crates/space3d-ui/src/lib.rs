@@ -19,6 +19,7 @@ mod settings;
 mod shell;
 mod strings;
 mod theme;
+mod thumbnail;
 mod viewport;
 mod workspace;
 

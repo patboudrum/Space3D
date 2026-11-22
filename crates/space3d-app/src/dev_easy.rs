@@ -8,6 +8,10 @@
 //! (`SPACE3D_DEV_PALETTE=` alone lists every command), and `SPACE3D_DEV_SETTINGS=1` the settings,
 //! `SPACE3D_DEV_PERF=1` the performance overlay.
 //!
+//! Dev hook `SPACE3D_DEV_MATERIAL=<preset id>`: replaces the scene with the material sample of that
+//! preset (a lit sphere), in Easy mode so that `SPACE3D_DEV_RENDER` photographs it like the other
+//! thumbnails (`scripts/gen-material-thumbs.sh`).
+//!
 //! Dev hook `SPACE3D_DEV_SAVE_TEMPLATE=<name>`: saves the scene as a user template of that name a
 //! few frames in (after `SPACE3D_DEV_TEMPLATE` has built its scene, if both are given).
 //!
@@ -30,6 +34,7 @@ pub struct DevEasy {
     perf: bool,
     done: bool,
     save_template: Option<String>,
+    material: Option<String>,
 }
 
 impl DevEasy {
@@ -41,6 +46,7 @@ impl DevEasy {
         let settings = std::env::var_os("SPACE3D_DEV_SETTINGS").is_some();
         let perf = std::env::var_os("SPACE3D_DEV_PERF").is_some();
         let save_template = std::env::var("SPACE3D_DEV_SAVE_TEMPLATE").ok();
+        let material = std::env::var("SPACE3D_DEV_MATERIAL").ok();
         let Ok(value) = std::env::var("SPACE3D_DEV_EASY") else {
             return Self {
                 template,
@@ -49,6 +55,7 @@ impl DevEasy {
                 settings,
                 perf,
                 save_template,
+                material,
                 ..Self::default()
             };
         };
@@ -70,6 +77,7 @@ impl DevEasy {
             perf,
             done: false,
             save_template,
+            material,
         }
     }
 
@@ -95,11 +103,21 @@ impl DevEasy {
             }
             return;
         }
-        if self.gallery || self.template.is_some() || self.picks.is_some() {
+        if self.gallery
+            || self.template.is_some()
+            || self.picks.is_some()
+            || self.material.is_some()
+        {
             // The welcome window would cover what the hook is asked to show.
             shell.close_welcome();
         }
-        if self.gallery {
+        if let Some(id) = &self.material {
+            self.done = true;
+            shell.set_ui_mode(UiMode::Easy);
+            if !shell.apply_material_sample(id) {
+                tracing::warn!("SPACE3D_DEV_MATERIAL={id}: unknown preset");
+            }
+        } else if self.gallery {
             self.done = true;
             shell.set_ui_mode(UiMode::Advanced);
             shell.open_template_gallery();
@@ -129,7 +147,7 @@ impl DevEasy {
 
     /// Starts the render as the assistant's button does; `false` if the hook is not in use.
     pub fn render(&self, shell: &mut Shell) -> bool {
-        if self.picks.is_none() && self.template.is_none() {
+        if self.picks.is_none() && self.template.is_none() && self.material.is_none() {
             return false;
         }
         shell.easy_render();

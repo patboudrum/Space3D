@@ -588,3 +588,99 @@ fn a_mixed_selection_reads_mixed_in_both_languages_and_a_pick_paints_every_face(
         }]
     );
 }
+
+#[test]
+fn every_preset_has_a_square_thumbnail_that_decodes_and_no_two_are_alike() {
+    use crate::properties::preset_thumbs::THUMBNAILS;
+    for preset in space3d_core::PRESETS {
+        let bytes = THUMBNAILS
+            .iter()
+            .find(|(id, _)| *id == preset.id)
+            .unwrap_or_else(|| panic!("no thumbnail for {}", preset.id))
+            .1;
+        let image = space3d_core::SceneImage::from_png(preset.id, bytes).unwrap();
+        assert_eq!(image.width(), image.height(), "{}", preset.id);
+        assert!(image.width() >= 64, "{}", preset.id);
+        assert!(bytes.len() < 40_000, "{}", preset.id);
+    }
+    assert_eq!(THUMBNAILS.len(), space3d_core::PRESETS.len());
+    for (i, (a, bytes_a)) in THUMBNAILS.iter().enumerate() {
+        for (b, bytes_b) in &THUMBNAILS[i + 1..] {
+            assert_ne!(bytes_a, bytes_b, "{a} and {b} are the same picture");
+        }
+    }
+}
+
+/// Draws the grid of `category` for a frame, with `events`; returns what was picked.
+fn grid_frame(
+    ctx: &egui::Context,
+    panel: &mut PropertiesPanel,
+    category: space3d_core::PresetCategory,
+    events: Vec<Event>,
+) -> Option<&'static str> {
+    let mut picked = None;
+    let input = egui::RawInput {
+        events,
+        screen_rect: Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            Vec2::new(600.0, 600.0),
+        )),
+        ..Default::default()
+    };
+    let mut output = ctx.run_ui(input, |ui| {
+        picked = panel.preset_grid(ui, category).map(|p| p.id);
+    });
+    output.textures_delta.clear();
+    picked
+}
+
+#[test]
+fn the_preset_grid_shows_every_thumbnail_and_a_click_picks_that_preset() {
+    use space3d_core::{PresetCategory, presets_in};
+    let ctx = egui::Context::default();
+    crate::apply_theme(&ctx);
+    let mut panel = PropertiesPanel::default();
+    for category in PresetCategory::ALL {
+        grid_frame(&ctx, &mut panel, category, vec![]);
+        grid_frame(&ctx, &mut panel, category, vec![]);
+        for preset in presets_in(category) {
+            let name = format!("preset-{}", preset.id);
+            assert!(
+                panel.marks.iter().any(|(n, _)| *n == name),
+                "{name} is not on screen"
+            );
+        }
+    }
+    assert_eq!(panel.preset_thumbs.len(), space3d_core::PRESETS.len());
+
+    // A click on the third Metal preset picks it (not the first, not the last).
+    let target = presets_in(PresetCategory::Metal).nth(2).unwrap().id;
+    panel.marks.clear();
+    grid_frame(&ctx, &mut panel, PresetCategory::Metal, vec![]);
+    let at = panel
+        .marks
+        .iter()
+        .find(|(n, _)| *n == format!("preset-{target}"))
+        .unwrap()
+        .1
+        .center();
+    grid_frame(
+        &ctx,
+        &mut panel,
+        PresetCategory::Metal,
+        vec![Event::PointerMoved(at)],
+    );
+    let down = grid_frame(
+        &ctx,
+        &mut panel,
+        PresetCategory::Metal,
+        vec![press(at, true)],
+    );
+    let up = grid_frame(
+        &ctx,
+        &mut panel,
+        PresetCategory::Metal,
+        vec![press(at, false)],
+    );
+    assert_eq!(down.or(up), Some(target));
+}

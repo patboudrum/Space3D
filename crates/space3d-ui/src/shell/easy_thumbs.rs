@@ -8,7 +8,7 @@ use egui::{TextureHandle, TextureId, Ui};
 use space3d_core::{EasyAmbience, EasyShip};
 
 use super::Shell;
-use super::templates::{Cell, draw_cells, upload_thumbnail};
+use super::templates::{Cell, draw_cells};
 use crate::strings;
 
 /// The thumbnail `<kind>-<id>.png` of `assets/easy`, embedded.
@@ -16,7 +16,7 @@ macro_rules! thumbnail {
     ($key:literal) => {
         (
             $key,
-            super::templates::bytes(include_bytes!(concat!(
+            crate::thumbnail::bytes(include_bytes!(concat!(
                 "../../../../assets/easy/",
                 $key,
                 ".png"
@@ -51,7 +51,7 @@ impl EasyThumbs {
     fn texture(&mut self, ctx: &egui::Context, key: &str) -> Option<TextureId> {
         let &(name, bytes) = THUMBNAILS.iter().find(|(name, _)| *name == key)?;
         if !self.textures.contains_key(name) {
-            let handle = upload_thumbnail(ctx, "easy", name, bytes)?;
+            let handle = crate::thumbnail::upload(ctx, "easy", name, bytes)?;
             self.textures.insert(name, handle);
         }
         self.textures.get(name).map(TextureHandle::id)

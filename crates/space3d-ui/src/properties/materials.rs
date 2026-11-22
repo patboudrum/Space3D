@@ -9,7 +9,7 @@
 use egui::{Align, ComboBox, DragValue, Frame, Layout, Margin, RichText, TextEdit, Ui};
 use space3d_core::{
     MAX_EMISSION_STRENGTH, MAX_MATERIAL_NAME, Material, MaterialId, MaterialTarget, Node,
-    PresetCategory, Scene, UV_SCALE_RANGE, presets_in,
+    PresetCategory, Scene, UV_SCALE_RANGE,
 };
 
 use super::PropertiesPanel;
@@ -178,16 +178,12 @@ impl PropertiesPanel {
         let menu = ui.menu_button(strings::material(MatText::Presets), |ui| {
             for category in PresetCategory::ALL {
                 ui.menu_button(strings::preset_category(category), |ui| {
-                    for preset in presets_in(category) {
-                        let item = ui.button(strings::preset_name(preset.id));
-                        self.mark(&format!("preset-{}", preset.id), &item);
-                        if item.clicked() {
-                            requests.push(EditRequest::AddPreset {
-                                preset: preset.id,
-                                targets: targets.to_vec(),
-                            });
-                            ui.close();
-                        }
+                    if let Some(preset) = self.preset_grid(ui, category) {
+                        requests.push(EditRequest::AddPreset {
+                            preset: preset.id,
+                            targets: targets.to_vec(),
+                        });
+                        ui.close();
                     }
                 });
             }

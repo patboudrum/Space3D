@@ -27,6 +27,7 @@ mod light_command;
 mod material;
 mod material_commands;
 mod material_presets;
+mod material_sample;
 mod mesh_ops;
 mod model_symmetry;
 mod modifiers;
@@ -81,6 +82,7 @@ pub use material::{
 };
 pub use material_commands::{AddMaterial, AssignMaterial, RemoveMaterial, SetMaterial};
 pub use material_presets::{MaterialPreset, PRESETS, PresetCategory, preset, presets_in};
+pub use material_sample::{MaterialSample, material_sample};
 pub use mesh_ops::{
     GreebleEdit, MeshEdit, MeshOp, edit_face, edit_faces, edit_faces_shaped, faces_centroid,
     scatter_greebles, scatter_greebles_on, transform_face, transform_faces,

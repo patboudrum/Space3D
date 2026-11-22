@@ -551,6 +551,7 @@ mod keymap_ui;
 mod light_edit;
 mod live_stack;
 mod material_add;
+mod material_sample;
 mod op_preview;
 mod opening;
 mod palette;

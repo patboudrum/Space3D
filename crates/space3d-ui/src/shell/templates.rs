@@ -4,11 +4,8 @@
 
 use std::collections::HashMap;
 
-use egui::{
-    Button, ColorImage, Context, Image, RichText, TextureHandle, TextureId, TextureOptions, Ui,
-    vec2,
-};
-use space3d_core::{SceneImage, TEMPLATES, template_by_id};
+use egui::{Button, Context, Image, RichText, TextureHandle, TextureId, Ui, vec2};
+use space3d_core::{TEMPLATES, template_by_id};
 
 use super::Shell;
 use super::file_util::dialog_window;
@@ -22,18 +19,13 @@ macro_rules! thumbnail {
     ($id:literal) => {
         (
             $id,
-            bytes(include_bytes!(concat!(
+            crate::thumbnail::bytes(include_bytes!(concat!(
                 "../../../../assets/templates/",
                 $id,
                 ".png"
             ))),
         )
     };
-}
-
-/// An embedded file as a slice (a tuple field does not coerce the array by itself).
-pub(super) const fn bytes(file: &'static [u8]) -> &'static [u8] {
-    file
 }
 
 /// Thumbnails by template id (a test checks that every template has one).
@@ -71,30 +63,11 @@ impl Templates {
     fn texture(&mut self, ctx: &Context, id: &'static str) -> Option<&TextureHandle> {
         if !self.textures.contains_key(id) {
             let bytes = THUMBNAILS.iter().find(|(name, _)| *name == id)?.1;
-            let handle = upload_thumbnail(ctx, "template", id, bytes)?;
+            let handle = crate::thumbnail::upload(ctx, "template", id, bytes)?;
             self.textures.insert(id, handle);
         }
         self.textures.get(id)
     }
-}
-
-/// Decodes a PNG thumbnail and uploads it; `None` (logged) if the file is unreadable.
-pub(super) fn upload_thumbnail(
-    ctx: &Context,
-    family: &str,
-    id: &str,
-    bytes: &[u8],
-) -> Option<TextureHandle> {
-    let image = match SceneImage::from_png(id, bytes) {
-        Ok(image) => image,
-        Err(err) => {
-            tracing::error!("{family} thumbnail {id}: {err}");
-            return None;
-        }
-    };
-    let size = [image.width() as usize, image.height() as usize];
-    let color = ColorImage::from_rgba_unmultiplied(size, image.rgba());
-    Some(ctx.load_texture(format!("{family}-{id}"), color, TextureOptions::LINEAR))
 }
 
 impl Shell {
