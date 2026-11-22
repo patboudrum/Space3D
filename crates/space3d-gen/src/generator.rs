@@ -11,6 +11,7 @@ use crate::pylon::Pylon;
 use crate::rng::GenRng;
 use crate::robot::Robot;
 use crate::ship::Ship;
+use crate::station::Station;
 use crate::surface::{Generated, Surface};
 
 /// Why a generation failed. Never a panic: the editor reports it and keeps the scene as it was.
@@ -70,10 +71,13 @@ static BUILDING: Building = Building;
 static CITY: City = City;
 static ROBOT: Robot = Robot;
 static ASTEROIDS: Asteroids = Asteroids;
+static STATION: Station = Station;
 
 /// Every built-in generator, in menu order.
 pub fn generators() -> &'static [&'static dyn Generator] {
-    static ALL: [&dyn Generator; 6] = [&PYLON, &SHIP, &BUILDING, &CITY, &ROBOT, &ASTEROIDS];
+    static ALL: [&dyn Generator; 7] = [
+        &PYLON, &SHIP, &BUILDING, &CITY, &ROBOT, &ASTEROIDS, &STATION,
+    ];
     &ALL
 }
 

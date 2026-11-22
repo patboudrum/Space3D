@@ -31,6 +31,9 @@
 //! Asteroid fields (P4.5): the `asteroids` generator (its mesh is a marker) and [`asteroid_model`],
 //! which builds the rock models and placements a viewport instances.
 //!
+//! Stations (P4.7 extra): the `station` generator — a spinning wheel, a truss with modules or a
+//! hub with docking arms, with lit windows, glowing docking mouths and a beacon.
+//!
 //! Headless and deterministic (CLAUDE.md): randomness comes only from [`GenRng`].
 
 mod asteroids;
@@ -58,6 +61,9 @@ mod ship;
 mod ship_details;
 mod ship_hull;
 mod ship_parts;
+mod station;
+mod station_kinds;
+mod station_parts;
 mod surface;
 
 pub use asteroids::{

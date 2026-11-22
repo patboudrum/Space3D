@@ -3180,3 +3180,15 @@ Les 8 modèles de la galerie (ADR-0176) sont tous « un vaisseau devant un monde
 - Les vignettes des modèles de ville sont des rendus path-traçés de ≈ 40 s chacun (`scripts/gen-template-thumbs.sh <id>` n'en refait qu'un) ; elles ne se mettent pas à jour toutes seules.
 - Une ville entière est un modèle de scène : le rendu est plus long que celui d'un vaisseau, et les modèles de ville utilisent 9 à 22 blocs seulement (le plafond de la ville est 512).
 - Stations : toujours à faire, avec leur générateur (extra de P4.7) ; elles s'ajouteront comme un 3ᵉ `TemplateScene`.
+
+## ADR-0186 — Générateur de stations spatiales (extra de P4.7)
+### Contexte
+Le kit spatial de `MASTER_PROMPT.md` listait des stations et des débris, laissés de côté à la fin du Step 4 (catalogue ≈ 22 assets). Les stations bloquaient aussi les modèles de scène « station » de l'extra de P9.2 (ADR-0185).
+### Décision
+- **Un générateur `station`** dans `space3d-gen` (`station.rs` : schéma et `Generate` ; `station_kinds.rs` : les trois dispositions ; `station_parts.rs` : cylindres d'axe quelconque, dalles orientées, ports d'amarrage, paires de panneaux solaires). Aucune dépendance ajoutée, aucun changement du format projet : une station est une recette comme le vaisseau ou le robot (menu Ajouter / Générateurs, panneau de paramètres construit depuis le schéma, textes FR/EN `gen-station-*`).
+- **Trois types** : `wheel` (moyeu à ports et mât à balise, rayons, anneau d'habitation avec modules et fenêtres, panneaux), `spine` (ossature le long de X, modules cylindriques alternés de chaque côté avec port, grands panneaux verticaux aux extrémités, radiateurs, feux rouge à gauche / vert à droite), `hub` (noyau cylindrique avec flèche et balise, anneaux de fenêtres, bras radiaux terminés par un module d'amarrage, modules d'habitation répartis sur les bras, panneaux).
+- **Paramètres** : `kind`, `size` (20 – 2000, diamètre ou longueur ; rien ne dépasse `±size/2` à l'horizontale), `modules` (0 – 16), `arms` (3 – 8 : rayons / bras), `panels`, `details`, `lights`. La graine fait varier tailles et espacements des modules. Centrée sur l'origine, axe de rotation Y (pas de « sol » : un objet de l'espace).
+- **Réutilisation** : les pièces de `robot_parts` (tige, bloc, anneau de directions) servent aussi ici ; les étiquettes `Surface` existantes suffisent (coque, garniture, fenêtres, lueur des ports, balise, feux de position), donc les matériaux sont déjà fournis par l'éditeur.
+### Conséquences
+- Pas de présets de style pour les stations ni de rotation animée (non prévus). Les **débris** (autre moitié de l'extra) et les **modèles de scène « station »** restent à faire.
+- Maillage grossier (16 côtés par cylindre) : une station pèse quelques centaines de faces, sans instanciation.
