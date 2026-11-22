@@ -82,5 +82,5 @@ pub(super) fn convention_fields(ui: &mut egui::Ui, convention: &mut ModelConvent
             ui.selectable_value(&mut convention.up, axis, name);
         }
     });
-    ui.label(RichText::new(strings::model_convention_hint(import)).color(theme::TEXT_DIM));
+    ui.label(RichText::new(strings::model_convention_hint(import)).color(theme::text_dim()));
 }

@@ -5,8 +5,9 @@ use space3d_core::Scene;
 use space3d_i18n::{Language, LanguagePref};
 
 use super::{Shell, file_util::dialog_window};
+use crate::appearance::{Appearance, TEXT_SCALE_RANGE};
 use crate::settings::{AUTOSAVE_MINUTES, Settings};
-use crate::strings;
+use crate::strings::{self, AccessText, access};
 
 impl Shell {
     /// The current settings, for persistence.
@@ -20,6 +21,15 @@ impl Shell {
         // A first launch (or a settings file from before the welcome window) opens the welcome.
         self.welcome_open = !settings.onboarded;
         self.settings = settings;
+    }
+
+    /// Sends the text size and contrast of the settings to egui when they changed.
+    pub(super) fn sync_appearance(&mut self, ctx: &egui::Context) {
+        let look = self.settings.appearance.clamped();
+        if self.applied_look != Some(look) {
+            crate::apply_appearance(ctx, look);
+            self.applied_look = Some(look);
+        }
     }
 
     /// Where the log file is, for the log panel.
@@ -87,6 +97,8 @@ impl Shell {
                     });
                 });
                 ui.add_space(4.0);
+                access_section(ui, &mut settings.appearance);
+                ui.add_space(4.0);
                 self.keymap_section(ui, &mut settings.keymap);
                 ui.add_space(8.0);
                 if ui.button(strings::button_close()).clicked() {
@@ -121,6 +133,36 @@ impl Shell {
             self.recovery = None;
         }
     }
+}
+
+/// The accessibility part of the settings: text size and high contrast.
+fn access_section(ui: &mut egui::Ui, look: &mut Appearance) {
+    ui.separator();
+    ui.heading(access(AccessText::Section));
+    ui.horizontal(|ui| {
+        ui.label(access(AccessText::TextSize))
+            .on_hover_text(access(AccessText::TextSizeHint));
+        ui.spacing_mut().slider_width = crate::theme::scaled(140.0);
+        let range = *TEXT_SCALE_RANGE.start() * 100.0..=*TEXT_SCALE_RANGE.end() * 100.0;
+        let mut percent = (look.text_scale * 100.0).round();
+        let slider = ui
+            .add(
+                egui::Slider::new(&mut percent, range)
+                    .step_by(5.0)
+                    .custom_formatter(|v, _| strings::text_size_value(v as u32)),
+            )
+            .on_hover_text(access(AccessText::TextSizeHint));
+        // Applied when released (a text that grows under the slider would move it away).
+        if slider.drag_stopped() || (slider.changed() && !slider.dragged()) {
+            look.text_scale = percent / 100.0;
+        }
+    });
+    ui.checkbox(&mut look.high_contrast, access(AccessText::HighContrast))
+        .on_hover_text(access(AccessText::HighContrastHint));
+    if *look != Appearance::default() && ui.small_button(access(AccessText::Reset)).clicked() {
+        *look = Appearance::default();
+    }
+    ui.separator();
 }
 
 #[cfg(test)]

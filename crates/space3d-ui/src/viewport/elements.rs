@@ -104,7 +104,7 @@ pub(super) fn draw(
     let painter = painter.with_clip_rect(rect);
     let screen = |v: VertexId| view.project(world.transform_point3(mesh.position(v)), rect);
     let selected = ctx.elements.of(ctx.selection);
-    let faint = theme::TEXT.gamma_multiply(0.45);
+    let faint = theme::text().gamma_multiply(0.45);
     let lit = theme::WARNING;
 
     if mesh.halfedge_count() <= MAX_DRAWN {

@@ -60,7 +60,7 @@ impl Shell {
         ui.group(|ui| {
             ui.set_width(WIDTH - 24.0);
             ui.label(RichText::new(strings::welcome(title)).strong());
-            ui.label(RichText::new(strings::welcome(body)).color(theme::TEXT_DIM));
+            ui.label(RichText::new(strings::welcome(body)).color(theme::text_dim()));
             ui.add_space(4.0);
             let current = self.settings.ui_mode == mode && self.settings.onboarded;
             let button = Button::new(strings::welcome(start))
@@ -99,7 +99,7 @@ impl Shell {
                 ui.label(
                     RichText::new(strings::welcome(WelcomeText::Change))
                         .small()
-                        .color(theme::TEXT_DIM),
+                        .color(theme::text_dim()),
                 );
             });
         // The window's close button keeps the current mode.

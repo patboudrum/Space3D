@@ -46,7 +46,7 @@ impl PropertiesPanel {
         ui.label(
             RichText::new(strings::post(PostText::Hint))
                 .small()
-                .color(theme::TEXT_DIM),
+                .color(theme::text_dim()),
         );
         ui.add_space(4.0);
         let bloom = ui

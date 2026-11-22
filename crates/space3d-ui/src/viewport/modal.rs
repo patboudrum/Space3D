@@ -200,9 +200,11 @@ impl ViewportPanel {
         }
         text.push('\n');
         text.push_str(&strings::op_modal_help(bevel));
-        let galley = ui
-            .painter()
-            .layout_no_wrap(text, FontId::proportional(13.0), theme::WARNING);
+        let galley = ui.painter().layout_no_wrap(
+            text,
+            FontId::proportional(theme::scaled(13.0)),
+            theme::WARNING,
+        );
         let at = Align2::CENTER_TOP
             .anchor_size(rect.center_top() + egui::vec2(0.0, 40.0), galley.size());
         ui.painter().rect_filled(

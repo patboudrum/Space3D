@@ -34,7 +34,7 @@ rfd = { version = "=0.18.0", default-features = false, features = ["xdg-portal",
 winit = "=0.30.13"
 egui = "=0.36.0"
 egui-wgpu = { version = "=0.36.0", default-features = false, features = ["winit", "wayland", "x11"] }
-egui-winit = { version = "=0.36.0", default-features = false, features = ["clipboard", "links", "wayland", "x11"] }
+egui-winit = { version = "=0.36.0", default-features = false, features = ["accesskit", "clipboard", "links", "wayland", "x11"] }
 egui_dock = { version = "=0.21.1", features = ["serde"] }
 serde = { version = "1", features = ["derive"] }
 # float_roundtrip: every f64 written to a project must read back bit for bit (boolean results, rotations).

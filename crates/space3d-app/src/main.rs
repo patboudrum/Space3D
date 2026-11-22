@@ -1,5 +1,6 @@
 //! Space3D desktop application entry point.
 
+mod access;
 mod app;
 mod asteroids;
 mod autosave;
@@ -31,8 +32,8 @@ fn main() -> anyhow::Result<()> {
     let log_path = logging::init();
     tracing::info!("Space3D {} starting", env!("CARGO_PKG_VERSION"));
 
-    let event_loop = EventLoop::new()?;
-    let mut app = app::App::new(log_path);
+    let event_loop = EventLoop::<access::AppEvent>::with_user_event().build()?;
+    let mut app = app::App::new(log_path, event_loop.create_proxy());
     event_loop.run_app(&mut app)?;
     match app.error.take() {
         Some(err) => Err(err),

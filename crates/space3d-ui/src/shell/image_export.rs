@@ -213,7 +213,7 @@ impl Shell {
                     ui.checkbox(&mut d.passes[i], strings::image_pass(pass))
                         .on_hover_text(strings::image_pass_hint(pass));
                 }
-                ui.label(RichText::new(strings::image_hint()).color(theme::TEXT_DIM));
+                ui.label(RichText::new(strings::image_hint()).color(theme::text_dim()));
                 if exists {
                     ui.label(RichText::new(strings::file_exists()).color(theme::ERROR));
                 }

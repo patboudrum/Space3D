@@ -30,4 +30,10 @@ ignore = [
   { id = "RUSTSEC-2026-0192", reason = "transitive via winit/sctk-adwaita, bundled font only" },
   # paste is unmaintained (proc-macro, compile time only); pulled by egui_dock 0.21 (ADR-0004).
   { id = "RUSTSEC-2024-0436", reason = "compile-time macro, transitive via egui_dock; no runtime impact" },
+  # zbus was split then merged back (zbus_names, zvariant, zvariant_derive are now modules of zbus 6);
+  # not vulnerabilities. Pulled by accesskit_unix (screen reader on Linux, ADR-0180) through
+  # egui-winit 0.36 -> accesskit_winit 0.32, which pins the old zbus 5. Revisit with the next egui.
+  { id = "RUSTSEC-2026-0370", reason = "unmaintained notice (merged into zbus 6), transitive via accesskit_unix (ADR-0180)" },
+  { id = "RUSTSEC-2026-0371", reason = "unmaintained notice (merged into zbus 6), transitive via accesskit_unix (ADR-0180)" },
+  { id = "RUSTSEC-2026-0372", reason = "unmaintained notice (merged into zbus 6), transitive via accesskit_unix (ADR-0180)" },
 ]

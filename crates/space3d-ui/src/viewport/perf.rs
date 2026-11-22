@@ -104,14 +104,15 @@ impl ViewportPanel {
         let Some(report) = &self.perf else { return };
         let text = report.lines().join("\n");
         let painter = ui.painter();
-        let galley = painter.layout_no_wrap(text, FontId::monospace(11.0), theme::TEXT);
+        let galley =
+            painter.layout_no_wrap(text, FontId::monospace(theme::scaled(11.0)), theme::text());
         // Under the row of tool buttons.
         let anchor = rect.right_top() + Vec2::new(-10.0, 42.0);
         let frame = Align2::RIGHT_TOP
             .anchor_size(anchor, galley.size())
             .expand2(Vec2::new(6.0, 3.0));
         painter.rect_filled(frame, 4.0, theme::BG_DEEP.gamma_multiply(0.8));
-        painter.galley(frame.min + Vec2::new(6.0, 3.0), galley, theme::TEXT);
+        painter.galley(frame.min + Vec2::new(6.0, 3.0), galley, theme::text());
     }
 }
 

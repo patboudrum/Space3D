@@ -134,7 +134,7 @@ pub(super) fn dot(painter: &egui::Painter, at: Pos2, filled: bool, lit: bool) {
     let edge = if lit {
         theme::GIZMO_ACTIVE
     } else {
-        theme::TEXT_DIM
+        theme::text_dim()
     };
     painter.circle(at, PORT_R, fill, Stroke::new(1.5, edge));
 }
@@ -146,7 +146,7 @@ pub(super) fn edit(ui: &mut Ui, id: NodeId, kind: &mut NodeKind, objects: &[(u32
             ui.horizontal(|ui| {
                 ui.label(
                     RichText::new(strings::composite(CompositeText::SourceName))
-                        .color(theme::TEXT_DIM),
+                        .color(theme::text_dim()),
                 );
                 egui::ComboBox::from_id_salt(("composite-source", id.0))
                     .selected_text(strings::composite_source(name))

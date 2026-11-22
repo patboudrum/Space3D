@@ -14,13 +14,17 @@ use winit::{
     application::ApplicationHandler,
     dpi::LogicalSize,
     event::WindowEvent,
-    event_loop::{ActiveEventLoop, ControlFlow},
+    event_loop::{ActiveEventLoop, ControlFlow, EventLoopProxy},
     window::{Window, WindowId},
 };
 
 use crate::{
-    autosave::Autosave, composite, gpu, image_export, layout_store, path_render, project_file,
-    screenshot::Screenshot, settings_store, viewport::ViewportBridge,
+    access::{self, AppEvent},
+    autosave::Autosave,
+    composite, gpu, image_export, layout_store, path_render, project_file,
+    screenshot::Screenshot,
+    settings_store,
+    viewport::ViewportBridge,
 };
 
 /// Everything that exists once the window is created.
@@ -83,6 +87,8 @@ pub struct App {
     dev_frames: u32,
     /// Log file shown in the log panel (`None` if logging to stderr only).
     log_path: Option<std::path::PathBuf>,
+    /// Lets the screen-reader adapter wake the event loop.
+    proxy: EventLoopProxy<AppEvent>,
     frames: u64,
     /// First fatal error, reported by `main` after the event loop ends.
     pub error: Option<anyhow::Error>,
@@ -103,7 +109,7 @@ fn dev_view(value: Option<&str>) -> space3d_ui::RenderView {
 
 impl App {
     /// Creates the application; the window is created later, on `resumed`.
-    pub fn new(log_path: Option<std::path::PathBuf>) -> Self {
+    pub fn new(log_path: Option<std::path::PathBuf>, proxy: EventLoopProxy<AppEvent>) -> Self {
         let ctx = egui::Context::default();
         space3d_ui::apply_theme(&ctx);
         Self {
@@ -121,6 +127,7 @@ impl App {
             dev_view: dev_view(std::env::var("SPACE3D_DEV_RENDER").ok().as_deref()),
             dev_frames: 0,
             log_path,
+            proxy,
             frames: 0,
             error: None,
         }
@@ -130,17 +137,26 @@ impl App {
         let attrs = Window::default_attributes()
             .with_title("Space3D")
             .with_inner_size(LogicalSize::new(1440.0, 900.0))
-            .with_min_inner_size(LogicalSize::new(640.0, 400.0));
+            .with_min_inner_size(LogicalSize::new(640.0, 400.0))
+            // The accessibility adapter must exist before the window is shown.
+            .with_visible(false);
         let window = Arc::new(event_loop.create_window(attrs)?);
-        let (painter, gpu) = gpu::create_painter(event_loop, &self.ctx, &window)?;
-        let egui_state = egui_winit::State::new(
+        let mut egui_state = egui_winit::State::new(
             self.ctx.clone(),
             ViewportId::ROOT,
             &window,
             Some(window.scale_factor() as f32),
             window.theme(),
-            painter.max_texture_side(),
+            None,
         );
+        // The adapter is created while the window is hidden, then the window is shown before
+        // the GPU surface exists (a hidden Wayland window never gets a redraw request).
+        egui_state.init_accesskit(event_loop, &window, self.proxy.clone());
+        window.set_visible(true);
+        let (painter, gpu) = gpu::create_painter(event_loop, &self.ctx, &window)?;
+        if let Some(side) = painter.max_texture_side() {
+            egui_state.set_max_texture_side(side);
+        }
         let layouts = layout_store::load();
         let saved_layouts = layouts.to_json();
         let render_state = painter
@@ -351,7 +367,17 @@ impl App {
     }
 }
 
-impl ApplicationHandler for App {
+impl ApplicationHandler<AppEvent> for App {
+    fn user_event(&mut self, _event_loop: &ActiveEventLoop, event: AppEvent) {
+        let Some(run) = self.running.as_mut() else {
+            return;
+        };
+        match event {
+            AppEvent::Access(event) => access::handle(&mut run.egui_state, &self.ctx, event),
+        }
+        run.window.request_redraw();
+    }
+
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         if self.running.is_some() {
             return;

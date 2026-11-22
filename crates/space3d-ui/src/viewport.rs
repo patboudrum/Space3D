@@ -439,16 +439,18 @@ impl ViewportPanel {
     /// Gesture cheat-sheet (bottom left) and the selected face (top left).
     fn overlay_texts(&self, ui: &Ui, rect: Rect, ctx: &ViewportContext) {
         let label = |text: String, anchor: Align2, at: egui::Pos2| {
-            let galley = ui
-                .painter()
-                .layout_no_wrap(text, FontId::proportional(11.5), theme::TEXT);
+            let galley = ui.painter().layout_no_wrap(
+                text,
+                FontId::proportional(theme::scaled(11.5)),
+                theme::text(),
+            );
             let box_rect = anchor
                 .anchor_size(at, galley.size())
                 .expand2(Vec2::new(6.0, 3.0));
             ui.painter()
                 .rect_filled(box_rect, 4.0, theme::BG_DEEP.gamma_multiply(0.8));
             ui.painter()
-                .galley(box_rect.min + Vec2::new(6.0, 3.0), galley, theme::TEXT);
+                .galley(box_rect.min + Vec2::new(6.0, 3.0), galley, theme::text());
         };
         label(
             strings::viewport_hint(),

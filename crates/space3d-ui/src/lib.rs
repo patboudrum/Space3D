@@ -2,6 +2,7 @@
 //!
 //! This crate is the only one (besides the app wiring) that knows about egui widgets.
 
+mod appearance;
 mod commands;
 mod composite_canvas;
 mod composite_export;
@@ -21,6 +22,7 @@ mod theme;
 mod viewport;
 mod workspace;
 
+pub use appearance::{Appearance, TEXT_SCALE_RANGE};
 pub use commands::Command;
 pub use composite_export::CompositeExport;
 pub use composite_panel::object_id;
@@ -43,7 +45,7 @@ pub use space3d_core::{
     MaterialId, NodeId, PlanetParams, PostParams, PrimitiveKind, Recipe, SceneImage, ShadowParams,
     StarParams, Surface, WorldParams,
 };
-pub use theme::apply_theme;
+pub use theme::{apply_appearance, apply_theme};
 pub use viewport::{PerfReport, ViewPose, ViewportFrame, ViewportView};
 pub use workspace::{Panel, Workspace};
 

@@ -124,7 +124,8 @@ impl Shell {
                 ui.add_space(4.0);
                 if list.is_empty() {
                     ui.label(
-                        RichText::new(strings::keys(KeysText::PaletteEmpty)).color(theme::TEXT_DIM),
+                        RichText::new(strings::keys(KeysText::PaletteEmpty))
+                            .color(theme::text_dim()),
                     );
                 }
                 ScrollArea::vertical()

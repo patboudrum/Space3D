@@ -324,7 +324,7 @@ impl OutlinerPanel {
         if scene.is_empty() {
             ui.label(
                 RichText::new(strings::empty_scene())
-                    .color(theme::TEXT_DIM)
+                    .color(theme::text_dim())
                     .italics(),
             );
             return;

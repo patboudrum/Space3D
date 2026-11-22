@@ -50,7 +50,7 @@ pub(super) fn edit(ui: &mut Ui, kind: &mut NodeKind) {
     ui.label(
         RichText::new(strings::composite(CompositeText::DepthHint))
             .small()
-            .color(theme::TEXT_DIM),
+            .color(theme::text_dim()),
     )
     .on_hover_text(strings::composite(CompositeText::DepthHintLong));
 }

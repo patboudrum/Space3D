@@ -168,7 +168,7 @@ pub(super) fn draw(
         }
     }
     if let Some(centre) = view.project(f.pivot, rect) {
-        painter.circle_filled(centre, 3.0, theme::TEXT);
+        painter.circle_filled(centre, 3.0, theme::text());
     }
 }
 

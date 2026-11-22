@@ -92,7 +92,7 @@ impl Shell {
             }
             accept |= edit.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
             if matches!(d.mode, PathMode::Import | PathMode::Export) {
-                ui.label(RichText::new(strings::model_formats()).color(theme::TEXT_DIM));
+                ui.label(RichText::new(strings::model_formats()).color(theme::text_dim()));
             }
             if matches!(d.mode, PathMode::Import | PathMode::Export) {
                 convention_fields(ui, &mut d.convention, d.mode == PathMode::Import);
@@ -103,7 +103,7 @@ impl Shell {
             }
             if !d.found.is_empty() {
                 ui.add_space(6.0);
-                ui.label(RichText::new(strings::projects_found()).color(theme::TEXT_DIM));
+                ui.label(RichText::new(strings::projects_found()).color(theme::text_dim()));
                 ScrollArea::vertical().max_height(160.0).show(ui, |ui| {
                     for path in &d.found {
                         let name = path.file_name().unwrap_or_default().to_string_lossy();

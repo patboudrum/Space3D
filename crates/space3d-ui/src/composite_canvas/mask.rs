@@ -19,7 +19,7 @@ fn hint(ui: &mut Ui, short: CompositeText, long: CompositeText) {
     ui.label(
         RichText::new(strings::composite(short))
             .small()
-            .color(theme::TEXT_DIM),
+            .color(theme::text_dim()),
     )
     .on_hover_text(strings::composite(long));
 }

@@ -239,13 +239,15 @@ impl RenderPanel {
                     .text(strings::render(RenderText::Preparing)),
             );
         } else if s.total == 0 {
-            ui.label(RichText::new(strings::render(RenderText::Idle)).color(theme::TEXT_DIM));
+            ui.label(RichText::new(strings::render(RenderText::Idle)).color(theme::text_dim()));
         } else {
             let share = s.progress.clamp(0.0, 1.0);
             let text = strings::render_progress(s.samples, s.total, (share * 100.0) as u32);
             ui.add(ProgressBar::new(share).text(text));
             if s.on_cpu {
-                ui.label(RichText::new(strings::render(RenderText::OnCpu)).color(theme::TEXT_DIM));
+                ui.label(
+                    RichText::new(strings::render(RenderText::OnCpu)).color(theme::text_dim()),
+                );
             }
             for limit in &s.limits {
                 let warning = strings::render_limit(*limit);
@@ -260,7 +262,7 @@ impl RenderPanel {
                 }
                 None => strings::render(RenderText::Raw),
             };
-            ui.label(RichText::new(shown).color(theme::TEXT_DIM));
+            ui.label(RichText::new(shown).color(theme::text_dim()));
         }
     }
 
@@ -293,7 +295,7 @@ impl RenderPanel {
             ui.vertical_centered(|ui| {
                 ui.add_space((ui.available_height() * 0.4).max(0.0));
                 let hint = strings::render(RenderText::Empty);
-                ui.label(RichText::new(hint).color(theme::TEXT_DIM).italics());
+                ui.label(RichText::new(hint).color(theme::text_dim()).italics());
             });
             return;
         };

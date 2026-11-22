@@ -138,7 +138,7 @@ fn curve_square(ui: &mut Ui, node: NodeId, curve: &mut Curve, color: Color32) {
     }
     painter.line_segment(
         [to_screen(rect, [0.0, 0.0]), to_screen(rect, [1.0, 1.0])],
-        Stroke::new(1.0, theme::TEXT_DIM.gamma_multiply(0.5)),
+        Stroke::new(1.0, theme::text_dim().gamma_multiply(0.5)),
     );
     painter.rect_stroke(rect, 2, Stroke::new(1.0, theme::BORDER), StrokeKind::Inside);
 

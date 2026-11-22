@@ -75,7 +75,7 @@ impl PropertiesPanel {
                 ui.label(
                     egui::RichText::new(details)
                         .small()
-                        .color(crate::theme::TEXT_DIM),
+                        .color(crate::theme::text_dim()),
                 );
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     let remove = ui

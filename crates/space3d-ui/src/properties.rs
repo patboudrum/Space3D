@@ -98,7 +98,7 @@ impl PropertiesPanel {
                 ui.label(
                     RichText::new(strings::panel_hint(crate::workspace::Panel::Properties))
                         .italics()
-                        .color(theme::TEXT_DIM),
+                        .color(theme::text_dim()),
                 );
                 ui.add_space(8.0);
                 self.lens(ui, scene, requests);
@@ -126,7 +126,7 @@ impl PropertiesPanel {
             self.gen_draft = None;
             self.flush_material(scene, requests);
             ScrollArea::vertical().show(ui, |ui| {
-                ui.label(RichText::new(&node.name).strong().size(15.0));
+                ui.label(RichText::new(&node.name).strong().size(theme::scaled(15.0)));
                 ui.add_space(6.0);
                 self.light(ui, node, requests);
             });
@@ -139,7 +139,7 @@ impl PropertiesPanel {
             self.gen_draft = None;
             self.flush_material(scene, requests);
             ScrollArea::vertical().show(ui, |ui| {
-                ui.label(RichText::new(&node.name).strong().size(15.0));
+                ui.label(RichText::new(&node.name).strong().size(theme::scaled(15.0)));
                 ui.add_space(6.0);
                 self.volume(ui, node, requests);
             });
@@ -161,7 +161,7 @@ impl PropertiesPanel {
             self.planet_draft = None;
             self.flush_material(scene, requests);
             ScrollArea::vertical().show(ui, |ui| {
-                ui.label(RichText::new(&node.name).strong().size(15.0));
+                ui.label(RichText::new(&node.name).strong().size(theme::scaled(15.0)));
                 ui.add_space(6.0);
                 self.star(ui, node, requests);
             });
@@ -174,7 +174,7 @@ impl PropertiesPanel {
             self.gen_draft = None;
             self.flush_material(scene, requests);
             ScrollArea::vertical().show(ui, |ui| {
-                ui.label(RichText::new(&node.name).strong().size(15.0));
+                ui.label(RichText::new(&node.name).strong().size(theme::scaled(15.0)));
                 ui.add_space(6.0);
                 self.planet(ui, node, requests);
             });
@@ -182,7 +182,7 @@ impl PropertiesPanel {
         }
         self.planet_draft = None;
         ScrollArea::vertical().show(ui, |ui| {
-            ui.label(RichText::new(&node.name).strong().size(15.0));
+            ui.label(RichText::new(&node.name).strong().size(theme::scaled(15.0)));
             ui.add_space(6.0);
             if self.generator(ui, node, requests) {
                 ui.add_space(6.0);
@@ -305,14 +305,14 @@ impl PropertiesPanel {
         ui.label(
             RichText::new(strings::properties(PropText::ModifiersHint))
                 .small()
-                .color(theme::TEXT_DIM),
+                .color(theme::text_dim()),
         );
         ui.add_space(4.0);
         if stack.is_empty() {
             ui.label(
                 RichText::new(strings::properties(PropText::NoModifiers))
                     .italics()
-                    .color(theme::TEXT_DIM),
+                    .color(theme::text_dim()),
             );
         }
 
@@ -492,7 +492,7 @@ fn axis_name(axis: Axis) -> &'static str {
 fn dim_centered(ui: &mut Ui, text: String) {
     ui.vertical_centered(|ui| {
         ui.add_space((ui.available_height() * 0.4).max(0.0));
-        ui.label(RichText::new(text).color(theme::TEXT_DIM).italics());
+        ui.label(RichText::new(text).color(theme::text_dim()).italics());
     });
 }
 

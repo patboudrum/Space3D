@@ -5,6 +5,7 @@ use std::{ops::RangeInclusive, time::Duration};
 use serde::{Deserialize, Serialize};
 use space3d_i18n::LanguagePref;
 
+use crate::appearance::Appearance;
 use crate::keymap::Keymap;
 use crate::render_settings::RenderSettings;
 
@@ -64,6 +65,8 @@ pub struct Settings {
     pub keymap: Keymap,
     /// Show the performance overlay (frame cost, draw calls, memory) over the 3D view.
     pub show_perf: bool,
+    /// Text size and high contrast.
+    pub appearance: Appearance,
 }
 
 impl Default for Settings {
@@ -78,6 +81,7 @@ impl Default for Settings {
             onboarded: false,
             keymap: Keymap::default(),
             show_perf: false,
+            appearance: Appearance::default(),
         }
     }
 }
@@ -108,6 +112,7 @@ impl Settings {
             .clamp(*AUTOSAVE_MINUTES.start(), *AUTOSAVE_MINUTES.end());
         settings.render = settings.render.clamped();
         settings.keymap = std::mem::take(&mut settings.keymap).sanitized();
+        settings.appearance = settings.appearance.clamped();
         Ok(settings)
     }
 }

@@ -71,15 +71,15 @@ impl CompositePanel {
                 ui.max_rect().left_top() + Vec2::new(8.0, 6.0),
                 egui::Align2::LEFT_TOP,
                 strings::composite(CompositeText::Busy),
-                egui::FontId::proportional(13.0),
-                theme::TEXT_DIM,
+                egui::FontId::proportional(theme::scaled(13.0)),
+                theme::text_dim(),
             );
         }
         let Some((texture, [w, h])) = self.texture else {
             ui.vertical_centered(|ui| {
                 ui.add_space((ui.available_height() * 0.4).max(0.0));
                 let hint = strings::composite(CompositeText::Empty);
-                ui.label(RichText::new(hint).color(theme::TEXT_DIM).italics());
+                ui.label(RichText::new(hint).color(theme::text_dim()).italics());
             });
             return;
         };

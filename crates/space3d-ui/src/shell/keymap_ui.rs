@@ -75,7 +75,7 @@ impl Shell {
         CollapsingHeader::new(strings::keys(KeysText::Section))
             .id_salt("keymap")
             .show(ui, |ui| {
-                ui.label(RichText::new(strings::keys(KeysText::Intro)).color(theme::TEXT_DIM));
+                ui.label(RichText::new(strings::keys(KeysText::Intro)).color(theme::text_dim()));
                 if self.rebind.target.is_some()
                     && let Some(captured) = capture(ui)
                 {

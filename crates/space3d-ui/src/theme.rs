@@ -1,5 +1,7 @@
 //! Space3D visual style: dark, low-contrast surfaces with a single blue accent.
 
+pub use crate::appearance::scaled;
+use crate::appearance::{self, Appearance};
 use egui::{Color32, CornerRadius, FontFamily, FontId, Margin, Stroke, TextStyle, Visuals};
 
 /// Window / viewport background (darkest layer).
@@ -14,10 +16,16 @@ pub const BG_HOVER: Color32 = Color32::from_rgb(0x2a, 0x2f, 0x3a);
 pub const BORDER: Color32 = Color32::from_rgb(0x2b, 0x30, 0x3b);
 /// Primary text.
 pub const TEXT: Color32 = Color32::from_rgb(0xd9, 0xdd, 0xe6);
-/// Secondary / disabled text.
-pub const TEXT_DIM: Color32 = Color32::from_rgb(0x8a, 0x91, 0xa0);
+/// Secondary / disabled text (lighter in the high-contrast look; see [`text_dim`]).
+pub(crate) const TEXT_DIM: Color32 = Color32::from_rgb(0x95, 0x9c, 0xab);
+/// Primary text in the high-contrast look.
+pub const TEXT_HC: Color32 = Color32::WHITE;
+/// Secondary text in the high-contrast look.
+pub const TEXT_DIM_HC: Color32 = Color32::from_rgb(0xc9, 0xcf, 0xdb);
+/// Widget and window borders in the high-contrast look (3:1 against every surface).
+pub const BORDER_HC: Color32 = Color32::from_rgb(0x9a, 0xa3, 0xb5);
 /// Accent colour (selection, active workspace, focus).
-pub const ACCENT: Color32 = Color32::from_rgb(0x5b, 0x8c, 0xff);
+pub const ACCENT: Color32 = Color32::from_rgb(0x6b, 0x97, 0xff);
 /// Gizmo handle of the X axis.
 pub const AXIS_X: Color32 = Color32::from_rgb(0xe5, 0x48, 0x4d);
 /// Gizmo handle of the Y axis.
@@ -31,25 +39,59 @@ pub const ERROR: Color32 = Color32::from_rgb(0xff, 0x6b, 0x6b);
 /// Something to know, not a failure.
 pub const WARNING: Color32 = Color32::from_rgb(0xf2, 0xb1, 0x4a);
 
-/// Applies the Space3D visual style to an egui context.
+/// Secondary text colour for the current look (normal or high contrast).
+pub fn text_dim() -> Color32 {
+    if appearance::high_contrast() {
+        TEXT_DIM_HC
+    } else {
+        TEXT_DIM
+    }
+}
+
+/// Primary text colour for the current look.
+pub fn text() -> Color32 {
+    if appearance::high_contrast() {
+        TEXT_HC
+    } else {
+        TEXT
+    }
+}
+
+/// Applies the Space3D visual style, at the default text size, to an egui context.
 pub fn apply_theme(ctx: &egui::Context) {
+    apply_appearance(ctx, Appearance::default());
+}
+
+/// Applies the Space3D visual style with the user's readability settings.
+pub fn apply_appearance(ctx: &egui::Context, appearance: Appearance) {
+    let appearance = appearance.clamped();
+    appearance::install(appearance);
+    let hc = appearance.high_contrast;
+    let (text, border) = if hc {
+        (TEXT_HC, BORDER_HC)
+    } else {
+        (TEXT, BORDER)
+    };
     let mut v = Visuals::dark();
-    v.override_text_color = Some(TEXT);
+    v.override_text_color = Some(text);
     v.panel_fill = BG_PANEL;
     v.window_fill = BG_PANEL;
     v.extreme_bg_color = BG_DEEP;
     v.faint_bg_color = BG_RAISED;
-    v.window_stroke = Stroke::new(1.0, BORDER);
+    v.window_stroke = Stroke::new(1.0, border);
     v.window_corner_radius = CornerRadius::same(8);
     v.menu_corner_radius = CornerRadius::same(6);
     v.selection.bg_fill = ACCENT.gamma_multiply(0.35);
-    v.selection.stroke = Stroke::new(1.0, ACCENT);
+    v.selection.stroke = Stroke::new(
+        if hc { 2.0 } else { 1.0 },
+        if hc { TEXT_HC } else { ACCENT },
+    );
     v.hyperlink_color = ACCENT;
 
     let radius = CornerRadius::same(5);
     let widgets = &mut v.widgets;
-    widgets.noninteractive.bg_stroke = Stroke::new(1.0, BORDER);
-    widgets.noninteractive.fg_stroke = Stroke::new(1.0, TEXT);
+    widgets.noninteractive.bg_stroke = Stroke::new(1.0, border);
+    widgets.noninteractive.fg_stroke = Stroke::new(1.0, text);
     for (w, fill) in [
         (&mut widgets.inactive, BG_RAISED),
         (&mut widgets.hovered, BG_HOVER),
@@ -59,31 +101,43 @@ pub fn apply_theme(ctx: &egui::Context) {
         w.bg_fill = fill;
         w.weak_bg_fill = fill;
         w.corner_radius = radius;
-        w.fg_stroke = Stroke::new(1.0, TEXT);
+        w.fg_stroke = Stroke::new(1.0, text);
     }
-    widgets.inactive.bg_stroke = Stroke::new(1.0, BORDER);
-    widgets.hovered.bg_stroke = Stroke::new(1.0, ACCENT.gamma_multiply(0.6));
-    widgets.active.bg_stroke = Stroke::new(1.0, ACCENT);
+    widgets.inactive.bg_stroke = Stroke::new(1.0, border);
+    if hc {
+        widgets.hovered.bg_stroke = Stroke::new(2.0, TEXT_HC);
+        widgets.active.bg_stroke = Stroke::new(2.0, TEXT_HC);
+    } else {
+        widgets.hovered.bg_stroke = Stroke::new(1.0, ACCENT.gamma_multiply(0.6));
+        widgets.active.bg_stroke = Stroke::new(1.0, ACCENT);
+    }
     ctx.set_visuals(v);
 
+    let scale = appearance.text_scale;
     ctx.all_styles_mut(|style| {
         style.spacing.item_spacing = egui::vec2(8.0, 6.0);
         style.spacing.button_padding = egui::vec2(10.0, 4.0);
         style.spacing.window_margin = Margin::same(10);
         style.text_styles.insert(
             TextStyle::Heading,
-            FontId::new(20.0, FontFamily::Proportional),
+            FontId::new(20.0 * scale, FontFamily::Proportional),
         );
-        style
-            .text_styles
-            .insert(TextStyle::Body, FontId::new(14.0, FontFamily::Proportional));
+        style.text_styles.insert(
+            TextStyle::Body,
+            FontId::new(14.0 * scale, FontFamily::Proportional),
+        );
         style.text_styles.insert(
             TextStyle::Button,
-            FontId::new(14.0, FontFamily::Proportional),
+            FontId::new(14.0 * scale, FontFamily::Proportional),
         );
         style.text_styles.insert(
+            TextStyle::Small,
+            FontId::new(11.0 * scale, FontFamily::Proportional),
+        );
+        style.spacing.interact_size.y = 18.0 * scale.max(1.0);
+        style.text_styles.insert(
             TextStyle::Monospace,
-            FontId::new(13.0, FontFamily::Monospace),
+            FontId::new(13.0 * scale, FontFamily::Monospace),
         );
     });
 }
@@ -106,9 +160,9 @@ pub fn dock_style(egui_style: &egui::Style) -> egui_dock::Style {
     s.tab.tab_body.corner_radius = CornerRadius::ZERO;
     s.tab.hline_below_active_tab_name = false;
     for (t, bg, text) in [
-        (&mut s.tab.inactive, BG_RAISED, TEXT_DIM),
-        (&mut s.tab.hovered, BG_HOVER, TEXT),
-        (&mut s.tab.active, BG_PANEL, TEXT),
+        (&mut s.tab.inactive, BG_RAISED, text_dim()),
+        (&mut s.tab.hovered, BG_HOVER, text()),
+        (&mut s.tab.active, BG_PANEL, text()),
         (&mut s.tab.focused, BG_PANEL, ACCENT),
     ] {
         t.bg_fill = bg;

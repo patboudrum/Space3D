@@ -123,7 +123,10 @@ impl Shell {
                         let hint = strings::template_hint(template.id);
                         let response = match self.templates.texture(ui.ctx(), template.id) {
                             Some(texture) => ui.add(Button::image(
-                                Image::new((texture.id(), size)).fit_to_exact_size(size),
+                                Image::new((texture.id(), size))
+                                    .fit_to_exact_size(size)
+                                    // The picture is the button's only content: its name for a screen reader.
+                                    .alt_text(&name),
                             )),
                             None => ui.add_sized(size, Button::new(&name)),
                         };
@@ -132,7 +135,7 @@ impl Shell {
                         }
                         ui.add_sized(
                             [width, 16.0],
-                            egui::Label::new(RichText::new(name).small().color(theme::TEXT_DIM))
+                            egui::Label::new(RichText::new(name).small().color(theme::text_dim()))
                                 .truncate(),
                         );
                     });
@@ -154,7 +157,7 @@ impl Shell {
                 ui.label(
                     RichText::new(strings::template_text(TemplateText::Hint))
                         .small()
-                        .color(theme::TEXT_DIM),
+                        .color(theme::text_dim()),
                 );
                 picked = self.template_gallery(ui, ASSISTANT_COLUMNS);
             });
@@ -176,7 +179,7 @@ impl Shell {
                 ui.label(
                     RichText::new(strings::template_text(TemplateText::Hint))
                         .small()
-                        .color(theme::TEXT_DIM),
+                        .color(theme::text_dim()),
                 );
                 ui.add_space(6.0);
                 ui.set_width(WINDOW_THUMB * WINDOW_COLUMNS as f32 + 30.0);

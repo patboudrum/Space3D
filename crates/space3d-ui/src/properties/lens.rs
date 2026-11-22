@@ -24,7 +24,7 @@ impl PropertiesPanel {
         ui.label(
             RichText::new(strings::lens(LensText::Hint))
                 .small()
-                .color(theme::TEXT_DIM),
+                .color(theme::text_dim()),
         );
         ui.add_space(4.0);
         ui.horizontal(|ui| {
@@ -42,7 +42,7 @@ impl PropertiesPanel {
         ui.label(
             RichText::new(strings::lens_fov(l.fov_y().to_degrees()))
                 .small()
-                .color(theme::TEXT_DIM),
+                .color(theme::text_dim()),
         );
         let dof = ui
             .add(Checkbox::new(&mut l.dof, strings::lens(LensText::Dof)))

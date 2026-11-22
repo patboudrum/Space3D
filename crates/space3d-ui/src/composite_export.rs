@@ -90,10 +90,10 @@ impl ExportBar {
             }
             if self.busy {
                 let note = strings::composite_export(ExportText::Busy);
-                ui.label(RichText::new(note).color(theme::TEXT_DIM));
+                ui.label(RichText::new(note).color(theme::text_dim()));
             } else if waiting {
                 let note = strings::composite_export(ExportText::PassesWait);
-                ui.label(RichText::new(note).color(theme::TEXT_DIM));
+                ui.label(RichText::new(note).color(theme::text_dim()));
             }
         });
     }

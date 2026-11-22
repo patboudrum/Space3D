@@ -3101,3 +3101,19 @@ Préparation des instances (culling + LOD + tassement) : environ 6 ns par instan
 - Les objets plus petits qu'un demi-pixel disparaissent de l'ID pass : ils ne sont pas sélectionnables dans cet état de caméra (ils le restent par l'Outliner).
 - Après une grosse scène supprimée, la mémoire n'est rendue qu'au rendu suivant les 5 s (la Vue 3D ne se redessine pas à vide).
 - Les cibles de rendu (textures) ne sont pas dans `mesh_bytes` / `buffer_bytes`.
+
+## ADR-0180 — Bases d'accessibilité : contraste, taille du texte, AccessKit (P9.6)
+### Contexte
+Rien ne permettait de lire l'interface autrement qu'à la taille de conception, aucun test ne vérifiait les contrastes, et l'application n'exposait rien à un lecteur d'écran. egui sait produire l'arbre d'accessibilité (AccessKit) ; seul l'adaptateur de la fenêtre manquait.
+### Décision
+- **Dépendance** : feature `accesskit` de `egui-winit` (déjà épinglé en 0.36.0) → `accesskit_winit 0.32` (Apache-2.0), qui tire `accesskit_unix` / `atspi` / `zbus 5` sous Linux et UI Automation sous Windows. Licences : `cargo deny` OK (permissives). Trois avis « unmaintained » (`zbus_names`, `zvariant`, `zvariant_derive`, fusionnés dans zbus 6) sont ignorés dans `deny.toml` avec leur raison ; ce ne sont pas des failles. À revoir à la prochaine montée d'egui.
+- **AccessKit** (`space3d-app/src/access.rs`) : la boucle winit porte un `AppEvent` (événements de l'adaptateur) ; l'adaptateur est créé fenêtre cachée puis la fenêtre est montrée **avant** la création de la surface GPU (une fenêtre Wayland cachée ne reçoit pas de demande de redessin). L'arbre n'est construit qu'une fois qu'un lecteur d'écran le demande (`enable_accesskit`), donc sans coût sinon.
+- **Contraste** : `appearance::contrast_ratio` (WCAG 2) et des tests qui exigent ≥ 4,5 : 1 (AA) pour tous les textes (principal, secondaire, accent, erreur, avertissement) sur les quatre surfaces. Deux couleurs ont été éclaircies (`TEXT_DIM` 8a91a0 → 959cab, `ACCENT` 5b8cff → 6b97ff : sur la surface survolée elles étaient à 4,24).
+- **Réglages** (`Settings.appearance`, champ optionnel) : `text_scale` (80–200 %, par pas de 5) et `high_contrast`. `Appearance` est appliquée par `Shell::sync_appearance` dès qu'elle change (aussi au démarrage). La taille agit sur tous les styles de texte, sur la hauteur minimale des widgets et sur les tailles écrites en dur (`theme::scaled`, 19 sites). **Contraste élevé** : texte blanc pur, texte secondaire ≥ 7 : 1, bordures de widgets ≥ 3 : 1, anneau de focus de 2 px ; `theme::text_dim()` / `text()` remplacent les constantes `TEXT_DIM` / `TEXT` dans le code d'affichage.
+- **Mise en page** : au-delà de 120 % la barre du haut passe sur deux lignes (annuler / rétablir / réinitialiser sous les espaces de travail) et la première ligne peut passer à la ligne.
+- **Nom accessible** : les boutons image de la galerie de modèles n'avaient aucun nom ; ils reçoivent le nom du modèle (`alt_text`). Un test parcourt l'arbre AccessKit (Facile et Avancé, FR et EN, avec les fenêtres ouvertes) et exige que chaque bouton ait un nom.
+### Conséquences
+- Le look est un état de processus (deux atomiques) : une seule fenêtre, pas de contexte à faire passer dans chaque aide de dessin. Les tests qui changent la taille ne doivent donc lire que le style du contexte egui, pas `theme::scaled`.
+- Les couleurs d'état (erreur, avertissement, accent) restent au niveau AA en contraste élevé, pas AAA.
+- Les panneaux du dock gardent leur largeur : à 150–200 % le panneau Propriétés se rogne (il se redimensionne à la main).
+- Non vérifié avec un vrai lecteur d'écran (Orca / NVDA) : l'arbre est testé, pas la lecture.

@@ -8,6 +8,7 @@ use space3d_i18n::{t, t_args};
 
 use crate::workspace::{Panel, Workspace};
 
+mod access;
 mod ao;
 mod boolean;
 mod composite;
@@ -39,6 +40,7 @@ mod templates;
 mod volume;
 mod welcome;
 mod world;
+pub use access::{AccessText, access, text_size_value};
 pub use ao::{AoText, ao};
 pub use boolean::{
     apply_cancelled, apply_title, cancelled as boolean_cancelled, importing_cancelled,

@@ -214,13 +214,13 @@ impl Shell {
         ui.label(
             RichText::new(strings::easy(EasyText::Title))
                 .strong()
-                .size(18.0)
+                .size(theme::scaled(18.0))
                 .color(theme::ACCENT),
         );
         ui.label(
             RichText::new(strings::easy(EasyText::Hint))
                 .small()
-                .color(theme::TEXT_DIM),
+                .color(theme::text_dim()),
         );
         ui.add_space(12.0);
 
@@ -285,7 +285,7 @@ impl Shell {
             ui.label(
                 RichText::new(strings::easy(EasyText::Empty))
                     .italics()
-                    .color(theme::TEXT_DIM),
+                    .color(theme::text_dim()),
             );
         }
         let vary = ui

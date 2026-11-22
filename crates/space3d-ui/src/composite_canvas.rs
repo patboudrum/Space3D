@@ -73,7 +73,8 @@ pub(crate) fn show(
         });
         ui.menu_button(strings::composite(CompositeText::Looks), |ui| {
             ui.label(
-                RichText::new(strings::composite(CompositeText::LooksHint)).color(theme::TEXT_DIM),
+                RichText::new(strings::composite(CompositeText::LooksHint))
+                    .color(theme::text_dim()),
             );
             for look in Look::ALL {
                 let button = ui.button(strings::composite_look(look));
@@ -203,8 +204,8 @@ fn canvas(ui: &mut Ui, graph: &mut Graph, state: &mut CanvasState) -> bool {
             header.left_center() + Vec2::new(10.0, 0.0),
             Align2::LEFT_CENTER,
             title,
-            FontId::proportional(13.0),
-            theme::TEXT,
+            FontId::proportional(theme::scaled(13.0)),
+            theme::text(),
         );
 
         let close = Rect::from_center_size(
@@ -232,13 +233,13 @@ fn canvas(ui: &mut Ui, graph: &mut Graph, state: &mut CanvasState) -> bool {
             let color = if cross.hovered() {
                 theme::ERROR
             } else {
-                theme::TEXT_DIM
+                theme::text_dim()
             };
             painter.text(
                 close.center(),
                 Align2::CENTER_CENTER,
                 "×",
-                FontId::proportional(17.0),
+                FontId::proportional(theme::scaled(17.0)),
                 color,
             );
             if cross.clicked() {
@@ -285,7 +286,7 @@ fn canvas(ui: &mut Ui, graph: &mut Graph, state: &mut CanvasState) -> bool {
         body_ui.set_clip_rect(body.intersect(area));
         body_ui.spacing_mut().slider_width = 60.0;
         // The rail of a slider is the inactive fill: lighter than the node so that it shows.
-        body_ui.visuals_mut().widgets.inactive.bg_fill = theme::TEXT_DIM.gamma_multiply(0.4);
+        body_ui.visuals_mut().widgets.inactive.bg_fill = theme::text_dim().gamma_multiply(0.4);
         let mut kind = node.kind.clone();
         edit(&mut body_ui, id, &mut kind, &state.objects);
         if kind != node.kind && graph.set_kind(id, kind).is_ok() {

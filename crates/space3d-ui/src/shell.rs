@@ -74,6 +74,8 @@ pub struct Shell {
     files: files::FileState,
     settings: Settings,
     settings_open: bool,
+    /// Look last sent to egui (it is re-applied when the settings change it).
+    applied_look: Option<crate::Appearance>,
     /// Autosaved project waiting for the user to restore or ignore it.
     recovery: Option<Scene>,
     log_path: Option<std::path::PathBuf>,
@@ -153,6 +155,7 @@ impl Shell {
             files: files::FileState::default(),
             settings: Settings::default(),
             settings_open: false,
+            applied_look: None,
             recovery: None,
             log_path: None,
             edit_error: None,
@@ -208,6 +211,7 @@ impl Shell {
 
     /// Draws the whole shell for one frame.
     pub fn show(&mut self, root: &mut egui::Ui) {
+        self.sync_appearance(root.ctx());
         self.viewport.begin_frame();
         if self.opening.is_none() && self.importing.is_none() && !self.picking_file() {
             self.handle_shortcuts(root);
@@ -253,11 +257,12 @@ impl Shell {
             .fill(theme::BG_RAISED)
             .inner_margin(Margin::symmetric(12, 7));
         egui::Panel::top("top_bar").frame(frame).show(root, |ui| {
-            ui.horizontal(|ui| {
+            let wide = self.wide_top_bar();
+            let row = |ui: &mut egui::Ui| {
                 ui.label(
                     RichText::new("Space3D")
                         .strong()
-                        .size(16.0)
+                        .size(theme::scaled(16.0))
                         .color(theme::ACCENT),
                 );
                 ui.add_space(10.0);
@@ -302,7 +307,7 @@ impl Shell {
                             .fill(theme::ACCENT.gamma_multiply(0.30))
                             .stroke(egui::Stroke::new(1.0, theme::ACCENT))
                     } else {
-                        Button::new(text.color(theme::TEXT_DIM))
+                        Button::new(text.color(theme::text_dim()))
                             .fill(egui::Color32::TRANSPARENT)
                             .stroke(egui::Stroke::NONE)
                     };
@@ -314,38 +319,25 @@ impl Shell {
                         self.layouts.active = ws;
                     }
                 }
+                if wide {
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        self.history_buttons(ui, easy);
+                    });
+                }
+            };
+            if wide {
+                ui.horizontal(row);
+            } else {
+                ui.horizontal_wrapped(row);
+            }
+            // Large text: the undo / redo / reset buttons get their own row instead of
+            // running over the workspace buttons.
+            if !wide {
+                let easy = self.is_easy();
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    let reset = !easy
-                        && ui
-                            .button(strings::reset_layout())
-                            .on_hover_text(strings::welcome(WelcomeText::ResetLayoutHint))
-                            .clicked();
-                    if reset {
-                        self.layouts.reset(self.layouts.active);
-                    }
-                    ui.add_space(8.0);
-                    let hint = strings::history_hint(
-                        &strings::redo(),
-                        self.history.redo_label(),
-                        &self.shortcut_text(Command::Redo).unwrap_or_default(),
-                    );
-                    let redo =
-                        ui.add_enabled(self.history.redo_len() > 0, Button::new(strings::redo()));
-                    if redo.on_hover_text(hint).clicked() {
-                        self.redo();
-                    }
-                    let hint = strings::history_hint(
-                        &strings::undo(),
-                        self.history.undo_label(),
-                        &self.shortcut_text(Command::Undo).unwrap_or_default(),
-                    );
-                    let undo =
-                        ui.add_enabled(self.history.undo_len() > 0, Button::new(strings::undo()));
-                    if undo.on_hover_text(hint).clicked() {
-                        self.undo();
-                    }
+                    self.history_buttons(ui, easy);
                 });
-            });
+            }
         });
     }
 
@@ -364,26 +356,34 @@ impl Shell {
                             gpu.name, gpu.backend, gpu.device_type
                         ))
                         .monospace()
-                        .size(12.0)
-                        .color(theme::TEXT_DIM),
+                        .size(theme::scaled(12.0))
+                        .color(theme::text_dim()),
                     );
                     if let Some(error) = &self.edit_error {
-                        ui.label(RichText::new(error).size(12.0).color(theme::ERROR));
+                        ui.label(
+                            RichText::new(error)
+                                .size(theme::scaled(12.0))
+                                .color(theme::ERROR),
+                        );
                     } else if let Some(percent) = self.stack_job_percent() {
                         ui.label(
                             RichText::new(strings::boolean_stack_progress(percent))
-                                .size(12.0)
-                                .color(theme::TEXT_DIM),
+                                .size(theme::scaled(12.0))
+                                .color(theme::text_dim()),
                         );
                     } else if let Some(notice) = &self.notice {
-                        ui.label(RichText::new(notice).size(12.0).color(theme::TEXT_DIM));
+                        ui.label(
+                            RichText::new(notice)
+                                .size(theme::scaled(12.0))
+                                .color(theme::text_dim()),
+                        );
                     }
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         ui.label(
                             RichText::new(env!("CARGO_PKG_VERSION"))
                                 .monospace()
-                                .size(12.0)
-                                .color(theme::TEXT_DIM),
+                                .size(theme::scaled(12.0))
+                                .color(theme::text_dim()),
                         );
                     });
                 });
@@ -505,11 +505,13 @@ impl TabViewer for PanelViewer<'_> {
         };
         ui.vertical_centered(|ui| {
             ui.add_space((ui.available_height() * 0.4).max(0.0));
-            ui.label(RichText::new(hint).color(theme::TEXT_DIM).italics());
+            ui.label(RichText::new(hint).color(theme::text_dim()).italics());
         });
     }
 }
 
+#[cfg(test)]
+mod access_tests;
 mod apply_job;
 mod boolean_job;
 mod boolean_preview;
@@ -529,6 +531,7 @@ mod file_menu;
 mod file_request;
 mod file_util;
 mod files;
+mod history_bar;
 mod image_export;
 mod image_failure;
 mod image_loading;

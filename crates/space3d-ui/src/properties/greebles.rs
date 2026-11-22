@@ -38,7 +38,7 @@ impl PropertiesPanel {
         ui.label(
             RichText::new(text(GreebleText::Hint))
                 .small()
-                .color(theme::TEXT_DIM),
+                .color(theme::text_dim()),
         );
         ui.add_space(4.0);
         ui.horizontal(|ui| {

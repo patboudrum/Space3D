@@ -161,7 +161,7 @@ impl PropertiesPanel {
                 ui.label(
                     RichText::new(strings::material(MatText::Empty))
                         .italics()
-                        .color(theme::TEXT_DIM),
+                        .color(theme::text_dim()),
                 );
             }
         }
@@ -299,7 +299,7 @@ impl PropertiesPanel {
                     ui.label(
                         RichText::new(strings::uses(uses))
                             .small()
-                            .color(theme::TEXT_DIM),
+                            .color(theme::text_dim()),
                     );
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         let remove = ui

@@ -91,7 +91,7 @@ impl PropertiesPanel {
         ui.label(
             RichText::new(text(PropText::BooleanHint))
                 .small()
-                .color(theme::TEXT_DIM),
+                .color(theme::text_dim()),
         );
         ui.add_space(4.0);
         let keep = ui
@@ -107,7 +107,7 @@ impl PropertiesPanel {
             ui.label(
                 RichText::new(text(PropText::BooleanNoTool))
                     .italics()
-                    .color(theme::TEXT_DIM),
+                    .color(theme::text_dim()),
             );
             self.boolean = choice;
             return;
@@ -129,7 +129,7 @@ impl PropertiesPanel {
             ui.label(
                 RichText::new(text(PropText::BooleanChoose))
                     .italics()
-                    .color(theme::TEXT_DIM),
+                    .color(theme::text_dim()),
             );
         }
         let mut items = Vec::new();
