@@ -61,3 +61,31 @@ fn a_template_builds_the_same_scene_every_time() {
         assert_eq!(built(index), built(index));
     }
 }
+
+#[test]
+fn a_template_name_becomes_a_safe_file_stem() {
+    use space3d_core::{MAX_TEMPLATE_STEM, template_stem};
+    let stem = |name| template_stem(name);
+    assert_eq!(stem("Ma scène"), Some("Ma scène".into()));
+    assert_eq!(stem("  Vaisseau  d'été  "), Some("Vaisseau d'été".into()));
+    // Separators and the characters Windows forbids cannot climb out of the folder.
+    assert_eq!(stem("../../etc/passwd"), Some("etc-passwd".into()));
+    assert_eq!(
+        stem("a/b\\c:d*e?f\"g<h>i|j"),
+        Some("a-b-c-d-e-f-g-h-i-j".into())
+    );
+    assert_eq!(stem("tab\there\nnew"), Some("tab-here-new".into()));
+    // Nothing usable left.
+    for name in ["", "   ", ".", "..", "---", " . "] {
+        assert_eq!(stem(name), None, "{name:?}");
+    }
+    // Windows device names, with or without a dot or a case.
+    assert_eq!(stem("con"), Some("con_".into()));
+    assert_eq!(stem("Nul.txt"), Some("Nul.txt_".into()));
+    assert_eq!(stem("console"), Some("console".into()));
+    // Bounded in characters (not bytes), never ending on a dash.
+    let long = "é".repeat(200);
+    assert_eq!(stem(&long).unwrap().chars().count(), MAX_TEMPLATE_STEM);
+    let cut = format!("{} suite", "a".repeat(MAX_TEMPLATE_STEM - 1));
+    assert_eq!(stem(&cut), Some("a".repeat(MAX_TEMPLATE_STEM - 1)));
+}

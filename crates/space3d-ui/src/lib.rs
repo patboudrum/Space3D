@@ -38,7 +38,7 @@ pub use scene_objects::{SceneCity, SceneField, SceneLight, SceneObject, SceneVol
 pub use settings::{AUTOSAVE_MINUTES, SETTINGS_FORMAT_VERSION, Settings, SettingsError, UiMode};
 pub use shell::{
     FileFailure, FileOp, FileRequest, IMAGE_SIZES, ImageFailure, ImagePass, ImageRequest,
-    ImportOutcome, PassesProblem, Shell, TileFailure,
+    ImportOutcome, PassesProblem, Shell, TileFailure, UserTemplate,
 };
 pub use space3d_core::{
     AoParams, EasyAmbience, EasyShip, EmissionPattern, FogParams, ImageId, LensParams, Material,

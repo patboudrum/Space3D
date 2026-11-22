@@ -4,11 +4,15 @@
 
 use std::collections::HashMap;
 
-use egui::{Button, ColorImage, Context, Image, RichText, TextureHandle, TextureOptions, Ui, vec2};
+use egui::{
+    Button, ColorImage, Context, Image, RichText, TextureHandle, TextureId, TextureOptions, Ui,
+    vec2,
+};
 use space3d_core::{SceneImage, TEMPLATES, template_by_id};
 
 use super::Shell;
 use super::file_util::dialog_window;
+use super::user_templates::UserPick;
 use crate::strings::{self, TemplateText};
 use crate::theme;
 use crate::workspace::Workspace;
@@ -106,51 +110,33 @@ impl Shell {
         true
     }
 
-    /// The thumbnails in a grid; returns the template the user clicked.
+    /// The built-in thumbnails in a grid; returns the template the user clicked.
     pub(super) fn template_gallery(&mut self, ui: &mut Ui, columns: usize) -> Option<&'static str> {
-        let spacing = ui.spacing().item_spacing.x;
-        // A button around the picture adds its padding on both sides.
-        let cell = (ui.available_width() - spacing * (columns as f32 - 1.0)) / columns as f32;
-        let width = (cell - BUTTON_PADDING).clamp(80.0, WINDOW_THUMB);
-        let size = vec2(width, width * 9.0 / 16.0);
-        let mut picked = None;
-        egui::Grid::new(("template_gallery", columns))
-            .spacing([spacing, 10.0])
-            .show(ui, |ui| {
-                for (index, template) in TEMPLATES.iter().enumerate() {
-                    ui.vertical(|ui| {
-                        let name = strings::template_name(template.id);
-                        let hint = strings::template_hint(template.id);
-                        let response = match self.templates.texture(ui.ctx(), template.id) {
-                            Some(texture) => ui.add(Button::image(
-                                Image::new((texture.id(), size))
-                                    .fit_to_exact_size(size)
-                                    // The picture is the button's only content: its name for a screen reader.
-                                    .alt_text(&name),
-                            )),
-                            None => ui.add_sized(size, Button::new(&name)),
-                        };
-                        if response.on_hover_text(hint).clicked() {
-                            picked = Some(template.id);
-                        }
-                        ui.add_sized(
-                            [width, 16.0],
-                            egui::Label::new(RichText::new(name).small().color(theme::text_dim()))
-                                .truncate(),
-                        );
-                    });
-                    if (index + 1) % columns == 0 {
-                        ui.end_row();
-                    }
-                }
-            });
-        picked
+        let cells: Vec<Cell> = TEMPLATES
+            .iter()
+            .map(|template| Cell {
+                name: strings::template_name(template.id),
+                hint: strings::template_hint(template.id),
+                texture: self
+                    .templates
+                    .texture(ui.ctx(), template.id)
+                    .map(TextureHandle::id),
+            })
+            .collect();
+        let index = draw_cells(
+            ui,
+            ("template_gallery", columns),
+            columns,
+            &cells,
+            |_, _| {},
+        )?;
+        Some(TEMPLATES[index].id)
     }
 
     /// The gallery inside the Easy assistant, under its steps.
     pub(super) fn easy_templates(&mut self, ui: &mut Ui) {
         let title = strings::template_text(TemplateText::Section);
-        let mut picked = None;
+        let (mut picked, mut user) = (None, None);
         egui::CollapsingHeader::new(RichText::new(title).strong())
             .default_open(true)
             .show(ui, |ui| {
@@ -160,9 +146,13 @@ impl Shell {
                         .color(theme::text_dim()),
                 );
                 picked = self.template_gallery(ui, ASSISTANT_COLUMNS);
+                user = self.user_templates_section(ui, ASSISTANT_COLUMNS);
             });
         if let Some(id) = picked {
             self.apply_template(id);
+        }
+        if let Some(pick) = user {
+            self.run_user_pick(pick);
         }
     }
 
@@ -172,7 +162,7 @@ impl Shell {
             return;
         }
         let mut open = true;
-        let mut picked = None;
+        let (mut picked, mut user) = (None, None);
         dialog_window(&strings::template_text(TemplateText::Title))
             .open(&mut open)
             .show(ctx, |ui| {
@@ -184,10 +174,76 @@ impl Shell {
                 ui.add_space(6.0);
                 ui.set_width(WINDOW_THUMB * WINDOW_COLUMNS as f32 + 30.0);
                 picked = self.template_gallery(ui, WINDOW_COLUMNS);
+                user = self.user_templates_section(ui, WINDOW_COLUMNS);
             });
-        self.templates.open = open && picked.is_none();
+        // The window stays while the name of a new template is asked (the save window is modal-ish).
+        self.templates.open =
+            open && picked.is_none() && user.as_ref().is_none_or(|p| *p == UserPick::Save);
         if let Some(id) = picked {
             self.apply_template(id);
         }
+        if let Some(pick) = user {
+            self.run_user_pick(pick);
+        }
     }
+}
+
+/// What one thumbnail of the gallery shows.
+pub(super) struct Cell {
+    /// Name under the picture (and its name for a screen reader).
+    pub(super) name: String,
+    /// Hover text.
+    pub(super) hint: String,
+    /// The picture, once uploaded.
+    pub(super) texture: Option<TextureId>,
+}
+
+/// `cells` in a grid of `columns`; returns the one clicked. `menu` fills the context menu
+/// (right click) of the cell of that index.
+pub(super) fn draw_cells(
+    ui: &mut Ui,
+    salt: impl std::hash::Hash + std::fmt::Debug,
+    columns: usize,
+    cells: &[Cell],
+    mut menu: impl FnMut(&mut Ui, usize),
+) -> Option<usize> {
+    let spacing = ui.spacing().item_spacing.x;
+    // A button around the picture adds its padding on both sides.
+    let cell = (ui.available_width() - spacing * (columns as f32 - 1.0)) / columns as f32;
+    let width = (cell - BUTTON_PADDING).clamp(80.0, WINDOW_THUMB);
+    let size = vec2(width, width * 9.0 / 16.0);
+    let mut picked = None;
+    egui::Grid::new(salt)
+        .spacing([spacing, 10.0])
+        .show(ui, |ui| {
+            for (index, cell) in cells.iter().enumerate() {
+                ui.vertical(|ui| {
+                    let response = match cell.texture {
+                        Some(texture) => ui.add(Button::image(
+                            Image::new((texture, size))
+                                .fit_to_exact_size(size)
+                                // The picture is the button's only content: its name for a screen reader.
+                                .alt_text(&cell.name),
+                        )),
+                        None => ui.add_sized(size, Button::new(&cell.name)),
+                    };
+                    let response = response.on_hover_text(&cell.hint);
+                    response.context_menu(|ui| menu(ui, index));
+                    if response.clicked() {
+                        picked = Some(index);
+                    }
+                    ui.add_sized(
+                        [width, 16.0],
+                        egui::Label::new(
+                            RichText::new(&cell.name).small().color(theme::text_dim()),
+                        )
+                        .truncate(),
+                    );
+                });
+                if (index + 1) % columns == 0 {
+                    ui.end_row();
+                }
+            }
+        });
+    picked
 }

@@ -28,6 +28,8 @@ pub(super) enum Guarded {
     New,
     Open,
     Quit,
+    /// A user template (the shell remembers which).
+    UserTemplate,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -56,7 +58,7 @@ pub(super) struct FileState {
     /// Unsaved changes exist.
     dirty: bool,
     dialog: Option<Dialog>,
-    request: Option<FileRequest>,
+    pub(super) request: Option<FileRequest>,
     /// The application can open system pickers (see `picker`).
     native: bool,
     /// A system picker is up.
@@ -169,6 +171,7 @@ impl Shell {
             Guarded::New => self.install(starting_scene(), None),
             Guarded::Open => self.open_path_dialog(PathMode::Open),
             Guarded::Quit => self.files.quit = true,
+            Guarded::UserTemplate => self.open_pending_user_template(),
         }
     }
 

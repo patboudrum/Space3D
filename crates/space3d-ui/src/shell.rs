@@ -10,6 +10,7 @@ pub use file_request::{FileOp, FileRequest};
 pub use image_export::{IMAGE_SIZES, ImagePass, ImageRequest};
 pub use image_failure::{ImageFailure, PassesProblem, TileFailure};
 pub use importing::ImportOutcome;
+pub use user_templates::UserTemplate;
 
 use crate::GpuSummary;
 use crate::commands::Command;
@@ -110,6 +111,8 @@ pub struct Shell {
     easy: easy::EasyState,
     /// The template gallery (see `templates`).
     templates: templates::Templates,
+    /// The user's own templates (see `user_templates`).
+    user_templates: user_templates::UserTemplates,
     /// Whether the welcome window is showing (see `welcome`).
     welcome_open: bool,
     /// The command palette (see `palette`).
@@ -174,6 +177,7 @@ impl Shell {
             boolean_preview: None,
             easy: easy::EasyState::default(),
             templates: templates::Templates::default(),
+            user_templates: user_templates::UserTemplates::default(),
             welcome_open: false,
             palette: palette::Palette::default(),
             rebind: keymap_ui::Rebind::default(),
@@ -246,6 +250,7 @@ impl Shell {
         self.show_picker(&ctx);
         self.show_dialogs(&ctx);
         self.templates_window(&ctx);
+        self.user_template_windows(&ctx);
         self.welcome_window(&ctx);
         self.palette_window(&ctx);
         self.settings_window(&ctx);
@@ -554,6 +559,9 @@ mod stack_job;
 mod templates;
 #[cfg(test)]
 mod templates_tests;
+mod user_templates;
+#[cfg(test)]
+mod user_templates_tests;
 mod welcome;
 #[cfg(test)]
 mod welcome_tests;

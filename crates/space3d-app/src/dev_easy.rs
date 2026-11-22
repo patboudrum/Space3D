@@ -8,10 +8,16 @@
 //! (`SPACE3D_DEV_PALETTE=` alone lists every command), and `SPACE3D_DEV_SETTINGS=1` the settings,
 //! `SPACE3D_DEV_PERF=1` the performance overlay.
 //!
+//! Dev hook `SPACE3D_DEV_SAVE_TEMPLATE=<name>`: saves the scene as a user template of that name a
+//! few frames in (after `SPACE3D_DEV_TEMPLATE` has built its scene, if both are given).
+//!
 //! Dev hook `SPACE3D_DEV_TEMPLATE=<id>` (e.g. `patrol`): applies that scene template instead,
 //! in Easy mode (`scripts/gen-template-thumbs.sh` uses it with `SPACE3D_EXPORT_IMAGE`).
 
 use space3d_ui::{EasyAmbience, EasyShip, Shell, UiMode};
+
+/// Frame on which the dev hook saves the user template.
+const SAVE_TEMPLATE_FRAME: u64 = 5;
 
 /// The picks asked for by the environment, and whether they were made.
 #[derive(Debug, Default)]
@@ -23,6 +29,7 @@ pub struct DevEasy {
     settings: bool,
     perf: bool,
     done: bool,
+    save_template: Option<String>,
 }
 
 impl DevEasy {
@@ -33,6 +40,7 @@ impl DevEasy {
         let palette = std::env::var("SPACE3D_DEV_PALETTE").ok();
         let settings = std::env::var_os("SPACE3D_DEV_SETTINGS").is_some();
         let perf = std::env::var_os("SPACE3D_DEV_PERF").is_some();
+        let save_template = std::env::var("SPACE3D_DEV_SAVE_TEMPLATE").ok();
         let Ok(value) = std::env::var("SPACE3D_DEV_EASY") else {
             return Self {
                 template,
@@ -40,6 +48,7 @@ impl DevEasy {
                 palette,
                 settings,
                 perf,
+                save_template,
                 ..Self::default()
             };
         };
@@ -60,6 +69,7 @@ impl DevEasy {
             settings,
             perf,
             done: false,
+            save_template,
         }
     }
 
@@ -104,6 +114,16 @@ impl DevEasy {
             shell.set_ui_mode(UiMode::Easy);
             shell.easy_pick_ship(ship);
             shell.easy_pick_ambience(ambience);
+        }
+    }
+
+    /// Saves the scene as a user template once the hook's scene is built.
+    pub fn save_template(&mut self, shell: &mut Shell, frames: u64) {
+        if frames >= SAVE_TEMPLATE_FRAME
+            && let Some(name) = self.save_template.take()
+            && !shell.save_template(&name)
+        {
+            tracing::warn!("SPACE3D_DEV_SAVE_TEMPLATE={name}: not a usable name");
         }
     }
 

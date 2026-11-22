@@ -11,6 +11,8 @@ use space3d_platform::dialog::{self, PickSpec};
 use space3d_ui::{FileFailure, FileOp, FileRequest, Shell};
 use winit::window::Window;
 
+use crate::user_templates;
+
 /// Environment variable naming a project to open at startup (dev tool, screenshots).
 const OPEN_ENV: &str = "SPACE3D_OPEN_PROJECT";
 
@@ -23,7 +25,7 @@ pub fn handle_requests(shell: &mut Shell, window: &Window) -> bool {
         return false;
     };
     match request {
-        FileRequest::Open(path) => open_in_background(shell, path),
+        FileRequest::Open(path) => open_in_background_as(shell, path, false),
         FileRequest::Save(path) => save(shell, path),
         FileRequest::Import(path, convention) => import_in_background(shell, path, convention),
         FileRequest::Export(path, convention, camera) => {
@@ -33,6 +35,10 @@ pub fn handle_requests(shell: &mut Shell, window: &Window) -> bool {
             export(shell, &path, Some(node), &convention, camera.as_ref());
         }
         FileRequest::Pick(spec) => pick(shell, &spec, window),
+        FileRequest::SaveTemplate(path) => user_templates::save(shell, &path),
+        FileRequest::OpenTemplate(path) => open_in_background_as(shell, path, true),
+        FileRequest::DeleteTemplate(path) => user_templates::delete(shell, &path),
+        FileRequest::ListTemplates => user_templates::refresh(shell),
     }
     true
 }
@@ -61,7 +67,7 @@ pub fn import_from_env(shell: &mut Shell) {
 
 /// Reads the project on a worker thread: the shell shows a cancellable window meanwhile and
 /// installs the scene when it arrives. Booleans are left to the stack workers (deferred scene).
-fn open_in_background(shell: &mut Shell, path: PathBuf) {
+pub(crate) fn open_in_background_as(shell: &mut Shell, path: PathBuf, template: bool) {
     let (sender, receiver) = std::sync::mpsc::channel();
     let worker_path = path.clone();
     let spawned = std::thread::Builder::new()
@@ -78,6 +84,7 @@ fn open_in_background(shell: &mut Shell, path: PathBuf) {
             let _ = sender.send(outcome);
         });
     match spawned {
+        Ok(_) if template => shell.template_loading(path, receiver),
         Ok(_) => shell.project_loading(path, receiver),
         Err(err) => shell.file_failed(FileOp::Open, FileFailure::WorkerStart(err)),
     }

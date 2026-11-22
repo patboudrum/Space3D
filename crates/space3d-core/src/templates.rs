@@ -46,3 +46,47 @@ pub const TEMPLATES: [Template; 8] = [
 pub fn template_by_id(id: &str) -> Option<&'static Template> {
     TEMPLATES.iter().find(|t| t.id == id)
 }
+
+/// Longest file stem of a user template, in characters.
+pub const MAX_TEMPLATE_STEM: usize = 60;
+
+/// Names Windows keeps for devices: not usable as a file stem, whatever the extension.
+const RESERVED: [&str; 22] = [
+    "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8",
+    "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+];
+
+/// The file stem a user template called `name` is saved under, or `None` if nothing usable is
+/// left of the name. The same on every system: characters that some system forbids in a file
+/// name (and control characters) become `-`, runs of spaces and dashes collapse, the ends are
+/// trimmed (no leading or trailing dot or space either), the length is bounded, and a reserved
+/// device name gets a `_`. Letters with accents are kept.
+pub fn template_stem(name: &str) -> Option<String> {
+    let mut stem = String::new();
+    for c in name.trim().chars() {
+        let c = match c {
+            '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|' => '-',
+            c if c.is_control() => '-',
+            c => c,
+        };
+        let blank = c == ' ' || c == '-';
+        if !(blank && stem.ends_with([' ', '-'])) {
+            stem.push(c);
+        }
+    }
+    let stem: String = stem.chars().take(MAX_TEMPLATE_STEM).collect();
+    let stem = stem.trim_matches([' ', '-', '.']);
+    if stem.is_empty() {
+        return None;
+    }
+    let reserved = RESERVED.iter().any(|r| {
+        stem.split('.')
+            .next()
+            .is_some_and(|b| b.eq_ignore_ascii_case(r))
+    });
+    Some(if reserved {
+        format!("{stem}_")
+    } else {
+        stem.to_owned()
+    })
+}

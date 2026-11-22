@@ -23,7 +23,7 @@ use crate::{
     autosave::Autosave,
     composite, gpu, image_export, layout_store, path_render, project_file,
     screenshot::Screenshot,
-    settings_store,
+    settings_store, user_templates,
     viewport::ViewportBridge,
 };
 
@@ -168,6 +168,7 @@ impl App {
         shell.set_settings(settings);
         shell.set_log_path(self.log_path.clone());
         shell.set_projects_dir(space3d_platform::projects_dir());
+        user_templates::refresh(&mut shell);
         shell.set_native_dialogs(space3d_platform::dialog::native_dialogs_enabled());
         project_file::open_from_env(&mut shell);
         project_file::import_from_env(&mut shell);
@@ -234,6 +235,7 @@ impl App {
             return;
         }
         self.dev_easy.pick(shell, self.frames);
+        self.dev_easy.save_template(shell, self.frames);
         // The dev render waits for the cities and fields to be built, so that the viewport has
         // framed them before the Render workspace takes over.
         if self.dev_render && self.frames >= 3 && !run.viewport.city_busy() {

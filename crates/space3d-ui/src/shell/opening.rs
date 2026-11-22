@@ -23,6 +23,8 @@ const REFRESH: Duration = Duration::from_millis(50);
 /// A project being read.
 pub(super) struct Opening {
     path: PathBuf,
+    /// A user template: the scene is installed as an untitled project, never tied to its file.
+    template: bool,
     receiver: Receiver<Result<Scene, ProjectIoError>>,
 }
 
@@ -34,7 +36,25 @@ impl Shell {
         path: PathBuf,
         receiver: Receiver<Result<Scene, ProjectIoError>>,
     ) {
-        self.opening = Some(Opening { path, receiver });
+        self.opening = Some(Opening {
+            path,
+            template: false,
+            receiver,
+        });
+    }
+
+    /// Like [`Self::project_loading`] for a user template: the scene replaces the project but
+    /// stays untitled, so saving never overwrites the template.
+    pub fn template_loading(
+        &mut self,
+        path: PathBuf,
+        receiver: Receiver<Result<Scene, ProjectIoError>>,
+    ) {
+        self.opening = Some(Opening {
+            path,
+            template: true,
+            receiver,
+        });
     }
 
     /// `true` while a project is being read.
@@ -59,7 +79,7 @@ impl Shell {
             return;
         };
         match outcome {
-            Ok(scene) => self.install(scene, Some(opening.path)),
+            Ok(scene) => self.install(scene, (!opening.template).then_some(opening.path)),
             Err(error) => self.file_failed(FileOp::Open, error),
         }
     }

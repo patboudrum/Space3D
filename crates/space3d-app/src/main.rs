@@ -24,6 +24,7 @@ mod path_scene;
 mod project_file;
 mod screenshot;
 mod settings_store;
+mod user_templates;
 mod viewport;
 
 use winit::event_loop::EventLoop;

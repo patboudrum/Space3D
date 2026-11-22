@@ -30,6 +30,13 @@ impl Shell {
             self.open_template_gallery();
             ui.close();
         }
+        if ui
+            .button(strings::template_text(strings::TemplateText::SaveMenu))
+            .clicked()
+        {
+            self.open_save_template();
+            ui.close();
+        }
         ui.separator();
         let entry = ui
             .button(strings::file_import())

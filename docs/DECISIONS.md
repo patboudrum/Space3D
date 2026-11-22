@@ -3127,3 +3127,17 @@ L'export d'image temps réel (Fichier → Exporter l'image, rendu par tuiles) pa
 ### Conséquences
 - Pas de changement de format, de dépendance ni d'interface. Un export temps réel est maintenant utilisable pour une vignette (sans le path tracer).
 - Pas de réglage « grille » dans l'interface pour l'instant (`set_grid` n'est appelé par personne hors tests).
+
+## ADR-0182 — Modèles de l'utilisateur (E9.2b)
+### Contexte
+La galerie (ADR-0176) n'offre que 8 modèles figés. L'utilisateur qui a mis une scène en place ne peut pas la remettre à disposition d'un clic, ni la retrouver avec une vignette.
+### Décision
+- **Un modèle de l'utilisateur est un fichier projet** `<config>/templates/<nom>.space3d` + une vignette `<nom>.png` (320 × 180) à côté. Aucun nouveau format, aucune dépendance : la scène entière est enregistrée par `save_project`, relue par `load_project_deferred`. `space3d_core::template_stem` donne le nom de fichier (mêmes règles partout : `/ \ : * ? " < > |` et caractères de contrôle → `-`, blancs et tirets fusionnés, ni point ni espace aux bouts, 60 caractères, noms réservés de Windows suivis d'un `_`) ; le nom affiché est ce nom de fichier.
+- **La vignette est l'export d'image temps réel** (E9.2a, sans grille), demandé par la file d'export existante après l'écriture du projet : pas de second chemin de rendu. Comme la caméra vient de la Vue 3D, l'espace Rendu / Composition repasse sur Scène. Un échec ou une annulation de la vignette laisse le modèle, sans vignette (message dit).
+- **Le shell ne touche toujours pas le disque** : quatre requêtes `FileRequest` (`SaveTemplate`, `OpenTemplate`, `DeleteTemplate`, `ListTemplates`) ; l'appli (`space3d-app/src/user_templates.rs`) liste le dossier (tri sans casse, vignette facultative) et répond par `Shell::set_user_templates`. Le dossier est donné par `set_user_templates_dir` (`None` = fonction éteinte). La suppression n'efface qu'un fichier projet directement dans ce dossier, avec sa vignette.
+- **Ouvrir un modèle remplace la scène, comme « Nouveau »** : confirmation s'il y a des changements non enregistrés (`Guarded::UserTemplate`), puis lecture hors du fil (fenêtre annulable de l'ouverture) ; le projet reste **sans titre** et propre (`Opening.template`), donc Ctrl+S ne réécrit jamais le modèle. À la différence des modèles intégrés, il ne se superpose pas aux objets de l'utilisateur.
+- **Interface** : section « Mes modèles » sous les modèles intégrés, dans la galerie d'Avancé et dans l'assistant Facile (mêmes cellules, `draw_cells`) ; bouton « Enregistrer la scène comme modèle… » et entrée « Fichier → Enregistrer comme modèle… ». Un nom déjà pris est remplacé (la fenêtre le dit et le bouton devient « Remplacer »). Suppression par clic droit → question de confirmation. Textes FR/EN.
+### Conséquences
+- Le dossier est dans la configuration (`~/.config/space3d/templates`, `%APPDATA%\Space3D\templates`) : il suit `SPACE3D_CONFIG_DIR`. Un projet de très grande taille donne un modèle aussi gros (pas de limite).
+- La suppression au clic droit n'est pas accessible au clavier (à reprendre avec l'audit d'accessibilité) ; pas de renommage (enregistrer sous un autre nom, supprimer l'ancien).
+- Pas de commande de palette « Enregistrer comme modèle » ; pas de modèles de ville / station, ni de vignettes pour styles, ambiances et matériaux (reste de l'extra de P9.2).

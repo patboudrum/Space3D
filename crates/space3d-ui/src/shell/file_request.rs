@@ -26,6 +26,17 @@ pub enum FileRequest {
     /// Open this system file picker on a worker (`space3d_platform::dialog::pick`), then call
     /// [`Shell::picker_opened`] with its channel, or [`Shell::picker_failed`].
     Pick(PickSpec),
+    /// Write the scene to this path in the user templates folder (not becoming the project file),
+    /// then call [`Shell::template_project_saved`].
+    SaveTemplate(PathBuf),
+    /// Load the project at this path as an untitled one (a user template), then call
+    /// [`Shell::template_loading`] with its channel.
+    OpenTemplate(PathBuf),
+    /// Delete this user template (its project file and its thumbnail), then list the templates
+    /// again with [`Shell::set_user_templates`].
+    DeleteTemplate(PathBuf),
+    /// List the user templates again ([`Shell::set_user_templates`]).
+    ListTemplates,
 }
 
 /// Which operation failed, for the message shown to the user.

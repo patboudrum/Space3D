@@ -94,9 +94,17 @@ impl Shell {
         self.files.image.progress = progress;
     }
 
+    /// Asks the application for an export (the same way the dialog does).
+    pub(super) fn request_image(&mut self, request: ImageRequest) {
+        self.files.image.request = Some(request);
+    }
+
     /// The image was written.
     pub fn image_exported(&mut self, path: &Path, size: [u32; 2]) {
         self.files.image.progress = None;
+        if self.thumbnail_done(path) {
+            return;
+        }
         self.edit_error = None;
         self.notice = Some(strings::image_done(path, size));
     }
@@ -108,6 +116,7 @@ impl Shell {
         self.files.image.progress = None;
         self.notice = None;
         self.edit_error = Some(strings::image_failed(&failure));
+        self.thumbnail_lost();
     }
 
     /// The export was cancelled: nothing was kept.
@@ -115,6 +124,7 @@ impl Shell {
         self.files.image.progress = None;
         self.edit_error = None;
         self.notice = Some(strings::image_cancelled());
+        self.thumbnail_lost();
     }
 
     pub(super) fn open_image_dialog(&mut self) {

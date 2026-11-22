@@ -98,7 +98,9 @@ pub use render_errors::render_failure;
 pub use scene_errors::edit_failed as scene_edit_failed;
 pub use shadows::{ShadowText, shadows};
 pub use star::{StarText, star, star_kind_name};
-pub use templates::{TemplateText, template_hint, template_name, template_text};
+pub use templates::{
+    TemplateText, template_delete_body, template_hint, template_name, template_saved, template_text,
+};
 pub use volume::{VolumeText, volume, volume_shape_name};
 pub use welcome::{WelcomeText, welcome};
 pub use world::{WorldText, world};
