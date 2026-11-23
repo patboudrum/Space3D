@@ -49,6 +49,8 @@ pub enum Command {
     Palette,
     /// Show or hide the performance overlay of the 3D view.
     Performance,
+    /// Show the list of keyboard shortcuts.
+    Shortcuts,
     /// 3D view: the Move gizmo.
     ToolMove,
     /// 3D view: the Rotate gizmo.
@@ -83,7 +85,7 @@ pub enum Scope {
 
 impl Command {
     /// Every command, in the order the palette lists them without a search.
-    pub const ALL: [Command; 32] = [
+    pub const ALL: [Command; 33] = [
         Command::New,
         Command::Open,
         Command::Save,
@@ -106,6 +108,7 @@ impl Command {
         Command::Welcome,
         Command::Palette,
         Command::Performance,
+        Command::Shortcuts,
         Command::ToolMove,
         Command::ToolRotate,
         Command::ToolScale,
@@ -143,6 +146,7 @@ impl Command {
             Command::Welcome => "welcome",
             Command::Palette => "palette",
             Command::Performance => "performance",
+            Command::Shortcuts => "shortcuts",
             Command::ToolMove => "tool-move",
             Command::ToolRotate => "tool-rotate",
             Command::ToolScale => "tool-scale",
@@ -187,6 +191,7 @@ impl Command {
             Command::Workspace(Workspace::Composite) => ctrl(Key::Num4),
             Command::Settings => ctrl(Key::Comma),
             Command::Palette => ctrl(Key::K),
+            Command::Shortcuts => Some(KeyboardShortcut::new(Modifiers::NONE, Key::F1)),
             Command::ToolMove => plain(Key::W),
             Command::ToolRotate => plain(Key::E),
             Command::ToolScale => plain(Key::R),
@@ -225,7 +230,7 @@ impl Command {
     pub fn works_in_text_field(self) -> bool {
         matches!(
             self,
-            Command::Workspace(_) | Command::Palette | Command::RenderImage
+            Command::Workspace(_) | Command::Palette | Command::RenderImage | Command::Shortcuts
         )
     }
 }

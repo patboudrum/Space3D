@@ -21,12 +21,20 @@ pub enum KeysText {
     ResetAll,
     NeedsModifier,
     ReservedKey,
+    HelpEntry,
+    HelpEntryHint,
+    HelpTitle,
+    HelpIntro,
+    HelpGlobal,
+    HelpView,
+    HelpEdit,
+    HelpEditHint,
 }
 
 impl KeysText {
     /// Every text, for the tests.
     #[cfg(test)]
-    pub const ALL: [KeysText; 12] = [
+    pub const ALL: [KeysText; 20] = [
         KeysText::PaletteTitle,
         KeysText::PaletteHint,
         KeysText::PaletteEmpty,
@@ -39,6 +47,14 @@ impl KeysText {
         KeysText::ResetAll,
         KeysText::NeedsModifier,
         KeysText::ReservedKey,
+        KeysText::HelpEntry,
+        KeysText::HelpEntryHint,
+        KeysText::HelpTitle,
+        KeysText::HelpIntro,
+        KeysText::HelpGlobal,
+        KeysText::HelpView,
+        KeysText::HelpEdit,
+        KeysText::HelpEditHint,
     ];
 
     /// The message key of this text.
@@ -56,6 +72,14 @@ impl KeysText {
             KeysText::ResetAll => "keys-reset-all",
             KeysText::NeedsModifier => "keys-needs-modifier",
             KeysText::ReservedKey => "keys-reserved-key",
+            KeysText::HelpEntry => "help-shortcuts-entry",
+            KeysText::HelpEntryHint => "help-shortcuts-entry-hint",
+            KeysText::HelpTitle => "help-shortcuts-title",
+            KeysText::HelpIntro => "help-shortcuts-intro",
+            KeysText::HelpGlobal => "help-shortcuts-global",
+            KeysText::HelpView => "help-shortcuts-view",
+            KeysText::HelpEdit => "help-shortcuts-edit",
+            KeysText::HelpEditHint => "help-shortcuts-edit-hint",
         }
     }
 }

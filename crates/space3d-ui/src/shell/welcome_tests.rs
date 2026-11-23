@@ -166,7 +166,7 @@ fn frame_finding(
 }
 
 /// A real click (move, press, release) on the control labelled `label`.
-fn click(ctx: &egui::Context, shell: &mut Shell, label: &str) {
+pub(super) fn click(ctx: &egui::Context, shell: &mut Shell, label: &str) {
     // egui places a new window one frame late: let it settle before aiming.
     for _ in 0..3 {
         frame_finding(ctx, shell, vec![], label);
@@ -193,7 +193,7 @@ fn click(ctx: &egui::Context, shell: &mut Shell, label: &str) {
     frame_finding(ctx, shell, vec![], label);
 }
 
-fn welcome_context() -> (egui::Context, Shell) {
+pub(super) fn welcome_context() -> (egui::Context, Shell) {
     let mut shell = shell();
     let ctx = egui::Context::default();
     crate::apply_theme(&ctx);

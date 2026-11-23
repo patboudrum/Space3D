@@ -7,7 +7,7 @@ use super::Shell;
 use super::file_util::dialog_window;
 use super::session::{LANGUAGE_CHOICES, language_label};
 use crate::settings::UiMode;
-use crate::strings::{self, TourText, WelcomeText};
+use crate::strings::{self, KeysText, TourText, WelcomeText};
 use crate::theme;
 
 /// Width of the window's content, in points.
@@ -44,6 +44,13 @@ impl Shell {
         }
         if ui.button(strings::tour(TourText::Entry)).clicked() {
             self.start_tour();
+            ui.close();
+        }
+        let shortcuts = ui
+            .button(strings::keys(KeysText::HelpEntry))
+            .on_hover_text(strings::keys(KeysText::HelpEntryHint));
+        if shortcuts.clicked() {
+            self.open_shortcuts();
             ui.close();
         }
     }

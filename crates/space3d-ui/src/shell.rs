@@ -76,6 +76,8 @@ pub struct Shell {
     files: files::FileState,
     settings: Settings,
     settings_open: bool,
+    /// The read-only list of shortcuts (Help menu, F1).
+    shortcuts_open: bool,
     /// Look last sent to egui (it is re-applied when the settings change it).
     applied_look: Option<crate::Appearance>,
     /// Autosaved project waiting for the user to restore or ignore it.
@@ -163,6 +165,7 @@ impl Shell {
             files: files::FileState::default(),
             settings: Settings::default(),
             settings_open: false,
+            shortcuts_open: false,
             applied_look: None,
             recovery: None,
             log_path: None,
@@ -263,6 +266,7 @@ impl Shell {
         self.user_template_windows(&ctx);
         self.welcome_window(&ctx);
         self.palette_window(&ctx);
+        self.shortcuts_window(&ctx);
         self.settings_window(&ctx);
         self.recovery_dialog(&ctx);
         self.tour_overlay(&ctx);
@@ -592,6 +596,9 @@ mod perf_tests;
 mod render;
 mod scene_view;
 mod session;
+mod shortcuts_help;
+#[cfg(test)]
+mod shortcuts_help_tests;
 mod stack_job;
 mod templates;
 #[cfg(test)]

@@ -3283,3 +3283,13 @@ ADR-0178 avait laissé hors du registre les touches de la Vue 3D (W / E / R, 1�
 - Changement de comportement : `Suppr` est désormais la commande « Supprimer la sélection » (désactivée en mode Facile, où la vue n'a de toute façon aucune sélection).
 - La palette ne sait pas si l'opérateur peut démarrer (c'est `op_request`, dans la vue, qui le décide) : sélection présente mais mode / éléments inadaptés → rien ne se passe, comme au clavier.
 - Restent de l'extra de P9.4 : ajout d'objets et d'opérateurs de maillage dans la palette, test du garde « champ texte », menu Aide > Raccourcis.
+
+## ADR-0194 — Aide > Raccourcis clavier (extra de P9.4)
+### Contexte
+L'info-bulle du menu Aide promettait déjà « et liste les raccourcis », mais seule la section de Réglages les montrait, au milieu d'un outil de modification. Aucune dépendance, format projet inchangé.
+### Décision
+- **Fenêtre en lecture seule** (`shell/shortcuts_help.rs`) ouverte par **Aide > Raccourcis clavier…**, par la commande `Command::Shortcuts` (palette) et par **F1** (défaut, modifiable ; elle marche aussi dans un champ texte). Deux sections, « Partout » et « Dans la Vue 3D », construites à partir du registre et du keymap **courant** (`shortcut_rows`) : un raccourci changé s'y lit aussitôt, une commande sans raccourci n'y figure pas. Le bouton « Modifier… » (avec infobulle) ferme la liste et ouvre Réglages, où se trouve l'édition.
+- Rien n'est écrit en dur : une touche ajoutée au registre apparaît toute seule.
+### Conséquences
+- La liste ne montre que les commandes du registre : les gestes à la souris (orbite, zoom…) restent dans la barre d'état de la Vue 3D, et l'alias Ctrl+Maj+Z de « Rétablir » n'est pas listé.
+- Les textes sont dans `KeysText` (FR/EN) ; la fenêtre est dans le recensement des infobulles.

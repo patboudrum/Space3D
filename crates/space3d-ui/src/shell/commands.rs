@@ -61,6 +61,7 @@ impl Shell {
             Command::Settings => self.settings_open = true,
             Command::Welcome => self.open_welcome(),
             Command::Palette => self.open_palette(),
+            Command::Shortcuts => self.open_shortcuts(),
             Command::ToolMove
             | Command::ToolRotate
             | Command::ToolScale

@@ -299,6 +299,7 @@ fn dialogs() -> Vec<Dialog> {
     vec![
         ("settings", |s| s.settings_open = true),
         ("welcome", |s| s.open_welcome()),
+        ("shortcuts", |s| s.open_shortcuts()),
         ("tour", |s| s.start_tour()),
         ("templates", |s| s.open_template_gallery()),
         ("save template", |s| s.open_save_template()),
