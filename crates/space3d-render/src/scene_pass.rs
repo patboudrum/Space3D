@@ -33,8 +33,9 @@ pub(crate) struct ScenePass<'a> {
     pub stride: usize,
     pub instance_buffer: &'a InstanceBuffer,
     pub drawable: &'a [(&'a DrawObject, &'a GpuMesh)],
-    /// For each of `drawable`, whether to draw it (see `perf::visible`).
-    pub visible: &'a [bool],
+    /// For each of `drawable`, `None` to skip it or the level of detail to draw (see
+    /// `perf::detail`).
+    pub detail: &'a [Option<usize>],
     pub instanced: &'a [(&'a Draw, &'a GpuMesh)],
     /// Where the scene is drawn, and the reversed-Z depth it is tested against.
     pub color: &'a TextureView,
@@ -131,9 +132,13 @@ impl ScenePass<'_> {
         pass.set_bind_group(3, self.shadow_maps, &[]);
         for outline in [false, true] {
             for (i, (object, mesh)) in self.drawable.iter().enumerate() {
-                if !self.visible[i] || outline && (self.aov.is_some() || !object.selected) {
+                let Some(level) = self.detail[i] else {
+                    continue;
+                };
+                if outline && (self.aov.is_some() || !object.selected) {
                     continue;
                 }
+                let mesh = mesh.level(level);
                 pass.set_pipeline(
                     match (outline, object.planet.is_some(), object.star.is_some()) {
                         (true, _, _) => &pipelines.outline,

@@ -35,6 +35,8 @@ pub struct FrameStats {
     pub objects_drawn: u32,
     /// Plain objects left out: outside the view or too small to be seen.
     pub objects_culled: u32,
+    /// Of the objects drawn, those drawn with a coarser mesh because they look small.
+    pub objects_reduced: u32,
     /// GPU memory of the uploaded meshes, in bytes.
     pub mesh_bytes: u64,
     /// GPU memory of the per-frame buffers (instances, object blocks), in bytes.
@@ -46,15 +48,22 @@ pub struct FrameStats {
     pub gpu: Option<GpuTimes>,
 }
 
-/// Which of `drawable` the main pass must draw. Planets, stars and selected objects always are
-/// (impostors have no useful bounds, and a selection must stay visible); the others are skipped
-/// when entirely outside the view or covering under half a pixel.
-pub(crate) fn visible(drawable: &[(&DrawObject, &GpuMesh)], view: &View) -> Vec<bool> {
+/// What the main pass does with each of `drawable`: `None` to skip it, `Some(level)` to draw
+/// version `level` of its mesh (0 = whole; see `GpuMesh::level_for`). Planets, stars and selected
+/// objects are always drawn whole (impostors have no useful bounds, and a selection must stay
+/// visible and editable); the others are skipped when entirely outside the view or covering
+/// under half a pixel, and otherwise drawn with a coarser mesh when they look small (unless `lod` is
+/// off).
+pub(crate) fn detail(
+    drawable: &[(&DrawObject, &GpuMesh)],
+    view: &View,
+    lod: bool,
+) -> Vec<Option<usize>> {
     drawable
         .iter()
         .map(|(object, mesh)| {
             if object.planet.is_some() || object.star.is_some() || object.selected {
-                return true;
+                return Some(0);
             }
             let (local_centre, local_radius) = mesh.sphere();
             let m = &object.world;
@@ -68,10 +77,11 @@ pub(crate) fn visible(drawable: &[(&DrawObject, &GpuMesh)], view: &View) -> Vec<
             let radius = f64::from(local_radius) * scale;
             // A degenerate or non-finite transform is left to the GPU.
             if !(centre.is_finite() && radius.is_finite()) {
-                return true;
+                return Some(0);
             }
             view.pixel_size(centre, radius)
-                .is_some_and(|pixels| pixels >= MIN_OBJECT_PIXELS)
+                .filter(|pixels| *pixels >= MIN_OBJECT_PIXELS)
+                .map(|pixels| if lod { mesh.level_for(pixels) } else { 0 })
         })
         .collect()
 }

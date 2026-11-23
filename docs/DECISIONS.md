@@ -3306,3 +3306,17 @@ L'ADR-0179 ne mesurait que des temps CPU : le GPU travaille encore après `submi
 - Les marques de début / fin ne séparent pas finement les passes à l'intérieur d'un groupe (ex. bloom vs TAA) ; un découpage plus fin = d'autres marques.
 - Des pilotes qui n'ont qu'une des deux fonctionnalités (certains Metal) n'auront pas de temps GPU : repli gracieux.
 
+
+## ADR-0196 — LOD des maillages simples par regroupement de sommets (extra de P9.5)
+### Contexte
+Les instances avaient un LOD depuis P3.7 (ADR-0022) ; un objet isolé (vaisseau, astéroïde, import) était toujours dessiné en pleine résolution, même réduit à quelques pixels. Aucune dépendance, format projet inchangé.
+### Décision
+- **Simplification** (`space3d-mesh/src/lod.rs`, `FlatMesh::simplified(cells)`) : la boîte englobante est coupée en grille (`cells` cases sur le plus long côté) ; les sommets d'une case fusionnent en un seul (moyenne), les triangles dégénérés ou en double disparaissent. Les triangles survivants **gardent la normale, l'UV et l'identifiant de face** de leur source : ombrage plat, matériaux par face et mappage restent cohérents. Déterministe (numérotation par ordre d'apparition, aucune itération de table de hachage). Algorithme maison, sans quadriques : simple, linéaire, sans dépendance.
+- **Niveaux** (`gpu_mesh.rs`) : à la création du maillage GPU, jusqu'à 4 versions (48, 24, 12, 6 cases). Seulement si le maillage a ≥ 300 triangles ; un niveau n'est gardé que s'il a ≤ 60 % des triangles du précédent et ≥ 8 triangles. Un niveau sert tant qu'une case couvre ≤ 3 pixels (`max_pixels = 3 × cases`, diamètre de la sphère englobante).
+- **Choix** (`perf::detail`, remplace `visible`) : par objet, `None` (écarté) ou `Some(niveau)`. Planètes, étoiles et objets **sélectionnés** restent en niveau 0 (la sélection se modifie : contour, faces, sommets exacts). Les **ombres** voient toujours le maillage complet. La taille à l'écran se calcule sur l'image entière (`full`) : une tuile d'export choisit le même niveau que l'image entière.
+- `ViewportRenderer::set_lod(bool)` (défaut : actif) pour comparer ou tout dessiner entier. `FrameStats::objects_reduced` ; la surimpression écrit « (dont N simplifiés) » seulement s'il y en a.
+### Conséquences
+- Mémoire des maillages ≈ +40 % pour les maillages denses (les niveaux s'additionnent), comptée dans `mesh_bytes`.
+- Le calcul des niveaux se fait au téléversement, sur le fil d'appel (4 passes linéaires) : à surveiller pour des maillages de plusieurs millions de triangles.
+- Les moyennes de cases rétrécissent un peu les formes convexes ; l'erreur reste de l'ordre de la case (≤ ~3 px par construction). Pas d'hystérésis : un objet à la frontière d'un seuil peut changer de niveau d'une image à l'autre (écart visuel faible).
+- Pas de réglage dans l'interface (seuils en constantes) ; l'export en haute résolution choisit de lui-même les niveaux fins.

@@ -22,6 +22,8 @@ pub struct PerfReport {
     pub objects_drawn: u32,
     /// See `objects_drawn`.
     pub objects_culled: u32,
+    /// Of the objects drawn, those drawn with a coarser mesh because they look small.
+    pub objects_reduced: u32,
     /// Instances in the scene, drawn, outside the view, and too small to draw.
     pub instances_total: usize,
     /// See `instances_total`.
@@ -74,9 +76,15 @@ impl PerfReport {
                 ],
             ),
             t_args(
-                "perf-objects",
+                // The longer line only when some object is simplified.
+                if self.objects_reduced > 0 {
+                    "perf-objects-lod"
+                } else {
+                    "perf-objects"
+                },
                 &[
                     ("drawn", &self.objects_drawn.to_string()),
+                    ("reduced", &self.objects_reduced.to_string()),
                     ("culled", &self.objects_culled.to_string()),
                 ],
             ),

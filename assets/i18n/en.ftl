@@ -1412,6 +1412,7 @@ cmd-bevel = 3D view: bevel
 perf-cpu = CPU: { $total } ms (instances: { $prepare } ms)
 perf-draws = { $calls } draw calls · { $triangles } triangles
 perf-objects = Objects: { $drawn } drawn · { $culled } culled
+perf-objects-lod = Objects: { $drawn } drawn ({ $reduced } simplified) · { $culled } culled
 perf-instances = Instances: { $drawn } / { $total } ({ $culled } off screen · { $small } too small)
 perf-gpu = GPU: { $total } ms (shadows: { $shadows } · scene: { $scene } · effects: { $post })
 perf-gpu-none = GPU: times n/a on this card

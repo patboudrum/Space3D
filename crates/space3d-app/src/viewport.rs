@@ -324,6 +324,7 @@ fn perf_report(frame: &FrameStats, instances: &InstanceStats) -> PerfReport {
         triangles: frame.triangles,
         objects_drawn: frame.objects_drawn,
         objects_culled: frame.objects_culled,
+        objects_reduced: frame.objects_reduced,
         instances_total: instances.total,
         instances_drawn: instances.drawn(),
         instances_culled: instances.culled,

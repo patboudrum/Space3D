@@ -10,6 +10,7 @@ mod flat;
 mod geometry;
 mod halfedge;
 mod image_layers;
+mod lod;
 mod modifiers;
 mod ops;
 pub mod primitives;

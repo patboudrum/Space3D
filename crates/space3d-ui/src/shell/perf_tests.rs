@@ -68,6 +68,17 @@ fn the_overlay_is_off_until_the_command_turns_it_on_and_off_again() {
     assert!(text.contains("130.0 k triangles"), "{text}");
     assert!(text.contains("Objects: 5 drawn · 3 culled"), "{text}");
 
+    // With simplified objects the line says how many.
+    shell.set_perf(PerfReport {
+        objects_reduced: 2,
+        ..report()
+    });
+    let text = painted_text(&ctx, &mut shell);
+    assert!(
+        text.contains("Objects: 5 drawn (2 simplified) · 3 culled"),
+        "{text}"
+    );
+
     assert!(shell.run_command(Command::Performance));
     assert!(!shell.wants_perf());
     assert!(!painted_text(&ctx, &mut shell).contains("draw calls"));

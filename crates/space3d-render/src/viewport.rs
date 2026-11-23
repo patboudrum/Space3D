@@ -93,6 +93,8 @@ pub struct ViewportRenderer {
     timer: Option<GpuTimer>,
     /// Whether the editing grid is drawn (an export never draws it).
     grid: bool,
+    /// Whether small plain objects are drawn with a coarser mesh (see `perf::detail`).
+    lod: bool,
 }
 
 impl ViewportRenderer {
@@ -148,6 +150,7 @@ impl ViewportRenderer {
             post: PostParams::default(),
             post_fx: PostFx::default(),
             grid: true,
+            lod: true,
             shadow_maps,
             material_buffers,
             slots,
@@ -203,6 +206,12 @@ impl ViewportRenderer {
         self.target = Some(Target::new(&self.device, &self.pipelines, size));
         self.post_fx.reset();
         true
+    }
+
+    /// Turns on (the default) or off the coarser meshes of plain objects that look small. Off,
+    /// every object is drawn whole: to compare, or when the triangle count does not matter.
+    pub fn set_lod(&mut self, enabled: bool) {
+        self.lod = enabled;
     }
 
     /// Shows or hides the editing grid in the live view (an export never draws it).
@@ -287,7 +296,7 @@ impl ViewportRenderer {
 
         let drawable = slots::drawable(objects, &self.meshes);
         let view = View::new(camera, full);
-        let visible = perf::visible(&drawable, &view);
+        let detail = perf::detail(&drawable, &view, self.lod);
         let prepared = prepare(batches, &self.meshes, &view);
         let prepare_ms = started.elapsed().as_secs_f32() * 1e3;
         let instanced = slots::instanced(&prepared.draws, &self.meshes);
@@ -397,7 +406,7 @@ impl ViewportRenderer {
             stride,
             instance_buffer: &self.instance_buffer,
             drawable: &drawable,
-            visible: &visible,
+            detail: &detail,
             instanced: &instanced,
             // A data pass is written as plain bytes, not gamma-encoded.
             color: if aov {
@@ -466,14 +475,19 @@ impl ViewportRenderer {
         if let Some(timer) = &mut self.timer {
             timer.read_back();
         }
-        let culled = visible.iter().filter(|v| !**v).count();
+        let culled = detail.iter().filter(|d| d.is_none()).count();
+        let reduced = detail
+            .iter()
+            .filter(|d| d.is_some_and(|level| level > 0))
+            .count();
         self.stats = FrameStats {
             prepare_ms,
             total_ms: started.elapsed().as_secs_f32() * 1e3,
             draw_calls: counts.draw_calls,
             triangles: counts.triangles,
-            objects_drawn: u32::try_from(visible.len() - culled).unwrap_or(u32::MAX),
+            objects_drawn: u32::try_from(detail.len() - culled).unwrap_or(u32::MAX),
             objects_culled: u32::try_from(culled).unwrap_or(u32::MAX),
+            objects_reduced: u32::try_from(reduced).unwrap_or(u32::MAX),
             mesh_bytes: self.meshes.values().map(GpuMesh::bytes).sum(),
             buffer_bytes: self.instance_buffer.capacity() + self.slots.bytes(),
             target_bytes: self.target.as_ref().map_or(0, Target::bytes),

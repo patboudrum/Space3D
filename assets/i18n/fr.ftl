@@ -1448,6 +1448,7 @@ cmd-bevel = Vue 3D : biseauter
 perf-cpu = CPU : { $total } ms (instances : { $prepare } ms)
 perf-draws = { $calls } appels · { $triangles } triangles
 perf-objects = Objets : { $drawn } dessinés · { $culled } écartés
+perf-objects-lod = Objets : { $drawn } dessinés (dont { $reduced } simplifiés) · { $culled } écartés
 perf-instances = Instances : { $drawn } / { $total } ({ $culled } hors champ · { $small } trop petites)
 perf-gpu = GPU : { $total } ms (ombres : { $shadows } · scène : { $scene } · effets : { $post })
 perf-gpu-none = GPU : temps non mesurables sur cette carte
