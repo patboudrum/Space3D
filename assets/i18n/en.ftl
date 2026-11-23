@@ -23,6 +23,10 @@ hint-render-preview = No render yet: start it from the settings.
 hint-node-graph = Compositing graph: right-click to add, drag an output port to an input to link.
 hint-log = The log is written to: { $path }
 hint-log-none = No log file (folder not accessible): messages go to standard error.
+log-empty = The log is empty.
+log-unreadable = The log file cannot be read: { $reason }
+log-copy = Copy
+log-copy-hint = Copies the lines shown (the end of the log) to the clipboard.
 
 reset-layout = Reset layout
 viewport-hint = Orbit: middle click / Alt+click · Pan: Shift+middle click · Zoom: wheel · Select: click (Shift+click in Face / Edge / Vertex mode: add / remove) · Tools: W / E / R · Bevel / Inset / Extrude: B / I / Shift+E · Object/Face/Edge/Vertex: 1 / 2 / 3 / 4 · Origin: Home

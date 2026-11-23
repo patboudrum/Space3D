@@ -3333,3 +3333,19 @@ P9.5 a ajouté des mesures (compteurs, temps CPU / GPU) et des optimisations (cu
 - Pas de comparaison automatique avec le run précédent (pas de stockage d'historique) : le résumé du job se lit à l'œil ; un historique = un artefact à télécharger, à faire si les budgets larges s'avèrent trop laxistes.
 - Pas de job Windows pour les temps (pas de GPU garanti sur le coureur) ; les compteurs, eux, y tournent.
 - Les temps GPU (horodatages) ne sont pas disponibles sur llvmpipe ; ils s'affichent « n/a » ou la valeur du pilote logiciel.
+
+
+## ADR-0198 — Panneau Journal en direct (extra de P1.6 / P9.6)
+### Contexte
+Le panneau Journal n'indiquait que l'emplacement du fichier `space3d.log` (P1.6) : pour voir un avertissement, il fallait ouvrir le fichier à la main. Aucune dépendance, format projet inchangé.
+### Décision
+- **Lecture de la fin seulement** (`space3d-ui/src/log_panel.rs`) : les 64 derniers Ko, 500 lignes au plus ; la première ligne est écartée si la fenêtre commence au milieu du fichier (octets UTF-8 coupés, lecture « lossy »). Le coût ne dépend pas de la taille du journal.
+- **Relecture seulement si ça a bougé** : au plus deux regards par seconde (`request_repaint_after(500 ms)` tant que le panneau est visible), et relecture uniquement si la taille ou la date de modification a changé. La rotation (fichier renommé `.1` au démarrage, `space3d-app/src/logging.rs`) donne un fichier plus court : prise en compte sans cas particulier.
+- **Affichage** : lignes en police à chasse fixe, `ScrollArea::show_rows` (seules les lignes visibles sont dessinées), défilement collé en bas (egui le relâche quand on remonte et le reprend en bas de liste), défilement horizontal sans retour à la ligne. ERROR en rouge, WARN en orange (niveau lu dans le 2ᵉ mot de la ligne `tracing`, pas dans le message). Bouton « Copier » (lignes affichées → presse-papiers).
+- **Erreur de lecture** : message dans le panneau (rien n'est écrit dans le journal, sinon le panneau s'alimenterait lui-même) ; fichier absent = même message tant qu'il n'existe pas, puis reprise automatique.
+- Lecture sur le fil d'interface : ≤ 64 Ko deux fois par seconde au plus, sans commune mesure avec une tâche longue.
+### Conséquences
+- Pas de filtre par niveau, pas de recherche, pas de lecture des anciennes lignes (`space3d.log.1`) : à ajouter si le besoin se confirme.
+- Le panneau n'existe que dans l'espace de travail Rendu (disposition existante) ; l'ajouter ailleurs est une affaire de disposition, pas de code.
+- Les lignes de plus de quelques milliers de caractères sont dessinées entières (défilement horizontal).
+

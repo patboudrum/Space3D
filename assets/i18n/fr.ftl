@@ -23,6 +23,10 @@ hint-render-preview = Aucun rendu : lancez-le depuis les réglages.
 hint-node-graph = Graphe de compositing : clic droit pour ajouter, glisser un port de sortie vers une entrée pour relier.
 hint-log = Le journal est écrit dans : { $path }
 hint-log-none = Aucun fichier de journal (dossier inaccessible) : les messages vont sur la sortie d'erreur.
+log-empty = Le journal est vide.
+log-unreadable = Le fichier de journal est illisible : { $reason }
+log-copy = Copier
+log-copy-hint = Copie les lignes affichées (la fin du journal) dans le presse-papiers.
 
 reset-layout = Réinitialiser la disposition
 viewport-hint = Orbite : clic milieu / Alt+clic · Déplacement : Maj+clic milieu · Zoom : molette · Sélection : clic (Maj+clic en mode Face / Arête / Sommet : ajouter / retirer) · Outils : W / E / R · Biseau / Insertion / Extrusion : B / I / Maj+E · Objet/Face/Arête/Sommet : 1 / 2 / 3 / 4 · Origine : Début

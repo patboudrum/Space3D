@@ -157,6 +157,11 @@ pub fn log_hint(path: Option<&std::path::Path>) -> String {
     }
 }
 
+/// Message of the log panel when the file exists but cannot be read.
+pub fn log_unreadable(reason: &str) -> String {
+    t_args("log-unreadable", &[("reason", reason)])
+}
+
 /// Name of an added node (also its menu entry): a primitive, or a group when `None`.
 pub fn node_kind_name(kind: NodeKind) -> String {
     t(match kind {

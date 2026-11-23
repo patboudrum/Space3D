@@ -16,6 +16,7 @@ use crate::GpuSummary;
 use crate::commands::Command;
 use crate::composite_panel::CompositePanel;
 use crate::layout::Layouts;
+use crate::log_panel::LogPanel;
 use crate::outliner::{EditRequest, OutlinerPanel, add_menu};
 use crate::properties::PropertiesPanel;
 use crate::render_panel::RenderPanel;
@@ -34,6 +35,7 @@ pub struct Shell {
     gpu: GpuSummary,
     viewport: ViewportPanel,
     outliner: OutlinerPanel,
+    log: LogPanel,
     properties: PropertiesPanel,
     render: RenderPanel,
     composite: CompositePanel,
@@ -139,6 +141,7 @@ impl Shell {
             gpu,
             viewport: ViewportPanel::default(),
             outliner: OutlinerPanel::default(),
+            log: LogPanel::default(),
             properties: PropertiesPanel::default(),
             render: RenderPanel::default(),
             composite: CompositePanel::default(),
@@ -441,6 +444,7 @@ impl Shell {
                     &mut PanelViewer {
                         viewport: &mut self.viewport,
                         outliner: &mut self.outliner,
+                        log: &mut self.log,
                         properties: &mut self.properties,
                         render: (&mut self.render, &mut self.settings.render),
                         composite: &mut self.composite,
@@ -466,6 +470,7 @@ impl Shell {
 struct PanelViewer<'a> {
     viewport: &'a mut ViewportPanel,
     outliner: &'a mut OutlinerPanel,
+    log: &'a mut LogPanel,
     properties: &'a mut PropertiesPanel,
     render: (&'a mut RenderPanel, &'a mut RenderSettings),
     composite: &'a mut CompositePanel,
@@ -539,12 +544,10 @@ impl TabViewer for PanelViewer<'_> {
                 return self.composite.show_graph(ui);
             }
             Panel::CompositePreview => return self.composite.show_preview(ui),
+            Panel::Log => return self.log.show(ui, self.log_path),
             _ => {}
         }
-        let hint = match tab {
-            Panel::Log => strings::log_hint(self.log_path),
-            other => strings::panel_hint(*other),
-        };
+        let hint = strings::panel_hint(*tab);
         ui.vertical_centered(|ui| {
             ui.add_space((ui.available_height() * 0.4).max(0.0));
             ui.label(RichText::new(hint).color(theme::text_dim()).italics());

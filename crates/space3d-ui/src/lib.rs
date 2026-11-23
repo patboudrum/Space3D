@@ -9,6 +9,7 @@ mod composite_export;
 mod composite_panel;
 mod keymap;
 mod layout;
+mod log_panel;
 mod outliner;
 mod properties;
 mod render_failure;
