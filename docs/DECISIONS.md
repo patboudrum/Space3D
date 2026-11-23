@@ -3349,3 +3349,16 @@ Le panneau Journal n'indiquait que l'emplacement du fichier `space3d.log` (P1.6)
 - Le panneau n'existe que dans l'espace de travail Rendu (disposition existante) ; l'ajouter ailleurs est une affaire de disposition, pas de code.
 - Les lignes de plus de quelques milliers de caractères sont dessinées entières (défilement horizontal).
 
+
+## ADR-0199 — Panneaux latéraux qui s'élargissent avec la taille du texte (extra de P9.6)
+### Contexte
+P9.6 (ADR-0180) agrandit le texte de 80 à 200 %, mais les séparations du dock sont des fractions de la fenêtre : à 150–200 % la Hiérarchie (20 %), les Propriétés (22 %) et le Journal (20 %) devenaient trop étroits pour être lisibles. Aucune dépendance ; format des dispositions : un champ ajouté, sans changement de version.
+### Décision
+- **Seul le changement d'échelle est appliqué** (`space3d-ui/src/layout_scale.rs`) : quand l'échelle du texte passe de `a` à `b`, chaque séparation « déséquilibrée » (côté étroit ≤ 35 %) voit son côté étroit multiplié par `b / a`, au plus 35 % de son parent (sans reprendre de place à un panneau déjà plus large), au moins 5 %. Les séparations équilibrées (> 35 % des deux côtés : Propriétés / Hiérarchie à 50 %, Composition à 55 / 45) ne bougent pas. Les glissements de l'utilisateur sont donc conservés : on ne recalcule jamais une disposition absolue.
+- **Échelle mémorisée dans `layouts.json`** (`text_scale`, défaut 1.0 si absent) : `Layouts::fit_text_scale` ne fait rien si l'échelle est celle pour laquelle les fractions ont été réglées (pas de croissance à chaque image, pas de double application au redémarrage). Appelée depuis `Shell::sync_appearance` pour tous les espaces de travail, y compris au premier lancement (réglage à 150 %, disposition neuve ou ancienne → élargie une fois).
+- **« Réinitialiser la disposition »** redonne la disposition par défaut déjà adaptée à l'échelle courante.
+### Conséquences
+- Le plafond rend l'aller-retour non exact : un panneau qui a touché 35 % ne retrouve pas sa taille initiale en revenant à 100 % (testé exact en dessous des plafonds, ×1,25).
+- Heuristique sur la forme de l'arbre (pas sur le type de panneau) : une séparation déséquilibrée voulue par l'utilisateur sera aussi élargie. Les largeurs minimales exactes en pixels (selon le contenu) restent à faire si l'heuristique ne suffit pas.
+- Les panneaux flottants / fenêtres détachées d'egui_dock ne sont pas traités (l'application n'en crée pas).
+

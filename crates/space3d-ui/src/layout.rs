@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use egui_dock::DockState;
 use serde::{Deserialize, Serialize};
 
+use crate::layout_scale;
 use crate::workspace::{Panel, Workspace, default_layout};
 
 /// Version of the layout file; bump when the format changes incompatibly.
@@ -29,6 +30,13 @@ struct LayoutFile {
     version: u32,
     active: Workspace,
     layouts: BTreeMap<Workspace, DockState<Panel>>,
+    /// Text scale the split fractions were laid out for (files from before it: 1.0).
+    #[serde(default = "default_text_scale")]
+    text_scale: f32,
+}
+
+fn default_text_scale() -> f32 {
+    1.0
 }
 
 /// The dock layout of every workspace plus the active workspace.
@@ -36,6 +44,8 @@ pub struct Layouts {
     /// Currently displayed workspace.
     pub active: Workspace,
     docks: BTreeMap<Workspace, DockState<Panel>>,
+    /// Text scale the side panels are sized for (see [`crate::layout_scale`]).
+    text_scale: f32,
 }
 
 impl Default for Layouts {
@@ -43,6 +53,7 @@ impl Default for Layouts {
         Self {
             active: Workspace::Model,
             docks: Workspace::ALL.map(|ws| (ws, default_layout(ws))).into(),
+            text_scale: 1.0,
         }
     }
 }
@@ -53,9 +64,25 @@ impl Layouts {
         self.docks.entry(ws).or_insert_with(|| default_layout(ws))
     }
 
-    /// Restores the default layout of one workspace.
+    /// Restores the default layout of one workspace (side panels sized for the current text).
     pub fn reset(&mut self, ws: Workspace) {
-        self.docks.insert(ws, default_layout(ws));
+        let mut dock = default_layout(ws);
+        layout_scale::scale_side_panels(&mut dock, self.text_scale);
+        self.docks.insert(ws, dock);
+    }
+
+    /// Widens or narrows the side panels of every workspace for a new text scale.
+    pub fn fit_text_scale(&mut self, scale: f32) {
+        if !(scale.is_finite() && scale > 0.0) {
+            return;
+        }
+        let ratio = scale / self.text_scale;
+        if (ratio - 1.0).abs() > 1e-3 {
+            for dock in self.docks.values_mut() {
+                layout_scale::scale_side_panels(dock, ratio);
+            }
+        }
+        self.text_scale = scale;
     }
 
     /// Serialises to the on-disk JSON format.
@@ -64,6 +91,7 @@ impl Layouts {
             version: LAYOUT_FORMAT_VERSION,
             active: self.active,
             layouts: self.docks.clone(),
+            text_scale: self.text_scale,
         };
         let mut value = serde_json::to_value(&file).expect("layout serialisation cannot fail");
         zero_non_finite_rects(&mut value, false);
@@ -90,6 +118,11 @@ impl Layouts {
         let mut layouts = Self {
             active: file.active,
             docks: file.layouts,
+            text_scale: if file.text_scale.is_finite() && file.text_scale > 0.0 {
+                file.text_scale
+            } else {
+                1.0
+            },
         };
         for ws in Workspace::ALL {
             layouts.dock_mut(ws);

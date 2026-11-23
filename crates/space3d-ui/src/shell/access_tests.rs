@@ -211,3 +211,40 @@ fn the_windows_expose_named_buttons_too() {
     assert_eq!(unnamed, 0, "buttons without a name");
     space3d_i18n::set_language(space3d_i18n::Language::Fr);
 }
+
+fn side_fractions(shell: &mut Shell) -> Vec<f32> {
+    let ws = shell.layouts.active;
+    shell
+        .layouts
+        .dock_mut(ws)
+        .iter_all_nodes()
+        .filter_map(|(_, node)| match node {
+            egui_dock::Node::Horizontal(s) | egui_dock::Node::Vertical(s) => Some(s.fraction),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn bigger_text_widens_the_side_panels_through_the_shell() {
+    let (ctx, mut shell) = shell();
+    frame(&ctx, &mut shell);
+    let normal = side_fractions(&mut shell);
+    shell.set_settings(with(Appearance {
+        text_scale: 1.5,
+        high_contrast: false,
+    }));
+    frame(&ctx, &mut shell);
+    let wide = side_fractions(&mut shell);
+    assert_ne!(wide, normal, "the panels must follow the text");
+    // Drawing again at the same size does not keep growing them.
+    frame(&ctx, &mut shell);
+    assert_eq!(side_fractions(&mut shell), wide);
+    shell.set_settings(with(Appearance::default()));
+    frame(&ctx, &mut shell);
+    let back = side_fractions(&mut shell);
+    assert!(
+        back.iter().zip(&normal).all(|(a, b)| (a - b).abs() < 1e-4),
+        "{back:?} vs {normal:?}"
+    );
+}

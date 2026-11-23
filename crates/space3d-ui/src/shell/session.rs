@@ -35,6 +35,7 @@ impl Shell {
         let look = self.settings.appearance.clamped();
         if self.applied_look != Some(look) {
             crate::apply_appearance(ctx, look);
+            self.layouts.fit_text_scale(look.text_scale);
             self.applied_look = Some(look);
         }
     }
