@@ -14,6 +14,7 @@ mod flare;
 mod fog;
 mod globals;
 mod gpu_mesh;
+mod gpu_timer;
 mod halo_light;
 mod instance_shadow;
 mod instances;
@@ -37,6 +38,7 @@ mod volumes;
 mod window;
 
 pub use camera::Camera;
+pub use gpu_timer::GpuTimes;
 pub use instances::{Instance, InstanceBatch, InstanceStats, LodLevel};
 pub use lights::DrawLight;
 pub use material::{EmissionMapParams, HullParams, MaterialParams};

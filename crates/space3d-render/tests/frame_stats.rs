@@ -124,3 +124,46 @@ fn the_frame_buffers_give_memory_back_after_a_big_scene_is_gone() {
     let stats = renderer.render_instanced(&camera, &[], std::slice::from_ref(&city));
     assert!(stats.drawn() > 10_000, "{}", stats.drawn());
 }
+
+#[test]
+fn the_render_targets_are_counted() {
+    let Some((device, queue)) = device() else {
+        return;
+    };
+    let mut renderer = renderer_with_cube(&device, &queue);
+    renderer.render(&Camera::default(), &[cube_at(1.0, false, None)]);
+    // Colour and scene (4 bytes a pixel each) plus a 32-bit depth.
+    let expected = u64::from(W) * u64::from(H) * 12;
+    assert_eq!(renderer.frame_stats().target_bytes, expected);
+}
+
+#[test]
+fn gpu_times_appear_when_the_device_can_time_and_never_otherwise() {
+    let Some((device, queue)) = device() else {
+        return;
+    };
+    let can_time = device.features().contains(
+        wgpu::Features::TIMESTAMP_QUERY | wgpu::Features::TIMESTAMP_QUERY_INSIDE_ENCODERS,
+    );
+    let mut renderer = renderer_with_cube(&device, &queue);
+    let objects = [cube_at(1.0, false, None)];
+    let mut times = None;
+    for _ in 0..20 {
+        // Reading the picture back waits for the GPU, so the timestamps have landed.
+        shot(&device, &queue, &mut renderer, &objects);
+        times = renderer.frame_stats().gpu.or(times);
+    }
+    renderer.render(&Camera::default(), &objects);
+    if !can_time {
+        eprintln!("no timestamp queries on this adapter; checking the absence only");
+        assert_eq!(times, None);
+        return;
+    }
+    let times = times.expect("a timestamp-capable device reports times");
+    // Real work took some time, and no more than a second on any machine.
+    assert!(
+        times.total_ms() > 0.0 && times.total_ms() < 1000.0,
+        "{times:?}"
+    );
+    assert!(times.scene_ms > 0.0, "the main pass drew a cube: {times:?}");
+}

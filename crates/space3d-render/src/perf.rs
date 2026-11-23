@@ -7,6 +7,7 @@ use glam::DVec3;
 
 use crate::cull::View;
 use crate::gpu_mesh::GpuMesh;
+use crate::gpu_timer::GpuTimes;
 use crate::mesh::DrawObject;
 
 /// Objects covering fewer pixels than this (diameter) are not drawn.
@@ -38,6 +39,11 @@ pub struct FrameStats {
     pub mesh_bytes: u64,
     /// GPU memory of the per-frame buffers (instances, object blocks), in bytes.
     pub buffer_bytes: u64,
+    /// GPU memory of the colour, depth and scene targets of the view, in bytes.
+    pub target_bytes: u64,
+    /// GPU time per stage of the latest frame that finished (a frame or two old); `None` when
+    /// the device has no timestamp queries or nothing has been measured yet.
+    pub gpu: Option<GpuTimes>,
 }
 
 /// Which of `drawable` the main pass must draw. Planets, stars and selected objects always are

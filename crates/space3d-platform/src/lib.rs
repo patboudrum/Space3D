@@ -6,7 +6,7 @@ pub mod gpu;
 
 use std::path::PathBuf;
 
-pub use gpu::GpuCapabilities;
+pub use gpu::{GpuCapabilities, optional_features};
 
 /// Environment variable overriding the user configuration directory (tests, screenshots).
 pub const CONFIG_DIR_ENV: &str = "SPACE3D_CONFIG_DIR";

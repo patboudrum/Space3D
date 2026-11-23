@@ -16,6 +16,7 @@ use crate::flare::{self, FlareBinds, Overlays};
 use crate::fog::FogUniform;
 use crate::globals::{GLOBALS_SIZE, globals_bytes};
 use crate::gpu_mesh::GpuMesh;
+use crate::gpu_timer::{GpuTimer, Mark};
 use crate::halo_light::halos;
 use crate::instances::{INSTANCE_STRIDE, InstanceBatch, InstanceBuffer, InstanceStats, prepare};
 use crate::lamp_shadow;
@@ -88,6 +89,8 @@ pub struct ViewportRenderer {
     pass: Pass,
     /// What the last frame cost and drew.
     stats: FrameStats,
+    /// GPU timestamps, when the device was created with them.
+    timer: Option<GpuTimer>,
     /// Whether the editing grid is drawn (an export never draws it).
     grid: bool,
 }
@@ -154,6 +157,7 @@ impl ViewportRenderer {
             window: None,
             pass: Pass::Beauty,
             stats: FrameStats::default(),
+            timer: GpuTimer::new(device, queue),
         }
     }
 
@@ -365,6 +369,9 @@ impl ViewportRenderer {
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
                 label: Some("viewport"),
             });
+        if let Some(timer) = &mut self.timer {
+            timer.begin(&mut encoder);
+        }
         if let Some(plan) = &shadow {
             let draws = Draws {
                 objects: &drawable,
@@ -377,6 +384,9 @@ impl ViewportRenderer {
             let maps = &self.shadow_maps;
             shadow_pass::encode(&mut encoder, &self.queue, (plain, inst), maps, &draws);
             lamp_shadow::encode(&mut encoder, &self.queue, (plain, inst), &maps.lamp, &draws);
+        }
+        if let Some(timer) = &self.timer {
+            timer.mark(&mut encoder, Mark::Shadows);
         }
         let counts = ScenePass {
             pipelines: &self.pipelines,
@@ -407,6 +417,9 @@ impl ViewportRenderer {
             }),
         }
         .encode(&mut encoder);
+        if let Some(timer) = &self.timer {
+            timer.mark(&mut encoder, Mark::Scene);
+        }
         let binds = FlareBinds {
             globals: &self.globals_bind,
             objects: &self.slots.bind_group,
@@ -446,7 +459,13 @@ impl ViewportRenderer {
                 (&self.post, scene_view, blur, post, grid),
             );
         }
+        if let Some(timer) = &self.timer {
+            timer.finish(&mut encoder);
+        }
         self.queue.submit([encoder.finish()]);
+        if let Some(timer) = &mut self.timer {
+            timer.read_back();
+        }
         let culled = visible.iter().filter(|v| !**v).count();
         self.stats = FrameStats {
             prepare_ms,
@@ -457,6 +476,11 @@ impl ViewportRenderer {
             objects_culled: u32::try_from(culled).unwrap_or(u32::MAX),
             mesh_bytes: self.meshes.values().map(GpuMesh::bytes).sum(),
             buffer_bytes: self.instance_buffer.capacity() + self.slots.bytes(),
+            target_bytes: self.target.as_ref().map_or(0, Target::bytes),
+            gpu: self
+                .timer
+                .as_ref()
+                .and_then(|timer| timer.latest(&self.device)),
         };
         let mut stats = prepared.stats;
         if let Some(plan) = &shadow {

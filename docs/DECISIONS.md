@@ -3293,3 +3293,16 @@ L'info-bulle du menu Aide promettait déjà « et liste les raccourcis », mais 
 ### Conséquences
 - La liste ne montre que les commandes du registre : les gestes à la souris (orbite, zoom…) restent dans la barre d'état de la Vue 3D, et l'alias Ctrl+Maj+Z de « Rétablir » n'est pas listé.
 - Les textes sont dans `KeysText` (FR/EN) ; la fenêtre est dans le recensement des infobulles.
+
+## ADR-0195 — Temps GPU par passe et mémoire des cibles dans la surimpression (extra de P9.5)
+### Contexte
+L'ADR-0179 ne mesurait que des temps CPU : le GPU travaille encore après `submit`, et on ne savait pas ce que coûtaient les ombres ou la passe principale. Il notait qu'il faudrait des requêtes d'horodatage, donc demander la fonctionnalité à la création du périphérique. Aucune dépendance, format projet inchangé.
+### Décision
+- **Fonctionnalité demandée dans `space3d-platform`** : `optional_features(adapter.features())` renvoie `TIMESTAMP_QUERY | TIMESTAMP_QUERY_INSIDE_ENCODERS` si l'adaptateur offre les deux, sinon rien. `space3d-app/src/gpu.rs` l'ajoute au descripteur de périphérique d'egui-wgpu (on enveloppe `device_descriptor`). Les deux sont nécessaires car on tamponne entre des passes, pas dans une passe.
+- **`gpu_timer.rs`** (moteur) : 4 marques par frame (début, après les cartes d'ombres, après la passe principale, fin) → `GpuTimes { shadows_ms, scene_ms, post_ms }` (le reste = atmosphères, flares, flou de profondeur, brouillard, bloom, TAA). Lecture **sans attente** : `map_async` + `poll(Poll)` ; `FrameStats::gpu` est la **dernière mesure terminée** (une ou deux frames de retard) et une frame n'est pas mesurée tant que la lecture précédente n'est pas revenue. Sans le support, `GpuTimer::new` renvoie `None` : aucun coût, `gpu = None`, la surimpression écrit « temps non mesurables sur cette carte ».
+- **Mémoire des cibles** : `FrameStats::target_bytes` (couleur + scène + profondeur de la vue), ajoutée à la ligne mémoire, renommée « Mémoire GPU » pour ne pas se confondre avec la ligne des temps GPU.
+### Conséquences
+- Les cibles du post-traitement (historique TAA, chaîne du bloom) et les cartes d'ombres ne sont **pas** comptées dans `target_bytes`.
+- Les marques de début / fin ne séparent pas finement les passes à l'intérieur d'un groupe (ex. bloom vs TAA) ; un découpage plus fin = d'autres marques.
+- Des pilotes qui n'ont qu'une des deux fonctionnalités (certains Metal) n'auront pas de temps GPU : repli gracieux.
+

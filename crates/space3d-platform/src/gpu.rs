@@ -6,6 +6,18 @@ use wgpu::{
     TextureFormatFeatureFlags, TextureUsages,
 };
 
+/// The optional device features Space3D asks for when the adapter offers them: GPU timestamps
+/// (both flavours, since the renderer stamps between passes), for the per-pass times of the
+/// performance overlay. Everything works without them.
+pub fn optional_features(available: Features) -> Features {
+    let timestamps = Features::TIMESTAMP_QUERY | Features::TIMESTAMP_QUERY_INSIDE_ENCODERS;
+    if available.contains(timestamps) {
+        timestamps
+    } else {
+        Features::empty()
+    }
+}
+
 /// What the GPU adapter supports, reduced to the facts Space3D decides on.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GpuCapabilities {
@@ -166,6 +178,17 @@ mod tests {
         info.driver = "drv".into();
         info.driver_info = "1.0".into();
         info
+    }
+
+    #[test]
+    fn timestamps_are_requested_only_when_both_kinds_exist() {
+        let both = Features::TIMESTAMP_QUERY | Features::TIMESTAMP_QUERY_INSIDE_ENCODERS;
+        assert_eq!(optional_features(both | Features::SHADER_F16), both);
+        assert_eq!(
+            optional_features(Features::TIMESTAMP_QUERY),
+            Features::empty()
+        );
+        assert_eq!(optional_features(Features::empty()), Features::empty());
     }
 
     #[test]

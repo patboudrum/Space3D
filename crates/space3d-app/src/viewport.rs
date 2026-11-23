@@ -330,6 +330,10 @@ fn perf_report(frame: &FrameStats, instances: &InstanceStats) -> PerfReport {
         instances_small: instances.too_small,
         mesh_bytes: frame.mesh_bytes,
         buffer_bytes: frame.buffer_bytes,
+        target_bytes: frame.target_bytes,
+        gpu_ms: frame
+            .gpu
+            .map(|gpu| [gpu.shadows_ms, gpu.scene_ms, gpu.post_ms]),
     }
 }
 

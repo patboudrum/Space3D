@@ -1,7 +1,7 @@
 //! The performance overlay of the 3D view (P9.5): what the last frame cost and drew.
 
 use egui::{Align2, FontId, Rect, Ui, Vec2};
-use space3d_i18n::t_args;
+use space3d_i18n::{t, t_args};
 
 use super::ViewportPanel;
 use crate::theme;
@@ -34,6 +34,11 @@ pub struct PerfReport {
     pub mesh_bytes: u64,
     /// GPU memory of the per-frame buffers, in bytes.
     pub buffer_bytes: u64,
+    /// GPU memory of the render targets of the view, in bytes.
+    pub target_bytes: u64,
+    /// GPU milliseconds of the shadow maps, the main pass and the rest (post-processing), from
+    /// the latest finished frame; `None` when the GPU cannot time its work.
+    pub gpu_ms: Option<[f32; 3]>,
 }
 
 /// A count that stays short: `1234`, `13.0 k`, `2.5 M`.
@@ -87,11 +92,24 @@ impl PerfReport {
                 ],
             ));
         }
+        lines.push(match self.gpu_ms {
+            Some([shadows, scene, post]) => t_args(
+                "perf-gpu",
+                &[
+                    ("total", &format!("{:.1}", shadows + scene + post)),
+                    ("shadows", &format!("{shadows:.1}")),
+                    ("scene", &format!("{scene:.1}")),
+                    ("post", &format!("{post:.1}")),
+                ],
+            ),
+            None => t("perf-gpu-none"),
+        });
         lines.push(t_args(
             "perf-memory",
             &[
                 ("meshes", &mebibytes(self.mesh_bytes)),
                 ("buffers", &mebibytes(self.buffer_bytes)),
+                ("targets", &mebibytes(self.target_bytes)),
             ],
         ));
         lines
@@ -130,14 +148,43 @@ mod tests {
     #[test]
     fn instances_are_listed_only_when_there_are_some() {
         let mut report = PerfReport::default();
-        assert_eq!(report.lines().len(), 4);
+        assert_eq!(report.lines().len(), 5);
         report.instances_total = 100_000;
         report.instances_drawn = 13_037;
         report.instances_culled = 86_963;
         let lines = report.lines();
-        assert_eq!(lines.len(), 5);
+        assert_eq!(lines.len(), 6);
         assert!(
             lines[3].contains("13.0 k") && lines[3].contains("100.0 k"),
+            "{lines:?}"
+        );
+    }
+
+    #[test]
+    fn gpu_times_are_shown_when_measured_and_say_so_when_not() {
+        space3d_i18n::set_language(space3d_i18n::Language::En);
+        let mut report = PerfReport::default();
+        let line = |r: &PerfReport| r.lines()[3].clone();
+        assert!(line(&report).contains("n/a"), "{}", line(&report));
+        report.gpu_ms = Some([0.5, 2.0, 1.25]);
+        let shown = line(&report);
+        assert!(
+            shown.contains("3.8") && shown.contains("0.5") && shown.contains("2.0"),
+            "{shown}"
+        );
+        assert!(shown.contains("1.2") || shown.contains("1.3"), "{shown}");
+    }
+
+    #[test]
+    fn the_memory_line_includes_the_render_targets() {
+        space3d_i18n::set_language(space3d_i18n::Language::En);
+        let report = PerfReport {
+            target_bytes: 24 << 20,
+            ..PerfReport::default()
+        };
+        let lines = report.lines();
+        assert!(
+            lines.last().is_some_and(|l| l.contains("24.0")),
             "{lines:?}"
         );
     }
@@ -151,6 +198,7 @@ mod tests {
             triangles: 120_000,
             mesh_bytes: 3 << 20,
             buffer_bytes: 1 << 20,
+            gpu_ms: Some([0.5, 1.0, 0.25]),
             ..PerfReport::default()
         };
         for lang in [space3d_i18n::Language::Fr, space3d_i18n::Language::En] {

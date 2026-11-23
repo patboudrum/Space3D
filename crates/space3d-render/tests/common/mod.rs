@@ -38,8 +38,18 @@ pub fn device() -> Option<(wgpu::Device, wgpu::Queue)> {
         };
         if let Ok(adapter) = pollster::block_on(instance.request_adapter(&options)) {
             eprintln!("adapter: {}", adapter.get_info().name);
-            return pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default()))
-                .ok();
+            // GPU timestamps when the adapter has both kinds, as the application asks for.
+            let stamps =
+                wgpu::Features::TIMESTAMP_QUERY | wgpu::Features::TIMESTAMP_QUERY_INSIDE_ENCODERS;
+            let descriptor = wgpu::DeviceDescriptor {
+                required_features: if adapter.features().contains(stamps) {
+                    stamps
+                } else {
+                    wgpu::Features::empty()
+                },
+                ..Default::default()
+            };
+            return pollster::block_on(adapter.request_device(&descriptor)).ok();
         }
     }
     None

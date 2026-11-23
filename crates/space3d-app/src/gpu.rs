@@ -38,6 +38,13 @@ pub fn create_painter(
                 .ok_or_else(|| format!("no adapter matching '{wanted}'"))
         }));
     }
+    // Ask for GPU timestamps on top of egui's device when the adapter has them.
+    let base = Arc::clone(&setup.device_descriptor);
+    setup.device_descriptor = Arc::new(move |adapter| {
+        let mut descriptor = base(adapter);
+        descriptor.required_features |= space3d_platform::optional_features(adapter.features());
+        descriptor
+    });
     let config = WgpuConfiguration {
         wgpu_setup: WgpuSetup::CreateNew(setup),
         ..Default::default()

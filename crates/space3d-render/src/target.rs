@@ -27,6 +27,14 @@ pub(crate) struct Target {
 }
 
 impl Target {
+    /// GPU memory of the colour, scene and depth textures.
+    pub fn bytes(&self) -> u64 {
+        let texel =
+            |format: wgpu::TextureFormat| u64::from(format.block_copy_size(None).unwrap_or(4));
+        let pixels = u64::from(self.size[0]) * u64::from(self.size[1]);
+        pixels * (2 * texel(COLOR_FORMAT) + texel(DEPTH_FORMAT))
+    }
+
     /// Textures of `size` pixels (already clamped to the device limits).
     pub fn new(device: &Device, pipelines: &Pipelines, size: [u32; 2]) -> Self {
         let extent = Extent3d {
