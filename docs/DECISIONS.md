@@ -3320,3 +3320,16 @@ Les instances avaient un LOD depuis P3.7 (ADR-0022) ; un objet isolé (vaisseau,
 - Le calcul des niveaux se fait au téléversement, sur le fil d'appel (4 passes linéaires) : à surveiller pour des maillages de plusieurs millions de triangles.
 - Les moyennes de cases rétrécissent un peu les formes convexes ; l'erreur reste de l'ordre de la case (≤ ~3 px par construction). Pas d'hystérésis : un objet à la frontière d'un seuil peut changer de niveau d'une image à l'autre (écart visuel faible).
 - Pas de réglage dans l'interface (seuils en constantes) ; l'export en haute résolution choisit de lui-même les niveaux fins.
+
+
+## ADR-0197 — Scène de référence chronométrée en CI (extra de P9.5)
+### Contexte
+P9.5 a ajouté des mesures (compteurs, temps CPU / GPU) et des optimisations (culling, LOD), mais rien n'empêchait une régression : un changement du culling ou du LOD qui dessine dix fois plus de triangles passait tous les tests. Aucune dépendance, format projet inchangé.
+### Décision
+- **Une scène fixe** (`space3d-render/tests/reference_scene.rs`) : ville de 60 × 60 blocs (≈ 12 000 bâtiments instanciés, graine 42), 48 vaisseaux (générés, graine 7) et 400 rochers posés par arithmétique entière, 960 × 540, vus de trois caméras fixes (vue d'ensemble, quartier, rue). Aucun aléa non déterministe ; la ville vient de `tests/common/city_scene.rs` (déplacée hors de `city.rs`, partagée).
+- **Deux niveaux de contrôle** : (1) `reference_scene_counters_are_stable`, dans `cargo test` partout (Linux + Windows) : appels de dessin, triangles, objets dessinés / écartés / simplifiés, instances dessinées / écartées / trop petites, à ±2 % de la table `EXPECTED` (les valeurs sont identiques sur llvmpipe et RADV ; une évolution voulue du culling ou du LOD met la table à jour dans le même commit). (2) `reference_scene_timed`, `#[ignore]`, lancé par le job CI `perf` (Ubuntu, `llvmpipe`, `--release`) : médiane de 15 images, tableau Markdown dans le résumé du job (`$GITHUB_STEP_SUMMARY`, via `SPACE3D_PERF_REPORT`).
+- **Budgets larges** : préparation CPU du moteur (`prepare_ms`) ≤ 20 ms (mesuré 0,3–0,4 ms) et durée murale par image ≤ 2,5 s (mesuré 47–90 ms sur llvmpipe) ; `SPACE3D_PERF_BUDGET_SCALE` les multiplie. Un coureur partagé avec un rastériseur logiciel est lent et bruité : on attrape un ordre de grandeur, pas 10 %. `total_ms` est rapporté mais pas budgété (avec llvmpipe, `submit` fait le dessin).
+### Conséquences
+- Pas de comparaison automatique avec le run précédent (pas de stockage d'historique) : le résumé du job se lit à l'œil ; un historique = un artefact à télécharger, à faire si les budgets larges s'avèrent trop laxistes.
+- Pas de job Windows pour les temps (pas de GPU garanti sur le coureur) ; les compteurs, eux, y tournent.
+- Les temps GPU (horodatages) ne sont pas disponibles sur llvmpipe ; ils s'affichent « n/a » ou la valeur du pilote logiciel.

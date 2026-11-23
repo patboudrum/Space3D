@@ -33,6 +33,29 @@ jobs:
       - run: cargo test --workspace
       - run: cargo build --workspace
 
+  # Reference scene (E9.5d): fixed scene timed on the software Vulkan driver. The exact counters
+  # already run in `check`; here the times are measured in an optimised build, written to the job
+  # summary, and checked against loose budgets (ADR-0197).
+  perf:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Linux system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwayland-dev libxkbcommon-dev libx11-dev libxcb1-dev \
+            libvulkan-dev mesa-vulkan-drivers libgtk-3-dev
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.98.0"
+      - uses: Swatinem/rust-cache@v2
+      - name: Time the reference scene
+        env:
+          SPACE3D_PERF_REPORT: ${{ runner.temp }}/perf.md
+        run: |
+          cargo test --release -p space3d-render --test reference_scene -- --ignored --nocapture
+          { echo "### Reference scene (llvmpipe, $(nproc) cores)"; echo; cat "$SPACE3D_PERF_REPORT"; } >> "$GITHUB_STEP_SUMMARY"
+
   deny:
     runs-on: ubuntu-latest
     steps:
