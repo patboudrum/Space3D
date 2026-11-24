@@ -12,6 +12,8 @@ use space3d_core::{NodeId, Ray, Transform};
 use super::view::ViewportView;
 use crate::theme;
 
+mod labels;
+
 /// Gizmo size on screen, in points.
 const SIZE_POINTS: f32 = 90.0;
 /// Pointer distance (points) under which a handle counts as hovered.
@@ -166,6 +168,9 @@ pub(super) fn draw(
         {
             painter.add(tip_shape(mode, points[0].unwrap_or(tip), tip, color));
         }
+        if let Some(at) = labels::anchor(view, rect, mode, &f, axis) {
+            labels::draw(&painter, at, axis, color);
+        }
     }
     if let Some(centre) = view.project(f.pivot, rect) {
         painter.circle_filled(centre, 3.0, theme::text());
@@ -193,6 +198,19 @@ fn tip_shape(mode: GizmoMode, from: Pos2, tip: Pos2, color: Color32) -> Shape {
         color,
         Stroke::NONE,
     )
+}
+
+/// Where the letter of `axis` is drawn (test hook for the label placement).
+#[cfg(test)]
+pub(super) fn label_anchor(
+    view: &ViewportView,
+    rect: Rect,
+    mode: GizmoMode,
+    target: &Target,
+    axis: usize,
+) -> Option<Pos2> {
+    let f = frame(view, rect, mode, target.world);
+    labels::anchor(view, rect, mode, &f, axis)
 }
 
 /// A gizmo drag in progress.

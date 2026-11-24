@@ -3398,3 +3398,15 @@ ADR-0180 laissait l'accent, l'erreur et l'avertissement au niveau AA (4,5 : 1) m
 ### Conséquences
 - Le niveau AA reste la règle du look normal (accent et erreur y sont inchangés).
 - Les couleurs des axes du gizmo et des éléments dessinés dans la vue (maillage, marqueurs) ne sont pas du texte et ne sont pas concernées ; leur lecture sans la couleur reste un extra à part.
+
+## ADR-0203 — Axes du gizmo : une lettre en plus de la couleur (extra de P9.6)
+### Contexte
+Les trois poignées du gizmo ne se distinguaient que par leur couleur (rouge / vert / bleu) : illisible pour une personne daltonienne, et pas mieux en contraste élevé. Aucune dépendance ; réglages et formats inchangés.
+### Décision
+- `space3d-ui/src/viewport/gizmo/labels.rs` : chaque poignée porte une lettre **X / Y / Z** sur une plaque sombre au contour de la couleur de l'axe (couleur d'activation quand la poignée est survolée ou glissée). Les lettres sont des symboles d'axes, non des textes traduits.
+- Placement pur (testable sans fenêtre) : flèche ≈ 24 pt et carré d'échelle ≈ 17 pt **au-delà de la pointe**, dans le sens de la poignée à l'écran (vers le haut si elle est vue de bout) ; anneau de rotation : au point à mi-chemin des **deux autres axes**, le seul endroit propre à un anneau (les trois anneaux se croisent sur les directions des axes). Rien n'est dessiné si le point est derrière la caméra.
+- Taille de la lettre = style `Body` d'egui, donc elle suit la taille du texte (80–200 %). Texte en `theme::text()` (suit le contraste élevé).
+- Les formes restent distinctes par mode (flèche / anneau / carré) ; la lettre lève l'ambiguïté entre axes.
+### Conséquences
+- Test de dessin : chaque mode écrit X, Y, Z une fois ; plaques à l'écran et sans chevauchement (poignée survolée ou non) ; lettre de flèche hors de sa poignée et au-delà de son milieu ; lettre d'anneau sur son propre anneau et loin des autres ; rien derrière la caméra.
+- Les couleurs des axes elles-mêmes ne suivent pas encore le contraste élevé (elles ne portent plus seules l'information). Le lecteur d'écran n'annonce toujours pas le gizmo (dessin direct, pas de widget) : lié à « gizmo au clavier » dans le ROADMAP.

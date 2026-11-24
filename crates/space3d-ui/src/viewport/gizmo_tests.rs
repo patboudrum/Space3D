@@ -190,3 +190,119 @@ fn a_handle_parallel_to_the_view_cannot_be_dragged() {
     let ray = view.ray(rect().center(), rect());
     assert!(gizmo::begin(&view, rect(), GizmoMode::Move, &t, 2, ray).is_none());
 }
+
+// --- Axis letters (colours alone must not tell the axes apart, E9.6g) ---
+
+/// Texts and plate rectangles painted by one gizmo draw, in `mode`, with handle `lit` highlighted.
+fn painted(mode: GizmoMode, lit: Option<usize>) -> (Vec<String>, Vec<egui::Rect>) {
+    let ctx = egui::Context::default();
+    let t = target(Transform::IDENTITY, DMat4::IDENTITY);
+    let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+        gizmo::draw(ui.painter(), &oblique_view(), rect(), mode, &t, lit);
+    });
+    output.textures_delta.clear();
+    let mut texts = Vec::new();
+    let mut plates = Vec::new();
+    for s in &output.shapes {
+        match &s.shape {
+            egui::Shape::Text(t) => texts.push(t.galley.text().to_owned()),
+            // Plates are outlined; the squares at the end of scale handles are not.
+            egui::Shape::Rect(r) if !r.stroke.is_empty() => plates.push(r.rect),
+            _ => {}
+        }
+    }
+    (texts, plates)
+}
+
+#[test]
+fn every_mode_writes_each_axis_letter_once() {
+    for mode in [GizmoMode::Move, GizmoMode::Rotate, GizmoMode::Scale] {
+        let (texts, _) = painted(mode, None);
+        assert_eq!(texts, ["X", "Y", "Z"], "{mode:?}");
+    }
+}
+
+#[test]
+fn letters_stay_when_a_handle_is_lit_and_do_not_overlap() {
+    for mode in [GizmoMode::Move, GizmoMode::Rotate, GizmoMode::Scale] {
+        for lit in [None, Some(1)] {
+            let (texts, plates) = painted(mode, lit);
+            assert_eq!(texts.len(), 3, "{mode:?} lit {lit:?}");
+            assert_eq!(
+                plates.len(),
+                3,
+                "{mode:?} lit {lit:?}: one plate per letter"
+            );
+            for (i, a) in plates.iter().enumerate() {
+                assert!(rect().contains_rect(*a), "{mode:?}: plate {i} is on screen");
+                for b in &plates[i + 1..] {
+                    assert!(
+                        !a.intersects(*b),
+                        "{mode:?}: plates overlap ({a:?} / {b:?})"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn an_arrow_letter_sits_beyond_its_tip_and_off_the_handle() {
+    let view = oblique_view();
+    let t = target(Transform::IDENTITY, DMat4::IDENTITY);
+    for mode in [GizmoMode::Move, GizmoMode::Scale] {
+        for axis in 0..3 {
+            let at = gizmo::label_anchor(&view, rect(), mode, &t, axis).expect("in front");
+            // The letter must not be where a press would grab the handle itself…
+            let tip_hit = gizmo::hit_test(&view, rect(), mode, &t, at);
+            assert_ne!(
+                tip_hit,
+                Some(axis),
+                "{mode:?} {axis}: letter sits on its handle"
+            );
+            // …and it is farther from the pivot than the middle of the handle.
+            let pivot = view.project(DVec3::ZERO, rect()).expect("in front");
+            let mid = gizmo::handle_middle(&view, rect(), mode, &t, axis);
+            assert!(
+                (at - pivot).length() > (mid - pivot).length(),
+                "{mode:?} {axis}: letter is past the middle of the handle"
+            );
+        }
+    }
+}
+
+#[test]
+fn ring_letters_are_on_their_own_ring_and_apart() {
+    let view = oblique_view();
+    let t = target(Transform::IDENTITY, DMat4::IDENTITY);
+    let anchors: Vec<_> = (0..3)
+        .map(|a| gizmo::label_anchor(&view, rect(), GizmoMode::Rotate, &t, a).expect("in front"))
+        .collect();
+    for a in 0..3 {
+        assert_eq!(
+            gizmo::hit_test(&view, rect(), GizmoMode::Rotate, &t, anchors[a]),
+            Some(a),
+            "the letter of ring {a} lies on ring {a}"
+        );
+        for b in a + 1..3 {
+            assert!(
+                (anchors[a] - anchors[b]).length() > 20.0,
+                "{a} / {b} are apart"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_handle_behind_the_camera_gets_no_letter() {
+    // Camera inside the gizmo's range, looking away from it.
+    let mut view = test_view();
+    view.forward = DVec3::Z;
+    let t = target(Transform::IDENTITY, DMat4::IDENTITY);
+    for axis in 0..3 {
+        assert_eq!(
+            gizmo::label_anchor(&view, rect(), GizmoMode::Move, &t, axis),
+            None
+        );
+    }
+}

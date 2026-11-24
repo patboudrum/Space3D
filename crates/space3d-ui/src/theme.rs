@@ -55,20 +55,22 @@ pub fn text_dim() -> Color32 {
 
 /// Accent colour for the current look (normal or high contrast); use it for text and lines.
 pub fn accent() -> Color32 {
-    if appearance::high_contrast() {
-        ACCENT_HC
-    } else {
-        ACCENT
-    }
+    accent_for(appearance::high_contrast())
+}
+
+/// [`accent`] for an explicit look (the setting itself is process-wide, so tests use this).
+pub(crate) fn accent_for(high_contrast: bool) -> Color32 {
+    if high_contrast { ACCENT_HC } else { ACCENT }
 }
 
 /// Error colour for the current look (normal or high contrast).
 pub fn error() -> Color32 {
-    if appearance::high_contrast() {
-        ERROR_HC
-    } else {
-        ERROR
-    }
+    error_for(appearance::high_contrast())
+}
+
+/// [`error`] for an explicit look.
+pub(crate) fn error_for(high_contrast: bool) -> Color32 {
+    if high_contrast { ERROR_HC } else { ERROR }
 }
 
 /// Primary text colour for the current look.

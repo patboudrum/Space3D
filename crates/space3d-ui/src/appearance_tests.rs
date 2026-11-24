@@ -104,12 +104,19 @@ fn high_contrast_changes_the_visuals_and_going_back_restores_them() {
     assert!(hc.selection.stroke.width >= 2.0, "a visible focus ring");
     assert_eq!(hc.hyperlink_color, ACCENT_HC);
     // What the panels draw follows the look: the AAA colours in high contrast, back after.
-    assert_eq!((theme::accent(), theme::error()), (ACCENT_HC, ERROR_HC));
+    // (The setting is process-wide and other tests reset it, so the look is passed explicitly.)
+    assert_eq!(
+        (theme::accent_for(true), theme::error_for(true)),
+        (ACCENT_HC, ERROR_HC)
+    );
     theme::apply_theme(&ctx);
     let normal = ctx.global_style().visuals.clone();
     assert_eq!(normal.override_text_color, Some(TEXT));
     assert_eq!(normal.widgets.inactive.bg_stroke.color, BORDER);
-    assert_eq!((theme::accent(), theme::error()), (ACCENT, ERROR));
+    assert_eq!(
+        (theme::accent_for(false), theme::error_for(false)),
+        (ACCENT, ERROR)
+    );
     assert_eq!(normal.hyperlink_color, ACCENT);
 }
 
