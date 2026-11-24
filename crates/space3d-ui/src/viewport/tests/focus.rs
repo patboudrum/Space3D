@@ -167,7 +167,7 @@ fn the_view_has_an_accessible_name() {
         update
             .nodes
             .iter()
-            .any(|(_, n)| n.label() == Some(name.as_str())),
+            .any(|(_, n)| n.label().is_some_and(|l| l.starts_with(name.as_str()))),
         "no node called {name}"
     );
 }

@@ -67,6 +67,10 @@ pub enum Command {
     ModeEdge,
     /// 3D view: click selects vertices.
     ModeVertex,
+    /// 3D view: select the next object of the hierarchy (after the last, nothing is selected).
+    SelectNext,
+    /// 3D view: select the previous object of the hierarchy.
+    SelectPrevious,
     /// 3D view: start the extrude operator.
     Extrude,
     /// 3D view: start the inset operator.
@@ -87,7 +91,7 @@ pub enum Scope {
 
 impl Command {
     /// Every command, in the order the palette lists them without a search.
-    pub const ALL: [Command; 34] = [
+    pub const ALL: [Command; 36] = [
         Command::New,
         Command::Open,
         Command::Save,
@@ -119,6 +123,8 @@ impl Command {
         Command::ModeFace,
         Command::ModeEdge,
         Command::ModeVertex,
+        Command::SelectNext,
+        Command::SelectPrevious,
         Command::Extrude,
         Command::Inset,
         Command::Bevel,
@@ -158,6 +164,8 @@ impl Command {
             Command::ModeFace => "mode-face",
             Command::ModeEdge => "mode-edge",
             Command::ModeVertex => "mode-vertex",
+            Command::SelectNext => "select-next",
+            Command::SelectPrevious => "select-previous",
             Command::Extrude => "extrude",
             Command::Inset => "inset",
             Command::Bevel => "bevel",
@@ -203,6 +211,8 @@ impl Command {
             Command::ModeFace => plain(Key::Num2),
             Command::ModeEdge => plain(Key::Num3),
             Command::ModeVertex => plain(Key::Num4),
+            Command::SelectNext => plain(Key::N),
+            Command::SelectPrevious => Some(KeyboardShortcut::new(Modifiers::SHIFT, Key::N)),
             Command::DeleteSelection => plain(Key::Delete),
             Command::Extrude => Some(KeyboardShortcut::new(Modifiers::SHIFT, Key::E)),
             Command::Inset => plain(Key::I),
@@ -221,6 +231,8 @@ impl Command {
             | Command::ModeFace
             | Command::ModeEdge
             | Command::ModeVertex
+            | Command::SelectNext
+            | Command::SelectPrevious
             | Command::DeleteSelection
             | Command::Extrude
             | Command::Inset

@@ -3,15 +3,15 @@
 
 use egui::{Key, PointerButton, Rect, Ui};
 use glam::DMat4;
-use space3d_core::{ElementSelection, Transform, elements_centroid, faces_centroid};
+use space3d_core::{ElementSelection, NodeId, Transform, elements_centroid, faces_centroid};
 
 use super::{SelectMode, ViewportContext, ViewportPanel, gizmo};
 use crate::outliner::EditRequest;
 use crate::scene_objects::world_with_preview;
 
-/// Transform that takes a face from where the drag started to `now` (both in the node's space).
-fn face_delta(drag: &gizmo::Drag, now: Transform) -> DMat4 {
-    now.matrix() * drag.start.matrix().inverse()
+/// Transform that takes a face from `start` to `now` (both in the node's space).
+fn face_delta(start: Transform, now: Transform) -> DMat4 {
+    now.matrix() * start.matrix().inverse()
 }
 
 /// What the gizmo moves in the current selection mode.
@@ -37,21 +37,20 @@ impl ViewportPanel {
     }
 
     /// The request that shows (`commit` false) or records (`commit` true) a drag that moved the
-    /// gizmo from `drag.start` to `to`. `None` if what the drag moves is no longer selected.
-    fn drag_request(
+    /// gizmo from `start` to `to`. `None` if what the drag moves is no longer selected.
+    pub(super) fn gizmo_request(
         &self,
         ctx: &ViewportContext,
-        drag: &gizmo::Drag,
+        (node, faces, start): (NodeId, bool, Transform),
         to: Transform,
         commit: bool,
     ) -> Option<EditRequest> {
-        let node = drag.node;
-        let delta = face_delta(drag, to);
-        if !drag.faces {
+        let delta = face_delta(start, to);
+        if !faces {
             return Some(if commit {
                 EditRequest::Commit {
                     node,
-                    from: drag.start,
+                    from: start,
                     to,
                 }
             } else {
@@ -124,6 +123,16 @@ impl ViewportPanel {
             parent_world,
             faces: false,
         })
+    }
+
+    fn drag_request(
+        &self,
+        ctx: &ViewportContext,
+        drag: &gizmo::Drag,
+        to: Transform,
+        commit: bool,
+    ) -> Option<EditRequest> {
+        self.gizmo_request(ctx, (drag.node, drag.faces, drag.start), to, commit)
     }
 
     /// Starts, follows and ends a gizmo drag; the scene only changes when it ends.

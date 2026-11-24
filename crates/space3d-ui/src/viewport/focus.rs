@@ -7,7 +7,7 @@ use egui::{
     WidgetInfo, WidgetType,
 };
 
-use super::{ViewportFrame, ViewportPanel};
+use super::{GizmoMode, ViewportContext, ViewportFrame, ViewportPanel};
 use crate::{strings, theme};
 
 /// Orbit / pan step of one arrow key press, in points (as if the pointer dragged that far).
@@ -32,6 +32,20 @@ pub(super) fn overlay_label(ui: &Ui, text: String, anchor: Align2, at: Pos2) {
 }
 
 impl ViewportPanel {
+    /// The selected object and the tool, as one line (also the state a screen reader hears).
+    pub(super) fn state_text(&self, ctx: &ViewportContext) -> String {
+        let name = ctx
+            .selection
+            .and_then(|id| ctx.scene.node(id))
+            .map(|n| n.name.as_str());
+        let tool = match self.tool {
+            GizmoMode::Move => strings::tool_move(),
+            GizmoMode::Rotate => strings::tool_rotate(),
+            GizmoMode::Scale => strings::tool_scale(),
+        };
+        strings::viewport_state(name, &tool)
+    }
+
     /// Whether the view was reached by keyboard and shows its focus ring (shell tests).
     #[cfg(test)]
     pub fn shows_keyboard_focus(&self) -> bool {
@@ -47,9 +61,11 @@ impl ViewportPanel {
     /// Names the view for screen readers and follows its focus: arrows stay with the camera
     /// instead of moving the focus, and a focus given by Tab or a screen reader is remembered so
     /// that the ring shows (until the pointer presses the view).
-    pub(super) fn track_focus(&mut self, ui: &Ui, response: &Response) {
-        response
-            .widget_info(|| WidgetInfo::labeled(WidgetType::Other, true, strings::viewport_name()));
+    pub(super) fn track_focus(&mut self, ui: &Ui, response: &Response, state: &str) {
+        response.widget_info(|| {
+            let label = format!("{}, {state}", strings::viewport_name());
+            WidgetInfo::labeled(WidgetType::Other, true, label)
+        });
         if std::mem::take(&mut self.focus_wanted) {
             response.request_focus();
             self.keyboard_focus = true;
@@ -113,7 +129,7 @@ impl ViewportPanel {
     /// The focus ring and the reminder of the keys, when the view was reached by keyboard.
     /// Two lines (light over dark) so that it shows on any image; the shape, not only the
     /// colour, tells the focus.
-    pub(super) fn draw_focus(&self, ui: &Ui, rect: Rect) {
+    pub(super) fn draw_focus(&self, ui: &Ui, rect: Rect, state: String) {
         if !self.keyboard_focus {
             return;
         }
@@ -131,6 +147,13 @@ impl ViewportPanel {
             0.0,
             Stroke::new(width - 1.0, ring.color),
             StrokeKind::Inside,
+        );
+        // What a screen reader says, for the others too: the selection and the tool.
+        overlay_label(
+            ui,
+            state,
+            Align2::LEFT_BOTTOM,
+            rect.left_bottom() + Vec2::new(10.0, -theme::scaled(64.0)),
         );
         overlay_label(
             ui,

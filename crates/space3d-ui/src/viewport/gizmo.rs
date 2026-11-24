@@ -13,6 +13,9 @@ use super::view::ViewportView;
 use crate::theme;
 
 mod labels;
+mod nudge;
+
+pub(super) use nudge::{Handle, nudge};
 
 /// Gizmo size on screen, in points.
 const SIZE_POINTS: f32 = 90.0;
@@ -57,16 +60,20 @@ struct Frame {
     size: f64,
 }
 
-fn frame(view: &ViewportView, rect: Rect, mode: GizmoMode, world: DMat4) -> Frame {
-    let pivot = world.w_axis.truncate();
-    let axes = match mode {
+/// Directions of the three handles: the world axes, or the object's own axes for scale.
+fn axes_of(mode: GizmoMode, world: DMat4) -> [DVec3; 3] {
+    match mode {
         GizmoMode::Scale => [world.x_axis, world.y_axis, world.z_axis]
             .map(|c| c.truncate().try_normalize().unwrap_or(DVec3::X)),
         _ => [DVec3::X, DVec3::Y, DVec3::Z],
-    };
+    }
+}
+
+fn frame(view: &ViewportView, rect: Rect, mode: GizmoMode, world: DMat4) -> Frame {
+    let pivot = world.w_axis.truncate();
     Frame {
         pivot,
-        axes,
+        axes: axes_of(mode, world),
         size: view.world_size_of(pivot, rect, SIZE_POINTS),
     }
 }

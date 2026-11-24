@@ -3,7 +3,7 @@
 //! [`ViewportPanel::queue`].
 
 use egui::{KeyboardShortcut, Rect, Ui};
-use space3d_core::MeshOp;
+use space3d_core::{MeshOp, NodeId, Scene};
 
 use super::{GizmoMode, SelectMode, ViewportContext, ViewportPanel};
 use crate::commands::Command;
@@ -40,6 +40,8 @@ enum Action {
     Mode(SelectMode),
     Operator(MeshOp),
     Delete,
+    /// Select the next (`true`) or previous (`false`) object of the hierarchy.
+    Step(bool),
 }
 
 impl Action {
@@ -55,10 +57,32 @@ impl Action {
             Command::Extrude => Action::Operator(MeshOp::Extrude),
             Command::Inset => Action::Operator(MeshOp::Inset),
             Command::Bevel => Action::Operator(MeshOp::Bevel),
+            Command::SelectNext => Action::Step(true),
+            Command::SelectPrevious => Action::Step(false),
             Command::DeleteSelection => Action::Delete,
             _ => return None,
         })
     }
+}
+
+/// The object after (or before) `current` in the order of the Hierarchy panel. Past the last one
+/// nothing is selected, then the first comes again (so the keyboard can also clear the selection).
+pub(super) fn step_selection(
+    scene: &Scene,
+    current: Option<NodeId>,
+    forward: bool,
+) -> Option<NodeId> {
+    let order: Vec<NodeId> = scene.walk().into_iter().map(|(id, _)| id).collect();
+    // `None` sits between the last and the first object.
+    let at = current.and_then(|c| order.iter().position(|&id| id == c));
+    let slots = order.len() + 1;
+    let from = at.unwrap_or(order.len());
+    let to = if forward {
+        (from + 1) % slots
+    } else {
+        (from + slots - 1) % slots
+    };
+    order.get(to).copied()
 }
 
 impl ViewportPanel {
@@ -138,6 +162,12 @@ impl ViewportPanel {
             Action::Tool(tool) => self.tool = tool,
             Action::Mode(mode) => self.set_mode(mode, ctx, out),
             Action::Operator(op) => self.start_modal(op, ui, rect, ctx),
+            Action::Step(_) if self.look_only => {}
+            Action::Step(forward) => out.push(EditRequest::Select(step_selection(
+                ctx.scene,
+                ctx.selection,
+                forward,
+            ))),
             Action::Delete => {
                 if let Some(id) = ctx.selection {
                     out.push(EditRequest::Remove(id));

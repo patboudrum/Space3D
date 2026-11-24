@@ -17,6 +17,7 @@ mod face_tools;
 mod focus;
 mod gizmo;
 mod gizmo_drive;
+mod gizmo_keys;
 mod keys;
 mod light_markers;
 mod mirror_plane;
@@ -131,6 +132,8 @@ pub(crate) struct ViewportPanel {
     keyboard_focus: bool,
     /// The palette asked to move the focus to the view, done on the next frame it is drawn.
     focus_wanted: bool,
+    /// The view is only for looking (Easy mode): the keyboard does not step the selection.
+    look_only: bool,
     drag: Option<gizmo::Drag>,
     /// Last transform previewed by the drag in progress.
     last_preview: Option<Transform>,
@@ -150,6 +153,11 @@ impl ViewportPanel {
     /// Input gathered while drawing this frame; `None` if the viewport was not visible.
     pub fn take_frame(&mut self) -> Option<ViewportFrame> {
         self.frame.take()
+    }
+
+    /// Makes the view look-only (Easy mode: nothing is selected or edited from it) or not.
+    pub fn set_look_only(&mut self, look_only: bool) {
+        self.look_only = look_only;
     }
 
     /// Forgets last frame's input (call once at the start of each shell frame).
@@ -181,7 +189,8 @@ impl ViewportPanel {
         self.shown_now = true;
         let rect = ui.available_rect_before_wrap();
         let response = ui.allocate_rect(rect, Sense::click_and_drag());
-        self.track_focus(ui, &response);
+        let state = self.state_text(ctx);
+        self.track_focus(ui, &response, &state);
         let ppp = ui.ctx().pixels_per_point();
         self.paint_background(ui, rect);
 
@@ -202,6 +211,9 @@ impl ViewportPanel {
             _ => None,
         };
         self.drive_drag(ui, &response, rect, ctx, target.as_ref(), out);
+        if !busy && self.owns_keyboard(ui, &response) {
+            self.gizmo_keys(ui, ctx, target.as_ref(), out);
+        }
         if let (Some(t), Some(v)) = (&target, ctx.view) {
             let lit = self.drag.map(|d| d.axis()).or(hovered_axis);
             gizmo::draw(ui.painter(), &v, rect, self.tool, t, lit);
@@ -244,7 +256,7 @@ impl ViewportPanel {
         self.face_tools(ui, rect, ctx, out);
         self.overlay_texts(ui, rect, ctx);
         self.overlay_perf(ui, rect);
-        self.draw_focus(ui, rect);
+        self.draw_focus(ui, rect, state);
         let mut frame = Self::camera_frame(ui, &response, rect, ppp);
         if busy {
             // The wheel sets the bevel segments while an operator waits for its value.
@@ -479,7 +491,8 @@ impl ViewportPanel {
         if response.hovered() {
             ui.input(|i| {
                 frame.zoom = i.smooth_scroll_delta.y + i.zoom_delta().ln() * PINCH_TO_SCROLL;
-                frame.reset = i.key_pressed(Key::Home);
+                // Ctrl+Home is the gizmo's uniform scale, not the camera.
+                frame.reset = i.key_pressed(Key::Home) && !i.modifiers.command;
             });
         }
         frame

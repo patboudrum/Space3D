@@ -306,3 +306,116 @@ fn a_handle_behind_the_camera_gets_no_letter() {
         );
     }
 }
+
+// --- Gizmo steps from the keyboard (E9.6h) ---
+
+use super::gizmo::Handle;
+
+fn step(mode: GizmoMode, t: &Target, handle: Handle, forward: bool, coarse: bool) -> Transform {
+    gizmo::nudge(mode, t, handle, forward, coarse).expect("a step")
+}
+
+#[test]
+fn a_move_step_is_a_fixed_distance_along_one_world_axis() {
+    let t = target(
+        Transform::from_translation(DVec3::new(1.0, 2.0, 3.0)),
+        DMat4::IDENTITY,
+    );
+    let go = |axis, forward, coarse| step(GizmoMode::Move, &t, Handle::Axis(axis), forward, coarse);
+    assert!((go(0, true, false).translation - DVec3::new(1.1, 2.0, 3.0)).length() < 1e-12);
+    assert!((go(1, false, false).translation - DVec3::new(1.0, 1.9, 3.0)).length() < 1e-12);
+    assert!((go(2, true, true).translation - DVec3::new(1.0, 2.0, 4.0)).length() < 1e-12);
+    // Nothing else moves.
+    let moved = go(0, true, false);
+    assert_eq!(
+        (moved.rotation, moved.scale),
+        (t.local.rotation, t.local.scale)
+    );
+}
+
+#[test]
+fn a_move_step_is_in_world_units_whatever_the_parent() {
+    // A parent scaled by 2 and turned a quarter around Y: a world step of 0.1 along X is 0.05 in
+    // the child's own space, along the parent's -Z.
+    let parent = DMat4::from_scale_rotation_translation(
+        DVec3::splat(2.0),
+        DQuat::from_rotation_y(std::f64::consts::FRAC_PI_2),
+        DVec3::new(5.0, 0.0, 0.0),
+    );
+    let t = target(Transform::IDENTITY, parent);
+    let out = step(GizmoMode::Move, &t, Handle::Axis(0), true, false);
+    let world = parent.transform_point3(out.translation);
+    assert!(
+        (world - DVec3::new(5.1, 0.0, 0.0)).length() < 1e-9,
+        "{world:?}"
+    );
+}
+
+#[test]
+fn a_rotate_step_turns_five_degrees_around_the_world_axis() {
+    let start = Transform {
+        rotation: DQuat::from_rotation_x(0.3),
+        ..Transform::IDENTITY
+    };
+    let t = target(start, DMat4::IDENTITY);
+    let out = step(GizmoMode::Rotate, &t, Handle::Axis(1), true, false);
+    let expected = DQuat::from_rotation_y(5f64.to_radians()) * start.rotation;
+    assert!(out.rotation.angle_between(expected) < 1e-9);
+    let back = step(
+        GizmoMode::Rotate,
+        &target(out, DMat4::IDENTITY),
+        Handle::Axis(1),
+        false,
+        false,
+    );
+    assert!(
+        back.rotation.angle_between(start.rotation) < 1e-9,
+        "a step back undoes it"
+    );
+    let big = step(GizmoMode::Rotate, &t, Handle::Axis(1), true, true);
+    assert!((big.rotation.angle_between(start.rotation) - 45f64.to_radians()).abs() < 0.2);
+    assert_eq!(out.translation, start.translation);
+}
+
+#[test]
+fn a_scale_step_stretches_one_local_axis_or_all_of_them() {
+    let start = Transform {
+        scale: DVec3::new(1.0, 2.0, 3.0),
+        ..Transform::IDENTITY
+    };
+    let t = target(start, DMat4::IDENTITY);
+    let x = step(GizmoMode::Scale, &t, Handle::Axis(0), true, false);
+    assert!((x.scale - DVec3::new(1.1, 2.0, 3.0)).length() < 1e-12);
+    let all = step(GizmoMode::Scale, &t, Handle::Uniform, true, false);
+    assert!((all.scale - start.scale * 1.1).length() < 1e-12);
+    let back = step(
+        GizmoMode::Scale,
+        &target(all, DMat4::IDENTITY),
+        Handle::Uniform,
+        false,
+        false,
+    );
+    assert!(
+        (back.scale - start.scale).length() < 1e-12,
+        "reciprocal factor"
+    );
+    let coarse = step(GizmoMode::Scale, &t, Handle::Axis(1), true, true);
+    assert!((coarse.scale.y / 2.0 - 1.1f64.powi(5)).abs() < 1e-12);
+    assert!(coarse.scale.y > x.scale.y);
+}
+
+#[test]
+fn a_step_that_means_nothing_gives_none() {
+    let t = target(Transform::IDENTITY, DMat4::IDENTITY);
+    for mode in [GizmoMode::Move, GizmoMode::Rotate] {
+        assert_eq!(
+            gizmo::nudge(mode, &t, Handle::Uniform, true, false),
+            None,
+            "{mode:?}"
+        );
+    }
+    assert_eq!(
+        gizmo::nudge(GizmoMode::Move, &t, Handle::Axis(3), true, false),
+        None
+    );
+}

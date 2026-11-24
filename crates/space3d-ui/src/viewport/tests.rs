@@ -522,6 +522,7 @@ fn face_mode_without_a_face_still_moves_the_object() {
 
 mod elements;
 mod focus;
+mod keyboard;
 mod mirror_plane;
 mod multi;
 mod operators;

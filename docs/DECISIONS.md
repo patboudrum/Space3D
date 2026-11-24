@@ -3410,3 +3410,17 @@ Les trois poignées du gizmo ne se distinguaient que par leur couleur (rouge / v
 ### Conséquences
 - Test de dessin : chaque mode écrit X, Y, Z une fois ; plaques à l'écran et sans chevauchement (poignée survolée ou non) ; lettre de flèche hors de sa poignée et au-delà de son milieu ; lettre d'anneau sur son propre anneau et loin des autres ; rien derrière la caméra.
 - Les couleurs des axes elles-mêmes ne suivent pas encore le contraste élevé (elles ne portent plus seules l'information). Le lecteur d'écran n'annonce toujours pas le gizmo (dessin direct, pas de widget) : lié à « gizmo au clavier » dans le ROADMAP.
+
+## ADR-0204 — Sélection d'objet et gizmo au clavier dans la Vue 3D (extra de P9.6)
+### Contexte
+Depuis l'ADR-0200 la vue se pilote au clavier pour la caméra, les outils et les opérateurs, mais choisir l'objet et le déplacer exigeait encore la souris. Aucune dépendance ; format projet inchangé ; réglages inchangés (deux commandes de plus dans le registre).
+### Décision
+- **Sélection** : commandes `SelectNext` / `SelectPrevious` (ids `select-next` / `select-previous`, FR/EN, palette, portée Vue 3D) liées par défaut à `N` / `Maj+N` (une lettre sans AltGr sur AZERTY ; reliable dans Réglages). L'ordre est celui de la Hiérarchie (`Scene::walk`, parents avant enfants) avec **une case « rien » entre le dernier et le premier** : on peut aussi désélectionner au clavier. Désactivées en mode Facile (la vue y est « pour regarder », sans sélection ni gizmo ; `ViewportPanel::set_look_only`).
+- **Gizmo** : `Ctrl` + flèches Droite / Gauche = axe X (+ / −), Haut / Bas = Y, `Pg↑` / `Pg↓` = Z, `Début` / `Fin` = les trois axes (échelle seulement). Pas fixes : déplacement 0,1 unité monde, rotation 5°, échelle ×1,1 ; `Maj` = grand pas (×10, 45°, ×1,1⁵). Mêmes formules qu'un glisser (`gizmo/nudge.rs` : espace du parent, axes monde pour déplacer / pivoter, axes locaux pour l'échelle) ; sur des faces / arêtes / sommets sélectionnés, même requête que le gizmo (`CommitFace` / `CommitElements`). **Un appui = un pas d'annulation** (`Commit`), sans aperçu intermédiaire. Ignoré pendant un glisser à la souris, avec `Alt`, sans objet sélectionné ou sans que la vue ait le clavier (mêmes règles que les autres touches de la vue).
+- `Ctrl+Début` ne remet plus la caméra à zéro (le réglage « vue par défaut » reste sur `Début` seul).
+- **Perceptible sans la vue** : le nom accessible de la vue devient « Vue 3D, <objet> · outil <outil> » (AccessKit), et la même ligne s'affiche au-dessus du rappel des touches quand la vue a le focus clavier ; le rappel liste les nouvelles touches.
+### Conséquences
+- Un utilisateur au clavier seul : Ctrl+K « aller à la vue », `N` jusqu'à l'objet, `W/E/R` pour l'outil, Ctrl+flèches pour agir, Ctrl+Z pour défaire.
+- Pas de saisie numérique d'une valeur ni de pas réglable (fixes, comme les touches de caméra) ; les opérateurs (B / I / Maj+E) gardent leur mode « valeur au clavier ».
+- Le gizmo reste invisible pour un lecteur d'écran en tant qu'objet à part (dessin direct) ; seule la ligne d'état le résume. Essai réel avec Orca / NVDA toujours à faire.
+- Ctrl + `+` / `-` est pris par le zoom de l'interface d'egui : l'échelle uniforme est donc sur `Début` / `Fin`.

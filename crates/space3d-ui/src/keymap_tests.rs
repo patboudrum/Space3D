@@ -221,7 +221,7 @@ fn a_3d_view_command_may_have_a_plain_key_but_not_a_reserved_one() {
 #[test]
 fn the_view_bindings_are_the_defaults_of_the_3d_view_only() {
     let list = Keymap::default().view_bindings();
-    assert_eq!(list.len(), 11);
+    assert_eq!(list.len(), 13);
     assert!(list.iter().all(|(c, _)| c.scope() == Scope::Viewport));
     // Shift+E is tried before E.
     let shift_e = list

@@ -163,3 +163,107 @@ fn going_to_the_3d_view_is_offered_only_while_it_is_on_screen_and_never_fires_la
     }
     assert!(!shell.viewport.shows_keyboard_focus());
 }
+
+#[test]
+fn from_the_keyboard_alone_an_object_is_selected_and_nudged_with_one_undo_step_per_key() {
+    let ctx = egui::Context::default();
+    let mut shell = settled_shell(&ctx, UiMode::Advanced);
+    let cube = shell.selection().expect("the starting cube is selected");
+    let start = shell.scene().node(cube).expect("cube").transform;
+    assert!(shell.run_command(Command::FocusViewport));
+    for _ in 0..3 {
+        run(&ctx, &mut shell, RawInput::default());
+    }
+    assert!(shell.viewport.shows_keyboard_focus());
+
+    // Ctrl+Right: the Move tool steps the cube by 0.1 along X.
+    let ctrl = Modifiers {
+        ctrl: true,
+        command: true,
+        ..Modifiers::NONE
+    };
+    let ctrl_right = RawInput {
+        events: vec![
+            Event::ModifiersChanged(ctrl),
+            Event::Key {
+                key: Key::ArrowRight,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: ctrl,
+            },
+        ],
+        ..Default::default()
+    };
+    run(&ctx, &mut shell, ctrl_right);
+    run(&ctx, &mut shell, RawInput::default());
+    let moved = shell.scene().node(cube).expect("cube").transform;
+    assert!(
+        (moved.translation - start.translation - glam::DVec3::X * 0.1).length() < 1e-9,
+        "{moved:?}"
+    );
+    shell.undo();
+    let back = shell.scene().node(cube).expect("cube").transform;
+    assert_eq!(back, start, "one key press = one undo step");
+
+    // The palette command steps the selection: past the only object there is nothing.
+    assert!(shell.run_command(Command::SelectNext));
+    run(&ctx, &mut shell, RawInput::default());
+    run(&ctx, &mut shell, RawInput::default());
+    assert_eq!(shell.selection(), None);
+    assert!(shell.run_command(Command::SelectNext));
+    run(&ctx, &mut shell, RawInput::default());
+    run(&ctx, &mut shell, RawInput::default());
+    assert_eq!(shell.selection(), Some(cube));
+}
+
+#[test]
+fn the_easy_view_is_for_looking_so_the_keyboard_neither_selects_nor_moves() {
+    let ctx = egui::Context::default();
+    let mut shell = settled_shell(&ctx, UiMode::Easy);
+    // A second object, selected: the view in Easy mode sees no selection, so a step from it
+    // would land on the first object (the starting cube) and change this one.
+    shell.apply(EditRequest::Add {
+        kind: space3d_core::NodeKind::Mesh(space3d_core::PrimitiveKind::Cube),
+        parent: None,
+    });
+    let cube = shell.selection().expect("the new cube is selected");
+    let start = shell.scene().node(cube).expect("cube").transform;
+    assert!(!shell.command_enabled(Command::SelectNext));
+    assert!(!shell.command_enabled(Command::SelectPrevious));
+    assert!(shell.run_command(Command::FocusViewport));
+    for _ in 0..3 {
+        run(&ctx, &mut shell, RawInput::default());
+    }
+    for (key, modifiers) in [
+        (Key::N, Modifiers::NONE),
+        (Key::N, Modifiers::SHIFT),
+        (
+            Key::ArrowRight,
+            Modifiers {
+                ctrl: true,
+                command: true,
+                ..Modifiers::NONE
+            },
+        ),
+    ] {
+        let input = RawInput {
+            events: vec![
+                Event::ModifiersChanged(modifiers),
+                Event::Key {
+                    key,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers,
+                },
+            ],
+            ..Default::default()
+        };
+        run(&ctx, &mut shell, input);
+        run(&ctx, &mut shell, RawInput::default());
+        // After every key (a N and its Shift+N would cancel out at the end).
+        assert_eq!(shell.selection(), Some(cube), "{key:?} {modifiers:?}");
+        assert_eq!(shell.scene().node(cube).expect("cube").transform, start);
+    }
+}

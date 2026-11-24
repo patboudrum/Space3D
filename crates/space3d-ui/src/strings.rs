@@ -199,6 +199,15 @@ pub fn mirror_link(name: &str, axis: &str) -> String {
     t_args("modifier-link", &[("name", name), ("axis", axis)])
 }
 
+/// What the 3D view has selected and which tool is active (read by screen readers, and shown
+/// under the keyboard focus ring).
+pub fn viewport_state(selection: Option<&str>, tool: &str) -> String {
+    match selection {
+        Some(name) => t_args("viewport-state", &[("selection", name), ("tool", tool)]),
+        None => t_args("viewport-state-none", &[("tool", tool)]),
+    }
+}
+
 /// Viewport overlay naming the selected face.
 pub fn face_info(name: &str, face: u32) -> String {
     t_args(

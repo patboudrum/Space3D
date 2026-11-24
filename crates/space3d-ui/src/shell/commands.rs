@@ -20,6 +20,9 @@ impl Shell {
                 self.selection.is_some() && !self.is_easy() && self.viewport.is_shown()
             }
             Command::FocusViewport => self.viewport.is_shown(),
+            Command::SelectNext | Command::SelectPrevious => {
+                !self.is_easy() && self.viewport.is_shown()
+            }
             c if c.scope() == Scope::Viewport => self.viewport.is_shown(),
             Command::Workspace(_) | Command::ResetLayout => !self.is_easy(),
             _ => true,
@@ -71,6 +74,8 @@ impl Shell {
             | Command::ModeFace
             | Command::ModeEdge
             | Command::ModeVertex
+            | Command::SelectNext
+            | Command::SelectPrevious
             | Command::Extrude
             | Command::Inset
             | Command::Bevel => self.viewport.queue(command),

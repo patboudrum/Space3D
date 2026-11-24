@@ -241,6 +241,7 @@ impl Shell {
         self.refresh_boolean_preview();
         self.properties
             .set_boolean_preview(self.boolean_preview_key());
+        self.viewport.set_look_only(self.is_easy());
         let requests = if self.is_easy() {
             self.easy_view(root)
         } else {
