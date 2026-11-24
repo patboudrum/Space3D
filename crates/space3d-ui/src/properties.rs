@@ -433,7 +433,7 @@ impl PropertiesPanel {
             ui.label(
                 RichText::new(strings::properties(PropText::Skipped))
                     .small()
-                    .color(theme::ERROR),
+                    .color(theme::error()),
             );
         }
         ui.add_enabled_ui(modifier.enabled, |ui| match &mut modifier.kind {

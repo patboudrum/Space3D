@@ -93,7 +93,7 @@ pub(super) fn draw(
             .color
             .map(|c| (c.clamp(0.0, 1.0).sqrt() * 255.0) as u8);
         let stroke = if selected {
-            Stroke::new(1.8, theme::ACCENT)
+            Stroke::new(1.8, theme::accent())
         } else {
             Stroke::new(
                 1.0,

@@ -136,7 +136,7 @@ impl Shell {
                 });
             }
             if exists {
-                ui.label(RichText::new(strings::file_exists()).color(theme::ERROR));
+                ui.label(RichText::new(strings::file_exists()).color(theme::error()));
             }
             ui.add_space(8.0);
             ui.horizontal(|ui| {

@@ -127,7 +127,7 @@ pub(super) fn link(painter: &egui::Painter, from: Pos2, to: Pos2, color: Color32
 
 pub(super) fn dot(painter: &egui::Painter, at: Pos2, filled: bool, lit: bool) {
     let fill = if filled {
-        theme::ACCENT
+        theme::accent()
     } else {
         theme::BG_DEEP
     };

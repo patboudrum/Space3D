@@ -113,7 +113,7 @@ pub(crate) fn show(
             ui.label(RichText::new(strings::composite(notice)).color(theme::WARNING));
         }
         if let Some(error) = error {
-            ui.label(RichText::new(error).color(theme::ERROR));
+            ui.label(RichText::new(error).color(theme::error()));
         }
     });
     changed | canvas(ui, graph, state)
@@ -169,7 +169,7 @@ fn canvas(ui: &mut Ui, graph: &mut Graph, state: &mut CanvasState) -> bool {
                     &painter,
                     output_port(from),
                     input_port(to, slot),
-                    theme::ACCENT,
+                    theme::accent(),
                 );
             }
         }
@@ -188,7 +188,7 @@ fn canvas(ui: &mut Ui, graph: &mut Graph, state: &mut CanvasState) -> bool {
         let selected = state.selected == Some(id);
         painter.rect_filled(rect, 6, theme::BG_RAISED);
         let outline = if selected {
-            theme::ACCENT
+            theme::accent()
         } else {
             theme::BORDER
         };
@@ -236,7 +236,7 @@ fn canvas(ui: &mut Ui, graph: &mut Graph, state: &mut CanvasState) -> bool {
                 .interact(close, ui.id().with(("node-close", id.0)), Sense::click())
                 .on_hover_text(strings::composite(CompositeText::Delete));
             let color = if cross.hovered() {
-                theme::ERROR
+                theme::error()
             } else {
                 theme::text_dim()
             };

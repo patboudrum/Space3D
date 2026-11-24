@@ -308,7 +308,7 @@ fn paint_dim(ctx: &Context, screen: Rect, hole: Option<Rect>) {
             painter.rect_stroke(
                 hole,
                 4,
-                Stroke::new(2.0, theme::ACCENT),
+                Stroke::new(2.0, theme::accent()),
                 StrokeKind::Outside,
             );
         });
@@ -322,7 +322,7 @@ fn card_content(ui: &mut egui::Ui, target: TourTarget, step: usize, total: usize
         RichText::new(title)
             .strong()
             .size(theme::scaled(16.0))
-            .color(theme::ACCENT),
+            .color(theme::accent()),
     );
     ui.label(body);
     ui.add_space(6.0);

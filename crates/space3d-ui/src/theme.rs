@@ -26,6 +26,8 @@ pub const TEXT_DIM_HC: Color32 = Color32::from_rgb(0xc9, 0xcf, 0xdb);
 pub const BORDER_HC: Color32 = Color32::from_rgb(0x9a, 0xa3, 0xb5);
 /// Accent colour (selection, active workspace, focus).
 pub const ACCENT: Color32 = Color32::from_rgb(0x6b, 0x97, 0xff);
+/// Accent colour in the high-contrast look (7:1 against every surface, AAA).
+pub const ACCENT_HC: Color32 = Color32::from_rgb(0x9f, 0xbc, 0xff);
 /// Gizmo handle of the X axis.
 pub const AXIS_X: Color32 = Color32::from_rgb(0xe5, 0x48, 0x4d);
 /// Gizmo handle of the Y axis.
@@ -36,7 +38,10 @@ pub const AXIS_Z: Color32 = Color32::from_rgb(0x4f, 0x8c, 0xff);
 pub const GIZMO_ACTIVE: Color32 = Color32::from_rgb(0xff, 0xd8, 0x4d);
 /// Error messages.
 pub const ERROR: Color32 = Color32::from_rgb(0xff, 0x6b, 0x6b);
-/// Something to know, not a failure.
+/// Error messages in the high-contrast look (7:1 against every surface, AAA).
+pub const ERROR_HC: Color32 = Color32::from_rgb(0xff, 0xa8, 0xa8);
+/// Something to know, not a failure (already above 7:1 on every surface, so the same in the
+/// high-contrast look).
 pub const WARNING: Color32 = Color32::from_rgb(0xf2, 0xb1, 0x4a);
 
 /// Secondary text colour for the current look (normal or high contrast).
@@ -45,6 +50,24 @@ pub fn text_dim() -> Color32 {
         TEXT_DIM_HC
     } else {
         TEXT_DIM
+    }
+}
+
+/// Accent colour for the current look (normal or high contrast); use it for text and lines.
+pub fn accent() -> Color32 {
+    if appearance::high_contrast() {
+        ACCENT_HC
+    } else {
+        ACCENT
+    }
+}
+
+/// Error colour for the current look (normal or high contrast).
+pub fn error() -> Color32 {
+    if appearance::high_contrast() {
+        ERROR_HC
+    } else {
+        ERROR
     }
 }
 
@@ -86,7 +109,7 @@ pub fn apply_appearance(ctx: &egui::Context, appearance: Appearance) {
         if hc { 2.0 } else { 1.0 },
         if hc { TEXT_HC } else { ACCENT },
     );
-    v.hyperlink_color = ACCENT;
+    v.hyperlink_color = if hc { ACCENT_HC } else { ACCENT };
 
     let radius = CornerRadius::same(5);
     let widgets = &mut v.widgets;
@@ -149,7 +172,7 @@ pub fn dock_style(egui_style: &egui::Style) -> egui_dock::Style {
     s.separator.width = 2.0;
     s.separator.color_idle = BG_DEEP;
     s.separator.color_hovered = ACCENT.gamma_multiply(0.7);
-    s.separator.color_dragged = ACCENT;
+    s.separator.color_dragged = accent();
     s.tab_bar.bg_fill = BG_RAISED;
     s.tab_bar.hline_color = BORDER;
     s.tab_bar.height = 30.0;
@@ -163,7 +186,7 @@ pub fn dock_style(egui_style: &egui::Style) -> egui_dock::Style {
         (&mut s.tab.inactive, BG_RAISED, text_dim()),
         (&mut s.tab.hovered, BG_HOVER, text()),
         (&mut s.tab.active, BG_PANEL, text()),
-        (&mut s.tab.focused, BG_PANEL, ACCENT),
+        (&mut s.tab.focused, BG_PANEL, accent()),
     ] {
         t.bg_fill = bg;
         t.text_color = text;

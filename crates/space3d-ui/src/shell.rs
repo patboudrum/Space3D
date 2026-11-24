@@ -286,7 +286,7 @@ impl Shell {
                     RichText::new("Space3D")
                         .strong()
                         .size(theme::scaled(16.0))
-                        .color(theme::ACCENT),
+                        .color(theme::accent()),
                 );
                 ui.add_space(10.0);
                 let file = ui
@@ -337,8 +337,8 @@ impl Shell {
                     let text = RichText::new(strings::workspace_label(ws));
                     let button = if selected {
                         Button::new(text.strong())
-                            .fill(theme::ACCENT.gamma_multiply(0.30))
-                            .stroke(egui::Stroke::new(1.0, theme::ACCENT))
+                            .fill(theme::accent().gamma_multiply(0.30))
+                            .stroke(egui::Stroke::new(1.0, theme::accent()))
                     } else {
                         Button::new(text.color(theme::text_dim()))
                             .fill(egui::Color32::TRANSPARENT)
@@ -397,7 +397,7 @@ impl Shell {
                         ui.label(
                             RichText::new(error)
                                 .size(theme::scaled(12.0))
-                                .color(theme::ERROR),
+                                .color(theme::error()),
                         );
                     } else if let Some(percent) = self.stack_job_percent() {
                         ui.label(

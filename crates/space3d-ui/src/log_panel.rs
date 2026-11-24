@@ -142,7 +142,7 @@ impl LogPanel {
             });
         });
         if let Some(problem) = &self.problem {
-            ui.colored_label(theme::ERROR, strings::log_unreadable(problem));
+            ui.colored_label(theme::error(), strings::log_unreadable(problem));
         }
         if self.lines.is_empty() && self.problem.is_none() {
             hint(ui, &t("log-empty"));
@@ -155,7 +155,7 @@ impl LogPanel {
             .show_rows(ui, height, self.lines.len(), |ui, rows| {
                 for line in &self.lines[rows] {
                     let color = match level(line) {
-                        Level::Error => theme::ERROR,
+                        Level::Error => theme::error(),
                         Level::Warn => theme::WARNING,
                         Level::Other => theme::text(),
                     };

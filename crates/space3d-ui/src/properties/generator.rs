@@ -27,7 +27,7 @@ impl PropertiesPanel {
         let Ok(def) = stored.definition() else {
             self.gen_draft = None;
             ui.label(
-                RichText::new(strings::unknown_generator(&stored.generator)).color(theme::ERROR),
+                RichText::new(strings::unknown_generator(&stored.generator)).color(theme::error()),
             );
             return true;
         };

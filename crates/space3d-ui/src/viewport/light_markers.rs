@@ -61,7 +61,7 @@ pub(super) fn draw(
         let [r, g, b] = m.colour.map(|c| (c.clamp(0.0, 1.0).sqrt() * 255.0) as u8);
         let fill = Color32::from_rgb(r.max(60), g.max(60), b.max(60));
         let line = if selected {
-            theme::ACCENT
+            theme::accent()
         } else {
             Color32::from_gray(210)
         };

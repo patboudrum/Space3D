@@ -97,7 +97,8 @@ pub(super) fn track(
             None => cards[cards.len() - 1].bottom() + 2.0,
         };
         let span = cards[0].x_range();
-        ui.painter().hline(span, y, Stroke::new(2.0, theme::ACCENT));
+        ui.painter()
+            .hline(span, y, Stroke::new(2.0, theme::accent()));
     }
     None
 }

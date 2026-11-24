@@ -242,7 +242,7 @@ impl RenderPanel {
         let s = &self.status;
         ui.add_space(8.0);
         if let Some(error) = &s.error {
-            ui.label(RichText::new(strings::render_failed(error)).color(theme::ERROR));
+            ui.label(RichText::new(strings::render_failed(error)).color(theme::error()));
         } else if s.preparing {
             ui.add(
                 ProgressBar::new(0.0)

@@ -95,8 +95,8 @@ pub(super) fn draw(painter: &Painter, view: &ViewportView, rect: Rect, ctx: &Vie
         if points.len() == 4 {
             painter.add(Shape::convex_polygon(
                 points,
-                theme::ACCENT.gamma_multiply(0.14),
-                Stroke::new(1.2, theme::ACCENT.gamma_multiply(0.7)),
+                theme::accent().gamma_multiply(0.14),
+                Stroke::new(1.2, theme::accent().gamma_multiply(0.7)),
             ));
         }
     }

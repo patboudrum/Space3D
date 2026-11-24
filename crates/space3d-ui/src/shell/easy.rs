@@ -271,7 +271,7 @@ impl Shell {
             RichText::new(strings::easy(EasyText::Title))
                 .strong()
                 .size(theme::scaled(18.0))
-                .color(theme::ACCENT),
+                .color(theme::accent()),
         );
         ui.label(
             RichText::new(strings::easy(EasyText::Hint))
@@ -299,8 +299,8 @@ impl Shell {
             }
         } else {
             let render = Button::new(RichText::new(strings::easy(EasyText::Render)).strong())
-                .fill(theme::ACCENT.gamma_multiply(0.35))
-                .stroke(egui::Stroke::new(1.0, theme::ACCENT));
+                .fill(theme::accent().gamma_multiply(0.35))
+                .stroke(egui::Stroke::new(1.0, theme::accent()));
             let response = ui
                 .add_sized([ui.available_width(), 34.0], render)
                 .on_hover_text(strings::easy(EasyText::RenderHint));

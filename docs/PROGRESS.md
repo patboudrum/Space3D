@@ -2,6 +2,14 @@
 
 Une session neuve doit pouvoir reprendre avec `CLAUDE.md` + ce fichier. Ajouter une entrée après chaque phase.
 
+## E9.6f — Contraste élevé : couleurs d'état AAA (2026-11-23) — branche `step-9-ux`
+- **Fait** : ADR-0202, aucune dépendance, réglages inchangés. `ACCENT_HC` et `ERROR_HC` (≥ 7 : 1 sur les quatre surfaces ; l'avertissement l'était déjà à 7,13) ; `theme::accent()` / `theme::error()` suivent le réglage et remplacent les constantes dans 15 fichiers de `space3d-ui` (texte, traits, liens, onglet focalisé du dock).
+- **Vérifié (Linux)** : test AAA sur les quatre surfaces (texte, texte secondaire, accent, erreur, avertissement) ; test que les fonctions suivent le réglage et reviennent à la normale. **Mutations** : 2 essais, 2 attrapés (erreur HC remise à l'ancienne valeur ; `error()` qui ignore le contraste élevé). **Appli lancée** en contraste élevé (RADV, X11, mode Facile) : titre en accent clair, textes et bordures renforcés (`docs/screenshots/e9.6f-contraste-aaa.png`). `check.sh` complet OK.
+- **Non vérifié** : Windows/CI ; un message d'erreur réel en contraste élevé sur capture (couvert par le test de couleurs seulement) ; Orca / NVDA.
+- **Problèmes connus** : les couleurs dessinées dans la vue (axes du gizmo, marqueurs) ne suivent pas le contraste élevé.
+- **Suite** : reste de l'extra de P9.6 : essai réel avec Orca / NVDA ; sélection d'objet et gizmo au clavier dans la vue ; couleurs non seules porteuses d'information (axes du gizmo) ; thème clair. Attendre le « go ».
+- **Reprendre** : `cd /data/Devel/PROJETS_VIBE/Space3D && git switch step-9-ux && ./scripts/check.sh && cargo test -p space3d-ui -- appearance`.
+
 ## E9.6e — Commande « Aller à la Vue 3D » (2026-11-23) — branche `step-9-ux`
 - **Fait** : ADR-0201, aucune dépendance, format inchangé. `Command::FocusViewport` (id `focus-viewport`, FR/EN, palette, pas de raccourci par défaut) ; `ViewportPanel::request_focus` (`viewport/focus.rs`) donne le focus à la vue à la prochaine image dessinée, avec anneau et rappel des touches ; demande oubliée si la vue n'était pas à l'écran (`viewport/keys.rs`) ; commande active seulement si la vue est à l'écran.
 - **Vérifié (Linux)** : 2 tests shell (palette → Entrée → anneau + focus + flèche = orbite + Échap rend le focus, en Avancé et Facile ; commande indisponible vue masquée et sans effet tardif au retour) ; tests du registre (ids, libellés FR/EN distincts) toujours verts. **Mutations** : 2 essais, 2 attrapés (focus non donné ; demande non oubliée). **Appli lancée pour de vrai** (RADV, X11, vraies touches XTest : Ctrl+K, « aller a la vue », Entrée, flèches) : anneau, rappel, caméra orbitée (`docs/screenshots/e9.6e-aller-vue3d.png`). `check.sh` complet OK.

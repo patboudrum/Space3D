@@ -41,8 +41,17 @@ fn the_high_contrast_look_reaches_aaa_for_text_and_3_to_1_for_borders() {
     assert!(worst(TEXT_HC) >= 7.0, "{:.2}", worst(TEXT_HC));
     assert!(worst(TEXT_DIM_HC) >= 7.0, "{:.2}", worst(TEXT_DIM_HC));
     assert!(worst(BORDER_HC) >= 3.0, "{:.2}", worst(BORDER_HC));
-    // Status colours keep the AA they have in the normal look.
-    assert!(worst(ERROR) >= 4.5 && worst(WARNING) >= 4.5);
+    // The status colours reach AAA too, each on all four surfaces.
+    for (name, color) in [
+        ("accent", ACCENT_HC),
+        ("error", ERROR_HC),
+        ("warning", WARNING),
+    ] {
+        assert!(worst(color) >= 7.0, "{name}: {:.2}", worst(color));
+    }
+    // ... and stay recognisable as the same hue family (not just white).
+    assert!(ACCENT_HC.b() > ACCENT_HC.r() && ERROR_HC.r() > ERROR_HC.b());
+    assert!(WARNING.r() > WARNING.b());
 }
 
 #[test]
@@ -93,10 +102,15 @@ fn high_contrast_changes_the_visuals_and_going_back_restores_them() {
     assert_eq!(hc.override_text_color, Some(TEXT_HC));
     assert_eq!(hc.widgets.inactive.bg_stroke.color, BORDER_HC);
     assert!(hc.selection.stroke.width >= 2.0, "a visible focus ring");
+    assert_eq!(hc.hyperlink_color, ACCENT_HC);
+    // What the panels draw follows the look: the AAA colours in high contrast, back after.
+    assert_eq!((theme::accent(), theme::error()), (ACCENT_HC, ERROR_HC));
     theme::apply_theme(&ctx);
     let normal = ctx.global_style().visuals.clone();
     assert_eq!(normal.override_text_color, Some(TEXT));
     assert_eq!(normal.widgets.inactive.bg_stroke.color, BORDER);
+    assert_eq!((theme::accent(), theme::error()), (ACCENT, ERROR));
+    assert_eq!(normal.hyperlink_color, ACCENT);
 }
 
 #[test]

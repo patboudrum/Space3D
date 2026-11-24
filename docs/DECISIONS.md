@@ -3387,3 +3387,14 @@ Depuis le haut de la fenêtre il faut 37 Tab pour atteindre la Vue 3D (ADR-0200)
 ### Conséquences
 - Un utilisateur au clavier : Ctrl+K, quelques lettres, Entrée, puis les flèches pilotent la caméra, sans pointeur.
 - Hors de l'espace Modélisation / Scène (vue absente), la commande n'est pas proposée plutôt que de changer d'espace de travail à sa place ; à revoir si l'usage le demande.
+
+## ADR-0202 — Contraste élevé : couleurs d'état au niveau AAA (extra de P9.6)
+### Contexte
+ADR-0180 laissait l'accent, l'erreur et l'avertissement au niveau AA (4,5 : 1) même en contraste élevé : mesurés sur la pire des quatre surfaces, l'accent est à 4,79, l'erreur à 4,83 et l'avertissement à 7,13. Aucune dépendance ; réglages et formats inchangés.
+### Décision
+- Deux constantes ajoutées, `ACCENT_HC` (9fbcff) et `ERROR_HC` (ffa8a8), toutes deux ≥ 7 : 1 sur chaque surface (la pire est BG_HOVER). L'avertissement (f2b14a, 7,13) est déjà AAA et ne change pas.
+- Fonctions `theme::accent()` et `theme::error()` qui suivent le réglage (comme `text()` / `text_dim()`) ; les 15 fichiers qui utilisaient les constantes `ACCENT` / `ERROR` pour du texte, un trait ou une bordure passent par elles. Le style egui (lien hypertexte) et celui du dock (onglet focalisé, séparateur tiré) les prennent aussi. Les remplissages translucides (`ACCENT.gamma_multiply`) gardent la constante : ce ne sont pas du texte.
+- Test : texte principal, texte secondaire, accent, erreur et avertissement ≥ 7 : 1 sur les quatre surfaces ; les fonctions renvoient les couleurs AAA en contraste élevé et les normales ensuite.
+### Conséquences
+- Le niveau AA reste la règle du look normal (accent et erreur y sont inchangés).
+- Les couleurs des axes du gizmo et des éléments dessinés dans la vue (maillage, marqueurs) ne sont pas du texte et ne sont pas concernées ; leur lecture sans la couleur reste un extra à part.
