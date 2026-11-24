@@ -30,6 +30,8 @@ log-copy-hint = Copie les lignes affichées (la fin du journal) dans le presse-p
 
 reset-layout = Réinitialiser la disposition
 viewport-hint = Orbite : clic milieu / Alt+clic · Déplacement : Maj+clic milieu · Zoom : molette · Sélection : clic (Maj+clic en mode Face / Arête / Sommet : ajouter / retirer) · Outils : W / E / R · Biseau / Insertion / Extrusion : B / I / Maj+E · Objet/Face/Arête/Sommet : 1 / 2 / 3 / 4 · Origine : Début
+viewport-name = Vue 3D
+viewport-keys-hint = Vue 3D au clavier — Flèches : orbiter · Maj+flèches : déplacer · + / − : zoom · Début : vue par défaut · Tab / Échap : quitter la vue
 
 dock-close-tab = Fermer l'onglet
 dock-eject-tab = Détacher l'onglet dans une nouvelle fenêtre

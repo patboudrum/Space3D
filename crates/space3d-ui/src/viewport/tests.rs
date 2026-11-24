@@ -18,6 +18,10 @@ struct Harness {
     selection: Option<NodeId>,
     faces: Vec<u32>,
     elements: space3d_core::ElementSelection,
+    /// Every text drawn by the last frame.
+    texts: Vec<String>,
+    /// A button in a panel beside the view, the focus can go to.
+    neighbour: bool,
 }
 
 impl Harness {
@@ -39,6 +43,8 @@ impl Harness {
             selection: None,
             faces: Vec::new(),
             elements: Default::default(),
+            texts: Vec::new(),
+            neighbour: false,
         }
     }
 
@@ -68,10 +74,24 @@ impl Harness {
         let mut out = Vec::new();
         self.panel.begin_frame();
         let panel = &mut self.panel;
-        let mut output = self
-            .egui
-            .run_ui(input, |ui| panel.show(ui, &context, &mut out));
+        let neighbour = self.neighbour;
+        let mut output = self.egui.run_ui(input, |ui| {
+            if neighbour {
+                egui::Panel::right("neighbour").show(ui, |ui| {
+                    let _ = ui.button("beside");
+                });
+            }
+            panel.show(ui, &context, &mut out);
+        });
         output.textures_delta.clear(); // no GPU in tests
+        self.texts = output
+            .shapes
+            .iter()
+            .filter_map(|s| match &s.shape {
+                egui::Shape::Text(t) => Some(t.galley.text().to_owned()),
+                _ => None,
+            })
+            .collect();
         (self.panel.take_frame().expect("viewport drew"), out)
     }
 
@@ -501,6 +521,7 @@ fn face_mode_without_a_face_still_moves_the_object() {
 }
 
 mod elements;
+mod focus;
 mod mirror_plane;
 mod multi;
 mod operators;

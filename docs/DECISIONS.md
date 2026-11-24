@@ -3362,3 +3362,16 @@ P9.6 (ADR-0180) agrandit le texte de 80 à 200 %, mais les séparations du dock 
 - Heuristique sur la forme de l'arbre (pas sur le type de panneau) : une séparation déséquilibrée voulue par l'utilisateur sera aussi élargie. Les largeurs minimales exactes en pixels (selon le contenu) restent à faire si l'heuristique ne suffit pas.
 - Les panneaux flottants / fenêtres détachées d'egui_dock ne sont pas traités (l'application n'en crée pas).
 
+
+## ADR-0200 — Navigation au clavier : Tab et focus visible dans la Vue 3D (extra de P9.6)
+### Contexte
+La Vue 3D était déjà atteignable par Tab (`Sense::click_and_drag` est focusable), mais rien ne le montrait, et ses touches (outils, modes, opérateurs, Suppr) ne marchaient que sous le pointeur **et** si aucun widget n'avait le focus : une fois la vue focalisée au clavier, `egui_wants_keyboard_input()` (vrai dès qu'un widget a le focus) les coupait. Les flèches, elles, déplacent le focus d'egui vers le widget voisin. Aucune dépendance ; format projet inchangé.
+### Décision
+- `space3d-ui/src/viewport/focus.rs`. **Possession du clavier** (`owns_keyboard`) : personne n'a le focus et le pointeur est sur la vue, ou la vue a le focus et (pointeur dessus ou focus reçu par Tab / lecteur d'écran) ; un autre widget focalisé (champ de texte…) garde le clavier. Remplace le test `egui_wants_keyboard_input` des raccourcis du registre.
+- **Anneau de focus** : double trait (sombre dehors, couleur de sélection dedans ; blanc 2 px en contraste élevé) autour de la vue + une ligne de rappel des touches en haut (FR/EN), seulement quand le focus a été donné au clavier (egui ne donne pas le focus au clic ; un appui du pointeur sur la vue masque l'anneau). Ni la couleur seule ni l'anneau seul ne porte l'information.
+- **Caméra au clavier** (focus ou survol) : flèches = orbite, Maj+flèches = déplacement, `+` / `=` / `PgHaut` = zoom avant, `-` / `PgBas` = zoom arrière, `Début` = vue par défaut ; pas fixes (16 points, 40 de défilement), non reconfigurables (comme les gestes de souris). Un filtre d'événements (`set_focus_lock_filter`) garde les flèches pour la caméra ; **Tab et Échap restent libres** : le focus ne reste jamais piégé dans la vue.
+- **Nom accessible** « Vue 3D » / « 3D view » sur la vue pour AccessKit.
+### Conséquences
+- L'ordre de Tab est celui de création des widgets d'egui (barre du haut, puis panneaux dans l'ordre du dock, la vue à sa place) ; un test parcourt tout le shell (Avancé et Facile, Tab et Maj+Tab) : le cycle revient à son point de départ et la vue est atteinte.
+- Pas encore de sélection d'objet au clavier dans la vue elle-même (la Hiérarchie, atteignable par Tab, le permet) ni de déplacement du gizmo aux flèches ; à ajouter si l'usage le demande.
+- Les flèches ne déplacent plus le focus quand la vue est focalisée : on en sort avec Tab / Maj+Tab.

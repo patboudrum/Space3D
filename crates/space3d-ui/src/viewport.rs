@@ -3,8 +3,8 @@
 //! touches the renderer; it reports what the user did.
 
 use egui::{
-    Align, Align2, Button, FontId, Key, Layout, PointerButton, Rect, RichText, Sense, TextureId,
-    Ui, UiBuilder, Vec2, pos2,
+    Align, Align2, Button, Key, Layout, PointerButton, Rect, RichText, Sense, TextureId, Ui,
+    UiBuilder, Vec2, pos2,
 };
 use space3d_core::{Axis, NodeId, Pick, Scene, Transform, pick};
 
@@ -14,6 +14,7 @@ use crate::{strings, theme};
 
 mod elements;
 mod face_tools;
+mod focus;
 mod gizmo;
 mod gizmo_drive;
 mod keys;
@@ -126,6 +127,8 @@ pub(crate) struct ViewportPanel {
     /// Whether the view was drawn last shell frame / has been drawn in this one.
     shown_last: bool,
     shown_now: bool,
+    /// The view has the focus and got it from the keyboard (Tab), so the ring shows.
+    keyboard_focus: bool,
     drag: Option<gizmo::Drag>,
     /// Last transform previewed by the drag in progress.
     last_preview: Option<Transform>,
@@ -176,6 +179,7 @@ impl ViewportPanel {
         self.shown_now = true;
         let rect = ui.available_rect_before_wrap();
         let response = ui.allocate_rect(rect, Sense::click_and_drag());
+        self.track_focus(ui, &response);
         let ppp = ui.ctx().pixels_per_point();
         self.paint_background(ui, rect);
 
@@ -238,10 +242,13 @@ impl ViewportPanel {
         self.face_tools(ui, rect, ctx, out);
         self.overlay_texts(ui, rect, ctx);
         self.overlay_perf(ui, rect);
+        self.draw_focus(ui, rect);
         let mut frame = Self::camera_frame(ui, &response, rect, ppp);
         if busy {
             // The wheel sets the bevel segments while an operator waits for its value.
             frame.zoom = 0.0;
+        } else if self.owns_keyboard(ui, &response) {
+            self.keyboard_camera(ui, ppp, &mut frame);
         }
         self.frame = Some(frame);
     }
@@ -411,18 +418,7 @@ impl ViewportPanel {
     /// Gesture cheat-sheet (bottom left) and the selected face (top left).
     fn overlay_texts(&self, ui: &Ui, rect: Rect, ctx: &ViewportContext) {
         let label = |text: String, anchor: Align2, at: egui::Pos2| {
-            let galley = ui.painter().layout_no_wrap(
-                text,
-                FontId::proportional(theme::scaled(11.5)),
-                theme::text(),
-            );
-            let box_rect = anchor
-                .anchor_size(at, galley.size())
-                .expand2(Vec2::new(6.0, 3.0));
-            ui.painter()
-                .rect_filled(box_rect, 4.0, theme::BG_DEEP.gamma_multiply(0.8));
-            ui.painter()
-                .galley(box_rect.min + Vec2::new(6.0, 3.0), galley, theme::text());
+            focus::overlay_label(ui, text, anchor, at);
         };
         label(
             strings::viewport_hint(),

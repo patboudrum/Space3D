@@ -253,6 +253,10 @@ texts! {
     reset_layout => "reset-layout";
     /// Gesture cheat-sheet overlaid on the 3D viewport.
     viewport_hint => "viewport-hint";
+    /// Accessible name of the 3D view.
+    viewport_name => "viewport-name";
+    /// Reminder of the keyboard of the 3D view, shown while it has the keyboard focus.
+    viewport_keys_hint => "viewport-keys-hint";
     /// "Add" menu title (top bar and outliner).
     menu_add => "menu-add";
     /// Sub-menu of the "Add" menu listing the generators.

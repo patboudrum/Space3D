@@ -97,8 +97,8 @@ impl ViewportPanel {
         self.shown_last || self.shown_now
     }
 
-    /// Tool and mode shortcuts (only while the pointer is over the viewport and no text field
-    /// is active), then what the palette asked for.
+    /// Tool and mode shortcuts (only while the view owns the keyboard: the pointer is over it or
+    /// it was reached by Tab, and no other widget has the focus), then what the palette asked for.
     pub(super) fn handle_keys(
         &mut self,
         ui: &Ui,
@@ -108,7 +108,7 @@ impl ViewportPanel {
         out: &mut Vec<EditRequest>,
     ) {
         let mut commands = std::mem::take(&mut self.queued);
-        if response.hovered() && !ui.ctx().egui_wants_keyboard_input() {
+        if self.owns_keyboard(ui, response) {
             for (command, shortcut) in &self.keys.list {
                 if ui.input_mut(|i| i.consume_shortcut(shortcut)) {
                     commands.push(*command);

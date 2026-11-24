@@ -30,6 +30,8 @@ log-copy-hint = Copies the lines shown (the end of the log) to the clipboard.
 
 reset-layout = Reset layout
 viewport-hint = Orbit: middle click / Alt+click · Pan: Shift+middle click · Zoom: wheel · Select: click (Shift+click in Face / Edge / Vertex mode: add / remove) · Tools: W / E / R · Bevel / Inset / Extrude: B / I / Shift+E · Object/Face/Edge/Vertex: 1 / 2 / 3 / 4 · Origin: Home
+viewport-name = 3D view
+viewport-keys-hint = 3D view keyboard — Arrows: orbit · Shift+arrows: pan · + / −: zoom · Home: default view · Tab / Esc: leave the view
 
 dock-close-tab = Close tab
 dock-eject-tab = Move tab to a new window

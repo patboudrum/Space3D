@@ -584,6 +584,8 @@ mod image_export;
 mod image_failure;
 mod image_loading;
 mod importing;
+#[cfg(test)]
+mod keyboard_tests;
 mod keymap_ui;
 mod light_edit;
 mod live_stack;
