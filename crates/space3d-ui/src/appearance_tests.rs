@@ -136,3 +136,39 @@ fn a_bad_scale_is_brought_back_in_range() {
     assert_eq!(of(1.25).text_scale, 1.25);
     assert!(of(1.0).high_contrast, "only the scale is touched");
 }
+
+#[test]
+fn high_contrast_axis_colours_are_aaa_on_every_surface_and_apart() {
+    for axis in 0..3 {
+        let hc = theme::axis_color_for(axis, true);
+        assert!(worst(hc) >= 7.0, "axis {axis}: {}", worst(hc));
+        // Against the dark halo under the gizmo (a light background).
+        assert!(
+            contrast_ratio(hc, GIZMO_HALO) >= 7.0,
+            "axis {axis} on the halo"
+        );
+        // The normal colours stay as they were.
+        assert_ne!(hc, theme::axis_color_for(axis, false));
+    }
+    // The lit handle (yellow) and the three axes tell each other apart by colour distance.
+    let colours = [
+        theme::axis_color_for(0, true),
+        theme::axis_color_for(1, true),
+        theme::axis_color_for(2, true),
+        GIZMO_ACTIVE,
+    ];
+    for (i, a) in colours.iter().enumerate() {
+        assert!(worst(*a) >= 7.0, "colour {i}");
+        for b in &colours[i + 1..] {
+            let d: i32 = [
+                a.r() as i32 - b.r() as i32,
+                a.g() as i32 - b.g() as i32,
+                a.b() as i32 - b.b() as i32,
+            ]
+            .iter()
+            .map(|v| v * v)
+            .sum();
+            assert!(d > 60 * 60, "{a:?} and {b:?} are too close");
+        }
+    }
+}

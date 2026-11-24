@@ -5,7 +5,7 @@
 //! world axes; scale uses the object's own axes. Transforms are expressed in the node's parent
 //! space, so gizmos behave under rotated or scaled parents.
 
-use egui::{Color32, Painter, Pos2, Rect, Shape, Stroke, vec2};
+use egui::{Color32, Painter, Pos2, Rect, Shape, Stroke, StrokeKind, vec2};
 use glam::{DMat3, DMat4, DQuat, DVec3};
 use space3d_core::{NodeId, Ray, Transform};
 
@@ -21,6 +21,8 @@ pub(super) use nudge::{Handle, nudge};
 const SIZE_POINTS: f32 = 90.0;
 /// Pointer distance (points) under which a handle counts as hovered.
 const HIT_RADIUS: f32 = 8.0;
+/// Extra width (points) of the dark halo under the handles in the high-contrast look.
+const HALO_WIDTH: f32 = 3.0;
 /// Segments of a rotation ring.
 const RING_SEGMENTS: usize = 72;
 /// A scale drag never shrinks below this factor (and never flips the object).
@@ -142,10 +144,6 @@ pub(super) fn hit_test(
     best.map(|(axis, _)| axis)
 }
 
-fn axis_color(axis: usize) -> Color32 {
-    [theme::AXIS_X, theme::AXIS_Y, theme::AXIS_Z][axis]
-}
-
 /// Draws the gizmo; `lit` is the hovered or dragged handle.
 pub(super) fn draw(
     painter: &Painter,
@@ -155,28 +153,57 @@ pub(super) fn draw(
     target: &Target,
     lit: Option<usize>,
 ) {
+    let high_contrast = crate::appearance::high_contrast();
+    draw_with(painter, (view, rect), (mode, target), lit, high_contrast);
+}
+
+/// [`draw`] for an explicit contrast setting. In high contrast the handles are lighter and
+/// carry a dark halo, so they read on a dark and on a light background alike.
+pub(super) fn draw_with(
+    painter: &Painter,
+    (view, rect): (&ViewportView, Rect),
+    (mode, target): (GizmoMode, &Target),
+    lit: Option<usize>,
+    high_contrast: bool,
+) {
     let f = frame(view, rect, mode, target.world);
     let painter = painter.with_clip_rect(rect);
-    for axis in 0..3 {
-        let color = if lit == Some(axis) {
-            theme::GIZMO_ACTIVE
-        } else {
-            axis_color(axis)
-        };
-        let stroke = Stroke::new(if lit == Some(axis) { 3.5 } else { 2.5 }, color);
-        let points = handle_points(view, rect, mode, &f, axis);
-        for pair in points.windows(2) {
-            if let [Some(a), Some(b)] = pair {
-                painter.line_segment([*a, *b], stroke);
+    // Every halo first, then every handle: a halo never covers another handle.
+    for halo in [true, false] {
+        if halo && !high_contrast {
+            continue;
+        }
+        for axis in 0..3 {
+            let is_lit = lit == Some(axis);
+            let (color, extra, outline) = match (halo, is_lit) {
+                (true, _) => (
+                    theme::GIZMO_HALO,
+                    HALO_WIDTH,
+                    Stroke::new(HALO_WIDTH, theme::GIZMO_HALO),
+                ),
+                (false, true) => (theme::GIZMO_ACTIVE, 0.0, Stroke::NONE),
+                (false, false) => (
+                    theme::axis_color_for(axis, high_contrast),
+                    0.0,
+                    Stroke::NONE,
+                ),
+            };
+            let stroke = Stroke::new(if is_lit { 3.5 } else { 2.5 } + extra, color);
+            let points = handle_points(view, rect, mode, &f, axis);
+            for pair in points.windows(2) {
+                if let [Some(a), Some(b)] = pair {
+                    painter.line_segment([*a, *b], stroke);
+                }
             }
-        }
-        if mode != GizmoMode::Rotate
-            && let Some(&Some(tip)) = points.last()
-        {
-            painter.add(tip_shape(mode, points[0].unwrap_or(tip), tip, color));
-        }
-        if let Some(at) = labels::anchor(view, rect, mode, &f, axis) {
-            labels::draw(&painter, at, axis, color);
+            if mode != GizmoMode::Rotate
+                && let Some(&Some(tip)) = points.last()
+            {
+                let from = points[0].unwrap_or(tip);
+                painter.add(tip_shape(mode, from, tip, color, outline));
+            }
+            if !halo && let Some(at) = labels::anchor(view, rect, mode, &f, axis) {
+                labels::draw(&painter, at, axis, color);
+            }
         }
     }
     if let Some(centre) = view.project(f.pivot, rect) {
@@ -185,13 +212,15 @@ pub(super) fn draw(
 }
 
 /// Arrow head (move) or square (scale) at the end of an axis.
-fn tip_shape(mode: GizmoMode, from: Pos2, tip: Pos2, color: Color32) -> Shape {
+fn tip_shape(mode: GizmoMode, from: Pos2, tip: Pos2, color: Color32, outline: Stroke) -> Shape {
     if mode == GizmoMode::Scale {
-        return Shape::rect_filled(
+        return Shape::Rect(egui::epaint::RectShape::new(
             egui::Rect::from_center_size(tip, vec2(9.0, 9.0)),
             1.0,
             color,
-        );
+            outline,
+            StrokeKind::Middle,
+        ));
     }
     let dir = (tip - from).normalized();
     let dir = if dir.is_finite() {
@@ -203,7 +232,7 @@ fn tip_shape(mode: GizmoMode, from: Pos2, tip: Pos2, color: Color32) -> Shape {
     Shape::convex_polygon(
         vec![tip + dir * 12.0, tip + side * 5.0, tip - side * 5.0],
         color,
-        Stroke::NONE,
+        outline,
     )
 }
 

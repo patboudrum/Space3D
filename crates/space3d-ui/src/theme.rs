@@ -34,8 +34,17 @@ pub const AXIS_X: Color32 = Color32::from_rgb(0xe5, 0x48, 0x4d);
 pub const AXIS_Y: Color32 = Color32::from_rgb(0x4c, 0xc3, 0x6a);
 /// Gizmo handle of the Z axis.
 pub const AXIS_Z: Color32 = Color32::from_rgb(0x4f, 0x8c, 0xff);
+/// Gizmo handle of the X axis in the high-contrast look (AAA on every surface).
+pub const AXIS_X_HC: Color32 = Color32::from_rgb(0xff, 0xa8, 0xaa);
+/// Gizmo handle of the Y axis in the high-contrast look (AAA on every surface).
+pub const AXIS_Y_HC: Color32 = Color32::from_rgb(0x7b, 0xe6, 0xc8);
+/// Gizmo handle of the Z axis in the high-contrast look (AAA on every surface).
+pub const AXIS_Z_HC: Color32 = Color32::from_rgb(0xb0, 0xc1, 0xff);
 /// Gizmo handle under the pointer or being dragged.
 pub const GIZMO_ACTIVE: Color32 = Color32::from_rgb(0xff, 0xd8, 0x4d);
+/// Dark halo drawn under the gizmo in the high-contrast look, so a handle reads on a light
+/// background too (a planet, a bright sky).
+pub const GIZMO_HALO: Color32 = Color32::BLACK;
 /// Error messages.
 pub const ERROR: Color32 = Color32::from_rgb(0xff, 0x6b, 0x6b);
 /// Error messages in the high-contrast look (7:1 against every surface, AAA).
@@ -66,6 +75,23 @@ pub(crate) fn accent_for(high_contrast: bool) -> Color32 {
 /// Error colour for the current look (normal or high contrast).
 pub fn error() -> Color32 {
     error_for(appearance::high_contrast())
+}
+
+/// Colour of axis `axis` (0 = X, 1 = Y, 2 = Z) for the current look.
+pub fn axis_color(axis: usize) -> Color32 {
+    axis_color_for(axis, appearance::high_contrast())
+}
+
+/// [`axis_color`] for an explicit look.
+pub(crate) fn axis_color_for(axis: usize, high_contrast: bool) -> Color32 {
+    match (axis, high_contrast) {
+        (0, false) => AXIS_X,
+        (0, true) => AXIS_X_HC,
+        (1, false) => AXIS_Y,
+        (1, true) => AXIS_Y_HC,
+        (_, false) => AXIS_Z,
+        (_, true) => AXIS_Z_HC,
+    }
 }
 
 /// [`error`] for an explicit look.

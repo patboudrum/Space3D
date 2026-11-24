@@ -419,3 +419,54 @@ fn a_step_that_means_nothing_gives_none() {
         None
     );
 }
+
+/// Line and tip colours painted by one gizmo draw, in painting order.
+fn colours(mode: GizmoMode, lit: Option<usize>, high_contrast: bool) -> Vec<egui::Color32> {
+    let ctx = egui::Context::default();
+    let t = target(Transform::IDENTITY, DMat4::IDENTITY);
+    let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+        gizmo::draw_with(
+            ui.painter(),
+            (&oblique_view(), rect()),
+            (mode, &t),
+            lit,
+            high_contrast,
+        );
+    });
+    output.textures_delta.clear();
+    output
+        .shapes
+        .iter()
+        .filter_map(|s| match &s.shape {
+            egui::Shape::LineSegment { stroke, .. } => Some(stroke.color),
+            egui::Shape::Path(p) => Some(p.fill).filter(|c| *c != egui::Color32::TRANSPARENT),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn high_contrast_handles_are_light_axis_colours_over_a_dark_halo() {
+    use crate::theme;
+    for mode in [GizmoMode::Move, GizmoMode::Rotate, GizmoMode::Scale] {
+        let normal = colours(mode, None, false);
+        assert!(
+            !normal.contains(&theme::GIZMO_HALO),
+            "{mode:?}: no halo normally"
+        );
+        assert!(normal.contains(&theme::AXIS_X) && normal.contains(&theme::AXIS_Z));
+        let high = colours(mode, None, true);
+        for axis in 0..3 {
+            let color = theme::axis_color_for(axis, true);
+            assert!(high.contains(&color), "{mode:?} axis {axis}");
+            assert!(!high.contains(&theme::axis_color_for(axis, false)));
+        }
+        assert!(high.contains(&theme::GIZMO_HALO), "{mode:?}: halo");
+        // Every halo shape comes before the handles, so it is underneath.
+        let first_handle = high.iter().position(|c| *c != theme::GIZMO_HALO).unwrap();
+        assert!(
+            high[first_handle..].iter().all(|c| *c != theme::GIZMO_HALO),
+            "{mode:?}"
+        );
+    }
+}

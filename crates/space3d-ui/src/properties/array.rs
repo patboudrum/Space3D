@@ -115,9 +115,9 @@ pub(super) fn offset_row(
         ui.label(strings::properties(label))
             .on_hover_text(strings::properties(hint));
         for (axis, value, color) in [
-            ("x", &mut v.x, theme::AXIS_X),
-            ("y", &mut v.y, theme::AXIS_Y),
-            ("z", &mut v.z, theme::AXIS_Z),
+            ("x", &mut v.x, theme::axis_color(0)),
+            ("y", &mut v.y, theme::axis_color(1)),
+            ("z", &mut v.z, theme::axis_color(2)),
         ] {
             let field = ui.add(
                 DragValue::new(value)

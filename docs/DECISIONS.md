@@ -3435,3 +3435,15 @@ Premier essai avec un vrai Orca 50 (Linux, X11, arbre AT-SPI lu par Orca lui-mê
 - Un test sur la vraie interface (Avancé, FR + EN) échoue si un réglage ou une liste reste sans nom ; 6 tests unitaires sur la règle.
 - Les contrôles qui ont déjà un nom ou un `labelled_by` ne sont pas touchés. Une rangée X / Y / Z devrait recevoir de vrais noms (préfixes) : à faire panneau par panneau.
 - NVDA (Windows) non essayé : le même nom passe par UI Automation, non vérifié.
+
+## ADR-0206 — Couleurs des axes du gizmo en contraste élevé (extra de P9.6)
+### Contexte
+ADR-0202 laissait de côté les couleurs des axes (rouge e5484d, vert 4cc36a, bleu 4f8cff) : ce ne sont pas du texte, mais en contraste élevé elles restaient à ~4–6 : 1 sur les surfaces de l'interface, et le gizmo est dessiné sur une scène dont le fond est inconnu (ciel clair, planète). Aucune dépendance ; réglages et formats inchangés.
+### Décision
+- Trois constantes `AXIS_X_HC` (ffa8aa), `AXIS_Y_HC` (7be6c8), `AXIS_Z_HC` (b0c1ff), toutes ≥ 7 : 1 sur les quatre surfaces et sur le noir ; `theme::axis_color(axis)` suit le réglage (comme `accent()`), `axis_color_for` pour les tests. Utilisées par le gizmo et par le soulignement X / Y / Z des champs de décalage (`properties/array.rs`).
+- En contraste élevé seulement, un **halo noir** (`GIZMO_HALO`, +3 pt) est posé sous toutes les poignées avant de dessiner les poignées, puis les lettres : une poignée de couleur claire se lit sur un fond sombre (couleur) comme sur un fond clair (halo). Tous les halos d'abord, pour qu'un halo ne recouvre jamais une autre poignée.
+- La poignée survolée garde le jaune `GIZMO_ACTIVE` (écart de couleur vérifié avec les trois axes).
+- `gizmo::draw_with(…, high_contrast)` prend le réglage en paramètre (les tests ne dépendent pas de l'état global, voir E9.6g).
+### Conséquences
+- Look normal inchangé (pas de halo, couleurs d'origine).
+- Les autres éléments dessinés dans la vue (maillage, marqueurs de lumière, plan miroir) n'ont pas de variante contraste élevé.
