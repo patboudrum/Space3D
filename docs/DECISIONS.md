@@ -3375,3 +3375,15 @@ La Vue 3D était déjà atteignable par Tab (`Sense::click_and_drag` est focusab
 - L'ordre de Tab est celui de création des widgets d'egui (barre du haut, puis panneaux dans l'ordre du dock, la vue à sa place) ; un test parcourt tout le shell (Avancé et Facile, Tab et Maj+Tab) : le cycle revient à son point de départ et la vue est atteinte.
 - Pas encore de sélection d'objet au clavier dans la vue elle-même (la Hiérarchie, atteignable par Tab, le permet) ni de déplacement du gizmo aux flèches ; à ajouter si l'usage le demande.
 - Les flèches ne déplacent plus le focus quand la vue est focalisée : on en sort avec Tab / Maj+Tab.
+
+
+## ADR-0201 — Commande « Aller à la Vue 3D » (extra de P9.6)
+### Contexte
+Depuis le haut de la fenêtre il faut 37 Tab pour atteindre la Vue 3D (ADR-0200) : trop pour un utilisateur qui n'a que le clavier ou un lecteur d'écran. Aucune dépendance ; format projet et réglages inchangés.
+### Décision
+- Nouvelle commande du registre `Command::FocusViewport` (id `focus-viewport`, libellés « Aller à la Vue 3D » / « Go to the 3D view »), listée par la palette (Ctrl+K), **sans raccourci par défaut** (aucun choix évident sans collision ; reliable dans Réglages > Raccourcis comme les autres).
+- `ViewportPanel::request_focus` pose un drapeau ; à la prochaine image où la vue est dessinée, `track_focus` lui donne le focus egui et allume l'anneau + le rappel des touches (comme après un Tab). Même règle que les commandes en file : le drapeau est oublié si la vue n'était pas à l'écran, pour ne pas voler le focus quand on y revient plus tard.
+- Activée seulement si la vue est à l'écran (comme les commandes de la vue) ; marche en Facile et en Avancé. Échap / Tab rendent le focus (ADR-0200).
+### Conséquences
+- Un utilisateur au clavier : Ctrl+K, quelques lettres, Entrée, puis les flèches pilotent la caméra, sans pointeur.
+- Hors de l'espace Modélisation / Scène (vue absente), la commande n'est pas proposée plutôt que de changer d'espace de travail à sa place ; à revoir si l'usage le demande.

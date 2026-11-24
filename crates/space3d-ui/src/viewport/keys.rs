@@ -83,6 +83,7 @@ impl ViewportPanel {
         self.shown_last = std::mem::take(&mut self.shown_now);
         if !self.shown_last {
             self.queued.clear();
+            self.focus_wanted = false;
         }
     }
 

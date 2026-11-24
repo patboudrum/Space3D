@@ -1403,6 +1403,7 @@ cmd-settings = Settings…
 cmd-welcome = Welcome…
 cmd-palette = Command palette
 cmd-performance = Show / hide performance overlay
+cmd-focus-viewport = Go to the 3D view
 cmd-shortcuts = Show the keyboard shortcuts
 cmd-tool-move = 3D view: Move tool
 cmd-tool-rotate = 3D view: Rotate tool

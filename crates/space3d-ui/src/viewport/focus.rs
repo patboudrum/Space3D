@@ -38,12 +38,22 @@ impl ViewportPanel {
         self.keyboard_focus
     }
 
+    /// Asks for the keyboard focus to move to the view on the next frame it is drawn (the
+    /// "Go to the 3D view" command); the ring and the reminder of its keys show.
+    pub fn request_focus(&mut self) {
+        self.focus_wanted = true;
+    }
+
     /// Names the view for screen readers and follows its focus: arrows stay with the camera
     /// instead of moving the focus, and a focus given by Tab or a screen reader is remembered so
     /// that the ring shows (until the pointer presses the view).
     pub(super) fn track_focus(&mut self, ui: &Ui, response: &Response) {
         response
             .widget_info(|| WidgetInfo::labeled(WidgetType::Other, true, strings::viewport_name()));
+        if std::mem::take(&mut self.focus_wanted) {
+            response.request_focus();
+            self.keyboard_focus = true;
+        }
         if !response.has_focus() {
             self.keyboard_focus = false;
             return;

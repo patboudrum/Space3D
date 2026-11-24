@@ -1439,6 +1439,7 @@ cmd-settings = Réglages…
 cmd-welcome = Bienvenue…
 cmd-palette = Palette de commandes
 cmd-performance = Afficher / masquer les performances
+cmd-focus-viewport = Aller à la Vue 3D
 cmd-shortcuts = Afficher les raccourcis clavier
 cmd-tool-move = Vue 3D : outil Déplacer
 cmd-tool-rotate = Vue 3D : outil Pivoter

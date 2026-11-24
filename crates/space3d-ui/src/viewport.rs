@@ -129,6 +129,8 @@ pub(crate) struct ViewportPanel {
     shown_now: bool,
     /// The view has the focus and got it from the keyboard (Tab), so the ring shows.
     keyboard_focus: bool,
+    /// The palette asked to move the focus to the view, done on the next frame it is drawn.
+    focus_wanted: bool,
     drag: Option<gizmo::Drag>,
     /// Last transform previewed by the drag in progress.
     last_preview: Option<Transform>,

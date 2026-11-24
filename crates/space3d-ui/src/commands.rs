@@ -51,6 +51,8 @@ pub enum Command {
     Performance,
     /// Show the list of keyboard shortcuts.
     Shortcuts,
+    /// Give the keyboard focus to the 3D view (a keyboard shortcut to it, instead of many Tab).
+    FocusViewport,
     /// 3D view: the Move gizmo.
     ToolMove,
     /// 3D view: the Rotate gizmo.
@@ -85,7 +87,7 @@ pub enum Scope {
 
 impl Command {
     /// Every command, in the order the palette lists them without a search.
-    pub const ALL: [Command; 33] = [
+    pub const ALL: [Command; 34] = [
         Command::New,
         Command::Open,
         Command::Save,
@@ -109,6 +111,7 @@ impl Command {
         Command::Palette,
         Command::Performance,
         Command::Shortcuts,
+        Command::FocusViewport,
         Command::ToolMove,
         Command::ToolRotate,
         Command::ToolScale,
@@ -147,6 +150,7 @@ impl Command {
             Command::Palette => "palette",
             Command::Performance => "performance",
             Command::Shortcuts => "shortcuts",
+            Command::FocusViewport => "focus-viewport",
             Command::ToolMove => "tool-move",
             Command::ToolRotate => "tool-rotate",
             Command::ToolScale => "tool-scale",
