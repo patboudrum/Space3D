@@ -309,8 +309,12 @@ impl App {
             }
         }
         run.persist_settings(); // a language / autosave change takes effect immediately
+        let mut platform_output = output.platform_output;
+        if let Some(tree) = platform_output.accesskit_update.as_mut() {
+            space3d_ui::name_controls(tree, &run.title); // winit cannot read a title back on X11 / Wayland
+        }
         run.egui_state
-            .handle_platform_output(&run.window, output.platform_output);
+            .handle_platform_output(&run.window, platform_output);
 
         let primitives = self.ctx.tessellate(output.shapes, output.pixels_per_point);
         let mut textures_delta = output.textures_delta;

@@ -3424,3 +3424,14 @@ Depuis l'ADR-0200 la vue se pilote au clavier pour la caméra, les outils et les
 - Pas de saisie numérique d'une valeur ni de pas réglable (fixes, comme les touches de caméra) ; les opérateurs (B / I / Maj+E) gardent leur mode « valeur au clavier ».
 - Le gizmo reste invisible pour un lecteur d'écran en tant qu'objet à part (dessin direct) ; seule la ligne d'état le résume. Essai réel avec Orca / NVDA toujours à faire.
 - Ctrl + `+` / `-` est pris par le zoom de l'interface d'egui : l'échelle uniforme est donc sur `Début` / `Fin`.
+
+## ADR-0205 — Noms des contrôles pour les lecteurs d'écran, d'après un essai réel avec Orca (extra de P9.6)
+### Contexte
+Premier essai avec un vrai Orca 50 (Linux, X11, arbre AT-SPI lu par Orca lui-même) : les boutons et cases étaient bien lus, mais les 4 boutons de réglage (`DragValue`) et les 2 listes déroulantes (`ComboBox::from_id_salt`) n'avaient **aucun nom** (« liste déroulante », « bouton de réglage 4.00 »), et la fenêtre n'avait pas de titre (« cadre »). Aucune dépendance, format et réglages inchangés.
+### Décision
+- `space3d-ui/src/access_names.rs` : `name_controls(update, titre)` complète l'arbre AccessKit juste avant de le passer à la plateforme (`app.rs`, avant `handle_platform_output`). Il parcourt l'arbre en ordre de dessin et donne à chaque réglage / liste / curseur / champ **sans nom ni `labelled_by`** le texte du dernier libellé dessiné juste avant (les conteneurs de mise en page sont transparents, tout autre widget coupe le lien). Une liste lit « Style : Mixte » (Orca ne lit pas la valeur d'une liste). La fenêtre reçoit le titre du projet (`Running::title`, car winit ne sait pas relire un titre sous X11 / Wayland).
+- Choisi plutôt que `labelled_by` à la main : 52 `DragValue` et 28 `ComboBox` à modifier dans une dizaine de fichiers, et tout nouveau réglage serait de nouveau muet. Contrepartie : c'est une heuristique, une rangée de contrôles (X / Y / Z) partage le même nom.
+### Conséquences
+- Un test sur la vraie interface (Avancé, FR + EN) échoue si un réglage ou une liste reste sans nom ; 6 tests unitaires sur la règle.
+- Les contrôles qui ont déjà un nom ou un `labelled_by` ne sont pas touchés. Une rangée X / Y / Z devrait recevoir de vrais noms (préfixes) : à faire panneau par panneau.
+- NVDA (Windows) non essayé : le même nom passe par UI Automation, non vérifié.

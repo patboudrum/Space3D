@@ -171,6 +171,47 @@ fn a_screen_reader_gets_named_buttons_in_both_modes_and_languages() {
     space3d_i18n::set_language(space3d_i18n::Language::Fr);
 }
 
+#[test]
+fn every_control_of_the_real_ui_has_a_name_once_the_tree_is_completed() {
+    use egui::accesskit::Role;
+    for language in [space3d_i18n::Language::Fr, space3d_i18n::Language::En] {
+        let (ctx, mut shell) = shell();
+        space3d_i18n::set_language(language);
+        shell.set_settings(Settings {
+            ui_mode: UiMode::Advanced,
+            onboarded: true,
+            ..Settings::default()
+        });
+        ctx.enable_accesskit();
+        frame_tree_warmup(&ctx, &mut shell);
+        let mut output = ctx.run_ui(RawInput::default(), |ui| shell.show(ui));
+        output.textures_delta.clear();
+        let mut update = output.platform_output.accesskit_update.expect("a tree");
+        let controls = |update: &egui::accesskit::TreeUpdate| {
+            update
+                .nodes
+                .iter()
+                .filter(|(_, n)| matches!(n.role(), Role::SpinButton | Role::ComboBox))
+                .filter(|(_, n)| n.label().is_none_or(str::is_empty))
+                .count()
+        };
+        assert!(
+            controls(&update) > 0,
+            "the test needs anonymous controls to mean something"
+        );
+        crate::name_controls(&mut update, "Space3D");
+        assert_eq!(
+            controls(&update),
+            0,
+            "{language:?}: controls without a name"
+        );
+        let root = update.tree.as_ref().map(|t| t.root).unwrap();
+        let (_, window) = update.nodes.iter().find(|(id, _)| *id == root).unwrap();
+        assert_eq!(window.label(), Some("Space3D"));
+    }
+    space3d_i18n::set_language(space3d_i18n::Language::Fr);
+}
+
 fn frame_tree_warmup(ctx: &egui::Context, shell: &mut Shell) {
     frame(ctx, shell);
 }

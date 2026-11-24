@@ -2,6 +2,7 @@
 //!
 //! This crate is the only one (besides the app wiring) that knows about egui widgets.
 
+mod access_names;
 mod appearance;
 mod commands;
 mod composite_canvas;
@@ -25,6 +26,7 @@ mod thumbnail;
 mod viewport;
 mod workspace;
 
+pub use access_names::name_controls;
 pub use appearance::{Appearance, TEXT_SCALE_RANGE};
 pub use commands::Command;
 pub use composite_export::CompositeExport;
