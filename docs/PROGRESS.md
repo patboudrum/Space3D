@@ -2,6 +2,14 @@
 
 Une session neuve doit pouvoir reprendre avec `CLAUDE.md` + ce fichier. Ajouter une entrée après chaque phase.
 
+## E9.6k — Vrais noms X / Y / Z pour les lecteurs d'écran (2026-11-24) — branche `step-9-ux`
+- **Fait** : ADR-0207, aucune dépendance. Chaque nombre d'une rangée de décalage (Relatif, Constant, Normale du plan miroir) a son propre nom : « Relatif, axe X » / « Relative, X axis » (`strings::axis_field`, clé `axis-field` FR + EN), posé dans `properties/array.rs::offset_row` ; `name_controls` ne touche pas un contrôle déjà nommé.
+- **Vérifié (Linux)** : 2 tests (`properties/tests/axis_names.rs`) : arbre AccessKit complété, FR + EN, chaque nom « <rangée>, axe <X|Y|Z> » une seule fois pour les deux rangées du tableau ; rangée de la normale du miroir nommée. **Mutation** : 1 essai, 1 attrapé (nom non posé : 2 tests en échec). `check.sh` complet OK (fmt, clippy, tests, build, deny).
+- **Non vérifié** : **Orca réel** non relancé pour cette phase (test sur l'arbre AccessKit seulement) ; NVDA / Windows / CI ; Wayland.
+- **Problèmes connus** : le gizmo n'est toujours pas un objet pour le lecteur d'écran ; la vue a le rôle « inconnu » ; chevauchement « Appliquer » / « Modificateurs » (signalé en E9.6j).
+- **Suite** : reste de l'extra de P9.6 : NVDA sous Windows ; thème clair ; lecture du gizmo par lecteur d'écran. Attendre le « go ».
+- **Reprendre** : `cd /data/Devel/PROJETS_VIBE/Space3D && git switch step-9-ux && ./scripts/check.sh && cargo test -p space3d-ui axis_names`.
+
 ## E9.6j — Axes du gizmo en contraste élevé (2026-11-24) — branche `step-9-ux`
 - **Fait** : ADR-0206, aucune dépendance. Couleurs d'axes claires (`AXIS_X_HC` / `Y_HC` / `Z_HC`, ≥ 7 : 1 sur les quatre surfaces et sur le noir), `theme::axis_color()` qui suit le réglage, halo noir sous les poignées en contraste élevé (tous les halos, puis toutes les poignées, puis les lettres), soulignement X / Y / Z des champs de décalage aussi. `gizmo::draw_with` prend le réglage en paramètre.
 - **Vérifié (Linux)** : test AAA des trois axes (surfaces + halo) et d'écart de couleur avec le jaune de la poignée survolée ; test de dessin dans les 3 modes (pas de halo en look normal, couleurs HC présentes, halo sous toutes les poignées). **Mutations** : 2 essais, 2 attrapés (halo toujours dessiné ; X sans variante HC). **Appli lancée** (RADV, X11, contraste élevé, cube sélectionné) : axes pastel avec halo, lettres lisibles (`docs/screenshots/e9.6j-gizmo-contraste-eleve.png`). `check.sh` complet OK.

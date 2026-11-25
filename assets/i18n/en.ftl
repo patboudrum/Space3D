@@ -259,6 +259,7 @@ modifier-follow-object-hint = The plane follows another object: it stays on that
 modifier-unlink = Unlink
 modifier-unlink-hint = Stops following the object; the plane stays where it is
 modifier-link = Follows { $name } ({ $axis })
+axis-field = { $row }, { $axis } axis
 modifier-link-missing = Followed object deleted (last plane kept)
 modifier-move-up = Move up in the stack
 modifier-move-down = Move down in the stack

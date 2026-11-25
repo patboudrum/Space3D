@@ -112,8 +112,8 @@ pub(super) fn offset_row(
     out: &mut Outcome,
 ) {
     ui.horizontal(|ui| {
-        ui.label(strings::properties(label))
-            .on_hover_text(strings::properties(hint));
+        let caption = strings::properties(label);
+        ui.label(&caption).on_hover_text(strings::properties(hint));
         for (axis, value, color) in [
             ("x", &mut v.x, theme::axis_color(0)),
             ("y", &mut v.y, theme::axis_color(1)),
@@ -125,6 +125,11 @@ pub(super) fn offset_row(
                     .fixed_decimals(2)
                     .range(-1000.0..=1000.0),
             );
+            // The underline is for the eyes; a screen reader gets the axis by name.
+            let spoken = strings::axis_field(&caption, &axis.to_uppercase());
+            field.ctx.accesskit_node_builder(field.id, |node| {
+                node.set_label(spoken);
+            });
             // A thin axis-coloured underline tells X / Y / Z apart without labels.
             let r = field.rect;
             ui.painter()

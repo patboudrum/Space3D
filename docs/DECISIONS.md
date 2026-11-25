@@ -3447,3 +3447,14 @@ ADR-0202 laissait de côté les couleurs des axes (rouge e5484d, vert 4cc36a, bl
 ### Conséquences
 - Look normal inchangé (pas de halo, couleurs d'origine).
 - Les autres éléments dessinés dans la vue (maillage, marqueurs de lumière, plan miroir) n'ont pas de variante contraste élevé.
+
+## ADR-0207 — Vrais noms X / Y / Z des champs de décalage pour les lecteurs d'écran (extra de P9.6)
+### Contexte
+ADR-0205 nommait les contrôles d'après le libellé dessiné juste avant : les trois nombres d'une rangée (Relatif, Constant, Normale du plan miroir) recevaient donc le même nom (« Relatif, bouton de réglage »). Orca ne distinguait pas X de Y ni de Z ; seul le soulignement coloré les séparait, ce qui ne sert qu'à l'œil. Aucune dépendance ; réglages et formats inchangés.
+### Décision
+- `properties/array.rs::offset_row` (utilisé aussi par le plan miroir libre) donne à chaque nombre un nom propre via `accesskit_node_builder` : « Relatif, axe X » / « Relative, X axis » (clé i18n `axis-field`, FR + EN, `strings::axis_field`). Le nom est posé à la source, donc `name_controls` (qui ne touche pas un contrôle déjà nommé) le laisse tel quel.
+- La règle générale de `access_names` ne change pas : une rangée sans nom propre partage toujours son libellé.
+### Conséquences
+- Un nom unique par champ pour les trois rangées X / Y / Z de l'appli ; le soulignement coloré reste en plus.
+- Les autres rangées de nombres (taille, couleur…) n'existent pas sous forme X / Y / Z ; si une apparaît, elle doit passer par `strings::axis_field`.
+- NVDA (UI Automation) non essayé : même nom d'accessibilité, non vérifié.

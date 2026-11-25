@@ -199,6 +199,11 @@ pub fn mirror_link(name: &str, axis: &str) -> String {
     t_args("modifier-link", &[("name", name), ("axis", axis)])
 }
 
+/// Screen-reader name of one number of an X / Y / Z row: "Relative, X axis".
+pub fn axis_field(row: &str, axis: &str) -> String {
+    t_args("axis-field", &[("row", row), ("axis", axis)])
+}
+
 /// What the 3D view has selected and which tool is active (read by screen readers, and shown
 /// under the keyboard focus ring).
 pub fn viewport_state(selection: Option<&str>, tool: &str) -> String {

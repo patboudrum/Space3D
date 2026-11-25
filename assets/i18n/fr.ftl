@@ -259,6 +259,7 @@ modifier-follow-object-hint = Le plan suit un autre objet : il reste sur l'origi
 modifier-unlink = Délier
 modifier-unlink-hint = Arrête de suivre l'objet ; le plan reste où il est
 modifier-link = Suit { $name } ({ $axis })
+axis-field = { $row }, axe { $axis }
 modifier-link-missing = Objet suivi supprimé (dernier plan gardé)
 modifier-move-up = Monter dans la pile
 modifier-move-down = Descendre dans la pile
