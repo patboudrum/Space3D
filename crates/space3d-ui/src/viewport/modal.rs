@@ -193,16 +193,16 @@ impl ViewportPanel {
         let galley = ui.painter().layout_no_wrap(
             text,
             FontId::proportional(theme::scaled(13.0)),
-            theme::WARNING,
+            theme::warning(),
         );
         let at = Align2::CENTER_TOP
             .anchor_size(rect.center_top() + egui::vec2(0.0, 40.0), galley.size());
         ui.painter().rect_filled(
             at.expand2(egui::vec2(8.0, 4.0)),
             4.0,
-            theme::BG_DEEP.gamma_multiply(0.85),
+            theme::bg_deep().gamma_multiply(0.85),
         );
-        ui.painter().galley(at.min, galley, theme::WARNING);
+        ui.painter().galley(at.min, galley, theme::warning());
         self.modal = Some(modal);
     }
 }

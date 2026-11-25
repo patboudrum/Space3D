@@ -262,7 +262,7 @@ impl RenderPanel {
             }
             for limit in &s.limits {
                 let warning = strings::render_limit(*limit);
-                ui.label(RichText::new(warning).color(theme::WARNING));
+                ui.label(RichText::new(warning).color(theme::warning()));
             }
             let shown = match &s.filter {
                 Some((RenderFilter::Oidn, device)) => {

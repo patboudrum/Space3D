@@ -1434,7 +1434,9 @@ access-text-size = Text size
 access-text-size-hint = Scales every text of the interface (the 3D view labels too).
 access-text-size-value = { $percent }%
 access-high-contrast = High contrast
-access-high-contrast-hint = Pure white text, strong borders and a thicker focus ring.
+access-high-contrast-hint = Strongest text colour (pure white, or black in the light theme), strong borders and a thicker focus ring.
+access-light-theme = Light theme
+access-light-theme-hint = Light surfaces and dark text. The 3D scene keeps its own colours.
 access-reset = Default look
 
 # Guided tour (P9.3 extra)

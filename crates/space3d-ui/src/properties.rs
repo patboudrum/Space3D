@@ -328,7 +328,7 @@ impl PropertiesPanel {
         for (index, modifier) in stack.iter_mut().enumerate() {
             let failed = skipped.is_some_and(|s| s.contains(&index));
             let card = Frame::new()
-                .fill(theme::BG_RAISED)
+                .fill(theme::bg_raised())
                 .corner_radius(4)
                 .inner_margin(Margin::same(8))
                 .show(ui, |ui| {

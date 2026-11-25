@@ -13,6 +13,7 @@ mod layout;
 mod layout_scale;
 mod log_panel;
 mod outliner;
+mod palette;
 mod properties;
 mod render_failure;
 mod render_panel;

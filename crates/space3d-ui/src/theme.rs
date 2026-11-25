@@ -2,6 +2,7 @@
 
 pub use crate::appearance::scaled;
 use crate::appearance::{self, Appearance};
+use crate::palette::Palette;
 use egui::{Color32, CornerRadius, FontFamily, FontId, Margin, Stroke, TextStyle, Visuals};
 
 /// Window / viewport background (darkest layer).
@@ -53,59 +54,90 @@ pub const ERROR_HC: Color32 = Color32::from_rgb(0xff, 0xa8, 0xa8);
 /// high-contrast look).
 pub const WARNING: Color32 = Color32::from_rgb(0xf2, 0xb1, 0x4a);
 
-/// Secondary text colour for the current look (normal or high contrast).
+/// The colours of the current look (dark or light, normal or high contrast).
+pub fn palette() -> Palette {
+    Palette::of(appearance::light(), appearance::high_contrast())
+}
+
+/// The colours for what is drawn over the 3D scene (gizmo, markers, outlines): the scene is
+/// dark whatever the look of the interface, so it keeps the dark palette of the contrast setting.
+pub fn scene() -> Palette {
+    Palette::of(false, appearance::high_contrast())
+}
+
+/// Window / empty-view background for the current look.
+pub fn bg_deep() -> Color32 {
+    palette().bg_deep
+}
+
+/// Raised surfaces for the current look.
+pub fn bg_raised() -> Color32 {
+    palette().bg_raised
+}
+
+/// Hovered widgets for the current look.
+pub fn bg_hover() -> Color32 {
+    palette().bg_hover
+}
+
+/// Thin separators and outlines for the current look.
+pub fn border() -> Color32 {
+    palette().border
+}
+
+/// Warning colour for the current look.
+pub fn warning() -> Color32 {
+    palette().warning
+}
+
+/// A link being drawn or a port being aimed at, for the current look.
+pub fn highlight() -> Color32 {
+    palette().highlight
+}
+
+/// Secondary text colour for the current look.
 pub fn text_dim() -> Color32 {
-    if appearance::high_contrast() {
-        TEXT_DIM_HC
-    } else {
-        TEXT_DIM
-    }
+    palette().text_dim
 }
 
-/// Accent colour for the current look (normal or high contrast); use it for text and lines.
+/// Accent colour for the current look; use it for text and lines.
 pub fn accent() -> Color32 {
-    accent_for(appearance::high_contrast())
+    palette().accent
 }
 
-/// [`accent`] for an explicit look (the setting itself is process-wide, so tests use this).
+/// [`accent`] of the dark look, normal or high contrast (the setting itself is process-wide,
+/// so tests use this).
+#[cfg(test)]
 pub(crate) fn accent_for(high_contrast: bool) -> Color32 {
-    if high_contrast { ACCENT_HC } else { ACCENT }
+    Palette::of(false, high_contrast).accent
 }
 
-/// Error colour for the current look (normal or high contrast).
+/// Error colour for the current look.
 pub fn error() -> Color32 {
-    error_for(appearance::high_contrast())
+    palette().error
 }
 
-/// Colour of axis `axis` (0 = X, 1 = Y, 2 = Z) for the current look.
+/// Colour of axis `axis` (0 = X, 1 = Y, 2 = Z) for marks drawn on the interface surfaces in the
+/// current look (the gizmo is drawn over the scene and uses [`axis_color_for`]).
 pub fn axis_color(axis: usize) -> Color32 {
-    axis_color_for(axis, appearance::high_contrast())
+    palette().axis[axis.min(2)]
 }
 
-/// [`axis_color`] for an explicit look.
+/// Colour of gizmo axis `axis` for an explicit contrast setting (the gizmo sits on the dark
+/// scene, whatever the look of the interface).
 pub(crate) fn axis_color_for(axis: usize, high_contrast: bool) -> Color32 {
-    match (axis, high_contrast) {
-        (0, false) => AXIS_X,
-        (0, true) => AXIS_X_HC,
-        (1, false) => AXIS_Y,
-        (1, true) => AXIS_Y_HC,
-        (_, false) => AXIS_Z,
-        (_, true) => AXIS_Z_HC,
-    }
+    Palette::of(false, high_contrast).axis[axis.min(2)]
 }
 
-/// [`error`] for an explicit look.
+/// [`error`] of the dark look, normal or high contrast.
+#[cfg(test)]
 pub(crate) fn error_for(high_contrast: bool) -> Color32 {
-    if high_contrast { ERROR_HC } else { ERROR }
+    Palette::of(false, high_contrast).error
 }
 
 /// Primary text colour for the current look.
 pub fn text() -> Color32 {
-    if appearance::high_contrast() {
-        TEXT_HC
-    } else {
-        TEXT
-    }
+    palette().text
 }
 
 /// Applies the Space3D visual style, at the default text size, to an egui context.
@@ -113,41 +145,38 @@ pub fn apply_theme(ctx: &egui::Context) {
     apply_appearance(ctx, Appearance::default());
 }
 
-/// Applies the Space3D visual style with the user's readability settings.
-pub fn apply_appearance(ctx: &egui::Context, appearance: Appearance) {
-    let appearance = appearance.clamped();
-    appearance::install(appearance);
+/// The egui visuals of a look.
+fn visuals_of(appearance: Appearance) -> Visuals {
     let hc = appearance.high_contrast;
-    let (text, border) = if hc {
-        (TEXT_HC, BORDER_HC)
+    let p = Palette::of(appearance.light, hc);
+    let (text, border, accent) = (p.text, p.border, p.accent);
+    let mut v = if appearance.light {
+        Visuals::light()
     } else {
-        (TEXT, BORDER)
+        Visuals::dark()
     };
-    let mut v = Visuals::dark();
     v.override_text_color = Some(text);
-    v.panel_fill = BG_PANEL;
-    v.window_fill = BG_PANEL;
-    v.extreme_bg_color = BG_DEEP;
-    v.faint_bg_color = BG_RAISED;
+    v.panel_fill = p.bg_panel;
+    v.window_fill = p.bg_panel;
+    v.extreme_bg_color = p.bg_deep;
+    v.faint_bg_color = p.bg_raised;
     v.window_stroke = Stroke::new(1.0, border);
     v.window_corner_radius = CornerRadius::same(8);
     v.menu_corner_radius = CornerRadius::same(6);
-    v.selection.bg_fill = ACCENT.gamma_multiply(0.35);
-    v.selection.stroke = Stroke::new(
-        if hc { 2.0 } else { 1.0 },
-        if hc { TEXT_HC } else { ACCENT },
-    );
-    v.hyperlink_color = if hc { ACCENT_HC } else { ACCENT };
+    v.selection.bg_fill = accent.gamma_multiply(if appearance.light { 0.22 } else { 0.35 });
+    v.selection.stroke = Stroke::new(if hc { 2.0 } else { 1.0 }, if hc { text } else { accent });
+    v.hyperlink_color = accent;
 
     let radius = CornerRadius::same(5);
     let widgets = &mut v.widgets;
     widgets.noninteractive.bg_stroke = Stroke::new(1.0, border);
     widgets.noninteractive.fg_stroke = Stroke::new(1.0, text);
+    let pressed = accent.gamma_multiply(if appearance.light { 0.3 } else { 0.5 });
     for (w, fill) in [
-        (&mut widgets.inactive, BG_RAISED),
-        (&mut widgets.hovered, BG_HOVER),
-        (&mut widgets.active, ACCENT.gamma_multiply(0.5)),
-        (&mut widgets.open, BG_HOVER),
+        (&mut widgets.inactive, p.bg_raised),
+        (&mut widgets.hovered, p.bg_hover),
+        (&mut widgets.active, pressed),
+        (&mut widgets.open, p.bg_hover),
     ] {
         w.bg_fill = fill;
         w.weak_bg_fill = fill;
@@ -156,12 +185,43 @@ pub fn apply_appearance(ctx: &egui::Context, appearance: Appearance) {
     }
     widgets.inactive.bg_stroke = Stroke::new(1.0, border);
     if hc {
-        widgets.hovered.bg_stroke = Stroke::new(2.0, TEXT_HC);
-        widgets.active.bg_stroke = Stroke::new(2.0, TEXT_HC);
+        widgets.hovered.bg_stroke = Stroke::new(2.0, text);
+        widgets.active.bg_stroke = Stroke::new(2.0, text);
     } else {
-        widgets.hovered.bg_stroke = Stroke::new(1.0, ACCENT.gamma_multiply(0.6));
-        widgets.active.bg_stroke = Stroke::new(1.0, ACCENT);
+        widgets.hovered.bg_stroke = Stroke::new(1.0, accent.gamma_multiply(0.6));
+        widgets.active.bg_stroke = Stroke::new(1.0, accent);
     }
+    v
+}
+
+/// Makes the widgets of `ui` (a toolbar floating over the 3D scene) dark whatever the look of
+/// the interface: the scene behind them is dark, so dark text on it would not read.
+pub fn over_scene(ui: &mut egui::Ui) {
+    over_scene_for(ui, appearance::light(), appearance::high_contrast());
+}
+
+/// [`over_scene`] for an explicit look (the setting itself is process-wide, so tests use this).
+pub(crate) fn over_scene_for(ui: &mut egui::Ui, light: bool, high_contrast: bool) {
+    if light {
+        let look = Appearance {
+            high_contrast,
+            ..Appearance::default()
+        };
+        ui.style_mut().visuals = visuals_of(look);
+    }
+}
+
+/// Applies the Space3D visual style with the user's readability settings.
+pub fn apply_appearance(ctx: &egui::Context, appearance: Appearance) {
+    let appearance = appearance.clamped();
+    appearance::install(appearance);
+    // Follow the setting, not the OS theme egui would otherwise switch to on its own.
+    ctx.set_theme(if appearance.light {
+        egui::ThemePreference::Light
+    } else {
+        egui::ThemePreference::Dark
+    });
+    let v = visuals_of(appearance);
     ctx.set_visuals(v);
 
     let scale = appearance.text_scale;
@@ -195,33 +255,34 @@ pub fn apply_appearance(ctx: &egui::Context, appearance: Appearance) {
 
 /// Docking style matching the Space3D theme.
 pub fn dock_style(egui_style: &egui::Style) -> egui_dock::Style {
+    let p = palette();
     let mut s = egui_dock::Style::from_egui(egui_style);
     s.main_surface_border_stroke = Stroke::NONE;
     s.separator.width = 2.0;
-    s.separator.color_idle = BG_DEEP;
-    s.separator.color_hovered = ACCENT.gamma_multiply(0.7);
-    s.separator.color_dragged = accent();
-    s.tab_bar.bg_fill = BG_RAISED;
-    s.tab_bar.hline_color = BORDER;
+    s.separator.color_idle = p.bg_deep;
+    s.separator.color_hovered = p.accent.gamma_multiply(0.7);
+    s.separator.color_dragged = p.accent;
+    s.tab_bar.bg_fill = p.bg_raised;
+    s.tab_bar.hline_color = p.border;
     s.tab_bar.height = 30.0;
     s.tab_bar.corner_radius = CornerRadius::ZERO;
-    s.tab.tab_body.bg_fill = BG_PANEL;
+    s.tab.tab_body.bg_fill = p.bg_panel;
     s.tab.tab_body.stroke = Stroke::NONE;
     s.tab.tab_body.inner_margin = Margin::same(10);
     s.tab.tab_body.corner_radius = CornerRadius::ZERO;
     s.tab.hline_below_active_tab_name = false;
     for (t, bg, text) in [
-        (&mut s.tab.inactive, BG_RAISED, text_dim()),
-        (&mut s.tab.hovered, BG_HOVER, text()),
-        (&mut s.tab.active, BG_PANEL, text()),
-        (&mut s.tab.focused, BG_PANEL, accent()),
+        (&mut s.tab.inactive, p.bg_raised, p.text_dim),
+        (&mut s.tab.hovered, p.bg_hover, p.text),
+        (&mut s.tab.active, p.bg_panel, p.text),
+        (&mut s.tab.focused, p.bg_panel, p.accent),
     ] {
         t.bg_fill = bg;
         t.text_color = text;
         t.outline_color = Color32::TRANSPARENT;
         t.corner_radius = CornerRadius::ZERO;
     }
-    s.tab.active.outline_color = BORDER;
-    s.tab.focused.outline_color = BORDER;
+    s.tab.active.outline_color = p.border;
+    s.tab.focused.outline_color = p.border;
     s
 }

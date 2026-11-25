@@ -26,7 +26,7 @@ pub(super) fn overlay_label(ui: &Ui, text: String, anchor: Align2, at: Pos2) {
         .anchor_size(at, galley.size())
         .expand2(Vec2::new(6.0, 3.0));
     ui.painter()
-        .rect_filled(box_rect, 4.0, theme::BG_DEEP.gamma_multiply(0.8));
+        .rect_filled(box_rect, 4.0, theme::bg_deep().gamma_multiply(0.8));
     ui.painter()
         .galley(box_rect.min + Vec2::new(6.0, 3.0), galley, theme::text());
 }
@@ -139,7 +139,7 @@ impl ViewportPanel {
         painter.rect_stroke(
             rect,
             0.0,
-            Stroke::new(width, theme::BG_DEEP),
+            Stroke::new(width, theme::bg_deep()),
             StrokeKind::Inside,
         );
         painter.rect_stroke(

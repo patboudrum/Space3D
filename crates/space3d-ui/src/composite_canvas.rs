@@ -110,7 +110,7 @@ pub(crate) fn show(
             changed = true;
         }
         if let Some(notice) = state.notice {
-            ui.label(RichText::new(strings::composite(notice)).color(theme::WARNING));
+            ui.label(RichText::new(strings::composite(notice)).color(theme::warning()));
         }
         if let Some(error) = error {
             ui.label(RichText::new(error).color(theme::error()));
@@ -124,7 +124,7 @@ fn canvas(ui: &mut Ui, graph: &mut Graph, state: &mut CanvasState) -> bool {
     let (area, background) = ui.allocate_exact_size(ui.available_size(), Sense::click_and_drag());
     state.origin = area.min;
     let painter = ui.painter_at(area);
-    painter.rect_filled(area, 4, theme::BG_DEEP);
+    painter.rect_filled(area, 4, theme::bg_deep());
 
     if background.dragged() {
         state.pan += background.drag_delta();
@@ -177,7 +177,7 @@ fn canvas(ui: &mut Ui, graph: &mut Graph, state: &mut CanvasState) -> bool {
     if let (Some(from), Some(pointer)) = (state.link_from, ui.input(|i| i.pointer.latest_pos()))
         && let Some(from) = rect_of(from)
     {
-        link(&painter, output_port(from), pointer, theme::GIZMO_ACTIVE);
+        link(&painter, output_port(from), pointer, theme::highlight());
     }
 
     let mut remove = None;
@@ -186,11 +186,11 @@ fn canvas(ui: &mut Ui, graph: &mut Graph, state: &mut CanvasState) -> bool {
             continue;
         };
         let selected = state.selected == Some(id);
-        painter.rect_filled(rect, 6, theme::BG_RAISED);
+        painter.rect_filled(rect, 6, theme::bg_raised());
         let outline = if selected {
             theme::accent()
         } else {
-            theme::BORDER
+            theme::border()
         };
         painter.rect_stroke(rect, 6, Stroke::new(1.0, outline), StrokeKind::Inside);
         let header = Rect::from_min_size(rect.min, Vec2::new(NODE_W, HEADER_H));
@@ -202,7 +202,7 @@ fn canvas(ui: &mut Ui, graph: &mut Graph, state: &mut CanvasState) -> bool {
                 sw: 0,
                 se: 0,
             },
-            theme::BG_HOVER,
+            theme::bg_hover(),
         );
         let title = strings::composite_node(&node.kind);
         painter.text(

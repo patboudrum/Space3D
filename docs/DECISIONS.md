@@ -3458,3 +3458,18 @@ ADR-0205 nommait les contrôles d'après le libellé dessiné juste avant : les 
 - Un nom unique par champ pour les trois rangées X / Y / Z de l'appli ; le soulignement coloré reste en plus.
 - Les autres rangées de nombres (taille, couleur…) n'existent pas sous forme X / Y / Z ; si une apparaît, elle doit passer par `strings::axis_field`.
 - NVDA (UI Automation) non essayé : même nom d'accessibilité, non vérifié.
+
+## ADR-0208 — Thème clair (extra de P9.6)
+### Contexte
+L'interface n'avait qu'un look sombre (+ contraste élevé, ADR-0192/0202). Un thème clair aide les personnes gênées par un fond sombre (photophobie, astigmatisme, éclairage fort). Aucune dépendance ; `Appearance` gagne `light: bool` (`#[serde(default)]`, donc les anciens `settings.json` restent sombres), format de projet inchangé.
+### Décision
+- **Palette par look** (`space3d-ui/src/palette.rs`) : `Palette::of(light, high_contrast)` donne les 4 palettes (sombre, sombre HC, clair, clair HC) : quatre surfaces, bordure, texte, texte atténué, accent, erreur, avertissement, surbrillance, couleurs X / Y / Z des surfaces. Les constantes sombres existantes servent de source à la palette sombre (rien ne change en sombre). Les fonctions `theme::bg_deep()`, `border()`, `warning()`, `highlight()`… remplacent les constantes dans les panneaux.
+- **Contrastes vérifiés par test sur les 4 looks, sur les 4 surfaces de chacun** : texte AA (4,5 : 1) en normal, AAA (7 : 1) en contraste élevé ; marques non textuelles ≥ 3 : 1 ; bordure ≥ 3 : 1 en contraste élevé. Clair : surfaces `dde1e8 / f3f4f7 / ffffff / e8ebf1`, texte `1b1f27` (noir pur en HC).
+- **`Visuals::light()` + `set_theme`** : le réglage de l'appli gagne sur le thème du système (sinon egui basculait seul avec l'OS).
+- **Ce qui est dessiné sur la scène 3D reste en palette sombre** (`theme::scene()` : gizmo, marqueurs de lumière, plan miroir, contours de volumes, arêtes éditées) : la scène est sombre quel que soit l'interface. Les barres d'outils flottantes de la vue (`theme::over_scene(ui)`) gardent des widgets sombres. Les plaquettes de texte de la vue (aide, perf, lettres du gizmo, saisie modale) suivent le look : fond et texte de la même palette.
+- Courbes du compositeur : canal « maître » = couleur du texte, R / V / B = couleurs X / Y / Z du look (elles étaient claires en dur).
+- Réglage : case « Thème clair » dans Réglages → Accessibilité, à côté du contraste élevé.
+### Conséquences
+- Pas de suivi automatique du thème du système (à ajouter si demandé : lire `ctx.system_theme()`).
+- Les rendus (Rendu, Composition) ne dépendent pas du thème : seuls les cadres d'interface changent.
+- Toute nouvelle couleur dessinée sur une surface passe par `theme::palette()` ; sur la scène, par `theme::scene()`.

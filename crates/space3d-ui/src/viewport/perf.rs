@@ -137,7 +137,7 @@ impl ViewportPanel {
         let frame = Align2::RIGHT_TOP
             .anchor_size(anchor, galley.size())
             .expand2(Vec2::new(6.0, 3.0));
-        painter.rect_filled(frame, 4.0, theme::BG_DEEP.gamma_multiply(0.8));
+        painter.rect_filled(frame, 4.0, theme::bg_deep().gamma_multiply(0.8));
         painter.galley(frame.min + Vec2::new(6.0, 3.0), galley, theme::text());
     }
 }

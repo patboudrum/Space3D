@@ -278,7 +278,7 @@ impl Shell {
 
     fn top_bar(&mut self, root: &mut egui::Ui) {
         let frame = Frame::new()
-            .fill(theme::BG_RAISED)
+            .fill(theme::bg_raised())
             .inner_margin(Margin::symmetric(12, 7));
         egui::Panel::top("top_bar").frame(frame).show(root, |ui| {
             let wide = self.wide_top_bar();
@@ -378,7 +378,7 @@ impl Shell {
 
     fn status_bar(&self, root: &mut egui::Ui) {
         let frame = Frame::new()
-            .fill(theme::BG_RAISED)
+            .fill(theme::bg_raised())
             .inner_margin(Margin::symmetric(12, 4));
         egui::Panel::bottom("status_bar")
             .frame(frame)
@@ -429,7 +429,7 @@ impl Shell {
     fn docks(&mut self, root: &mut egui::Ui) -> Vec<EditRequest> {
         let mut requests = Vec::new();
         let ws = self.layouts.active;
-        let frame = Frame::new().fill(theme::BG_DEEP);
+        let frame = Frame::new().fill(theme::bg_deep());
         egui::CentralPanel::default().frame(frame).show(root, |ui| {
             let style = theme::dock_style(ui.style());
             let dock = self.layouts.dock_mut(ws);

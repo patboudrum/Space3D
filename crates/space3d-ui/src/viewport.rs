@@ -278,7 +278,7 @@ impl ViewportPanel {
                 );
             }
             None => {
-                ui.painter().rect_filled(rect, 0.0, theme::BG_DEEP);
+                ui.painter().rect_filled(rect, 0.0, theme::bg_deep());
             }
         }
     }
@@ -375,6 +375,7 @@ impl ViewportPanel {
             .max_rect(rect.shrink(8.0))
             .layout(Layout::right_to_left(Align::TOP));
         ui.scope_builder(builder, |ui| {
+            theme::over_scene(ui);
             let mut tool_button = |ui: &mut Ui, tool: GizmoMode, label: String, key: &str| {
                 let text = format!("{label} ({key})");
                 let selected = self.tool == tool;
@@ -410,6 +411,7 @@ impl ViewportPanel {
                 .max_rect(rect.shrink(8.0).translate(Vec2::new(0.0, 34.0)))
                 .layout(Layout::left_to_right(Align::TOP));
             ui.scope_builder(builder, |ui| {
+                theme::over_scene(ui);
                 ui.label(strings::symmetry_label());
                 for axis in Axis::ALL {
                     let selected = self.symmetry == Some(axis);

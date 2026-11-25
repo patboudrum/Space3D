@@ -156,7 +156,7 @@ impl LogPanel {
                 for line in &self.lines[rows] {
                     let color = match level(line) {
                         Level::Error => theme::error(),
-                        Level::Warn => theme::WARNING,
+                        Level::Warn => theme::warning(),
                         Level::Other => theme::text(),
                     };
                     ui.add(

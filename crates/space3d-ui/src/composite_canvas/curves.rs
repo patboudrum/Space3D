@@ -19,13 +19,15 @@ const SEGMENTS: usize = 64;
 /// Height of the controls: the channel choice, the square and the reset button.
 pub(super) const BODY_HEIGHT: f32 = ROW + SIDE + ROW + 8.0;
 
-/// What a curve is drawn with, for the channel of the same index.
-const COLORS: [Color32; 4] = [
-    Color32::from_rgb(0xe0, 0xe4, 0xee),
-    Color32::from_rgb(0xff, 0x6b, 0x6b),
-    Color32::from_rgb(0x6b, 0xe0, 0x7a),
-    Color32::from_rgb(0x6b, 0x9c, 0xff),
-];
+/// What a curve is drawn with, for the channel of the same index (luminance, then R, G, B: the
+/// X / Y / Z colours of the look, so they read on its surfaces).
+fn color(channel: usize) -> Color32 {
+    let p = crate::theme::palette();
+    match channel {
+        0 => p.text,
+        i => p.axis[(i - 1).min(2)],
+    }
+}
 
 /// Where the square of the node `id` was drawn last frame (the tests aim the mouse with it).
 pub(super) fn square_id(id: NodeId) -> Id {
@@ -102,7 +104,7 @@ pub(super) fn edit(ui: &mut Ui, id: NodeId, kind: &mut NodeKind) {
             CompositeText::ChannelBlue,
         ];
         for (i, label) in labels.into_iter().enumerate() {
-            let text = egui::RichText::new(strings::composite(label)).color(COLORS[i]);
+            let text = egui::RichText::new(strings::composite(label)).color(color(i));
             if ui.selectable_label(channel == i, text).clicked() {
                 channel = i;
             }
@@ -115,7 +117,7 @@ pub(super) fn edit(ui: &mut Ui, id: NodeId, kind: &mut NodeKind) {
         3 => blue,
         _ => master,
     };
-    curve_square(ui, id, curve, COLORS[channel.min(3)]);
+    curve_square(ui, id, curve, color(channel));
     if ui
         .button(strings::composite(CompositeText::CurveReset))
         .clicked()
@@ -129,10 +131,10 @@ fn curve_square(ui: &mut Ui, node: NodeId, curve: &mut Curve, color: Color32) {
     let (rect, response) = ui.allocate_exact_size(Vec2::splat(SIDE), Sense::click_and_drag());
     let response = response.on_hover_text(strings::composite(CompositeText::CurveHint));
     let painter = ui.painter_at(rect.expand(HANDLE_R));
-    painter.rect_filled(rect, 2, theme::BG_DEEP);
+    painter.rect_filled(rect, 2, theme::bg_deep());
     for k in 1..4 {
         let t = k as f32 / 4.0;
-        let grid = Stroke::new(1.0, theme::BORDER);
+        let grid = Stroke::new(1.0, theme::border());
         painter.line_segment([to_screen(rect, [t, 0.0]), to_screen(rect, [t, 1.0])], grid);
         painter.line_segment([to_screen(rect, [0.0, t]), to_screen(rect, [1.0, t])], grid);
     }
@@ -140,7 +142,12 @@ fn curve_square(ui: &mut Ui, node: NodeId, curve: &mut Curve, color: Color32) {
         [to_screen(rect, [0.0, 0.0]), to_screen(rect, [1.0, 1.0])],
         Stroke::new(1.0, theme::text_dim().gamma_multiply(0.5)),
     );
-    painter.rect_stroke(rect, 2, Stroke::new(1.0, theme::BORDER), StrokeKind::Inside);
+    painter.rect_stroke(
+        rect,
+        2,
+        Stroke::new(1.0, theme::border()),
+        StrokeKind::Inside,
+    );
 
     ui.data_mut(|d| d.insert_temp(square_id(node), rect));
     let drag_id = square_id(node).with("dragged");
@@ -189,7 +196,7 @@ fn curve_square(ui: &mut Ui, node: NodeId, curve: &mut Curve, color: Color32) {
     let held: Option<usize> = ui.data(|d| d.get_temp(drag_id));
     for (i, p) in curve.points.iter().enumerate() {
         let lit = hover == Some(i) || held == Some(i);
-        let fill = if lit { color } else { theme::BG_DEEP };
+        let fill = if lit { color } else { theme::bg_deep() };
         painter.circle(to_screen(rect, *p), HANDLE_R, fill, Stroke::new(1.5, color));
     }
 }

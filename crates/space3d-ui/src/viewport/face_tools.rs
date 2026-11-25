@@ -5,7 +5,7 @@ use space3d_core::{BevelShape, MAX_BEVEL_SEGMENTS, MeshOp, RegionMode};
 
 use super::{SelectMode, ViewportContext, ViewportPanel};
 use crate::outliner::EditRequest;
-use crate::strings;
+use crate::{strings, theme};
 
 /// Amounts typed next to the face-tool buttons (kept between uses, in local units).
 #[derive(Debug, Clone, Copy)]
@@ -133,6 +133,7 @@ impl ViewportPanel {
         let select = self.mode;
         let mut extra = Vec::new();
         ui.scope_builder(builder, |ui| {
+            theme::over_scene(ui);
             let mut tool =
                 |ui: &mut Ui, op: MeshOp, amount: &mut f64, label: String, hint: String| {
                     let field = ui.add(
@@ -201,6 +202,7 @@ impl ViewportPanel {
             .max_rect(rect.shrink(8.0).translate(Vec2::new(0.0, 62.0)))
             .layout(Layout::right_to_left(Align::TOP));
         ui.scope_builder(second, |ui| {
+            theme::over_scene(ui);
             let [profile, segments] = shape_fields(ui, &mut self.amounts.shape);
             extra.extend([profile.rect, segments.rect]);
             // The shape only matters to the bevel: that is what its fields preview.
@@ -235,6 +237,7 @@ impl ViewportPanel {
             .layout(Layout::right_to_left(Align::TOP));
         let select = self.mode;
         ui.scope_builder(builder, |ui| {
+            theme::over_scene(ui);
             let field = ui.add(
                 DragValue::new(&mut self.amounts.bevel)
                     .speed(0.01)

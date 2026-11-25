@@ -129,10 +129,10 @@ pub(super) fn dot(painter: &egui::Painter, at: Pos2, filled: bool, lit: bool) {
     let fill = if filled {
         theme::accent()
     } else {
-        theme::BG_DEEP
+        theme::bg_deep()
     };
     let edge = if lit {
-        theme::GIZMO_ACTIVE
+        theme::highlight()
     } else {
         theme::text_dim()
     };

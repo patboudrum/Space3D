@@ -19,6 +19,8 @@ pub struct Appearance {
     pub text_scale: f32,
     /// Stronger text and borders, thicker focus ring.
     pub high_contrast: bool,
+    /// Light surfaces and dark text instead of the dark look.
+    pub light: bool,
 }
 
 impl Default for Appearance {
@@ -26,6 +28,7 @@ impl Default for Appearance {
         Self {
             text_scale: 1.0,
             high_contrast: false,
+            light: false,
         }
     }
 }
@@ -49,17 +52,24 @@ impl Appearance {
 // The look is process-wide (one window): free functions read it without threading a context
 // through every drawing helper.
 static HIGH_CONTRAST: AtomicBool = AtomicBool::new(false);
+static LIGHT: AtomicBool = AtomicBool::new(false);
 static TEXT_SCALE: AtomicU32 = AtomicU32::new(0x3f80_0000); // 1.0f32
 
 pub(crate) fn install(appearance: Appearance) {
     let a = appearance.clamped();
     HIGH_CONTRAST.store(a.high_contrast, Ordering::Relaxed);
+    LIGHT.store(a.light, Ordering::Relaxed);
     TEXT_SCALE.store(a.text_scale.to_bits(), Ordering::Relaxed);
 }
 
 /// `true` while the high-contrast look is on.
 pub fn high_contrast() -> bool {
     HIGH_CONTRAST.load(Ordering::Relaxed)
+}
+
+/// `true` while the light look is on.
+pub fn light() -> bool {
+    LIGHT.load(Ordering::Relaxed)
 }
 
 /// `px` (a font size designed at scale 1.0) at the current text scale.

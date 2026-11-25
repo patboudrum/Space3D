@@ -62,7 +62,7 @@ pub(super) fn draw(painter: &Painter, at: Pos2, axis: usize, outline: Color32) {
     painter.rect(
         plate,
         CornerRadius::same(3),
-        theme::BG_DEEP.gamma_multiply(0.9),
+        theme::bg_deep().gamma_multiply(0.9),
         Stroke::new(1.0, outline),
         StrokeKind::Inside,
     );

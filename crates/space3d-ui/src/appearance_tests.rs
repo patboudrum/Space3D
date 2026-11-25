@@ -3,14 +3,38 @@ use egui::{Color32, FontFamily, TextStyle};
 use super::*;
 use crate::theme::{self, *};
 
+use crate::palette::Palette;
+
 const SURFACES: [Color32; 4] = [BG_DEEP, BG_PANEL, BG_RAISED, BG_HOVER];
 
 fn worst(color: Color32) -> f32 {
-    SURFACES
+    worst_on(color, SURFACES)
+}
+
+fn worst_on(color: Color32, surfaces: [Color32; 4]) -> f32 {
+    surfaces
         .iter()
         .map(|&bg| contrast_ratio(color, bg))
         .fold(f32::MAX, f32::min)
 }
+
+/// `fill` (premultiplied, maybe translucent) drawn over the opaque `surface`.
+fn over(fill: Color32, surface: Color32) -> Color32 {
+    let keep = 255 - u32::from(fill.a());
+    let mix = |f: u8, s: u8| (u32::from(f) + u32::from(s) * keep / 255).min(255) as u8;
+    Color32::from_rgb(
+        mix(fill.r(), surface.r()),
+        mix(fill.g(), surface.g()),
+        mix(fill.b(), surface.b()),
+    )
+}
+
+const LOOKS: [(&str, bool, bool); 4] = [
+    ("dark", false, false),
+    ("dark high contrast", false, true),
+    ("light", true, false),
+    ("light high contrast", true, true),
+];
 
 #[test]
 fn the_contrast_maths_match_the_wcag_reference_values() {
@@ -62,7 +86,7 @@ fn text_sizes_follow_the_scale_in_every_style() {
             &ctx,
             Appearance {
                 text_scale: scale,
-                high_contrast: false,
+                ..Appearance::default()
             },
         );
         let style = ctx.global_style();
@@ -126,6 +150,7 @@ fn a_bad_scale_is_brought_back_in_range() {
         Appearance {
             text_scale,
             high_contrast: true,
+            ..Appearance::default()
         }
         .clamped()
     };
@@ -171,4 +196,163 @@ fn high_contrast_axis_colours_are_aaa_on_every_surface_and_apart() {
             assert!(d > 60 * 60, "{a:?} and {b:?} are too close");
         }
     }
+}
+
+#[test]
+fn every_look_reads_on_its_own_surfaces() {
+    for (name, light, hc) in LOOKS {
+        let p = Palette::of(light, hc);
+        let surfaces = p.surfaces();
+        // Text colours: AA in the normal looks, AAA in high contrast.
+        let wanted = if hc { 7.0 } else { 4.5 };
+        for (what, color) in [
+            ("text", p.text),
+            ("dim", p.text_dim),
+            ("accent", p.accent),
+            ("error", p.error),
+            ("warning", p.warning),
+        ] {
+            let got = worst_on(color, surfaces);
+            assert!(got >= wanted, "{name} {what}: {got:.2} < {wanted}");
+        }
+        // Marks that are not text (outlines, links, axis underlines): 3 : 1 at least; the border
+        // only in high contrast (a hairline is decoration in the normal looks).
+        for (what, color) in [
+            ("highlight", p.highlight),
+            ("x", p.axis[0]),
+            ("y", p.axis[1]),
+            ("z", p.axis[2]),
+        ] {
+            let got = worst_on(color, surfaces);
+            assert!(got >= 3.0, "{name} {what}: {got:.2}");
+        }
+        if hc {
+            let got = worst_on(p.border, surfaces);
+            assert!(got >= 3.0, "{name} border: {got:.2}");
+            for axis in 0..3 {
+                let got = worst_on(p.axis[axis], surfaces);
+                assert!(got >= 7.0, "{name} axis {axis}: {got:.2}");
+            }
+        }
+    }
+}
+
+#[test]
+fn the_dark_palette_is_the_one_the_constants_describe() {
+    let dark = Palette::of(false, false);
+    assert_eq!(
+        (dark.bg_deep, dark.text, dark.accent, dark.border),
+        (BG_DEEP, TEXT, ACCENT, BORDER)
+    );
+    let hc = Palette::of(false, true);
+    assert_eq!(
+        (hc.text, hc.border, hc.accent),
+        (TEXT_HC, BORDER_HC, ACCENT_HC)
+    );
+}
+
+#[test]
+fn the_light_look_flips_the_visuals_and_going_back_restores_them() {
+    let ctx = egui::Context::default();
+    for hc in [false, true] {
+        theme::apply_appearance(
+            &ctx,
+            Appearance {
+                light: true,
+                high_contrast: hc,
+                ..Appearance::default()
+            },
+        );
+        let p = Palette::of(true, hc);
+        let v = ctx.global_style().visuals.clone();
+        assert!(!v.dark_mode, "hc {hc}: light visuals");
+        assert_eq!(v.override_text_color, Some(p.text));
+        assert_eq!(v.panel_fill, p.bg_panel);
+        assert_eq!(v.widgets.inactive.bg_fill, p.bg_raised);
+        assert_eq!(v.widgets.inactive.bg_stroke.color, p.border);
+        assert_eq!(v.hyperlink_color, p.accent);
+        // Text on a pressed button or a selection (translucent accent over a surface) reads.
+        let wanted = if hc { 7.0 } else { 4.5 };
+        for fill in [v.widgets.active.bg_fill, v.selection.bg_fill] {
+            for surface in p.surfaces() {
+                let seen = over(fill, surface);
+                let got = contrast_ratio(p.text, seen);
+                assert!(got >= wanted, "hc {hc}: {got:.2} on {seen:?}");
+            }
+        }
+        assert_eq!(
+            ctx.options(|o| o.theme_preference),
+            egui::ThemePreference::Light
+        );
+    }
+    theme::apply_theme(&ctx);
+    let v = ctx.global_style().visuals.clone();
+    assert!(v.dark_mode);
+    assert_eq!(v.override_text_color, Some(TEXT));
+    assert_eq!(
+        ctx.options(|o| o.theme_preference),
+        egui::ThemePreference::Dark
+    );
+}
+
+#[test]
+fn what_is_drawn_over_the_scene_keeps_the_dark_palette_in_the_light_look() {
+    let ctx = egui::Context::default();
+    theme::apply_appearance(
+        &ctx,
+        Appearance {
+            light: true,
+            ..Appearance::default()
+        },
+    );
+    // Whatever the process-wide look is, the scene palette is a dark one: light text on dark.
+    let scene = theme::scene();
+    assert!(luminance(scene.text) > 4.0 * luminance(scene.bg_deep));
+    theme::apply_theme(&ctx);
+}
+
+#[test]
+fn the_light_looks_have_light_surfaces_and_dark_text_and_the_dark_looks_the_reverse() {
+    for (name, light, hc) in LOOKS {
+        let p = Palette::of(light, hc);
+        for surface in p.surfaces() {
+            let bright = luminance(surface) > 0.5;
+            assert_eq!(bright, light, "{name}: surface {surface:?}");
+        }
+        assert_eq!(luminance(p.text) < 0.2, light, "{name}: text");
+        assert_eq!(luminance(p.text_dim) < 0.3, light, "{name}: dim text");
+    }
+}
+
+#[test]
+fn a_toolbar_over_the_scene_stays_dark_in_the_light_look() {
+    let ctx = egui::Context::default();
+    theme::apply_appearance(
+        &ctx,
+        Appearance {
+            light: true,
+            ..Appearance::default()
+        },
+    );
+    let mut seen = Vec::new();
+    let mut output = ctx.run_ui(Default::default(), |ui| {
+        for (light, hc) in [(true, false), (true, true), (false, false)] {
+            ui.scope(|ui| {
+                theme::over_scene_for(ui, light, hc);
+                let v = &ui.style().visuals;
+                seen.push((light, hc, v.dark_mode, v.override_text_color));
+            });
+        }
+    });
+    output.textures_delta.clear();
+    assert_eq!(
+        seen[0],
+        (true, false, true, Some(TEXT)),
+        "dark text colours"
+    );
+    assert_eq!(seen[1], (true, true, true, Some(TEXT_HC)));
+    assert!(
+        !seen[2].2,
+        "a dark look is left as the context had it (light here)"
+    );
 }

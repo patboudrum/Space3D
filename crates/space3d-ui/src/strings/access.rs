@@ -10,18 +10,22 @@ pub enum AccessText {
     TextSizeHint,
     HighContrast,
     HighContrastHint,
+    LightTheme,
+    LightThemeHint,
     Reset,
 }
 
 impl AccessText {
     /// Every text, for the tests.
     #[cfg(test)]
-    pub const ALL: [AccessText; 6] = [
+    pub const ALL: [AccessText; 8] = [
         AccessText::Section,
         AccessText::TextSize,
         AccessText::TextSizeHint,
         AccessText::HighContrast,
         AccessText::HighContrastHint,
+        AccessText::LightTheme,
+        AccessText::LightThemeHint,
         AccessText::Reset,
     ];
 
@@ -33,6 +37,8 @@ impl AccessText {
             AccessText::TextSizeHint => "access-text-size-hint",
             AccessText::HighContrast => "access-high-contrast",
             AccessText::HighContrastHint => "access-high-contrast-hint",
+            AccessText::LightTheme => "access-light-theme",
+            AccessText::LightThemeHint => "access-light-theme-hint",
             AccessText::Reset => "access-reset",
         }
     }

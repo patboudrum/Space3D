@@ -224,7 +224,7 @@ impl Shell {
     pub(super) fn easy_view(&mut self, root: &mut Ui) -> Vec<EditRequest> {
         let mut requests = Vec::new();
         let frame = Frame::new()
-            .fill(theme::BG_RAISED)
+            .fill(theme::bg_raised())
             .inner_margin(Margin::same(14));
         egui::Panel::left("easy_assistant")
             .frame(frame)
@@ -233,7 +233,7 @@ impl Shell {
                 self.tour.note(TourTarget::Assistant, ui.max_rect());
                 egui::ScrollArea::vertical().show(ui, |ui| self.easy_assistant(ui));
             });
-        let frame = Frame::new().fill(theme::BG_DEEP);
+        let frame = Frame::new().fill(theme::bg_deep());
         egui::CentralPanel::default().frame(frame).show(root, |ui| {
             self.tour.note(TourTarget::Viewport, ui.max_rect());
             ui.horizontal(|ui| {

@@ -82,7 +82,7 @@ impl Shell {
                     self.rebind.apply(keymap, captured);
                 }
                 if let Some(notice) = &self.rebind.notice {
-                    ui.colored_label(theme::WARNING, notice);
+                    ui.colored_label(theme::warning(), notice);
                 }
                 egui::ScrollArea::vertical()
                     .max_height(260.0)

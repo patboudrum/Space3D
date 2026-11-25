@@ -276,7 +276,7 @@ impl PropertiesPanel {
         let uses = scene.material_uses(id).len();
         let mut delete = false;
         Frame::new()
-            .fill(theme::BG_RAISED)
+            .fill(theme::bg_raised())
             .corner_radius(4)
             .inner_margin(Margin::same(8))
             .show(ui, |ui| {

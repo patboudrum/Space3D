@@ -184,6 +184,8 @@ fn access_section(ui: &mut egui::Ui, look: &mut Appearance) {
     });
     ui.checkbox(&mut look.high_contrast, access(AccessText::HighContrast))
         .on_hover_text(access(AccessText::HighContrastHint));
+    ui.checkbox(&mut look.light, access(AccessText::LightTheme))
+        .on_hover_text(access(AccessText::LightThemeHint));
     if *look != Appearance::default() && ui.small_button(access(AccessText::Reset)).clicked() {
         *look = Appearance::default();
     }

@@ -42,6 +42,7 @@ fn the_text_size_of_the_settings_reaches_egui_and_follows_changes() {
     shell.set_settings(with(Appearance {
         text_scale: 1.5,
         high_contrast: false,
+        ..Appearance::default()
     }));
     frame(&ctx, &mut shell);
     assert!((body_size(&ctx) - 21.0).abs() < 1e-3);
@@ -65,10 +66,31 @@ fn high_contrast_reaches_egui_through_the_shell() {
 }
 
 #[test]
+fn the_light_theme_reaches_egui_through_the_shell_and_back() {
+    let (ctx, mut shell) = shell();
+    shell.set_settings(with(Appearance {
+        light: true,
+        ..Appearance::default()
+    }));
+    frame(&ctx, &mut shell);
+    let visuals = ctx.global_style().visuals.clone();
+    assert!(!visuals.dark_mode);
+    assert_eq!(
+        visuals.panel_fill,
+        crate::palette::Palette::of(true, false).bg_panel
+    );
+    shell.set_settings(with(Appearance::default()));
+    frame(&ctx, &mut shell);
+    assert!(ctx.global_style().visuals.dark_mode);
+}
+
+#[test]
 fn the_shell_draws_at_every_size_and_contrast_in_both_modes_and_languages() {
     for language in [space3d_i18n::Language::Fr, space3d_i18n::Language::En] {
         for mode in [UiMode::Advanced, UiMode::Easy] {
-            for high_contrast in [false, true] {
+            for (high_contrast, light) in
+                [(false, false), (true, false), (false, true), (true, true)]
+            {
                 for text_scale in [*TEXT_SCALE_RANGE.start(), 1.0, *TEXT_SCALE_RANGE.end()] {
                     let (ctx, mut shell) = shell();
                     space3d_i18n::set_language(language);
@@ -78,6 +100,7 @@ fn the_shell_draws_at_every_size_and_contrast_in_both_modes_and_languages() {
                         appearance: Appearance {
                             text_scale,
                             high_contrast,
+                            light,
                         },
                         ..Settings::default()
                     });
@@ -97,6 +120,7 @@ fn the_look_is_saved_and_old_files_keep_the_default_look() {
     let look = Appearance {
         text_scale: 1.25,
         high_contrast: true,
+        light: true,
     };
     let saved = with(look).to_json();
     assert_eq!(Settings::from_json(&saved).unwrap().appearance, look);
@@ -105,6 +129,8 @@ fn the_look_is_saved_and_old_files_keep_the_default_look() {
     let wild = Settings::from_json(r#"{"appearance":{"text_scale":99.0}}"#).unwrap();
     assert_eq!(wild.appearance.text_scale, *TEXT_SCALE_RANGE.end());
     assert!(!wild.appearance.high_contrast);
+    let before = Settings::from_json(r#"{"appearance":{"high_contrast":true}}"#).unwrap();
+    assert!(before.appearance.high_contrast && !before.appearance.light);
 }
 
 #[test]
@@ -274,6 +300,7 @@ fn bigger_text_widens_the_side_panels_through_the_shell() {
     shell.set_settings(with(Appearance {
         text_scale: 1.5,
         high_contrast: false,
+        ..Appearance::default()
     }));
     frame(&ctx, &mut shell);
     let wide = side_fractions(&mut shell);

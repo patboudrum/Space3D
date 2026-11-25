@@ -318,7 +318,7 @@ impl Shell {
                 ui.label(
                     egui::RichText::new(strings::template_text(TemplateText::SaveExists))
                         .small()
-                        .color(crate::theme::WARNING),
+                        .color(crate::theme::warning()),
                 );
             }
             ui.add_space(6.0);
