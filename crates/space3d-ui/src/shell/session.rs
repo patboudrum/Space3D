@@ -32,7 +32,11 @@ impl Shell {
 
     /// Sends the text size and contrast of the settings to egui when they changed.
     pub(super) fn sync_appearance(&mut self, ctx: &egui::Context) {
-        let look = self.settings.appearance.clamped();
+        let look = self
+            .settings
+            .appearance
+            .clamped()
+            .resolved(ctx.system_theme());
         if self.applied_look != Some(look) {
             crate::apply_appearance(ctx, look);
             self.layouts.fit_text_scale(look.text_scale);
@@ -184,8 +188,13 @@ fn access_section(ui: &mut egui::Ui, look: &mut Appearance) {
     });
     ui.checkbox(&mut look.high_contrast, access(AccessText::HighContrast))
         .on_hover_text(access(AccessText::HighContrastHint));
-    ui.checkbox(&mut look.light, access(AccessText::LightTheme))
-        .on_hover_text(access(AccessText::LightThemeHint));
+    ui.checkbox(&mut look.follow_system, access(AccessText::FollowSystem))
+        .on_hover_text(access(AccessText::FollowSystemHint));
+    ui.add_enabled(
+        !look.follow_system,
+        egui::Checkbox::new(&mut look.light, access(AccessText::LightTheme)),
+    )
+    .on_hover_text(access(AccessText::LightThemeHint));
     if *look != Appearance::default() && ui.small_button(access(AccessText::Reset)).clicked() {
         *look = Appearance::default();
     }

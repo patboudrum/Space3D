@@ -1466,6 +1466,8 @@ access-high-contrast = High contrast
 access-high-contrast-hint = Strongest text colour (pure white, or black in the light theme), strong borders and a thicker focus ring.
 access-light-theme = Light theme
 access-light-theme-hint = Light surfaces and dark text. The 3D scene keeps its own colours.
+access-follow-system = Follow the system theme
+access-follow-system-hint = Light or dark as the operating system says, and changes with it. The "Light theme" box is used only when the system does not say.
 access-reset = Default look
 
 # Guided tour (P9.3 extra)

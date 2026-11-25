@@ -32,6 +32,8 @@ wgpu = "=30.0.1"
 # Native file dialogs (ADR-0160): xdg-desktop-portal on Linux, no GTK.
 rfd = { version = "=0.18.0", default-features = false, features = ["xdg-portal", "wayland"] }
 winit = "=0.30.13"
+# Already in the tree through AccessKit (AT-SPI); here only to read the desktop colour scheme (ADR-0210).
+zbus = { version = "=5.19.0", default-features = false, features = ["async-io", "blocking-api"] }
 egui = "=0.36.0"
 egui-wgpu = { version = "=0.36.0", default-features = false, features = ["winit", "wayland", "x11"] }
 egui-winit = { version = "=0.36.0", default-features = false, features = ["accesskit", "clipboard", "links", "wayland", "x11"] }

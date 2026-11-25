@@ -1502,4 +1502,6 @@ access-high-contrast = Contraste élevé
 access-high-contrast-hint = Couleur de texte la plus forte (blanc pur, ou noir en thème clair), bordures marquées et anneau de focus plus épais.
 access-light-theme = Thème clair
 access-light-theme-hint = Surfaces claires et texte sombre. La scène 3D garde ses propres couleurs.
+access-follow-system = Suivre le thème du système
+access-follow-system-hint = Clair ou sombre selon le système d'exploitation, et change avec lui. La case « Thème clair » ne sert que si le système ne le dit pas.
 access-reset = Apparence par défaut

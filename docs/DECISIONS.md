@@ -3490,3 +3490,18 @@ Le gizmo est dessiné (peinture directe) : pour un lecteur d'écran il n'existai
 - Deux pas identiques de suite qui redonnent exactement la même phrase (ex. pas, annuler, même pas) ne sont pas ré-annoncés : le texte n'a pas changé.
 - Un glisser à la souris n'est pas annoncé (les lecteurs d'écran n'ont pas de pointeur utile) ; les valeurs se relisent dans la liste.
 - NVDA / Windows (UIA) non essayé.
+
+## ADR-0210 — Thème selon le système (extra de P9.6)
+### Contexte
+ADR-0208 laissait le thème clair / sombre au seul réglage (« pas de suivi automatique du thème du système »). Beaucoup d'utilisateurs veulent que l'appli suive le bureau (bascule jour / nuit de KDE, GNOME, Windows). winit donne le thème de la fenêtre sous Windows, **mais pas sous Linux** (ni Wayland ni X11 : `Window::theme()` = `None`, constaté avec le portail à « sombre » et l'appli restée sur le réglage).
+### Décision
+- **Option** `Appearance.follow_system` (`#[serde(default)]` = faux : les anciens `settings.json` gardent leur choix ; défaut sombre inchangé). Case « Suivre le thème du système » dans Réglages → Accessibilité ; « Thème clair » est grisée tant qu'elle est cochée.
+- **`Appearance::resolved(système)`** : suivi activé et système connu → `light` vient du système ; système muet → `light` mémorisé sert de repli ; suivi désactivé → système ignoré. `Shell::sync_appearance` compare et applique le réglage **résolu**, donc une bascule du bureau en cours de session est appliquée à l'image suivante (contraste élevé et taille du texte inchangés).
+- **Lecture sous Linux** (`space3d-platform/src/system_theme.rs`, seul endroit à code propre à l'OS) : portail XDG `org.freedesktop.portal.Settings`, espace `org.freedesktop.appearance`, clé `color-scheme` (1 = sombre, 2 = clair, 0 = sans préférence → « ne dit rien »). Un fil `system-theme` lit la valeur puis écoute le signal `SettingChanged`. Sans bus de session ni portail : journal `debug`, repli sur le réglage. Windows et autres : rien ici, winit fournit le thème de la fenêtre.
+- **Côté appli** (`space3d-app/src/system_theme.rs`) : le fil réveille la boucle par `AppEvent::DesktopTheme` ; à chaque image, le thème du bureau, s'il existe, remplace `RawInput.system_theme` (sinon ce que winit a dit reste).
+- **Dépendance** : `zbus 5.19` (MIT) en dépendance directe de `space3d-platform`, Linux seulement, `blocking-api` + `async-io`. **Déjà dans l'arbre** via AccessKit (AT-SPI) : aucune brique nouvelle au build, une ligne de plus dans `Cargo.lock`.
+### Conséquences
+- L'appli suit le bureau sous Linux (KDE, GNOME : tout ce qui sert le portail) et Windows, si l'utilisateur le demande.
+- Le thème du bureau n'est lu qu'au démarrage et à chaque signal : une première image peut être dessinée avec le réglage mémorisé avant que le fil n'ait répondu (une image, pas de scintillement durable).
+- Si le bureau cesse de « dire » (portail qui s'arrête), egui garde le dernier thème reçu.
+- macOS n'est pas une cible (CLAUDE.md).

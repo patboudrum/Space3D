@@ -101,6 +101,7 @@ fn the_shell_draws_at_every_size_and_contrast_in_both_modes_and_languages() {
                             text_scale,
                             high_contrast,
                             light,
+                            follow_system: light && high_contrast,
                         },
                         ..Settings::default()
                     });
@@ -121,6 +122,7 @@ fn the_look_is_saved_and_old_files_keep_the_default_look() {
         text_scale: 1.25,
         high_contrast: true,
         light: true,
+        follow_system: true,
     };
     let saved = with(look).to_json();
     assert_eq!(Settings::from_json(&saved).unwrap().appearance, look);

@@ -25,6 +25,7 @@ mod pose_hold;
 mod project_file;
 mod screenshot;
 mod settings_store;
+mod system_theme;
 mod user_templates;
 mod viewport;
 

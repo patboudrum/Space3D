@@ -198,7 +198,14 @@ fn painted(mode: GizmoMode, lit: Option<usize>) -> (Vec<String>, Vec<egui::Rect>
     let ctx = egui::Context::default();
     let t = target(Transform::IDENTITY, DMat4::IDENTITY);
     let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
-        gizmo::draw(ui.painter(), &oblique_view(), rect(), mode, &t, lit);
+        // Explicit contrast: the process-wide setting may be on while another test runs.
+        gizmo::draw_with(
+            ui.painter(),
+            (&oblique_view(), rect()),
+            (mode, &t),
+            lit,
+            false,
+        );
     });
     output.textures_delta.clear();
     let mut texts = Vec::new();

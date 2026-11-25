@@ -3376,6 +3376,7 @@ dependencies = [
  "rfd",
  "tracing",
  "wgpu",
+ "zbus",
 ]
 
 [[package]]

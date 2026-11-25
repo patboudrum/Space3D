@@ -21,6 +21,9 @@ pub struct Appearance {
     pub high_contrast: bool,
     /// Light surfaces and dark text instead of the dark look.
     pub light: bool,
+    /// Take light or dark from the operating system (`light` is then the fallback when the
+    /// system does not say).
+    pub follow_system: bool,
 }
 
 impl Default for Appearance {
@@ -29,6 +32,7 @@ impl Default for Appearance {
             text_scale: 1.0,
             high_contrast: false,
             light: false,
+            follow_system: false,
         }
     }
 }
@@ -45,6 +49,18 @@ impl Appearance {
         Self {
             text_scale: scale,
             ..self
+        }
+    }
+
+    /// The settings with `light` decided: the system's theme when `follow_system` is on and
+    /// the system gave one, the stored choice otherwise.
+    pub fn resolved(self, system: Option<egui::Theme>) -> Self {
+        match (self.follow_system, system) {
+            (true, Some(theme)) => Self {
+                light: theme == egui::Theme::Light,
+                ..self
+            },
+            _ => self,
         }
     }
 }

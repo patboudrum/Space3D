@@ -18,3 +18,6 @@ rfd.workspace = true
 pollster.workspace = true
 raw-window-handle.workspace = true
 
+
+[target.'cfg(target_os = "linux")'.dependencies]
+zbus.workspace = true

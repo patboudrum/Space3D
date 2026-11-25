@@ -87,8 +87,10 @@ pub struct App {
     dev_frames: u32,
     /// Log file shown in the log panel (`None` if logging to stderr only).
     log_path: Option<std::path::PathBuf>,
-    /// Lets the screen-reader adapter wake the event loop.
+    /// Lets the screen-reader adapter and the desktop theme watcher wake the event loop.
     proxy: EventLoopProxy<AppEvent>,
+    /// Light / dark as the desktop says it (`None` until known, or if it does not say).
+    desktop_theme: Option<space3d_platform::SystemTheme>,
     frames: u64,
     /// First fatal error, reported by `main` after the event loop ends.
     pub error: Option<anyhow::Error>,
@@ -112,6 +114,7 @@ impl App {
     pub fn new(log_path: Option<std::path::PathBuf>, proxy: EventLoopProxy<AppEvent>) -> Self {
         let ctx = egui::Context::default();
         space3d_ui::apply_theme(&ctx);
+        crate::system_theme::watch(proxy.clone());
         Self {
             ctx,
             running: None,
@@ -128,6 +131,7 @@ impl App {
             dev_frames: 0,
             log_path,
             proxy,
+            desktop_theme: None,
             frames: 0,
             error: None,
         }
@@ -204,6 +208,7 @@ impl App {
             return;
         };
         let mut input = run.egui_state.take_egui_input(&run.window);
+        crate::system_theme::apply(&mut input, self.desktop_theme);
         run.painter.handle_screenshots(&mut input.events);
         if let Some(shot) = &self.screenshot
             && shot.save_if_received(&input.events)
@@ -377,11 +382,16 @@ impl App {
 
 impl ApplicationHandler<AppEvent> for App {
     fn user_event(&mut self, _event_loop: &ActiveEventLoop, event: AppEvent) {
+        // The theme may be read before the window exists: keep it for the first frame.
+        if let AppEvent::DesktopTheme(theme) = &event {
+            self.desktop_theme = *theme;
+        }
         let Some(run) = self.running.as_mut() else {
             return;
         };
         match event {
             AppEvent::Access(event) => access::handle(&mut run.egui_state, &self.ctx, event),
+            AppEvent::DesktopTheme(_) => {}
         }
         run.window.request_redraw();
     }

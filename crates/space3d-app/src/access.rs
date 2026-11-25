@@ -11,6 +11,9 @@ use egui_winit::accesskit_winit::{Event, WindowEvent};
 pub enum AppEvent {
     /// A screen reader connected, asked for something, or left.
     Access(Event),
+    /// The desktop's light / dark choice, read at start and when it changes (`None`: the
+    /// desktop does not say).
+    DesktopTheme(Option<space3d_platform::SystemTheme>),
 }
 
 impl From<Event> for AppEvent {

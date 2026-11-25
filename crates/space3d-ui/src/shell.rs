@@ -606,6 +606,8 @@ mod shortcuts_help;
 #[cfg(test)]
 mod shortcuts_help_tests;
 mod stack_job;
+#[cfg(test)]
+mod system_theme_tests;
 mod templates;
 #[cfg(test)]
 mod templates_tests;
