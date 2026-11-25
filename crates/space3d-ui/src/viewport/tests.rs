@@ -22,6 +22,8 @@ struct Harness {
     texts: Vec<String>,
     /// A button in a panel beside the view, the focus can go to.
     neighbour: bool,
+    /// The accessibility tree of the last frame (when `egui.enable_accesskit()` was called).
+    tree: Option<egui::accesskit::TreeUpdate>,
 }
 
 impl Harness {
@@ -45,6 +47,7 @@ impl Harness {
             elements: Default::default(),
             texts: Vec::new(),
             neighbour: false,
+            tree: None,
         }
     }
 
@@ -84,6 +87,7 @@ impl Harness {
             panel.show(ui, &context, &mut out);
         });
         output.textures_delta.clear(); // no GPU in tests
+        self.tree = output.platform_output.accesskit_update.take();
         self.texts = output
             .shapes
             .iter()
@@ -522,6 +526,7 @@ fn face_mode_without_a_face_still_moves_the_object() {
 
 mod elements;
 mod focus;
+mod gizmo_speech;
 mod keyboard;
 mod mirror_plane;
 mod multi;

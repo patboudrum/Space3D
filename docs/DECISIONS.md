@@ -3473,3 +3473,20 @@ L'interface n'avait qu'un look sombre (+ contraste élevé, ADR-0192/0202). Un t
 - Pas de suivi automatique du thème du système (à ajouter si demandé : lire `ctx.system_theme()`).
 - Les rendus (Rendu, Composition) ne dépendent pas du thème : seuls les cadres d'interface changent.
 - Toute nouvelle couleur dessinée sur une surface passe par `theme::palette()` ; sur la scène, par `theme::scene()`.
+
+## ADR-0209 — Le gizmo lu par un lecteur d'écran (extra de P9.6)
+### Contexte
+Le gizmo est dessiné (peinture directe) : pour un lecteur d'écran il n'existait pas. ADR-0204 le résumait seulement dans le nom de la vue (« Vue 3D, Cube · outil Déplacer ») ; on pouvait le piloter au clavier sans rien entendre du résultat. Aucune dépendance ; format projet et réglages inchangés ; deux textes de plus par langue (FR + EN, ~25 clés `gizmo-*`).
+### Décision
+- **Le gizmo devient un objet** de l'arbre AccessKit, enfant de la vue : une **liste** « Gizmo Déplacer, Cube » avec un **élément par poignée** (« Axe X : position 0,00 », description « Ctrl+Flèche droite : +0,1 ; Ctrl+Flèche gauche : -0,1 ; Maj : grand pas »). Avec l'outil Échelle, un 4ᵉ élément « Les trois axes » (Ctrl+Début / Fin). Valeurs = celles du Transform local de l'objet, comme le panneau Propriétés (position, rotation XYZ en degrés, échelle). Sur des faces / arêtes / sommets, **aucune valeur** (le repère du gizmo n'est pas celui de l'objet : pas de nombre plutôt qu'un nombre faux) et le nom le dit.
+- **Annonce après chaque pas au clavier** : une région vivante polie (`Role::Status`, `Live::Polite`) dont le texte est « Déplacé sur X de +0,1. Position 0,10 ; 0,00 ; 0,00 » (rotation : « Tourné autour de Y de +5°. Rotation … » ; échelle : « Échelle uniforme, ×1,10. Échelle … » ; faces : l'action seule). Calculée à partir de la transformation demandée (pas de la scène, qui n'a pas encore changé). Conservée tant que le même objet reste sélectionné, retirée sinon. « Polie » : ne coupe pas la lecture en cours (UIA `LiveRegionChanged`, AT-SPI `Announcement`, tous deux gérés par accesskit 0.24).
+- **Aucun de ces nœuds n'est focalisable ni ne reçoit le pointeur** : rectangles de taille nulle, `Sense::hover`, donc l'ordre de Tab (37 arrêts, ADR-0200) et la propriété du clavier par la vue sont inchangés (test).
+- Un `Ui` enfant d'egui a déjà un nœud (conteneur) : on le transforme en liste / région vivante au lieu d'en empiler un second, sinon les éléments ne seraient pas enfants directs de la liste.
+- Nombres dits dans la langue (virgule en français), jamais « -0,00 » (`strings::number`).
+- Les pas viennent d'une source unique (`nudge::step_size`) utilisée par le calcul des pas et par les textes.
+### Conséquences
+- Un utilisateur de lecteur d'écran sait où est le gizmo, ce que fait chaque touche et entend le résultat de chacune.
+- L'état n'est lisible qu'en parcourant l'arbre (navigation objet / revue plate d'Orca) ; il n'y a pas de poignée focalisable à activer.
+- Deux pas identiques de suite qui redonnent exactement la même phrase (ex. pas, annuler, même pas) ne sont pas ré-annoncés : le texte n'a pas changé.
+- Un glisser à la souris n'est pas annoncé (les lecteurs d'écran n'ont pas de pointeur utile) ; les valeurs se relisent dans la liste.
+- NVDA / Windows (UIA) non essayé.

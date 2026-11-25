@@ -61,6 +61,8 @@ impl ViewportPanel {
                 self.gizmo_request(ctx, (target.id, target.faces, target.local), to, true)
         {
             out.push(request);
+            let said = gizmo::announcement(self.tool, handle, (forward, coarse, target.faces), &to);
+            self.set_announcement(target.id, said);
         }
     }
 }

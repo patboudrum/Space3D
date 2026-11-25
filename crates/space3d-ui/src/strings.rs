@@ -21,6 +21,7 @@ mod exchange;
 mod file_errors;
 mod fog;
 mod generators;
+mod gizmo_speech;
 mod greebles;
 mod image;
 mod image_errors;
@@ -69,6 +70,10 @@ pub use fog::{FogText, fog};
 pub use generators::{
     GenText, generator_name, generator_text, option_label, param_label, preset_label,
     surface_names, unknown_generator,
+};
+pub use gizmo_speech::{
+    Kind as GizmoValue, gizmo_did, gizmo_handle, gizmo_handle_all, gizmo_key, gizmo_keys,
+    gizmo_name, gizmo_said, gizmo_values, number,
 };
 pub use greebles::{GreebleText, greeble_style, greeble_text};
 pub use image::button as image_button;

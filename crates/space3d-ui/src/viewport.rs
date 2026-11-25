@@ -16,6 +16,7 @@ mod elements;
 mod face_tools;
 mod focus;
 mod gizmo;
+mod gizmo_access;
 mod gizmo_drive;
 mod gizmo_keys;
 mod keys;
@@ -135,6 +136,8 @@ pub(crate) struct ViewportPanel {
     /// The view is only for looking (Easy mode): the keyboard does not step the selection.
     look_only: bool,
     drag: Option<gizmo::Drag>,
+    /// What a screen reader says about the last gizmo step from the keyboard, and for which object.
+    announcement: Option<(NodeId, String)>,
     /// Last transform previewed by the drag in progress.
     last_preview: Option<Transform>,
 }
@@ -252,6 +255,7 @@ impl ViewportPanel {
         if !busy {
             self.pick_on_click(&response, rect, ctx, hovered_axis, alt, out);
         }
+        self.gizmo_access(ui, &response, ctx, target.as_ref());
         self.toolbar(ui, rect, ctx, out);
         self.face_tools(ui, rect, ctx, out);
         self.overlay_texts(ui, rect, ctx);

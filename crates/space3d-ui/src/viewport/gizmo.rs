@@ -14,8 +14,10 @@ use crate::theme;
 
 mod labels;
 mod nudge;
+mod speech;
 
 pub(super) use nudge::{Handle, nudge};
+pub(super) use speech::{announcement, spoken};
 
 /// Gizmo size on screen, in points.
 const SIZE_POINTS: f32 = 90.0;

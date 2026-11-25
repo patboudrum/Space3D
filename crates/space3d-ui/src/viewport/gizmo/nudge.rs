@@ -27,6 +27,18 @@ pub(in crate::viewport) enum Handle {
     Uniform,
 }
 
+/// The size of one step with `mode`: world units, degrees, or the scale factor (>= 1).
+pub(in crate::viewport) fn step_size(mode: GizmoMode, coarse: bool) -> f64 {
+    match (mode, coarse) {
+        (GizmoMode::Move, false) => MOVE_STEP,
+        (GizmoMode::Move, true) => MOVE_STEP * COARSE_MOVE,
+        (GizmoMode::Rotate, false) => ROTATE_STEP,
+        (GizmoMode::Rotate, true) => ROTATE_STEP * COARSE_ROTATE,
+        (GizmoMode::Scale, false) => SCALE_STEP,
+        (GizmoMode::Scale, true) => SCALE_STEP.powi(COARSE_SCALE),
+    }
+}
+
 /// The transform of `target` after one step of `forward` (or backward) with `mode`, in the same
 /// space a drag result is in. `None` for a uniform step outside scale, or a non-finite result.
 pub(in crate::viewport) fn nudge(
@@ -46,20 +58,19 @@ pub(in crate::viewport) fn nudge(
     };
     match (mode, axis) {
         (GizmoMode::Move, Some(a)) => {
-            let step = MOVE_STEP * if coarse { COARSE_MOVE } else { 1.0 };
+            let step = step_size(mode, coarse);
             let world = pivot + axes_of(mode, target.world)[a] * step * sign;
             out.translation = target.parent_world.inverse().transform_point3(world);
         }
         (GizmoMode::Rotate, Some(a)) => {
-            let step = ROTATE_STEP * if coarse { COARSE_ROTATE } else { 1.0 };
+            let step = step_size(mode, coarse);
             let turn =
                 DQuat::from_axis_angle(axes_of(mode, target.world)[a], (step * sign).to_radians());
             let parent = rotation_of(target.parent_world);
             out.rotation = (parent.inverse() * turn * parent * target.local.rotation).normalize();
         }
         (GizmoMode::Scale, axis) => {
-            let power = if coarse { COARSE_SCALE } else { 1 };
-            let factor = (SCALE_STEP.powi(power)).powf(sign).max(MIN_SCALE_FACTOR);
+            let factor = step_size(mode, coarse).powf(sign).max(MIN_SCALE_FACTOR);
             match axis {
                 Some(a) => out.scale[a] *= factor,
                 None => out.scale *= DVec3::splat(factor),
