@@ -2,16 +2,14 @@
 //! into camera gestures, picks objects and faces, and drives the transform gizmos. The UI never
 //! touches the renderer; it reports what the user did.
 
-use egui::{
-    Align, Align2, Button, Key, Layout, PointerButton, Rect, RichText, Sense, TextureId, Ui,
-    UiBuilder, Vec2, pos2,
-};
-use space3d_core::{Axis, NodeId, Pick, Scene, Transform, pick};
+use egui::{Key, PointerButton, Rect, Sense, TextureId, Ui, pos2};
+use space3d_core::{Axis, NodeId, Scene, Transform};
 
 use crate::outliner::EditRequest;
 use crate::scene_objects::Preview;
-use crate::{strings, theme};
+use crate::theme;
 
+mod click;
 mod elements;
 mod face_tools;
 mod focus;
@@ -24,6 +22,7 @@ mod light_markers;
 mod mirror_plane;
 mod modal;
 mod perf;
+mod toolbar;
 mod view;
 mod volume_outlines;
 
@@ -284,193 +283,6 @@ impl ViewportPanel {
             None => {
                 ui.painter().rect_filled(rect, 0.0, theme::bg_deep());
             }
-        }
-    }
-
-    fn set_mode(&mut self, mode: SelectMode, ctx: &ViewportContext, out: &mut Vec<EditRequest>) {
-        let holds_selection = match self.mode {
-            SelectMode::Object => false,
-            SelectMode::Face => !ctx.faces.is_empty(),
-            SelectMode::Edge | SelectMode::Vertex => ctx.elements.of(ctx.selection).is_some(),
-        };
-        if mode != self.mode && holds_selection {
-            // Changing the kind of element drops the old selection.
-            out.push(EditRequest::Select(ctx.selection));
-        }
-        self.mode = mode;
-    }
-
-    /// A plain click selects what is under the pointer (or clears the selection).
-    fn pick_on_click(
-        &self,
-        response: &egui::Response,
-        rect: Rect,
-        ctx: &ViewportContext,
-        hovered_axis: Option<usize>,
-        alt: bool,
-        out: &mut Vec<EditRequest>,
-    ) {
-        if !response.clicked_by(PointerButton::Primary) || alt || hovered_axis.is_some() {
-            return;
-        }
-        let (Some(view), Some(pos)) = (ctx.view, response.interact_pointer_pos()) else {
-            return;
-        };
-        // A light's marker wins over what is behind it: lights have no mesh to click.
-        if let Some(light) = light_markers::pick(ctx.scene, ctx.preview, &view, rect, pos) {
-            out.push(EditRequest::Select(Some(light)));
-            return;
-        }
-        // So does a volume's outline: it has no mesh either.
-        if let Some(volume) = volume_outlines::pick(ctx.scene, ctx.preview, &view, rect, pos) {
-            out.push(EditRequest::Select(Some(volume)));
-            return;
-        }
-        match pick(ctx.scene, view.ray(pos, rect)) {
-            // A face built by a boolean modifier belongs to no base face: it selects the object.
-            Some(Pick {
-                node, face: None, ..
-            }) => out.push(EditRequest::Select(Some(node))),
-            Some(Pick {
-                node,
-                face: Some(face),
-                ..
-            }) if self.mode == SelectMode::Face => {
-                let face = face.index() as u32;
-                // Shift+click adds a face to the selection (or removes it).
-                out.push(if response.ctx.input(|i| i.modifiers.shift) {
-                    EditRequest::ToggleFace(node, face)
-                } else {
-                    EditRequest::SelectFace(node, face)
-                });
-            }
-            Some(Pick {
-                node,
-                face: Some(face),
-                ..
-            }) if matches!(self.mode, SelectMode::Edge | SelectMode::Vertex) => {
-                let shift = response.ctx.input(|i| i.modifiers.shift);
-                match elements::pick_element(ctx, &view, rect, pos, (node, face), self.mode) {
-                    Some(e) if shift => out.push(EditRequest::ToggleElement(node, e)),
-                    Some(e) => out.push(EditRequest::SelectElement(node, e)),
-                    // Nothing close enough: a plain click clears the selection, Shift+click keeps it.
-                    None if !shift => out.push(EditRequest::Select(Some(node))),
-                    None => {}
-                }
-            }
-            Some(hit) => out.push(EditRequest::Select(Some(hit.node))),
-            None => out.push(EditRequest::Select(None)),
-        }
-    }
-
-    /// Selection-mode and gizmo buttons in the top-right corner.
-    fn toolbar(
-        &mut self,
-        ui: &mut Ui,
-        rect: Rect,
-        ctx: &ViewportContext,
-        out: &mut Vec<EditRequest>,
-    ) {
-        self.overlay_rects.clear();
-        #[cfg(test)]
-        self.symmetry_rects.clear();
-        let mut rects = Vec::new();
-        let builder = UiBuilder::new()
-            .max_rect(rect.shrink(8.0))
-            .layout(Layout::right_to_left(Align::TOP));
-        ui.scope_builder(builder, |ui| {
-            theme::over_scene(ui);
-            let mut tool_button = |ui: &mut Ui, tool: GizmoMode, label: String, key: &str| {
-                let text = format!("{label} ({key})");
-                let selected = self.tool == tool;
-                let response = ui
-                    .add(Button::selectable(selected, RichText::new(label)))
-                    .on_hover_text(text);
-                rects.push(response.rect);
-                if response.clicked() {
-                    self.tool = tool;
-                }
-            };
-            tool_button(ui, GizmoMode::Scale, strings::tool_scale(), "R");
-            tool_button(ui, GizmoMode::Rotate, strings::tool_rotate(), "E");
-            tool_button(ui, GizmoMode::Move, strings::tool_move(), "W");
-            ui.add_space(12.0);
-            let mut mode_button = |ui: &mut Ui, mode: SelectMode, label: String, key: &str| {
-                let selected = self.mode == mode;
-                let button = Button::selectable(selected, RichText::new(label));
-                let response = ui.add(button).on_hover_text(format!("({key})"));
-                rects.push(response.rect);
-                if response.clicked() {
-                    self.set_mode(mode, ctx, out);
-                }
-            };
-            mode_button(ui, SelectMode::Vertex, strings::mode_vertex(), "4");
-            mode_button(ui, SelectMode::Edge, strings::mode_edge(), "3");
-            mode_button(ui, SelectMode::Face, strings::mode_face(), "2");
-            mode_button(ui, SelectMode::Object, strings::mode_object(), "1");
-        });
-        if self.mode != SelectMode::Object {
-            // Under the face info (top left), where it cannot run into the tools on the right.
-            let builder = UiBuilder::new()
-                .max_rect(rect.shrink(8.0).translate(Vec2::new(0.0, 34.0)))
-                .layout(Layout::left_to_right(Align::TOP));
-            ui.scope_builder(builder, |ui| {
-                theme::over_scene(ui);
-                ui.label(strings::symmetry_label());
-                for axis in Axis::ALL {
-                    let selected = self.symmetry == Some(axis);
-                    let label = axis.id().to_uppercase();
-                    let response = ui
-                        .add(Button::selectable(selected, RichText::new(label)))
-                        .on_hover_text(strings::symmetry_hint());
-                    rects.push(response.rect);
-                    #[cfg(test)]
-                    self.symmetry_rects.push((axis, response.rect));
-                    if response.clicked() {
-                        self.symmetry = if selected { None } else { Some(axis) };
-                    }
-                }
-            });
-        }
-        self.overlay_rects.extend(rects);
-    }
-
-    /// Gesture cheat-sheet (bottom left) and the selected face (top left).
-    fn overlay_texts(&self, ui: &Ui, rect: Rect, ctx: &ViewportContext) {
-        let label = |text: String, anchor: Align2, at: egui::Pos2| {
-            focus::overlay_label(ui, text, anchor, at);
-        };
-        label(
-            strings::viewport_hint(),
-            Align2::LEFT_BOTTOM,
-            rect.left_bottom() + Vec2::new(10.0, -10.0),
-        );
-        if let (Some(id), Some(&face)) = (ctx.selection, ctx.faces.last())
-            && let Some(node) = ctx.scene.node(id)
-        {
-            let text = match ctx.faces.len() {
-                1 => strings::face_info(&node.name, face),
-                n => strings::faces_info(&node.name, n),
-            };
-            label(
-                text,
-                Align2::LEFT_TOP,
-                rect.left_top() + Vec2::new(10.0, 10.0),
-            );
-        }
-        if let (Some(id), Some(sel)) = (ctx.selection, ctx.elements.of(ctx.selection))
-            && let Some(node) = ctx.scene.node(id)
-        {
-            let text = if sel.edges.is_empty() {
-                strings::vertices_info(&node.name, sel.vertices.len())
-            } else {
-                strings::edges_info(&node.name, sel.edges.len())
-            };
-            label(
-                text,
-                Align2::LEFT_TOP,
-                rect.left_top() + Vec2::new(10.0, 10.0),
-            );
         }
     }
 

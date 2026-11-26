@@ -2,6 +2,14 @@
 
 Une session neuve doit pouvoir reprendre avec `CLAUDE.md` + ce fichier. Ajouter une entrée après chaque phase.
 
+## E9.6q — Découpe de `viewport.rs` (2026-11-25) — branche `step-9-ux`
+- **Fait** : ménage sans changement de comportement ni de dépendance, pas d'ADR (pas de décision d'architecture). `viewport.rs` passe de **511 à 323 lignes** : `viewport/toolbar.rs` (140 : `set_mode`, `toolbar`, `overlay_texts`) et `viewport/click.rs` (73 : `pick_on_click`), en `impl ViewportPanel` de sous-modules (méthodes `pub(super)`). Code déplacé tel quel ; seuls changements : visibilité, imports (retirés de `viewport.rs`), et `use crate::strings;` ajouté à 3 fichiers de tests qui le recevaient du parent.
+- **Vérifié (Linux)** : 859 tests de `space3d-ui` avant et après (même nombre, tous verts) ; clippy `-D warnings` propre ; appli lancée (RADV) : barre d'outils, texte d'aide, gizmo et lettres identiques à avant (`docs/screenshots/e9.6q-viewport-decoupe.png`). `check.sh` complet OK (fmt, clippy, tests, build, deny).
+- **Non vérifié** : Windows/CI (compilation seulement, aucune logique changée).
+- **Problèmes connus** : « Appliquer » chevauche toujours « Modificateurs » (visible sur la capture) ; rotation composée dite en XYZ par le lecteur d'écran ; fichiers encore > 400 lignes ailleurs dans le dépôt non recensés ici.
+- **Suite** : chevauchement « Appliquer » / « Modificateurs ». Attendre le « go ».
+- **Reprendre** : `cd /data/Devel/PROJETS_VIBE/Space3D && git switch step-9-ux && ./scripts/check.sh`.
+
 ## E9.6p — Essai NVDA sous Windows (2026-11-25) — branche `step-9-ux`
 - **Fait** : aucun changement de code. Essai fait par l'utilisateur sur son PC Windows (copie du dossier, session Claude Code locale, consigne : `check.ps1`, NVDA, fenêtre, boutons, Vue 3D, pas du gizmo, arbre UI Automation, sans modifier le code). **Résultat rapporté : « tout est OK sur Windows »**.
 - **Vérifié** : sur la seule parole de l'utilisateur ; **je n'ai ni le rapport détaillé, ni le journal `nvda.log`, ni la sortie de `check.ps1`** : les phrases exactes dites par NVDA, la version de NVDA / de Windows et le comportement de la région vivante ne sont donc pas consignés ici.

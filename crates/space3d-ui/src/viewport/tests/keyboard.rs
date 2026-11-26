@@ -1,6 +1,7 @@
 //! Selecting objects and driving the gizmo from the keyboard (E9.6h).
 
 use super::*;
+use crate::strings;
 use space3d_core::{Scene, Transform};
 
 use crate::viewport::keys::step_selection;

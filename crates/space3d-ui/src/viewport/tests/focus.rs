@@ -2,6 +2,7 @@
 //! pointer.
 
 use super::*;
+use crate::strings;
 
 fn key_with(key: Key, modifiers: Modifiers) -> Event {
     Event::Key {
