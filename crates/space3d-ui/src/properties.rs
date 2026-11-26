@@ -265,48 +265,49 @@ impl PropertiesPanel {
         let skipped = node.evaluated.as_ref().map(|e| e.skipped.as_slice());
         let mut out = Outcome::default();
 
-        ui.horizontal(|ui| {
-            ui.label(RichText::new(strings::properties(PropText::Modifiers)).strong());
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let add = ui.menu_button(strings::properties(PropText::AddModifier), |ui| {
-                    let kinds = [
-                        ModifierKind::Mirror(MirrorParams::default()),
-                        ModifierKind::Array(ArrayParams::default()),
-                    ];
-                    for kind in kinds {
-                        let item = ui
-                            .button(strings::modifier_name(&kind))
-                            .on_hover_text(strings::modifier_hint(&kind));
-                        self.mark(&format!("add-{}", strings::modifier_name(&kind)), &item);
-                        if item.clicked() {
-                            stack.push(Modifier::new(kind));
-                            out.commit = true;
-                            ui.close();
-                        }
-                    }
-                    if let Some(p) = boolean_modifier::add_menu(ui, scene, node.id, &mut out) {
-                        stack.push(Modifier::new(ModifierKind::Boolean(p)));
+        // Own row for the title: next to both buttons it ran into "Apply" in a narrow panel.
+        // The buttons wrap onto a second line when they do not fit side by side.
+        let title = ui.label(RichText::new(strings::properties(PropText::Modifiers)).strong());
+        self.mark("modifiers-title", &title);
+        ui.horizontal_wrapped(|ui| {
+            let add = ui.menu_button(strings::properties(PropText::AddModifier), |ui| {
+                let kinds = [
+                    ModifierKind::Mirror(MirrorParams::default()),
+                    ModifierKind::Array(ArrayParams::default()),
+                ];
+                for kind in kinds {
+                    let item = ui
+                        .button(strings::modifier_name(&kind))
+                        .on_hover_text(strings::modifier_hint(&kind));
+                    self.mark(&format!("add-{}", strings::modifier_name(&kind)), &item);
+                    if item.clicked() {
+                        stack.push(Modifier::new(kind));
                         out.commit = true;
                         ui.close();
                     }
-                });
-                let add_hint = strings::properties(PropText::ModifiersHint);
-                let add_response = add.response.on_hover_text(add_hint);
-                self.mark("add", &add_response);
-                // Only what is recorded can be baked: not while a drag is pending.
-                let bakeable = stack == node.modifiers && stack.iter().any(|m| m.enabled);
-                let apply = ui
-                    .add_enabled(
-                        bakeable,
-                        egui::Button::new(strings::properties(PropText::ApplyModifiers)),
-                    )
-                    .on_hover_text(strings::properties(PropText::ApplyModifiersHint))
-                    .on_disabled_hover_text(strings::properties(PropText::ApplyModifiersHint));
-                self.mark("apply", &apply);
-                if apply.clicked() {
-                    requests.push(EditRequest::ApplyModifiers { node: node.id });
+                }
+                if let Some(p) = boolean_modifier::add_menu(ui, scene, node.id, &mut out) {
+                    stack.push(Modifier::new(ModifierKind::Boolean(p)));
+                    out.commit = true;
+                    ui.close();
                 }
             });
+            let add_hint = strings::properties(PropText::ModifiersHint);
+            let add_response = add.response.on_hover_text(add_hint);
+            self.mark("add", &add_response);
+            // Only what is recorded can be baked: not while a drag is pending.
+            let bakeable = stack == node.modifiers && stack.iter().any(|m| m.enabled);
+            let apply = ui
+                .add_enabled(
+                    bakeable,
+                    egui::Button::new(strings::properties(PropText::ApplyModifiers)),
+                )
+                .on_hover_text(strings::properties(PropText::ApplyModifiersHint))
+                .on_disabled_hover_text(strings::properties(PropText::ApplyModifiersHint));
+            self.mark("apply", &apply);
+            if apply.clicked() {
+                requests.push(EditRequest::ApplyModifiers { node: node.id });
+            }
         });
         ui.label(
             RichText::new(strings::properties(PropText::ModifiersHint))

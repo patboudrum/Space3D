@@ -27,6 +27,7 @@ mod mirror;
 mod mirror_clip;
 mod mirror_link;
 mod mirror_plane;
+mod modifiers_header;
 mod planet;
 mod post;
 mod reorder;
