@@ -2,15 +2,15 @@
 //! shadow maps.
 
 use wgpu::{
-    BindGroupLayout, BlendState, BufferBindingType, ColorTargetState, ColorWrites, CompareFunction,
-    DepthBiasState, DepthStencilState, Device, Face, FragmentState, FrontFace, MultisampleState,
-    PrimitiveState, RenderPipeline, RenderPipelineDescriptor, ShaderModuleDescriptor, ShaderSource,
-    ShaderStages, StencilState, VertexState,
+    BindGroupLayout, BlendState, CompareFunction, Device, RenderPipeline, ShaderModuleDescriptor,
+    ShaderSource,
 };
 
 use crate::instances::INSTANCE_LAYOUT;
-use crate::mesh::{OBJECT_SIZE, VERTEX_LAYOUT};
-use crate::viewport::{COLOR_FORMAT, DEPTH_FORMAT};
+use crate::mesh::VERTEX_LAYOUT;
+
+mod build;
+use build::{Spec, build, uniform_layout};
 
 /// All pipelines plus the bind group layouts they share.
 pub(crate) struct Pipelines {
@@ -64,74 +64,6 @@ pub(crate) struct Pipelines {
     pub shadow_map_layout: BindGroupLayout,
     /// Pipelines of the data passes (normal, ID, emission, depth).
     pub aov: crate::aov::AovPipelines,
-}
-
-fn uniform_layout(device: &Device, label: &str, dynamic: bool) -> BindGroupLayout {
-    device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-        label: Some(label),
-        entries: &[wgpu::BindGroupLayoutEntry {
-            binding: 0,
-            visibility: ShaderStages::VERTEX_FRAGMENT,
-            ty: wgpu::BindingType::Buffer {
-                ty: BufferBindingType::Uniform,
-                has_dynamic_offset: dynamic,
-                min_binding_size: dynamic
-                    .then(|| wgpu::BufferSize::new(OBJECT_SIZE))
-                    .flatten(),
-            },
-            count: None,
-        }],
-    })
-}
-
-struct Spec<'a> {
-    label: &'a str,
-    module: &'a wgpu::ShaderModule,
-    entries: (&'a str, &'a str),
-    layout: &'a wgpu::PipelineLayout,
-    vertex_buffers: &'a [Option<wgpu::VertexBufferLayout<'static>>],
-    depth_write: bool,
-    depth_compare: CompareFunction,
-    blend: Option<BlendState>,
-    cull: Option<Face>,
-}
-
-fn build(device: &Device, spec: Spec) -> RenderPipeline {
-    device.create_render_pipeline(&RenderPipelineDescriptor {
-        label: Some(spec.label),
-        layout: Some(spec.layout),
-        vertex: VertexState {
-            module: spec.module,
-            entry_point: Some(spec.entries.0),
-            compilation_options: Default::default(),
-            buffers: spec.vertex_buffers,
-        },
-        primitive: PrimitiveState {
-            front_face: FrontFace::Ccw,
-            cull_mode: spec.cull,
-            ..Default::default()
-        },
-        depth_stencil: Some(DepthStencilState {
-            format: DEPTH_FORMAT,
-            depth_write_enabled: Some(spec.depth_write),
-            depth_compare: Some(spec.depth_compare),
-            stencil: StencilState::default(),
-            bias: DepthBiasState::default(),
-        }),
-        multisample: MultisampleState::default(),
-        fragment: Some(FragmentState {
-            module: spec.module,
-            entry_point: Some(spec.entries.1),
-            compilation_options: Default::default(),
-            targets: &[Some(ColorTargetState {
-                format: COLOR_FORMAT,
-                blend: spec.blend,
-                write_mask: ColorWrites::ALL,
-            })],
-        }),
-        multiview_mask: None,
-        cache: None,
-    })
 }
 
 impl Pipelines {
