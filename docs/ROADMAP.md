@@ -189,7 +189,7 @@ Phases marquées *(ajoutée)* : détail non précisé dans le prompt initial, à
 - [x] **P10.1** Installeur Windows 11. *(fait, ADR-0212 : NSIS par utilisateur, `packaging/windows/`, CI `windows-installer.yml` ; non éprouvé sur un vrai Windows ; reste : icône de l'exe, association `.space3d` + ouverture par argument, mentions légales des dépendances (à faire avant publication, P10.3), signature de code)*
 - [x] **P10.2** Linux : Flatpak/AppImage et/ou RPM Fedora. *(fait pour l'**AppImage**, ADR-0213 : `packaging/linux/`, CI `linux-appimage.yml`, `app_id` de fenêtre ; reste : Flatpak (id rdns, sources Cargo hors ligne), RPM Fedora, mentions légales, CI sur un vrai Ubuntu 22.04 non exécutée)*
 - [x] **P10.3** CI de release (artefacts). *(fait, ADR-0214 : `.github/workflows/release.yml` sur tag `vX.Y.Z`, brouillon de release + `SHA256SUMS.txt`, mentions légales des dépendances par `cargo-about` obligatoires en release (`scripts/notices.sh`) ; workflow jamais exécuté, ni sur Windows ; reste : signature de code, OIDN embarquée par la CI)*
-- [ ] **P10.4** Documentation utilisateur.
+- [x] **P10.4** Documentation utilisateur. *(fait : `docs/GUIDE_UTILISATEUR.md`, en français, 12 sections ; reste : version anglaise, captures d'écran, guide embarqué dans l'AppImage / l'installeur, aide dans l'application)*
 
 ## Scènes d'acceptation (reproductibles à la fin)
 - [ ] (1) Méga-vaisseau sur désert avec deux lunes. · [ ] (2) Vaisseau rétro pictural avec traînées orange. · [ ] (3) Mégapole au coucher du soleil avec vaisseau en vol stationnaire.
