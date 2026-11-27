@@ -1,19 +1,20 @@
 //! Applying the editor's requests to the scene through undo-able commands.
 
-use glam::DVec3;
 use space3d_core::{
     AddNode, ApplyModifiers, AssignMaterial, NodeKind, RemoveImage, RemoveMaterial, RemoveNode,
     RenameNode, ReparentNode, SceneError, SetGenerated, SetMaterial, SetMesh, SetModifiers,
-    SetPlanet, SetStar, SetTransform, SetWorld, Transform, edit_faces_shaped, generate_mesh,
-    mirrored_faces, scatter_greebles_on, transform_faces_symmetric,
+    SetPlanet, SetStar, SetTransform, SetWorld, edit_faces_shaped, generate_mesh, mirrored_faces,
+    scatter_greebles_on, transform_faces_symmetric,
 };
 
 use space3d_core::{PlanetParams, PrimitiveKind, Recipe, StarParams};
 
 use super::Shell;
+use super::edit_defaults::{
+    NEW_PLANET_RADIUS, NEW_STAR_RADIUS, default_seed, initial_transform, sphere_transform,
+};
 use crate::outliner::EditRequest;
 use crate::strings;
-use crate::viewport::ViewportView;
 
 impl Shell {
     /// Undoes the last edit (no-op if there is none).
@@ -360,97 +361,5 @@ impl Shell {
             self.files.mark_dirty();
         }
         self.finish_edit(result);
-    }
-
-    /// Drops the live previews (gizmo drags of an object or a face, material edit).
-    pub(super) fn clear_previews(&mut self) {
-        self.preview = None;
-        self.face_preview = None;
-        self.modifier_preview = None;
-        self.material_preview = None;
-        self.world_preview = None;
-        self.planet_preview = None;
-        self.star_preview = None;
-        self.light_preview = None;
-        self.volume_preview = None;
-        self.lens_preview = None;
-        self.fog_preview = None;
-        self.shadow_preview = None;
-        self.ao_preview = None;
-        self.post_preview = None;
-    }
-
-    /// Reports a failed edit (log + status bar) and drops a selection that no longer exists.
-    pub(super) fn finish_edit(&mut self, result: Result<(), SceneError>) {
-        self.notice = None;
-        match result {
-            Ok(()) => self.edit_error = None,
-            Err(err) => {
-                tracing::error!("scene edit failed: {err}");
-                self.edit_error = Some(strings::scene_edit_failed(&err));
-            }
-        }
-        if self.selection.is_some_and(|id| !self.scene.contains(id)) {
-            self.selection = None;
-        }
-        if self.selection.is_none() {
-            self.faces.clear();
-        }
-        // Edges and vertices only mean something on the mesh they were picked on.
-        match self
-            .selection
-            .and_then(|id| self.scene.node(id)?.base_mesh())
-        {
-            Some(mesh) if self.elements.node == self.selection => {
-                self.elements.retain_existing(mesh);
-            }
-            _ => self.elements.clear(),
-        }
-    }
-
-    /// Selected node, if any.
-    pub fn selection(&self) -> Option<space3d_core::NodeId> {
-        self.selection
-    }
-
-    /// Tells the shell where the 3D camera is (needed for picking and gizmos).
-    /// Returns `true` if it moved, so the caller can schedule a redraw of the overlays.
-    pub fn set_viewport_view(&mut self, view: ViewportView) -> bool {
-        let changed = self.view != Some(view);
-        self.view = Some(view);
-        changed
-    }
-}
-
-/// Seed of a freshly added generator: distinct for every node, and reproducible.
-fn default_seed(id: space3d_core::NodeId) -> u64 {
-    // Fibonacci hashing spreads consecutive ids over the whole 64-bit range.
-    id.raw().wrapping_add(1).wrapping_mul(0x9E37_79B9_7F4A_7C15)
-}
-
-/// Radius of a new planet, in scene units (the node's scale).
-const NEW_PLANET_RADIUS: f64 = 1.5;
-
-/// Radius of a new star, in scene units (the node's scale).
-const NEW_STAR_RADIUS: f64 = 2.0;
-
-/// Where a new planet or star starts: scaled to its radius, resting on the ground plane at the
-/// top level.
-fn sphere_transform(radius: f64, at_top_level: bool) -> Transform {
-    let height = if at_top_level { radius } else { 0.0 };
-    Transform {
-        translation: DVec3::new(0.0, height, 0.0),
-        scale: DVec3::splat(radius),
-        ..Transform::IDENTITY
-    }
-}
-
-/// Where a new node starts: meshes rest on the ground plane when added at the top level.
-fn initial_transform(kind: NodeKind, at_top_level: bool) -> Transform {
-    match kind {
-        NodeKind::Mesh(primitive) if at_top_level => {
-            Transform::from_translation(DVec3::new(0.0, -primitive.min_y(), 0.0))
-        }
-        _ => Transform::IDENTITY,
     }
 }

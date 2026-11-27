@@ -1,31 +1,26 @@
 //! Application handler: window lifecycle, event routing and the egui frame loop.
 
 use std::{
-    num::NonZeroU32,
     sync::Arc,
     time::{Duration, Instant},
 };
 
 use egui::ViewportId;
 use egui_wgpu::winit::Painter;
-use space3d_platform::GpuCapabilities;
 use space3d_ui::{Shell, Workspace};
 use winit::{
-    application::ApplicationHandler,
-    dpi::LogicalSize,
-    event::WindowEvent,
     event_loop::{ActiveEventLoop, ControlFlow, EventLoopProxy},
-    window::{Window, WindowId},
+    window::Window,
 };
 
 use crate::{
-    access::{self, AppEvent},
-    autosave::Autosave,
-    composite, gpu, image_export, layout_store, path_render, project_file,
-    screenshot::Screenshot,
-    settings_store, user_templates,
-    viewport::ViewportBridge,
+    access::AppEvent, autosave::Autosave, composite, image_export, layout_store, path_render,
+    project_file, screenshot::Screenshot, settings_store, viewport::ViewportBridge,
 };
+
+mod handler;
+mod init;
+use init::dev_view;
 
 /// Everything that exists once the window is created.
 struct Running {
@@ -96,19 +91,6 @@ pub struct App {
     pub error: Option<anyhow::Error>,
 }
 
-/// The preview view a dev hook value asks for (anything else = the image).
-fn dev_view(value: Option<&str>) -> space3d_ui::RenderView {
-    use space3d_ui::RenderView;
-    match value {
-        Some("depth") => RenderView::Depth,
-        Some("normal") => RenderView::Normal,
-        Some("emission") => RenderView::Emission,
-        Some("id") => RenderView::Id,
-        Some("ao") => RenderView::Ao,
-        _ => RenderView::Image,
-    }
-}
-
 impl App {
     /// Creates the application; the window is created later, on `resumed`.
     pub fn new(log_path: Option<std::path::PathBuf>, proxy: EventLoopProxy<AppEvent>) -> Self {
@@ -135,66 +117,6 @@ impl App {
             frames: 0,
             error: None,
         }
-    }
-
-    fn init(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<Running> {
-        let attrs = Window::default_attributes()
-            .with_title("Space3D")
-            .with_inner_size(LogicalSize::new(1440.0, 900.0))
-            .with_min_inner_size(LogicalSize::new(640.0, 400.0))
-            // The accessibility adapter must exist before the window is shown.
-            .with_visible(false);
-        let window = Arc::new(event_loop.create_window(attrs)?);
-        let mut egui_state = egui_winit::State::new(
-            self.ctx.clone(),
-            ViewportId::ROOT,
-            &window,
-            Some(window.scale_factor() as f32),
-            window.theme(),
-            None,
-        );
-        // The adapter is created while the window is hidden, then the window is shown before
-        // the GPU surface exists (a hidden Wayland window never gets a redraw request).
-        egui_state.init_accesskit(event_loop, &window, self.proxy.clone());
-        window.set_visible(true);
-        let (painter, gpu) = gpu::create_painter(event_loop, &self.ctx, &window)?;
-        if let Some(side) = painter.max_texture_side() {
-            egui_state.set_max_texture_side(side);
-        }
-        let layouts = layout_store::load();
-        let saved_layouts = layouts.to_json();
-        let render_state = painter
-            .render_state()
-            .ok_or_else(|| anyhow::anyhow!("wgpu render state missing"))?;
-        let settings = settings_store::load();
-        let saved_settings = settings.to_json();
-        let mut shell = Shell::new(layouts, gpu);
-        shell.set_settings(settings);
-        shell.set_log_path(self.log_path.clone());
-        shell.set_projects_dir(space3d_platform::projects_dir());
-        user_templates::refresh(&mut shell);
-        shell.set_native_dialogs(space3d_platform::dialog::native_dialogs_enabled());
-        project_file::open_from_env(&mut shell);
-        project_file::import_from_env(&mut shell);
-        self.autosave.offer_recovery(&mut shell);
-        let title = shell.title();
-        window.set_title(&title);
-        Ok(Running {
-            window,
-            painter,
-            egui_state,
-            shell,
-            path: path_render::PathRender::new(
-                &render_state.device,
-                &render_state.queue,
-                GpuCapabilities::detect(&render_state.adapter).supports_gpu_path_tracing(),
-            ),
-            composite: composite::Composite::new(&render_state.device, &render_state.queue),
-            viewport: ViewportBridge::new(render_state),
-            saved_layouts,
-            saved_settings,
-            title,
-        })
     }
 
     fn fail(&mut self, event_loop: &ActiveEventLoop, err: anyhow::Error) {
@@ -377,84 +299,6 @@ impl App {
         } else {
             event_loop.set_control_flow(ControlFlow::Wait);
         }
-    }
-}
-
-impl ApplicationHandler<AppEvent> for App {
-    fn user_event(&mut self, _event_loop: &ActiveEventLoop, event: AppEvent) {
-        // The theme may be read before the window exists: keep it for the first frame.
-        if let AppEvent::DesktopTheme(theme) = &event {
-            self.desktop_theme = *theme;
-        }
-        let Some(run) = self.running.as_mut() else {
-            return;
-        };
-        match event {
-            AppEvent::Access(event) => access::handle(&mut run.egui_state, &self.ctx, event),
-            AppEvent::DesktopTheme(_) => {}
-        }
-        run.window.request_redraw();
-    }
-
-    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
-        if self.running.is_some() {
-            return;
-        }
-        match self.init(event_loop) {
-            Ok(running) => {
-                running.window.request_redraw();
-                self.running = Some(running);
-            }
-            Err(err) => self.fail(event_loop, err),
-        }
-    }
-
-    fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
-        let Some(run) = self.running.as_mut() else {
-            return;
-        };
-        let response = run.egui_state.on_window_event(&run.window, &event);
-        if response.repaint {
-            run.window.request_redraw();
-        }
-        match event {
-            WindowEvent::CloseRequested => {
-                if run.shell.request_quit() {
-                    event_loop.exit();
-                } else {
-                    run.window.request_redraw(); // show the unsaved-changes question
-                }
-            }
-            WindowEvent::Resized(size) => {
-                if let (Some(w), Some(h)) =
-                    (NonZeroU32::new(size.width), NonZeroU32::new(size.height))
-                {
-                    run.painter.on_window_resized(ViewportId::ROOT, w, h);
-                }
-            }
-            WindowEvent::RedrawRequested => self.redraw(event_loop),
-            _ => {}
-        }
-    }
-
-    fn exiting(&mut self, _event_loop: &ActiveEventLoop) {
-        // Tear down egui-winit (Wayland clipboard thread) and the GPU surface while the
-        // display connection is still alive; dropping them after the event loop segfaults.
-        if let Some(run) = self.running.as_mut() {
-            run.persist_layouts();
-            run.persist_settings();
-        }
-        self.running = None;
-    }
-
-    fn new_events(&mut self, event_loop: &ActiveEventLoop, cause: winit::event::StartCause) {
-        // A scheduled egui repaint came due.
-        if let winit::event::StartCause::ResumeTimeReached { .. } = cause
-            && let Some(run) = &self.running
-        {
-            run.window.request_redraw();
-        }
-        let _ = event_loop;
     }
 }
 

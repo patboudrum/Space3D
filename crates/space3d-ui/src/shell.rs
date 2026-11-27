@@ -293,6 +293,8 @@ mod easy_thumbs;
 #[cfg(test)]
 mod easy_thumbs_tests;
 mod edit;
+mod edit_defaults;
+mod edit_state;
 mod element_edit;
 mod exchange;
 mod file_failure;

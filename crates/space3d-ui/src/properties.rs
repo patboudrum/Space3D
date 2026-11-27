@@ -25,6 +25,7 @@ mod greebles;
 mod hull;
 mod lens;
 mod light;
+mod material_editor;
 mod materials;
 mod mirror;
 mod mirror_link;
