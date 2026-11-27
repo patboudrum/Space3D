@@ -51,6 +51,8 @@ pub const DEPTH_FORMAT: TextureFormat = TextureFormat::Depth32Float;
 /// drawn as analytic impostors (reserved: callers' keys stay below `2^63`).
 pub const PLANET_MESH: MeshKey = 1 << 63;
 
+mod access;
+mod create;
 mod export;
 mod settings;
 mod tiles;
@@ -98,137 +100,6 @@ pub struct ViewportRenderer {
 }
 
 impl ViewportRenderer {
-    /// Creates pipelines and static buffers; call [`Self::resize`] before [`Self::render`].
-    pub fn new(device: &Device, queue: &Queue) -> Self {
-        let pipelines = Pipelines::new(device);
-        let globals = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("viewport_globals"),
-            size: GLOBALS_SIZE,
-            usage: BufferUsages::UNIFORM | BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
-        let globals_bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("viewport_globals_bind"),
-            layout: &pipelines.globals_layout,
-            entries: &[wgpu::BindGroupEntry {
-                binding: 0,
-                resource: globals.as_entire_binding(),
-            }],
-        });
-        let volume_buffer = VolumeBuffer::new(device, &pipelines.volumes_layout);
-        let alignment = u64::from(device.limits().min_uniform_buffer_offset_alignment);
-        let slot_stride = OBJECT_SIZE.div_ceil(alignment) * alignment;
-        let slots = ObjectSlots::new(device, &pipelines, slot_stride, 16);
-        let material_buffers = MaterialBuffers::new(device, queue, &pipelines.material_layout);
-        let shadow_maps = ShadowMaps::new(
-            device,
-            &pipelines.shadow_map_layout,
-            &pipelines.shadow_matrix_layout,
-            (1, 1),
-        );
-        let mut meshes = HashMap::new();
-        if let Ok(sphere) = primitives::uv_sphere(1.0, 96, 48) {
-            meshes.insert(PLANET_MESH, GpuMesh::upload(device, &sphere.flat_mesh()));
-        }
-        Self {
-            device: device.clone(),
-            queue: queue.clone(),
-            globals,
-            globals_bind,
-            pipelines,
-            meshes,
-            materials: Vec::new(),
-            images: Vec::new(),
-            world: WorldParams::default(),
-            lights: Vec::new(),
-            lens: LensParams::default(),
-            fog: FogParams::default(),
-            volumes: Vec::new(),
-            volume_buffer,
-            shadows: ShadowParams::default(),
-            ao: AoParams::default(),
-            post: PostParams::default(),
-            post_fx: PostFx::default(),
-            grid: true,
-            lod: true,
-            shadow_maps,
-            material_buffers,
-            slots,
-            slot_stride,
-            instance_buffer: InstanceBuffer::new(device),
-            target: None,
-            window: None,
-            pass: Pass::Beauty,
-            stats: FrameStats::default(),
-            timer: GpuTimer::new(device, queue),
-        }
-    }
-
-    /// What the last [`Self::render_instanced`] cost and drew, and the GPU memory held.
-    pub fn frame_stats(&self) -> &FrameStats {
-        &self.stats
-    }
-
-    /// `true` if a mesh was uploaded under `key`.
-    pub fn has_mesh(&self, key: MeshKey) -> bool {
-        self.meshes.contains_key(&key)
-    }
-
-    /// Uploads `mesh` under `key` (replacing any previous one). Empty meshes are ignored.
-    pub fn upload_mesh(&mut self, key: MeshKey, mesh: &FlatMesh) {
-        if mesh.indices.is_empty() {
-            self.meshes.remove(&key);
-            return;
-        }
-        self.meshes.insert(key, GpuMesh::upload(&self.device, mesh));
-    }
-
-    /// Frees the GPU buffers of every uploaded mesh for which `keep` returns `false`.
-    /// The planet sphere is always kept.
-    pub fn retain_meshes(&mut self, keep: impl Fn(MeshKey) -> bool) {
-        self.meshes
-            .retain(|&key, _| key == PLANET_MESH || keep(key));
-    }
-
-    /// Current target size in pixels, if any.
-    pub fn size(&self) -> Option<[u32; 2]> {
-        self.target.as_ref().map(|t| t.size)
-    }
-
-    /// (Re)creates the render target at `size` pixels (clamped to >= 1). Returns `true` if a new
-    /// texture was allocated, in which case [`Self::display_view`] changed and must be re-bound.
-    pub fn resize(&mut self, size: [u32; 2]) -> bool {
-        let max = self.device.limits().max_texture_dimension_2d;
-        let size = size.map(|s| s.clamp(1, max));
-        if self.size() == Some(size) {
-            return false;
-        }
-        self.target = Some(Target::new(&self.device, &self.pipelines, size));
-        self.post_fx.reset();
-        true
-    }
-
-    /// Turns on (the default) or off the coarser meshes of plain objects that look small. Off,
-    /// every object is drawn whole: to compare, or when the triangle count does not matter.
-    pub fn set_lod(&mut self, enabled: bool) {
-        self.lod = enabled;
-    }
-
-    /// Shows or hides the editing grid in the live view (an export never draws it).
-    pub fn set_grid(&mut self, visible: bool) {
-        self.grid = visible;
-    }
-
-    /// View of the rendered image (gamma-encoded bytes) for sampling by the UI.
-    pub fn display_view(&self) -> Option<&TextureView> {
-        self.target.as_ref().map(|t| &t.display_view)
-    }
-
-    /// The colour texture (`COPY_SRC`), e.g. for read-back in tests and image export.
-    pub fn color_texture(&self) -> Option<&Texture> {
-        self.target.as_ref().map(|t| &t.color)
-    }
-
     /// Renders one frame from `camera` into the target and submits it. Objects whose mesh was
     /// not uploaded are skipped. No-op before `resize`.
     pub fn render(&mut self, camera: &Camera, objects: &[DrawObject]) {

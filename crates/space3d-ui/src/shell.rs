@@ -1,7 +1,5 @@
 //! The application shell: top bar with workspace tabs, docked panels, status bar.
 
-use egui::{Align, Button, Frame, Id, Layout, Margin, RichText};
-use egui_dock::{DockArea, TabViewer};
 use space3d_core::{History, Material, MaterialId, NodeId, Scene};
 
 pub(crate) use convention_ui::UnitPreset;
@@ -13,21 +11,20 @@ pub use importing::ImportOutcome;
 pub use user_templates::UserTemplate;
 
 use crate::GpuSummary;
-use crate::commands::Command;
 use crate::composite_panel::CompositePanel;
 use crate::layout::Layouts;
 use crate::log_panel::LogPanel;
-use crate::outliner::{EditRequest, OutlinerPanel, add_menu};
+use crate::outliner::OutlinerPanel;
 use crate::properties::PropertiesPanel;
 use crate::render_panel::RenderPanel;
-use crate::render_settings::RenderSettings;
 use crate::scene_objects::Preview;
 use crate::settings::Settings;
-use crate::strings::{self, KeysText, WelcomeText};
-use crate::theme;
-use crate::viewport::{ViewportContext, ViewportFrame, ViewportPanel, ViewportView};
-use crate::workspace::{Panel, Workspace};
-use tour::TourTarget;
+use crate::viewport::{ViewportFrame, ViewportPanel, ViewportView};
+use crate::workspace::Workspace;
+
+// The test modules below reach these through `use super::*`.
+#[cfg(test)]
+use crate::{commands::Command, outliner::EditRequest, strings};
 
 /// UI state of the whole window: layouts of every workspace plus what the status bar shows.
 pub struct Shell {
@@ -275,290 +272,12 @@ impl Shell {
         self.recovery_dialog(&ctx);
         self.tour_overlay(&ctx);
     }
-
-    fn top_bar(&mut self, root: &mut egui::Ui) {
-        let frame = Frame::new()
-            .fill(theme::bg_raised())
-            .inner_margin(Margin::symmetric(12, 7));
-        egui::Panel::top("top_bar").frame(frame).show(root, |ui| {
-            let wide = self.wide_top_bar();
-            let row = |ui: &mut egui::Ui| {
-                ui.label(
-                    RichText::new("Space3D")
-                        .strong()
-                        .size(theme::scaled(16.0))
-                        .color(theme::accent()),
-                );
-                ui.add_space(10.0);
-                let file = ui
-                    .menu_button(strings::menu_file(), |ui| self.file_menu(ui))
-                    .response
-                    .on_hover_text(strings::welcome(WelcomeText::FileMenuHint));
-                self.tour.note(TourTarget::FileMenu, file.rect);
-                let easy = self.is_easy();
-                if !easy {
-                    let mut add_requests = Vec::new();
-                    let add = ui
-                        .menu_button(strings::menu_add(), |ui| {
-                            add_menu(ui, self.selection, &mut add_requests);
-                        })
-                        .response
-                        .on_hover_text(strings::welcome(WelcomeText::AddMenuHint));
-                    self.tour.note(TourTarget::AddMenu, add.rect);
-                    for request in add_requests {
-                        self.apply(request);
-                    }
-                }
-                let settings = ui
-                    .button(strings::settings_button())
-                    .on_hover_text(strings::welcome(WelcomeText::SettingsHint));
-                if settings.clicked() {
-                    self.settings_open = true;
-                }
-                let help = ui.menu_button(strings::welcome(WelcomeText::HelpMenu), |ui| {
-                    self.help_menu(ui);
-                });
-                let help = help
-                    .response
-                    .on_hover_text(strings::button_hint(strings::ButtonHint::Help));
-                self.tour.note(TourTarget::Help, help.rect);
-                let palette = ui.button(strings::keys(KeysText::PaletteButton));
-                let hint = self.shortcut_text(Command::Palette).unwrap_or_default();
-                self.tour.note(TourTarget::Palette, palette.rect);
-                if palette.on_hover_text(hint).clicked() {
-                    self.open_palette();
-                }
-                ui.add_space(4.0);
-                let modes = ui.horizontal(|ui| self.mode_switch(ui)).response;
-                self.tour.note(TourTarget::ModeSwitch, modes.rect);
-                ui.add_space(4.0);
-                let workspaces = if easy { &[][..] } else { &Workspace::ALL[..] };
-                for &ws in workspaces {
-                    let selected = self.layouts.active == ws;
-                    let text = RichText::new(strings::workspace_label(ws));
-                    let button = if selected {
-                        Button::new(text.strong())
-                            .fill(theme::accent().gamma_multiply(0.30))
-                            .stroke(egui::Stroke::new(1.0, theme::accent()))
-                    } else {
-                        Button::new(text.color(theme::text_dim()))
-                            .fill(egui::Color32::TRANSPARENT)
-                            .stroke(egui::Stroke::NONE)
-                    };
-                    let response = ui.add(button).on_hover_text(
-                        self.shortcut_text(Command::Workspace(ws))
-                            .unwrap_or_default(),
-                    );
-                    self.tour.note(TourTarget::Workspaces, response.rect);
-                    if response.clicked() {
-                        self.layouts.active = ws;
-                    }
-                }
-                if wide {
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        self.history_buttons(ui, easy);
-                    });
-                }
-            };
-            if wide {
-                ui.horizontal(row);
-            } else {
-                ui.horizontal_wrapped(row);
-            }
-            // Large text: the undo / redo / reset buttons get their own row instead of
-            // running over the workspace buttons.
-            if !wide {
-                let easy = self.is_easy();
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    self.history_buttons(ui, easy);
-                });
-            }
-        });
-    }
-
-    fn status_bar(&self, root: &mut egui::Ui) {
-        let frame = Frame::new()
-            .fill(theme::bg_raised())
-            .inner_margin(Margin::symmetric(12, 4));
-        egui::Panel::bottom("status_bar")
-            .frame(frame)
-            .show(root, |ui| {
-                ui.horizontal(|ui| {
-                    let gpu = &self.gpu;
-                    ui.label(
-                        RichText::new(format!(
-                            "{} · {} · {}",
-                            gpu.name, gpu.backend, gpu.device_type
-                        ))
-                        .monospace()
-                        .size(theme::scaled(12.0))
-                        .color(theme::text_dim()),
-                    );
-                    if let Some(error) = &self.edit_error {
-                        ui.label(
-                            RichText::new(error)
-                                .size(theme::scaled(12.0))
-                                .color(theme::error()),
-                        );
-                    } else if let Some(percent) = self.stack_job_percent() {
-                        ui.label(
-                            RichText::new(strings::boolean_stack_progress(percent))
-                                .size(theme::scaled(12.0))
-                                .color(theme::text_dim()),
-                        );
-                    } else if let Some(notice) = &self.notice {
-                        ui.label(
-                            RichText::new(notice)
-                                .size(theme::scaled(12.0))
-                                .color(theme::text_dim()),
-                        );
-                    }
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        ui.label(
-                            RichText::new(env!("CARGO_PKG_VERSION"))
-                                .monospace()
-                                .size(theme::scaled(12.0))
-                                .color(theme::text_dim()),
-                        );
-                    });
-                });
-            });
-    }
-
-    /// Draws the docked panels; returns what the user asked for in them.
-    fn docks(&mut self, root: &mut egui::Ui) -> Vec<EditRequest> {
-        let mut requests = Vec::new();
-        let ws = self.layouts.active;
-        let frame = Frame::new().fill(theme::bg_deep());
-        egui::CentralPanel::default().frame(frame).show(root, |ui| {
-            let style = theme::dock_style(ui.style());
-            let dock = self.layouts.dock_mut(ws);
-            dock.translations = strings::dock_translations();
-            DockArea::new(dock)
-                .id(Id::new(("dock", ws)))
-                .style(style)
-                .show_close_buttons(false)
-                .show_leaf_close_all_buttons(false)
-                .show_leaf_collapse_buttons(false)
-                .show_inside(
-                    ui,
-                    &mut PanelViewer {
-                        viewport: &mut self.viewport,
-                        outliner: &mut self.outliner,
-                        log: &mut self.log,
-                        properties: &mut self.properties,
-                        render: (&mut self.render, &mut self.settings.render),
-                        composite: &mut self.composite,
-                        scene: &self.scene,
-                        selection: self.selection,
-                        faces: &self.faces,
-                        elements: &self.elements,
-                        mesh_preview: &self.face_preview,
-                        modifier_preview: &self.modifier_preview,
-                        preview: self.preview,
-                        view: self.view,
-                        log_path: self.log_path.as_deref(),
-                        requests: &mut requests,
-                        tour: &mut self.tour,
-                    },
-                );
-        });
-        requests
-    }
-}
-
-/// Renders the content of each panel (placeholders until the matching phase lands).
-struct PanelViewer<'a> {
-    viewport: &'a mut ViewportPanel,
-    outliner: &'a mut OutlinerPanel,
-    log: &'a mut LogPanel,
-    properties: &'a mut PropertiesPanel,
-    render: (&'a mut RenderPanel, &'a mut RenderSettings),
-    composite: &'a mut CompositePanel,
-    scene: &'a Scene,
-    selection: Option<NodeId>,
-    faces: &'a [u32],
-    elements: &'a space3d_core::ElementSelection,
-    mesh_preview: &'a crate::scene_objects::MeshPreview,
-    modifier_preview: &'a crate::scene_objects::ModifierPreview,
-    preview: Preview,
-    view: Option<ViewportView>,
-    log_path: Option<&'a std::path::Path>,
-    requests: &'a mut Vec<EditRequest>,
-    tour: &'a mut tour::Tour,
-}
-
-impl TabViewer for PanelViewer<'_> {
-    type Tab = Panel;
-
-    fn title(&mut self, tab: &mut Panel) -> egui::WidgetText {
-        strings::panel_title(*tab).into()
-    }
-
-    fn id(&mut self, tab: &mut Panel) -> Id {
-        Id::new(*tab)
-    }
-
-    fn closeable(&mut self, _tab: &mut Panel) -> bool {
-        false
-    }
-
-    fn ui(&mut self, ui: &mut egui::Ui, tab: &mut Panel) {
-        let target = match tab {
-            Panel::Viewport => Some(TourTarget::Viewport),
-            Panel::Outliner => Some(TourTarget::Outliner),
-            Panel::Properties => Some(TourTarget::Properties),
-            _ => None,
-        };
-        if let Some(target) = target {
-            self.tour.note(target, ui.max_rect());
-        }
-        if *tab == Panel::Viewport {
-            let context = ViewportContext {
-                scene: self.scene,
-                selection: self.selection,
-                faces: self.faces,
-                elements: self.elements,
-                mesh_preview: self.mesh_preview,
-                modifier_preview: self.modifier_preview,
-                preview: self.preview,
-                view: self.view,
-            };
-            self.viewport.show(ui, &context, self.requests);
-            return;
-        }
-        if *tab == Panel::Outliner {
-            self.outliner
-                .show(ui, self.scene, self.selection, self.requests);
-            return;
-        }
-        if *tab == Panel::Properties {
-            self.properties
-                .show(ui, self.scene, (self.selection, self.faces), self.requests);
-            return;
-        }
-        match tab {
-            Panel::RenderSettings => return self.render.0.show_settings(ui, self.render.1),
-            Panel::RenderPreview => return self.render.0.show_preview(ui),
-            Panel::NodeGraph => {
-                self.composite.set_objects(self.scene);
-                return self.composite.show_graph(ui);
-            }
-            Panel::CompositePreview => return self.composite.show_preview(ui),
-            Panel::Log => return self.log.show(ui, self.log_path),
-            _ => {}
-        }
-        let hint = strings::panel_hint(*tab);
-        ui.vertical_centered(|ui| {
-            ui.add_space((ui.available_height() * 0.4).max(0.0));
-            ui.label(RichText::new(hint).color(theme::text_dim()).italics());
-        });
-    }
 }
 
 #[cfg(test)]
 mod access_tests;
 mod apply_job;
+mod bars;
 mod boolean_job;
 mod boolean_preview;
 mod commands;
@@ -566,6 +285,7 @@ mod composite;
 #[cfg(test)]
 mod composite_tests;
 mod convention_ui;
+mod docks;
 mod easy;
 #[cfg(test)]
 mod easy_tests;

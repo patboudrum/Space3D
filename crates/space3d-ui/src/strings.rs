@@ -33,10 +33,12 @@ mod picker;
 mod planet;
 mod post;
 mod problems;
+mod properties;
 mod render;
 mod render_errors;
 mod scene_errors;
 mod shadows;
+mod shell_texts;
 mod star;
 mod templates;
 mod tour;
@@ -98,6 +100,7 @@ pub use planet::{
     PlanetText, planet, planet_coverage, planet_kind_name, planet_palette_hint, planet_relief,
 };
 pub use post::{PostText, post};
+pub use properties::{PropText, properties};
 pub use render::{
     RenderText, denoise_mode, oidn_device, render, render_atrous_name, render_device,
     render_failed, render_limit, render_progress, render_shown, render_view,
@@ -105,6 +108,7 @@ pub use render::{
 pub use render_errors::render_failure;
 pub use scene_errors::edit_failed as scene_edit_failed;
 pub use shadows::{ShadowText, shadows};
+pub use shell_texts::*;
 pub use star::{StarText, star, star_kind_name};
 pub use templates::{
     TemplateText, template_delete_body, template_hint, template_name, template_saved, template_text,
@@ -261,179 +265,6 @@ pub fn dock_translations() -> egui_dock::Translations {
     translations
 }
 
-macro_rules! texts {
-    ($($(#[$doc:meta])* $name:ident => $key:literal;)*) => {
-        $($(#[$doc])* pub fn $name() -> String { t($key) })*
-    };
-}
-
-texts! {
-    /// Tooltip / menu entry: restore the default panel layout of the current workspace.
-    reset_layout => "reset-layout";
-    /// Gesture cheat-sheet overlaid on the 3D viewport.
-    viewport_hint => "viewport-hint";
-    /// Accessible name of the 3D view.
-    viewport_name => "viewport-name";
-    /// Reminder of the keyboard of the 3D view, shown while it has the keyboard focus.
-    viewport_keys_hint => "viewport-keys-hint";
-    /// "Add" menu title (top bar and outliner).
-    menu_add => "menu-add";
-    /// Sub-menu of the "Add" menu listing the generators.
-    menu_generators => "menu-generators";
-    /// Sub-menu of the "Add" menu listing the planet kinds.
-    menu_planets => "menu-planets";
-    /// Sub-menu of the "Add" menu listing the ready-made stars.
-    menu_stars => "menu-stars";
-    /// Sub-menu of the "Add" menu listing the lights.
-    menu_lights => "menu-lights";
-    /// Sub-menu of the "Add" menu listing the volumes of haze.
-    menu_volumes => "menu-volumes";
-    /// Context menu entry: sub-menu to add a child node.
-    add_child_menu => "add-child-menu";
-    /// Viewport toolbar: object selection mode.
-    mode_object => "mode-object";
-    /// Viewport toolbar: face selection mode.
-    mode_face => "mode-face";
-    /// Viewport toolbar: edge selection mode.
-    mode_edge => "mode-edge";
-    /// Viewport toolbar: vertex selection mode.
-    mode_vertex => "mode-vertex";
-    /// Viewport toolbar: label of the modeling symmetry axes.
-    symmetry_label => "symmetry-label";
-    /// Viewport toolbar: tooltip of a modeling symmetry axis button.
-    symmetry_hint => "symmetry-hint";
-    /// Prefix of the bevel segments field.
-    op_segments_prefix => "op-segments-prefix";
-    /// Tooltip of the bevel segments field.
-    op_segments_hint => "op-segments-hint";
-    /// Prefix of the bevel profile field.
-    op_profile_prefix => "op-profile-prefix";
-    /// Tooltip of the bevel profile field.
-    op_profile_hint => "op-profile-hint";
-    /// Tooltip of the bevel button while edges are selected.
-    op_bevel_edges_hint => "op-bevel-edges-hint";
-    /// Tooltip of the bevel button while vertices are selected.
-    op_bevel_vertices_hint => "op-bevel-vertices-hint";
-    /// Viewport toolbar: move gizmo.
-    tool_move => "tool-move";
-    /// Viewport toolbar: rotate gizmo.
-    tool_rotate => "tool-rotate";
-    /// Viewport toolbar: scale gizmo.
-    tool_scale => "tool-scale";
-    /// Face tool: extrude the selected face.
-    op_extrude => "op-extrude";
-    /// Face tool: inset the selected face.
-    op_inset => "op-inset";
-    /// Face tool: bevel the edges of the selected face.
-    op_bevel => "op-bevel";
-    /// Face tools: faces that touch move together.
-    op_mode_region => "op-mode-region";
-    /// Face tools: each face on its own.
-    op_mode_individual => "op-mode-individual";
-    /// Tooltip of the region / individual switch.
-    op_mode_hint => "op-mode-hint";
-    /// Tooltip of the extrude button.
-    op_extrude_hint => "op-extrude-hint";
-    /// Tooltip of the inset button.
-    op_inset_hint => "op-inset-hint";
-    /// Tooltip of the bevel button.
-    op_bevel_hint => "op-bevel-hint";
-    /// Delete the selected node.
-    delete => "delete";
-    /// Rename a node (context menu).
-    rename => "rename";
-    /// Move a node to the top level of the hierarchy (context menu).
-    move_to_root => "move-to-root";
-    /// Shown in the outliner when the scene has no node.
-    empty_scene => "empty-scene";
-    /// Top bar: undo button.
-    undo => "undo";
-    /// Top bar: redo button.
-    redo => "redo";
-    /// Top bar menu: file operations.
-    menu_file => "menu-file";
-    /// File menu: start a new project.
-    file_new => "file-new";
-    /// File menu: open a project.
-    file_open => "file-open";
-    /// File menu: save the project.
-    file_save => "file-save";
-    /// File menu: save the project under another name.
-    file_save_as => "file-save-as";
-    /// File menu: import a glTF / OBJ model into the scene.
-    file_import => "file-import";
-    /// File menu: export the scene's meshes to a glTF / OBJ file.
-    file_export => "file-export";
-    /// Title of the "import model" dialog.
-    import_title => "import-title";
-    /// Title of the "export model" dialog.
-    export_title => "export-title";
-    /// Dialog button: confirm importing.
-    button_import => "button-import";
-    /// Dialog button: confirm exporting.
-    button_export => "button-export";
-    /// Hint in the import / export dialogs: supported formats.
-    model_formats => "model-formats";
-    /// Export dialog checkbox: write only the selected object.
-    export_selection_only => "export-selection-only";
-    /// Tooltip of that checkbox.
-    export_selection_hint => "export-selection-hint";
-    /// Export dialog checkbox: write the 3D view's point of view as a glTF camera.
-    export_view_camera => "export-view-camera";
-    /// Tooltip of that checkbox.
-    export_view_hint => "export-view-hint";
-    /// Title of the "open project" dialog.
-    open_title => "open-title";
-    /// Title of the "save project as" dialog.
-    save_as_title => "save-as-title";
-    /// Label above the path field.
-    path_label => "path-label";
-    /// Heading of the list of projects found in the projects folder.
-    projects_found => "projects-found";
-    /// Dialog button: confirm opening.
-    button_open => "button-open";
-    /// Dialog button: confirm saving.
-    button_save => "button-save";
-    /// Dialog button: confirm saving over an existing file.
-    button_replace => "button-replace";
-    /// Dialog button: cancel.
-    button_cancel => "button-cancel";
-    /// Dialog button: discard unsaved changes.
-    button_discard => "button-discard";
-    /// Dialog button: close a window.
-    button_close => "button-close";
-    /// Warning in the save dialog when the target exists.
-    file_exists => "file-exists";
-    /// Title of the unsaved-changes dialog.
-    unsaved_title => "unsaved-title";
-    /// Body of the unsaved-changes dialog.
-    unsaved_body => "unsaved-body";
-    /// Name shown for a project that has no file yet.
-    untitled => "untitled";
-    /// File name (without extension) proposed when saving a project for the first time.
-    default_file_stem => "default-file-stem";
-    /// Top bar: open the settings window.
-    settings_button => "settings-button";
-    /// Title of the settings window.
-    settings_title => "settings-title";
-    /// Settings: language selector label.
-    settings_language => "settings-language";
-    /// Settings: "follow the operating system" language choice.
-    language_auto => "language-auto";
-    /// Settings: autosave toggle label.
-    settings_autosave => "settings-autosave";
-    /// Settings: autosave interval label.
-    settings_autosave_minutes => "settings-autosave-minutes";
-    /// Title of the crash-recovery dialog.
-    recovery_title => "recovery-title";
-    /// Body of the crash-recovery dialog.
-    recovery_body => "recovery-body";
-    /// Recovery dialog: restore the autosaved project.
-    recovery_restore => "recovery-restore";
-    /// Recovery dialog: forget the autosaved project.
-    recovery_ignore => "recovery-ignore";
-}
-
 /// Translated name of an undo-able edit, from `Command::label_key` (`scene.add_node` …).
 pub fn command_label(key: &str) -> String {
     let id = format!("cmd-{}", key.replace(['.', '_'], "-"));
@@ -497,138 +328,5 @@ pub fn boolean_op_hint(op: BooleanOp) -> String {
         BooleanOp::Union => "boolean-union-hint",
         BooleanOp::Difference => "boolean-difference-hint",
         BooleanOp::Intersection => "boolean-intersection-hint",
-    })
-}
-
-/// Texts of the Properties panel.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PropText {
-    NotAMesh,
-    Modifiers,
-    AddModifier,
-    NoModifiers,
-    ModifiersHint,
-    Enabled,
-    Axis,
-    Merge,
-    MergeHint,
-    MergeDistance,
-    Count,
-    Relative,
-    RelativeHint,
-    Constant,
-    ConstantHint,
-    Rotation,
-    RotationHint,
-    FullCircle,
-    FullCircleHint,
-    Pivot,
-    PivotHint,
-    MergeCopies,
-    MergeCopiesHint,
-    PlaneOffset,
-    PlaneOffsetHint,
-    CenterOnObject,
-    CenterOnObjectHint,
-    NoOtherObject,
-    AxisFree,
-    Clip,
-    ClipHint,
-    ClipOff,
-    ClipPositive,
-    ClipNegative,
-    Normal,
-    NormalHint,
-    PlaneOfObject,
-    PlaneOfObjectHint,
-    FollowObject,
-    FollowObjectHint,
-    Unlink,
-    UnlinkHint,
-    LinkMissing,
-    MoveUp,
-    MoveDown,
-    DragReorder,
-    Remove,
-    Skipped,
-    ApplyModifiers,
-    ApplyModifiersHint,
-    Boolean,
-    BooleanHint,
-    BooleanWith,
-    BooleanChoose,
-    BooleanApply,
-    BooleanPreview,
-    BooleanPreviewHint,
-    BooleanNoTool,
-    BooleanKeep,
-    BooleanKeepHint,
-    BooleanToolMissing,
-}
-
-/// A Properties-panel text in the current language.
-pub fn properties(text: PropText) -> String {
-    t(match text {
-        PropText::NotAMesh => "props-not-a-mesh",
-        PropText::Modifiers => "props-modifiers",
-        PropText::AddModifier => "props-add-modifier",
-        PropText::NoModifiers => "props-no-modifiers",
-        PropText::ModifiersHint => "props-modifiers-hint",
-        PropText::Enabled => "modifier-enabled",
-        PropText::Axis => "modifier-axis",
-        PropText::Merge => "modifier-merge",
-        PropText::MergeHint => "modifier-merge-hint",
-        PropText::MergeDistance => "modifier-merge-distance",
-        PropText::Count => "modifier-count",
-        PropText::Relative => "modifier-relative",
-        PropText::RelativeHint => "modifier-relative-hint",
-        PropText::Constant => "modifier-constant",
-        PropText::ConstantHint => "modifier-constant-hint",
-        PropText::Rotation => "modifier-rotation",
-        PropText::RotationHint => "modifier-rotation-hint",
-        PropText::FullCircle => "modifier-full-circle",
-        PropText::FullCircleHint => "modifier-full-circle-hint",
-        PropText::Pivot => "modifier-pivot",
-        PropText::PivotHint => "modifier-pivot-hint",
-        PropText::MergeCopies => "modifier-merge-copies",
-        PropText::MergeCopiesHint => "modifier-merge-copies-hint",
-        PropText::PlaneOffset => "modifier-plane-offset",
-        PropText::PlaneOffsetHint => "modifier-plane-offset-hint",
-        PropText::CenterOnObject => "modifier-center-on-object",
-        PropText::CenterOnObjectHint => "modifier-center-on-object-hint",
-        PropText::NoOtherObject => "modifier-no-other-object",
-        PropText::AxisFree => "modifier-axis-free",
-        PropText::Clip => "modifier-clip",
-        PropText::ClipHint => "modifier-clip-hint",
-        PropText::ClipOff => "modifier-clip-off",
-        PropText::ClipPositive => "modifier-clip-positive",
-        PropText::ClipNegative => "modifier-clip-negative",
-        PropText::Normal => "modifier-normal",
-        PropText::NormalHint => "modifier-normal-hint",
-        PropText::PlaneOfObject => "modifier-plane-of-object",
-        PropText::PlaneOfObjectHint => "modifier-plane-of-object-hint",
-        PropText::FollowObject => "modifier-follow-object",
-        PropText::FollowObjectHint => "modifier-follow-object-hint",
-        PropText::Unlink => "modifier-unlink",
-        PropText::UnlinkHint => "modifier-unlink-hint",
-        PropText::LinkMissing => "modifier-link-missing",
-        PropText::MoveUp => "modifier-move-up",
-        PropText::MoveDown => "modifier-move-down",
-        PropText::DragReorder => "modifier-drag",
-        PropText::Remove => "modifier-remove",
-        PropText::Skipped => "modifier-skipped",
-        PropText::ApplyModifiers => "modifier-apply",
-        PropText::ApplyModifiersHint => "modifier-apply-hint",
-        PropText::Boolean => "props-boolean",
-        PropText::BooleanHint => "props-boolean-hint",
-        PropText::BooleanWith => "props-boolean-with",
-        PropText::BooleanChoose => "props-boolean-choose",
-        PropText::BooleanApply => "props-boolean-apply",
-        PropText::BooleanPreview => "props-boolean-preview",
-        PropText::BooleanPreviewHint => "props-boolean-preview-hint",
-        PropText::BooleanNoTool => "props-boolean-no-tool",
-        PropText::BooleanKeep => "props-boolean-keep",
-        PropText::BooleanKeepHint => "props-boolean-keep-hint",
-        PropText::BooleanToolMissing => "props-boolean-tool-missing",
     })
 }
