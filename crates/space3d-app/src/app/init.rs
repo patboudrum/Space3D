@@ -15,7 +15,7 @@ use crate::{
 
 impl App {
     pub(super) fn init(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<Running> {
-        let attrs = Window::default_attributes()
+        let attrs = space3d_platform::with_app_id(Window::default_attributes())
             .with_title("Space3D")
             .with_inner_size(LogicalSize::new(1440.0, 900.0))
             .with_min_inner_size(LogicalSize::new(640.0, 400.0))

@@ -187,7 +187,7 @@ Phases marquées *(ajoutée)* : détail non précisé dans le prompt initial, à
 
 ## Step 10 — Packaging & release (`step-10-release`) *(phases ajoutées)*
 - [x] **P10.1** Installeur Windows 11. *(fait, ADR-0212 : NSIS par utilisateur, `packaging/windows/`, CI `windows-installer.yml` ; non éprouvé sur un vrai Windows ; reste : icône de l'exe, association `.space3d` + ouverture par argument, mentions légales des dépendances (à faire avant publication, P10.3), signature de code)*
-- [ ] **P10.2** Linux : Flatpak/AppImage et/ou RPM Fedora.
+- [x] **P10.2** Linux : Flatpak/AppImage et/ou RPM Fedora. *(fait pour l'**AppImage**, ADR-0213 : `packaging/linux/`, CI `linux-appimage.yml`, `app_id` de fenêtre ; reste : Flatpak (id rdns, sources Cargo hors ligne), RPM Fedora, mentions légales, CI sur un vrai Ubuntu 22.04 non exécutée)*
 - [ ] **P10.3** CI de release (artefacts).
 - [ ] **P10.4** Documentation utilisateur.
 

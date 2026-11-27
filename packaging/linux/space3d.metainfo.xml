@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>space3d</id>
+  <name>Space3D</name>
+  <summary>Create sci-fi images: procedural modelling, real-time and path-traced rendering</summary>
+  <summary xml:lang="fr">Créer des images de science-fiction : modélisation procédurale, rendu temps réel et path tracing</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>LicenseRef-proprietary=https://polyformproject.org/licenses/noncommercial/1.0.0</project_license>
+  <launchable type="desktop-id">space3d.desktop</launchable>
+  <description>
+    <p>Space3D builds spaceships, buildings, cities, planets and nebulae from seeded generators, assembles them in a scene, and renders it in real time or with a GPU path tracer, then composites the result.</p>
+    <p xml:lang="fr">Space3D construit vaisseaux, bâtiments, villes, planètes et nébuleuses à partir de générateurs à graine, les assemble en scène, puis les rend en temps réel ou avec un path tracer GPU, avant le compositing.</p>
+  </description>
+  <categories><category>Graphics</category><category>3DGraphics</category></categories>
+  <provides><binary>space3d</binary></provides>
+  <requires><display_length compare="ge">640</display_length></requires>
+  <releases><release version="0.0.1" date="2026-11-27"/></releases>
+</component>

@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Space3D
+GenericName=Sci-fi image creator
+GenericName[fr]=Créateur d'images de science-fiction
+Comment=Model spaceships, cities and planets, then render sci-fi images
+Comment[fr]=Modéliser vaisseaux, villes et planètes, puis rendre des images de science-fiction
+Exec=space3d
+Icon=space3d
+Terminal=false
+Categories=Graphics;3DGraphics;
+Keywords=3D;space;sci-fi;render;path tracing;
+StartupWMClass=space3d

@@ -3537,3 +3537,16 @@ Step 10 livre l'appli. L'exécutable est **autonome** : shaders, textes `.ftl`, 
 - Pas d'icône dans l'exe ni d'association de fichier `.space3d` : l'appli n'ouvre pas encore un fichier passé en argument ; une association ouvrirait une fenêtre vide. À faire avec une phase « ouvrir depuis la ligne de commande ». Pas de signature de code (SmartScreen avertira).
 - Les mentions légales des dépendances (MIT / Apache / BSD demandent de redistribuer leur texte) ne sont pas encore générées : installeur = `LICENSE` + `NOTICE` seulement. À faire avant toute publication (P10.3, par exemple `cargo-about`).
 - Non éprouvé : l'installeur n'a jamais tourné sur un vrai Windows 11 (voir PROGRESS).
+
+## ADR-0213 — Linux : AppImage d'abord (P10.2)
+### Contexte
+P10.2 propose « Flatpak / AppImage et/ou RPM ». L'exécutable est autonome (shaders, textes, vignettes embarqués) et ne lie que `libc` / `libm` / `libgcc_s` : Vulkan, Wayland, X11, xkbcommon et le portail de fichiers sont chargés **à l'exécution** depuis le système (pilote GPU de la machine, indispensable). Sur la machine de dev : `appimagetool` et `flatpak-builder` présents, pas de `rpmbuild`.
+### Décision
+- **Un AppImage x86_64**, **aucune dépendance Cargo** (outil de build : `appimagetool`, MIT). Raisons : un seul fichier, aucun bac à sable à configurer (le Flatpak demande un accès GPU / fichiers à régler et des sources Cargo vendorisées hors ligne), vérifiable en entier ici. Flatpak et RPM restent à faire si le besoin se confirme (voir ROADMAP).
+- `packaging/linux/` : `build-appimage.sh` (version lue dans `Cargo.toml`, build release, AppDir, sortie `out/Space3D-<version>-x86_64.AppImage`, `OIDN_DIR` pour embarquer `libOpenImageDenoise.so*` dans `usr/lib`, trouvée par `AppRun` via `LD_LIBRARY_PATH`), `space3d.desktop`, `space3d.metainfo.xml` (AppStream), `space3d.svg` (icône), `smoke.sh` (contenu + validité du lanceur ; `SMOKE_LAUNCH=1` lance vraiment l'appli 10 s).
+- **Identité de fenêtre** : `space3d_platform::with_app_id` (`app_id` Wayland et `WM_CLASS` X11 = `space3d`, `winit` ajouté à `space3d-platform`, déjà dans l'arbre) pour que le bureau relie la fenêtre au lanceur et à l'icône ; un test vérifie que `.desktop` et `.metainfo.xml` disent la même chose.
+- **CI** : `.github/workflows/linux-appimage.yml` sur Ubuntu 22.04 (glibc la plus ancienne visée : un AppImage a besoin au moins de la glibc de la machine qui l'a construit), smoke test sous Xvfb + pilote Vulkan logiciel.
+### Conséquences
+- Un AppImage construit sur Fedora récent ne démarrera pas sur une distribution à glibc plus ancienne : le construire en CI.
+- Identifiant AppStream non « rdns » (`space3d`) et pas de page d'accueil : `appstreamcli` avertit ; à régler avec le Flatpak (id `org.…`) et la publication (P10.3).
+- Pas de mise à jour automatique (zsync), pas de signature, pas d'intégration au menu sans outil tiers (AppImageLauncher) ; mentions légales des dépendances toujours à générer (P10.3).

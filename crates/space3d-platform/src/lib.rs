@@ -4,11 +4,13 @@ pub mod dialog;
 pub use raw_window_handle;
 pub mod gpu;
 pub mod system_theme;
+pub mod window_identity;
 
 use std::path::PathBuf;
 
 pub use gpu::{GpuCapabilities, optional_features};
 pub use system_theme::SystemTheme;
+pub use window_identity::{APP_ID, with_app_id};
 
 /// Environment variable overriding the user configuration directory (tests, screenshots).
 pub const CONFIG_DIR_ENV: &str = "SPACE3D_CONFIG_DIR";
