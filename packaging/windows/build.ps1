@@ -1,9 +1,10 @@
 # Builds the Windows installer: release build of space3d.exe, then NSIS (packaging/windows/space3d.nsi).
-# Usage:  ./packaging/windows/build.ps1 [-OidnDir <folder with the Intel OIDN DLLs>] [-SkipBuild]
+# Usage:  ./packaging/windows/build.ps1 [-OidnDir <folder with the Intel OIDN DLLs>] [-SkipBuild] [-RequireNotices]
 # Output: out/Space3D-<version>-setup.exe  (git-ignored)
 param(
     [string]$OidnDir = "",
-    [switch]$SkipBuild
+    [switch]$SkipBuild,
+    [switch]$RequireNotices
 )
 $ErrorActionPreference = "Stop"
 $root = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
@@ -34,6 +35,10 @@ $out = Join-Path $root "out"
 New-Item -ItemType Directory -Force $out | Out-Null
 $setup = Join-Path $out "Space3D-$version-setup.exe"
 $defs = @("/DVERSION=$version", "/DEXE=$exe", "/DROOT=$root", "/DOUTFILE=$setup")
+# Third-party notices (./scripts/notices.sh, run on Linux in CI); -RequireNotices (release) refuses to build without them.
+$notices = Join-Path $out "THIRD_PARTY_LICENSES.txt"
+if (Test-Path $notices) { $defs += "/DNOTICES=$notices" }
+elseif ($RequireNotices) { throw "$notices not found: run ./scripts/notices.sh first" }
 if ($OidnDir) {
     if (-not (Test-Path (Join-Path $OidnDir "OpenImageDenoise.dll"))) { throw "OpenImageDenoise.dll not found in $OidnDir" }
     $defs += "/DOIDN_DIR=$((Resolve-Path $OidnDir).Path)"

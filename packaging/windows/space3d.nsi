@@ -5,6 +5,7 @@
 ;   EXE       path of space3d.exe                            (required)
 ;   ROOT      repository root (LICENSE, NOTICE)              (required)
 ;   OUTFILE   installer to write                             (required)
+;   NOTICES   third-party licence notices (out\THIRD_PARTY_LICENSES.txt), optional (required by release builds)
 ;   OIDN_DIR  folder with the Intel OIDN DLLs, optional (ADR-0053: loaded at run time, next to the exe)
 ;
 ; Per-user install (no administrator rights, %LOCALAPPDATA%\Programs\Space3D). User data
@@ -82,6 +83,9 @@ Section "!$(SecAppName)" SecApp
   File "${EXE}"
   File "${ROOT}\LICENSE"
   File "${ROOT}\NOTICE"
+  !ifdef NOTICES
+    File "${NOTICES}"
+  !endif
   WriteUninstaller "$INSTDIR\uninstall.exe"
 
   CreateDirectory "$SMPROGRAMS\${APP}"
@@ -125,6 +129,7 @@ Section "Uninstall"
   Delete "$INSTDIR\space3d.exe"
   Delete "$INSTDIR\LICENSE"
   Delete "$INSTDIR\NOTICE"
+  Delete "$INSTDIR\THIRD_PARTY_LICENSES.txt"
   Delete "$INSTDIR\*.dll"
   Delete "$INSTDIR\uninstall.exe"
   RMDir "$INSTDIR"   ; only if empty: files the user added there stay

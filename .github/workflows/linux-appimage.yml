@@ -1,6 +1,6 @@
 name: Linux AppImage
 
-# Builds the AppImage (packaging/linux) and checks it (P10.2). The release workflow (P10.3) will reuse build-appimage.sh.
+# Builds the AppImage (packaging/linux) and checks it (P10.2). The release workflow (release.yml, P10.3) reuses build-appimage.sh.
 # Built on the oldest Ubuntu LTS runner: the AppImage needs at least the glibc of the machine that built it.
 on:
   workflow_dispatch:
@@ -27,9 +27,9 @@ jobs:
         with:
           toolchain: "1.98.0"
       - uses: Swatinem/rust-cache@v2
-      - name: Get appimagetool
+      - name: Get appimagetool (pinned)
         run: |
-          curl -fsSL -o appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          curl -fsSL -o appimagetool https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
           chmod +x appimagetool
           echo "$PWD" >> "$GITHUB_PATH"
       - name: Build the AppImage

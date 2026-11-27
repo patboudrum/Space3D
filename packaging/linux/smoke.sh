@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Smoke test of an AppImage (P10.2): content, launcher validity and, with SMOKE_LAUNCH=1, a real launch.
 # Usage:  ./packaging/linux/smoke.sh out/Space3D-0.0.1-x86_64.AppImage
-# SMOKE_LAUNCH=1 needs a display (X11 / Wayland, or xvfb-run) and a Vulkan driver (llvmpipe is enough).
+# REQUIRE_NOTICES=1 also checks the third-party notices. SMOKE_LAUNCH=1 needs a display (X11 / Wayland, or xvfb-run) and a Vulkan driver (llvmpipe is enough).
 set -euo pipefail
 image=$(readlink -f "${1:?usage: smoke.sh <AppImage>}")
 work=$(mktemp -d)
@@ -13,6 +13,10 @@ for f in AppRun space3d.desktop space3d.svg .DirIcon usr/bin/space3d \
   usr/share/metainfo/space3d.metainfo.xml usr/share/doc/space3d/LICENSE usr/share/doc/space3d/NOTICE; do
   [ -e "squashfs-root/$f" ] || { echo "missing in the AppImage: $f" >&2; exit 1; }
 done
+# Release builds (REQUIRE_NOTICES=1) must carry the third-party licence notices.
+if [ -n "${REQUIRE_NOTICES:-}" ] && [ ! -s squashfs-root/usr/share/doc/space3d/THIRD_PARTY_LICENSES.txt ]; then
+  echo "missing in the AppImage: usr/share/doc/space3d/THIRD_PARTY_LICENSES.txt" >&2; exit 1
+fi
 [ -x squashfs-root/AppRun ] && [ -x squashfs-root/usr/bin/space3d ] || { echo "AppRun / space3d not executable" >&2; exit 1; }
 if command -v desktop-file-validate >/dev/null; then desktop-file-validate squashfs-root/space3d.desktop; fi
 echo "content OK"

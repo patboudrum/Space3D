@@ -1,7 +1,7 @@
 name: Windows installer
 
 # Builds the NSIS installer (packaging/windows) and installs / uninstalls it silently (P10.1).
-# The release workflow (P10.3) will reuse build.ps1.
+# The release workflow (release.yml, P10.3) reuses build.ps1.
 on:
   workflow_dispatch:
   push:

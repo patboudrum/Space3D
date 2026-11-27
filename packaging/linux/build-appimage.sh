@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds the Linux AppImage: release build of space3d, AppDir, appimagetool.
-# Usage:  ./packaging/linux/build-appimage.sh            (env: SKIP_BUILD=1, OIDN_DIR=<folder with libOpenImageDenoise.so*>)
+# Usage:  ./packaging/linux/build-appimage.sh            (env: SKIP_BUILD=1, REQUIRE_NOTICES=1, OIDN_DIR=<folder with libOpenImageDenoise.so*>)
 # Output: out/Space3D-<version>-x86_64.AppImage  (git-ignored)
 # Build on the oldest distribution you support: the AppImage needs at least the glibc of the build machine.
 set -euo pipefail
@@ -22,6 +22,13 @@ install -Dm644 packaging/linux/space3d.svg "$appdir/usr/share/icons/hicolor/scal
 install -Dm644 packaging/linux/space3d.metainfo.xml "$appdir/usr/share/metainfo/space3d.metainfo.xml"
 install -Dm644 LICENSE "$appdir/usr/share/doc/space3d/LICENSE"
 install -Dm644 NOTICE "$appdir/usr/share/doc/space3d/NOTICE"
+# Third-party notices (./scripts/notices.sh); REQUIRE_NOTICES=1 (release) refuses to build without them.
+notices=out/THIRD_PARTY_LICENSES.txt
+if [ -f "$notices" ]; then
+  install -Dm644 "$notices" "$appdir/usr/share/doc/space3d/THIRD_PARTY_LICENSES.txt"
+elif [ -n "${REQUIRE_NOTICES:-}" ]; then
+  echo "$notices not found: run ./scripts/notices.sh first" >&2; exit 1
+fi
 # AppImage root entries: launcher, icon, AppRun.
 cp packaging/linux/space3d.desktop "$appdir/space3d.desktop"
 cp packaging/linux/space3d.svg "$appdir/space3d.svg"

@@ -23,6 +23,8 @@ Workspace Cargo de crates découplées. Le **cœur** (mesh, gen, spacekit, core,
 
 **Packaging (ADR-0212)** : `packaging/windows/` (hors workspace Cargo) : `space3d.nsi` (script NSIS), `build.ps1` (build release + `makensis`), `smoke.ps1` (installation / désinstallation silencieuses). L'exe est autonome (ressources embarquées) ; seule `OpenImageDenoise.dll` peut l'accompagner.
 
+**Release (ADR-0214)** : `.github/workflows/release.yml` (tag `vX.Y.Z` → installeur + AppImage + `SHA256SUMS.txt` en brouillon de release) ; mentions légales des dépendances : `about.toml` + `packaging/notices/third-party.txt.hbs` + `scripts/notices.sh` (`cargo-about`, outil de build) → `out/THIRD_PARTY_LICENSES.txt`, obligatoires en release ; `scripts/release-version.sh` (tag = version de `Cargo.toml`).
+
 ## Flux de données (cible)
 ```
 Générateurs (seed+params) ─► Mesh ─► Scene (core, undo/redo) ─► Render (temps réel)

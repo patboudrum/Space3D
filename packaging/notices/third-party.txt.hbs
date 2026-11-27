@@ -1,0 +1,26 @@
+Space3D — third-party software notices
+======================================
+
+Space3D itself is distributed under the PolyForm Noncommercial License 1.0.0 (see LICENSE and NOTICE).
+It is built with the open-source components listed below, each under its own licence, whose text is
+reproduced here as those licences require.
+
+Licence summary
+---------------
+{{#each overview}}
+{{{name}}} ({{count}} crates)
+{{/each}}
+
+{{#each licenses}}
+================================================================================
+{{{name}}}
+================================================================================
+
+Used by:
+{{#each used_by}}
+  - {{{crate.name}}} {{{crate.version}}}{{#if crate.repository}} — {{{crate.repository}}}{{/if}}
+{{/each}}
+
+{{{text}}}
+
+{{/each}}
