@@ -5,6 +5,7 @@
 const ABOUT: &str = include_str!("../../../about.toml");
 const DENY: &str = include_str!("../../../deny.toml");
 const RELEASE: &str = include_str!("../../../.github/workflows/release.yml");
+const APPIMAGE: &str = include_str!("../../../.github/workflows/linux-appimage.yml");
 
 /// The quoted entries of `key = [ ... ]` in a TOML file (comments after `#` ignored).
 fn list(toml: &str, header: &str, key: &str) -> Vec<String> {
@@ -58,4 +59,15 @@ fn the_release_only_drafts_and_never_publishes() {
     assert!(RELEASE.contains("--draft"));
     assert!(!RELEASE.contains("--latest"));
     assert!(!RELEASE.contains("cargo publish"));
+}
+
+/// The smoke test launches the application under Xvfb: winit loads `libxkbcommon-x11` at start
+/// and panics without it (found by the first release run: Ubuntu runners only have the `-dev`
+/// package of libxkbcommon).
+#[test]
+fn the_workflows_that_launch_the_app_install_the_x11_keyboard_library() {
+    for (name, text) in [("release.yml", RELEASE), ("linux-appimage.yml", APPIMAGE)] {
+        assert!(text.contains("SMOKE_LAUNCH=1"), "{name} launches the app");
+        assert!(text.contains("libxkbcommon-x11-0"), "{name}");
+    }
 }
