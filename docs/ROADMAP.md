@@ -186,7 +186,7 @@ Phases marquées *(ajoutée)* : détail non précisé dans le prompt initial, à
 - [ ] *(extra, issu de P1.6)* Panneau Journal : ~~afficher en direct la fin du fichier de log~~ *(fait, E9.6b ; ADR-0198, `space3d-ui/src/log_panel.rs` : 64 Ko / 500 lignes, WARN / ERROR colorés, Copier ; reste : filtre par niveau, recherche, `space3d.log.1`)* ; langues supplémentaires au-delà de FR/EN ; ~~sélecteur de langue au premier lancement~~ *(fait, E9.3d)*.
 
 ## Step 10 — Packaging & release (`step-10-release`) *(phases ajoutées)*
-- [ ] **P10.1** Installeur Windows 11.
+- [x] **P10.1** Installeur Windows 11. *(fait, ADR-0212 : NSIS par utilisateur, `packaging/windows/`, CI `windows-installer.yml` ; non éprouvé sur un vrai Windows ; reste : icône de l'exe, association `.space3d` + ouverture par argument, mentions légales des dépendances (à faire avant publication, P10.3), signature de code)*
 - [ ] **P10.2** Linux : Flatpak/AppImage et/ou RPM Fedora.
 - [ ] **P10.3** CI de release (artefacts).
 - [ ] **P10.4** Documentation utilisateur.

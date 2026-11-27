@@ -3521,3 +3521,19 @@ Un OBJ (`vn`) ou un glTF (`NORMAL`) dit comment son maillage doit être ombré :
 - Un fichier 32 est refusé par une version antérieure. La normale écrite est celle du maillage local ; la matrice des normales (inverse transposée) la porte à l'export.
 - Les opérateurs de maillage (extrusion, biseau, booléen, miroir…), tout comme les UV, **perdent les normales** : un objet importé lisse redevient à facettes après une édition de topologie. À reprendre (recalcul lissé par angle de pli) si le besoin se confirme.
 - STL / PLY ne portent pas de normales lues (les exports écrivent celles des faces).
+
+## ADR-0212 — Installeur Windows 11 : NSIS, par utilisateur (P10.1)
+### Contexte
+Step 10 livre l'appli. L'exécutable est **autonome** : shaders, textes `.ftl`, vignettes (matériaux, assistant, modèles) sont embarqués par `include_str!` / `include_bytes!` ; le seul fichier externe possible est la bibliothèque Intel OIDN, chargée à l'exécution (ADR-0053, `OpenImageDenoise.dll` cherchée d'abord à côté de l'exe). Windows ne se vérifie pas depuis la machine de dev Fedora (CLAUDE.md).
+### Décision
+- **Outil : NSIS 3** (licence **zlib**, outil de build uniquement, **aucune dépendance Cargo**). Raisons : permissif, script texte relisible, interface multilingue (FR/EN) avec Modern UI 2, installation silencieuse (`/S`) pour la CI, installé par `choco install nsis`, et `makensis` existe aussi sous Linux (le script peut être compilé ici). Écartés : WiX (MSI, XML lourd, Windows seulement, licence changeante), Inno Setup (Windows seulement, licence propre, non OSI).
+- **Installation par utilisateur** (`RequestExecutionLevel user`, `%LOCALAPPDATA%\Programs\Space3D`, clé de désinstallation sous `HKCU`) : pas d'élévation UAC, pas de droits administrateur. Raccourci du menu Démarrer toujours ; raccourci Bureau et DLL OIDN en sections optionnelles (OIDN seulement si `-OidnDir` est donné au build : jamais téléchargée par le script).
+- **Désinstallation** : retire les fichiers installés, les raccourcis, la clé ; **ne touche jamais aux données utilisateur** (`%LOCALAPPDATA%\Space3D` : réglages, disposition, journal, sauvegarde automatique) ni aux fichiers que l'utilisateur aurait mis dans le dossier d'installation (`RMDir` sans `/r`).
+- **CRT statique** (`-C target-feature=+crt-static`, fixé par `build.ps1` pour ce seul build) : Windows 11 n'a pas le redistribuable VC++ par défaut ; l'exe n'en a pas besoin.
+- **Sous-système Windows en release** (`#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]`) : pas de console derrière la fenêtre. Les erreurs vont déjà dans `space3d.log` (`App::fail`).
+- **Version** lue dans `[workspace.package]` de `Cargo.toml` (une seule source) ; sortie `out/Space3D-<version>-setup.exe`.
+- **CI** : `.github/workflows/windows-installer.yml` (sur changement de `packaging/windows/**`, push sur `main`, manuel) construit l'installeur puis `smoke.ps1` l'installe et le désinstalle en silence en vérifiant fichiers, raccourci, clé de registre, nettoyage ; l'installeur est déposé en artefact. La CI de release (P10.3) réutilisera `build.ps1`.
+### Conséquences
+- Pas d'icône dans l'exe ni d'association de fichier `.space3d` : l'appli n'ouvre pas encore un fichier passé en argument ; une association ouvrirait une fenêtre vide. À faire avec une phase « ouvrir depuis la ligne de commande ». Pas de signature de code (SmartScreen avertira).
+- Les mentions légales des dépendances (MIT / Apache / BSD demandent de redistribuer leur texte) ne sont pas encore générées : installeur = `LICENSE` + `NOTICE` seulement. À faire avant toute publication (P10.3, par exemple `cargo-about`).
+- Non éprouvé : l'installeur n'a jamais tourné sur un vrai Windows 11 (voir PROGRESS).

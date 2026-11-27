@@ -1,0 +1,37 @@
+name: Windows installer
+
+# Builds the NSIS installer (packaging/windows) and installs / uninstalls it silently (P10.1).
+# The release workflow (P10.3) will reuse build.ps1.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["packaging/windows/**", ".github/workflows/windows-installer.yml"]
+  pull_request:
+    paths: ["packaging/windows/**", ".github/workflows/windows-installer.yml"]
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  installer:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.98.0"
+      - uses: Swatinem/rust-cache@v2
+      - name: Install NSIS
+        run: choco install nsis --no-progress -y
+      - name: Build the installer
+        shell: pwsh
+        run: ./packaging/windows/build.ps1
+      - name: Silent install / uninstall
+        shell: pwsh
+        run: ./packaging/windows/smoke.ps1 (Get-ChildItem out/Space3D-*-setup.exe).FullName
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Space3D-windows-setup
+          path: out/Space3D-*-setup.exe
+          if-no-files-found: error

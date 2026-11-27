@@ -21,6 +21,8 @@ Workspace Cargo de crates découplées. Le **cœur** (mesh, gen, spacekit, core,
 | `space3d-i18n` | Localisation Fluent FR/EN (`assets/i18n/*.ftl`), langue de l'OS, bascule à chaud (ADR-0008). |
 | `space3d-platform` | Détection des capacités GPU, chemins, code OS. |
 
+**Packaging (ADR-0212)** : `packaging/windows/` (hors workspace Cargo) : `space3d.nsi` (script NSIS), `build.ps1` (build release + `makensis`), `smoke.ps1` (installation / désinstallation silencieuses). L'exe est autonome (ressources embarquées) ; seule `OpenImageDenoise.dll` peut l'accompagner.
+
 ## Flux de données (cible)
 ```
 Générateurs (seed+params) ─► Mesh ─► Scene (core, undo/redo) ─► Render (temps réel)

@@ -1,4 +1,7 @@
 //! Space3D desktop application entry point.
+// Release builds on Windows are GUI-subsystem programs (no console window behind the app); errors
+// still reach `space3d.log` (`logging::init`, `App::fail`).
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod access;
 mod app;
