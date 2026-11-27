@@ -18,7 +18,7 @@ use space3d_core::{
     HalfEdgeMesh, ImportedCamera, ImportedNode, MAX_MATERIALS, Material, Transform,
 };
 
-use crate::build::{Uv, build_mesh_with_uvs};
+use crate::build::{Normal, Uv, build_mesh_with_corners};
 use crate::exchange::{ImportSummary, ImportedModel, MAX_IMPORTED_FACES, ModelIoError, ModelLimit};
 use crate::gltf_texture::Pictures;
 use crate::model_problem::ModelProblem;
@@ -260,6 +260,7 @@ impl Importer<'_> {
         self.summary.meshes += 1;
         self.summary.faces += mesh.face_count();
         self.summary.uv_meshes += usize::from(mesh.has_corner_uvs());
+        self.summary.normal_meshes += usize::from(mesh.has_corner_normals());
         self.summary.repaired_meshes += usize::from(converted.repaired);
         self.summary.split_meshes += usize::from(converted.split);
         self.summary.dropped_faces += converted.dropped;
@@ -273,6 +274,9 @@ impl Importer<'_> {
         // One UV per vertex, `[0, 0]` for a primitive that has none; kept only if any has.
         let mut uvs: Vec<Uv> = Vec::new();
         let mut any_uvs = false;
+        // The same for the normals (`NORMAL`): zero, "the face's own", where a primitive has none.
+        let mut vertex_normals: Vec<Normal> = Vec::new();
+        let mut any_normals = false;
         for primitive in source.primitives() {
             let reader = primitive.reader(|b| self.buffers.get(b.index()).map(Vec::as_slice));
             let Some(read) = reader.read_positions() else {
@@ -289,6 +293,12 @@ impl Importer<'_> {
                 .unwrap_or_default();
             any_uvs |= !tex_coords.is_empty();
             uvs.extend((0..count).map(|i| tex_coords.get(i).copied().unwrap_or([0.0; 2])));
+            let normals: Vec<Normal> = reader
+                .read_normals()
+                .map(|n| n.collect())
+                .unwrap_or_default();
+            any_normals |= !normals.is_empty();
+            vertex_normals.extend((0..count).map(|i| normals.get(i).copied().unwrap_or([0.0; 3])));
             let indices: Vec<u32> = match reader.read_indices() {
                 Some(indices) => indices.into_u32().collect(),
                 None => (0..count as u32).collect(),
@@ -336,7 +346,18 @@ impl Importer<'_> {
                 .map(|p| p.iter().map(|&i| uvs[i as usize]).collect())
                 .collect()
         });
-        let built = build_mesh_with_uvs(&positions, &polygons, corner_uvs.as_deref())?;
+        let corner_normals: Option<Vec<Vec<Normal>>> = any_normals.then(|| {
+            polygons
+                .iter()
+                .map(|p| p.iter().map(|&i| vertex_normals[i as usize]).collect())
+                .collect()
+        });
+        let built = build_mesh_with_corners(
+            &positions,
+            &polygons,
+            corner_uvs.as_deref(),
+            corner_normals.as_deref(),
+        )?;
         Ok(Some(Converted {
             face_materials: built.kept.iter().map(|&p| polygon_material[p]).collect(),
             mesh: built.mesh.map(Arc::new),

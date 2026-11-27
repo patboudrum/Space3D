@@ -17,6 +17,7 @@ mod mtl;
 mod obj;
 mod obj_library;
 mod obj_mtllib;
+mod obj_normal;
 mod obj_texture;
 mod obj_uv;
 mod ply;

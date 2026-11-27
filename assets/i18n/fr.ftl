@@ -168,6 +168,7 @@ import-note-images =  { $count } image(s) de texture ajoutée(s).
 import-note-images-skipped =  { $count } matériau(x) sans leur texture (seul le PNG est lu) : couleur unie.
 import-note-unresolved =  { $count } matériau(x) introuvable(s) : aspect par défaut.
 import-note-uvs =  { $count } objet(s) avec leurs coordonnées de texture (UV).
+import-note-normals =  { $count } objet(s) avec leurs normales (ombrage lissé).
 import-note-instances =  { $count } objet(s) partagent le maillage d'un autre (instances).
 import-note-repaired =  { $count } objet(s) non « manifold » réparé(s).
 import-note-split =  { $count } objet(s) non « manifold » irréparable(s) : faces conservées séparées.

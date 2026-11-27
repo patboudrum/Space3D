@@ -3505,3 +3505,19 @@ ADR-0208 laissait le thème clair / sombre au seul réglage (« pas de suivi aut
 - Le thème du bureau n'est lu qu'au démarrage et à chaque signal : une première image peut être dessinée avec le réglage mémorisé avant que le fil n'ait répondu (une image, pas de scintillement durable).
 - Si le bureau cesse de « dire » (portail qui s'arrête), egui garde le dernier thème reçu.
 - macOS n'est pas une cible (CLAUDE.md).
+
+## ADR-0211 — Normales d'ombrage importées (extra de P2.6)
+### Contexte
+Un OBJ (`vn`) ou un glTF (`NORMAL`) dit comment son maillage doit être ombré : surface lisse, arête vive. L'import les jetait : la Vue 3D montrait des facettes (une normale par face) et le traceur relissait la surface à sa façon (angle de pli), d'où un maillage lisse importé vu à facettes et un bord vif lissé à tort. Même chantier que les UV (ADR-0170), mêmes limites.
+### Décision
+- **Aucune dépendance.** `HalfEdgeMesh.corner_normals: Option<Vec<[f32; 3]>>`, **une normale par demi-arête** (le coin où elle commence), faces l'une après l'autre (`set_corner_normals` / `corner_normals` / `corner_normal` / `has_corner_normals`, `space3d-mesh/src/corner_normal.rs`). Refus (maillage inchangé) si le compte diffère ou si une composante n'est pas finie ; chaque normale est normalisée, **sauf si elle l'est déjà** (sinon un enregistrement / relecture changerait le dernier bit) ; une normale nulle veut dire « celle de la face ».
+- Comme les UV, la couche fait partie du maillage immuable : tout opérateur le reconstruit par `from_polygons`, qui repart **sans normales** (retour à l'ombrage à facettes après une édition de topologie, plutôt que des directions périmées).
+- `FlatMesh.normals` prend la normale stockée du coin, sinon celle de la face ; la Vue 3D (qui ombrait déjà avec la normale du sommet) et les exports la lisent sans autre changement. Par face, si la somme des produits scalaires (normale du coin · normale de la face) est négative, les normales de la face sont **toutes retournées** (fichier bobiné à l'envers, face retournée par la réparation) ; une normale nulle prend celle de la face. Nouveau `FlatMesh.custom_normals` : vrai quand ce sont celles du fichier.
+- **Traceur** (`space3d-pathtracer/src/normals.rs`) : un maillage `custom_normals` garde ses normales (CPU et GPU, même `packed_normals`) ; l'angle de pli ne sert plus qu'à décider des maillages sans normales, et `<= 0` (ombrage à facettes réglé par l'utilisateur) coupe toujours le lissage.
+- **Import** : OBJ `vn` (indices positifs et négatifs, `v/vt/vn` et `v//vn` ; un `vn` illisible garde sa place et ne dit rien), glTF `NORMAL` (zéro sur une primitive qui n'en a pas, quand une autre en a). Les normales suivent leur coin à travers la soudure, la réparation (coins inversés avec ceux d'une face retournée) et le repli en polygones séparés : `build.rs` généralise les UV en `Layer<T>` + `build_mesh_with_corners`. `ImportSummary.normal_meshes` + note `import-note-normals` (FR + EN).
+- **Export** : l'OBJ écrit **un `vn` par coin** pour un maillage qui a ses normales (un par face sinon, comme avant ; `obj_normal::write_normals`, sorti de `obj.rs`) ; le glTF écrivait déjà `flat.normals`, donc les normales lisses.
+- **Projet, format 32** : champ optionnel `normals` (liste à plat en ordre de demi-arête) d'un maillage en ligne ou de la bibliothèque ; absent = ombrage à facettes ; longueur fausse = fichier refusé. Migration 31 → 32 vide.
+### Conséquences
+- Un fichier 32 est refusé par une version antérieure. La normale écrite est celle du maillage local ; la matrice des normales (inverse transposée) la porte à l'export.
+- Les opérateurs de maillage (extrusion, biseau, booléen, miroir…), tout comme les UV, **perdent les normales** : un objet importé lisse redevient à facettes après une édition de topologie. À reprendre (recalcul lissé par angle de pli) si le besoin se confirme.
+- STL / PLY ne portent pas de normales lues (les exports écrivent celles des faces).

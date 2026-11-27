@@ -21,6 +21,10 @@ pub(super) struct MeshDoc {
     /// when it has none: the triplanar projection is used).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     uvs: Vec<[f32; 2]>,
+    /// The mesh's own shading normals, one per corner like `uvs` (absent when it has none: it is
+    /// shaded flat).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    normals: Vec<[f32; 3]>,
 }
 
 impl MeshDoc {
@@ -30,6 +34,7 @@ impl MeshDoc {
             positions: positions.iter().map(|p| p.to_array()).collect(),
             faces,
             uvs: mesh.corner_uvs().unwrap_or_default().to_vec(),
+            normals: mesh.corner_normals().unwrap_or_default().to_vec(),
         }
     }
 
@@ -45,6 +50,11 @@ impl MeshDoc {
         if !self.uvs.is_empty() && !mesh.set_corner_uvs(self.uvs.clone()) {
             return Err(ProjectError::Invalid(format!(
                 "{what} has texture coordinates that do not fit its corners"
+            )));
+        }
+        if !self.normals.is_empty() && !mesh.set_corner_normals(self.normals.clone()) {
+            return Err(ProjectError::Invalid(format!(
+                "{what} has normals that do not fit its corners"
             )));
         }
         Ok(SharedMesh::new(mesh))

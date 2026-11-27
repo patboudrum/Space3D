@@ -34,6 +34,7 @@ pub fn import_done(summary: &ImportSummary, path: &Path) -> String {
         ("import-note-images-skipped", summary.skipped_images),
         ("import-note-unresolved", summary.unresolved_materials),
         ("import-note-uvs", summary.uv_meshes),
+        ("import-note-normals", summary.normal_meshes),
         ("import-note-instances", summary.shared_meshes),
         ("import-note-repaired", summary.repaired_meshes),
         ("import-note-split", summary.split_meshes),

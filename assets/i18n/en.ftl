@@ -168,6 +168,7 @@ import-note-images =  { $count } texture image(s) added.
 import-note-images-skipped =  { $count } material(s) without their texture (only PNG is read): plain colour.
 import-note-unresolved =  { $count } material(s) not found: default look.
 import-note-uvs =  { $count } object(s) with their own texture coordinates (UVs).
+import-note-normals =  { $count } object(s) with their own smooth normals.
 import-note-instances =  { $count } object(s) share another one's mesh (instances).
 import-note-repaired =  { $count } non-manifold object(s) repaired.
 import-note-split =  { $count } non-manifold object(s) beyond repair: faces kept separate.

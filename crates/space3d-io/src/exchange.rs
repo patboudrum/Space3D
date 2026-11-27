@@ -172,6 +172,9 @@ pub struct ImportSummary {
     /// Meshes that came with their own texture coordinates (OBJ `vt`, glTF `TEXCOORD_0`). The
     /// others are shown with the triplanar projection.
     pub uv_meshes: usize,
+    /// Meshes that came with their own shading normals (OBJ `vn`, glTF `NORMAL`), kept so smooth
+    /// surfaces stay smooth. The others are shaded flat, face by face.
+    pub normal_meshes: usize,
     /// Faces left out because they are degenerate (fewer than 3 distinct corners).
     pub dropped_faces: usize,
     /// Lights read from the file (glTF `KHR_lights_punctual`) and added as light nodes.

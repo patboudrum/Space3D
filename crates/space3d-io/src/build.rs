@@ -11,6 +11,70 @@ use crate::exchange::ModelIoError;
 /// One texture coordinate.
 pub(crate) type Uv = [f32; 2];
 
+/// One shading normal.
+pub(crate) type Normal = [f32; 3];
+
+/// One per-corner attribute (UVs or normals) of the polygons being built: the source values, and
+/// what the kept faces collected from them. Follows the corners through welding and re-winding.
+struct Layer<'a, T> {
+    source: Option<&'a [Vec<T>]>,
+    current: Vec<T>,
+    faces: Vec<Vec<T>>,
+}
+
+impl<'a, T: Copy> Layer<'a, T> {
+    /// A layer over `source`, switched off when it does not have the shape of `polygons`.
+    fn new(source: Option<&'a [Vec<T>]>, polygons: &[Vec<u32>]) -> Self {
+        let source = source.filter(|s| {
+            s.len() == polygons.len() && s.iter().zip(polygons).all(|(s, p)| s.len() == p.len())
+        });
+        Self {
+            source,
+            current: Vec::new(),
+            faces: Vec::new(),
+        }
+    }
+
+    /// Takes the value of corner `k` of source polygon `polygon`.
+    fn take(&mut self, polygon: usize, k: usize) {
+        if let Some(source) = self.source {
+            self.current.push(source[polygon][k]);
+        }
+    }
+
+    /// The face closed on its first corner: its last value goes too.
+    fn drop_last(&mut self) {
+        self.current.pop();
+    }
+
+    /// Ends the face: keeps what it collected, or forgets it.
+    fn end_face(&mut self, kept: bool) {
+        let values = std::mem::take(&mut self.current);
+        if kept {
+            self.faces.push(values);
+        }
+    }
+
+    /// The values in half-edge order, faces one after the other (corners reversed where the
+    /// repair re-wound a face); `None` when the layer is off.
+    fn flat(&self, flipped: &[bool]) -> Option<Vec<T>> {
+        self.source?;
+        Some(
+            self.faces
+                .iter()
+                .zip(flipped)
+                .flat_map(|(face, &flip)| {
+                    let mut face = face.clone();
+                    if flip {
+                        face.reverse();
+                    }
+                    face
+                })
+                .collect(),
+        )
+    }
+}
+
 /// A mesh built from a face soup.
 pub(crate) struct BuiltMesh {
     pub mesh: Option<HalfEdgeMesh>,
@@ -23,12 +87,12 @@ pub(crate) struct BuiltMesh {
     pub kept: Vec<usize>,
 }
 
-/// [`build_mesh_with_uvs`] for a soup without texture coordinates.
+/// [`build_mesh_with_corners`] for a soup without texture coordinates or normals.
 pub(crate) fn build_mesh(
     positions: &[DVec3],
     polygons: &[Vec<u32>],
 ) -> Result<BuiltMesh, ModelIoError> {
-    build_mesh_with_uvs(positions, polygons, None)
+    build_mesh_with_corners(positions, polygons, None, None)
 }
 
 /// Welds equal positions, drops degenerate faces and builds a half-edge mesh.
@@ -39,27 +103,26 @@ pub(crate) fn build_mesh(
 /// ([`repair_polygons`]); if even that is refused, the faces are kept as unconnected polygons
 /// instead of failing the whole import.
 ///
-/// `uvs`, when given, holds one UV per corner of each polygon (same shape as `polygons`); they
-/// follow the corners through welding, re-winding and splitting and end up stored in the mesh.
-/// A shape that does not match, or a coordinate that is not finite, leaves the mesh without UVs.
-pub(crate) fn build_mesh_with_uvs(
+/// `uvs` and `normals`, when given, hold one value per corner of each polygon (same shape as
+/// `polygons`); they follow the corners through welding, re-winding and splitting and end up
+/// stored in the mesh. A shape that does not match, or a value that is not finite, leaves the
+/// mesh without that layer.
+pub(crate) fn build_mesh_with_corners(
     positions: &[DVec3],
     polygons: &[Vec<u32>],
     uvs: Option<&[Vec<Uv>]>,
+    normals: Option<&[Vec<Normal>]>,
 ) -> Result<BuiltMesh, ModelIoError> {
-    let uvs = uvs.filter(|u| {
-        u.len() == polygons.len() && u.iter().zip(polygons).all(|(u, p)| u.len() == p.len())
-    });
+    let mut uvs = Layer::new(uvs, polygons);
+    let mut normals = Layer::new(normals, polygons);
     let mut welded: Vec<DVec3> = Vec::new();
     let mut by_position: HashMap<[u64; 3], u32> = HashMap::new();
     let mut by_source: HashMap<u32, u32> = HashMap::new();
     let mut faces: Vec<Vec<u32>> = Vec::with_capacity(polygons.len());
-    let mut face_uvs: Vec<Vec<Uv>> = Vec::new();
     let mut kept: Vec<usize> = Vec::with_capacity(polygons.len());
     let mut dropped = 0;
     for (source_polygon, polygon) in polygons.iter().enumerate() {
         let mut face: Vec<u32> = Vec::with_capacity(polygon.len());
-        let mut corner_uvs: Vec<Uv> = Vec::new();
         for (k, &source) in polygon.iter().enumerate() {
             let index = match by_source.get(&source) {
                 Some(&i) => i,
@@ -85,22 +148,24 @@ pub(crate) fn build_mesh_with_uvs(
             };
             if face.last() != Some(&index) {
                 face.push(index);
-                if let Some(uvs) = uvs {
-                    corner_uvs.push(uvs[source_polygon][k]);
-                }
+                uvs.take(source_polygon, k);
+                normals.take(source_polygon, k);
             }
         }
         if face.len() > 1 && face.first() == face.last() {
             face.pop();
-            corner_uvs.pop();
+            uvs.drop_last();
+            normals.drop_last();
         }
         let distinct = face.iter().collect::<HashSet<_>>().len();
-        if face.len() < 3 || distinct != face.len() {
-            dropped += 1;
-        } else {
+        let keep = face.len() >= 3 && distinct == face.len();
+        uvs.end_face(keep);
+        normals.end_face(keep);
+        if keep {
             faces.push(face);
-            face_uvs.push(corner_uvs);
             kept.push(source_polygon);
+        } else {
+            dropped += 1;
         }
     }
     if faces.is_empty() {
@@ -112,22 +177,13 @@ pub(crate) fn build_mesh_with_uvs(
             kept,
         });
     }
-    // The UVs go in half-edge order, faces one after the other (corners reversed where the
-    // repair re-wound a face).
+    // The layers go in half-edge order, faces one after the other.
     let attach = |mut mesh: HalfEdgeMesh, flipped: &[bool]| {
-        if uvs.is_some() {
-            let flat: Vec<Uv> = face_uvs
-                .iter()
-                .zip(flipped)
-                .flat_map(|(face, &flip)| {
-                    let mut face = face.clone();
-                    if flip {
-                        face.reverse();
-                    }
-                    face
-                })
-                .collect();
+        if let Some(flat) = uvs.flat(flipped) {
             mesh.set_corner_uvs(flat);
+        }
+        if let Some(flat) = normals.flat(flipped) {
+            mesh.set_corner_normals(flat);
         }
         mesh
     };

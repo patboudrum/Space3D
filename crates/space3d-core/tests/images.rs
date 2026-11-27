@@ -177,7 +177,7 @@ fn a_scene_without_images_writes_none_and_an_older_file_reads() {
     doc["version"] = Value::from(30);
     let read = scene_from_json(&doc.to_string()).unwrap();
     assert_eq!(read.image_count(), 0);
-    assert_eq!(PROJECT_VERSION, 31);
+    const { assert!(PROJECT_VERSION >= 31) };
 }
 
 #[test]

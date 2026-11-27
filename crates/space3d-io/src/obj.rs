@@ -14,7 +14,7 @@ use std::sync::Arc;
 use glam::{DMat3, DMat4, DVec3};
 use space3d_core::{ImportedNode, MAX_MATERIALS, Material, Scene, Transform};
 
-use crate::build::{Uv, build_mesh_with_uvs};
+use crate::build::{Normal, Uv, build_mesh_with_corners};
 use crate::exchange::{
     ExportSummary, ImportSummary, ImportedModel, MAX_IMPORTED_FACES, ModelIoError, ModelLimit,
 };
@@ -23,10 +23,12 @@ use crate::model_problem::ModelProblem;
 use crate::mtl::{self, Defined};
 use crate::obj_library::{Library, line_name};
 use crate::obj_mtllib::read_libraries;
+use crate::obj_normal::{corner_normal, parse_vn, write_normals};
 use crate::obj_texture;
 use crate::obj_uv::{corner_uv, parse_vt};
 
 /// One OBJ object being read.
+#[derive(Default)]
 struct Object {
     name: String,
     faces: Vec<Vec<u32>>,
@@ -34,6 +36,10 @@ struct Object {
     uvs: Vec<Vec<Uv>>,
     /// Some corner named a UV, so `uvs` means something.
     has_uvs: bool,
+    /// For each face, the normal of each corner (zero where the corner names none).
+    normals: Vec<Vec<Normal>>,
+    /// Some corner named a normal, so `normals` means something.
+    has_normals: bool,
     /// For each face, the `usemtl` name that was in force (a position in the names used).
     materials: Vec<Option<usize>>,
 }
@@ -46,6 +52,7 @@ pub(crate) fn import_obj(
 ) -> Result<ImportedModel, ModelIoError> {
     let mut positions: Vec<DVec3> = Vec::new();
     let mut tex_coords: Vec<Uv> = Vec::new();
+    let mut vertex_normals: Vec<Normal> = Vec::new();
     let mut objects: Vec<Object> = Vec::new();
     let mut face_total = 0usize;
     let mut defs = Defined::default();
@@ -77,6 +84,13 @@ pub(crate) fn import_obj(
                 // An unreadable one keeps its place (corners count `vt` lines) but shows nothing.
                 tex_coords.push(parse_vt(rest).unwrap_or([0.0; 2]));
             }
+            "vn" => {
+                if vertex_normals.len() >= u32::MAX as usize / 2 {
+                    return Err(ModelIoError::TooLarge(ModelLimit::Vertices));
+                }
+                // Like `vt`: an unreadable one keeps its place and says nothing.
+                vertex_normals.push(parse_vn(rest).unwrap_or([0.0; 3]));
+            }
             "o" | "g" => {
                 let name = rest.trim();
                 // A name line right after another one renames the (still empty) object.
@@ -84,10 +98,7 @@ pub(crate) fn import_obj(
                     Some(last) if last.faces.is_empty() => last.name = name.to_owned(),
                     _ => objects.push(Object {
                         name: name.to_owned(),
-                        faces: Vec::new(),
-                        uvs: Vec::new(),
-                        has_uvs: false,
-                        materials: Vec::new(),
+                        ..Object::default()
                     }),
                 }
             }
@@ -108,7 +119,9 @@ pub(crate) fn import_obj(
             "f" => {
                 let mut face = Vec::new();
                 let mut face_uvs = Vec::new();
+                let mut face_normals = Vec::new();
                 let mut named_uv = false;
+                let mut named_normal = false;
                 for corner in rest.split_whitespace() {
                     let raw = corner.split('/').next().unwrap_or("");
                     let index: i64 = raw
@@ -128,6 +141,9 @@ pub(crate) fn import_obj(
                     let uv = corner_uv(corner, &tex_coords);
                     named_uv |= uv.is_some();
                     face_uvs.push(uv.unwrap_or([0.0; 2]));
+                    let normal = corner_normal(corner, &vertex_normals);
+                    named_normal |= normal.is_some();
+                    face_normals.push(normal.unwrap_or([0.0; 3]));
                 }
                 if face.len() < 3 {
                     return Err(err(|line| ModelProblem::ObjFaceTooShort { line }));
@@ -137,18 +153,14 @@ pub(crate) fn import_obj(
                     return Err(ModelIoError::TooLarge(ModelLimit::Faces));
                 }
                 if objects.is_empty() {
-                    objects.push(Object {
-                        name: String::new(),
-                        faces: Vec::new(),
-                        uvs: Vec::new(),
-                        has_uvs: false,
-                        materials: Vec::new(),
-                    });
+                    objects.push(Object::default());
                 }
                 if let Some(object) = objects.last_mut() {
                     object.faces.push(face);
                     object.uvs.push(face_uvs);
                     object.has_uvs |= named_uv;
+                    object.normals.push(face_normals);
+                    object.has_normals |= named_normal;
                     object.materials.push(current);
                 }
             }
@@ -185,14 +197,22 @@ pub(crate) fn import_obj(
         faces,
         uvs,
         has_uvs,
+        normals,
+        has_normals,
         materials: used_by_face,
     } in &objects
     {
-        let built = build_mesh_with_uvs(&positions, faces, has_uvs.then_some(uvs.as_slice()))?;
+        let built = build_mesh_with_corners(
+            &positions,
+            faces,
+            has_uvs.then_some(uvs.as_slice()),
+            has_normals.then_some(normals.as_slice()),
+        )?;
         summary.dropped_faces += built.dropped;
         let Some(mesh) = built.mesh else { continue };
         summary.meshes += 1;
         summary.uv_meshes += usize::from(mesh.has_corner_uvs());
+        summary.normal_meshes += usize::from(mesh.has_corner_normals());
         summary.faces += mesh.face_count();
         summary.repaired_meshes += usize::from(built.repaired);
         summary.split_meshes += usize::from(built.split);
@@ -266,7 +286,7 @@ pub(crate) fn export_obj(scene: &Scene, mtl_name: &str) -> Result<ObjExport, Mod
             }
             let _ = writeln!(body, "v {} {} {}", p.x, p.y, p.z);
         }
-        // The flat mesh lists each face's corners in order: UVs per corner, normal per face.
+        // The flat mesh lists each face's corners in order: UVs and, if stored, normals per corner.
         let flat = mesh.flat_mesh();
         if !flat.uvs.iter().flatten().all(|v| v.is_finite()) {
             return Err(ModelIoError::NotFinite {
@@ -276,27 +296,16 @@ pub(crate) fn export_obj(scene: &Scene, mtl_name: &str) -> Result<ObjExport, Mod
         for &[u, v] in &flat.uvs {
             let _ = writeln!(body, "vt {u} {v}");
         }
-        // A normal is carried by the inverse transpose; a mirroring transform keeps it outward
-        // (the winding is turned back below), a collapsed one has no direction: any will do.
         let linear = DMat3::from_mat4(world);
-        let normal_matrix = linear.inverse().transpose();
-        let mut corner = 0usize;
-        let mut face_lines = Vec::with_capacity(mesh.face_count());
-        for (k, face) in mesh.faces().enumerate() {
-            let count = mesh.face_vertices(face).len();
-            let n = flat.normals[corner];
-            let n = (normal_matrix * DVec3::new(n[0].into(), n[1].into(), n[2].into()))
-                .normalize_or_zero();
-            let n = if n.is_finite() && n != DVec3::ZERO {
-                n
-            } else {
-                DVec3::Z
-            };
-            let _ = writeln!(body, "vn {} {} {}", n.x as f32, n.y as f32, n.z as f32);
-            face_lines.push((face, corner, vn_offset + k));
-            corner += count;
-        }
-        vn_offset += face_lines.len();
+        let (face_lines, written) = write_normals(
+            &mut body,
+            mesh,
+            &flat,
+            linear.inverse().transpose(),
+            vn_offset,
+        );
+        let per_corner = flat.custom_normals;
+        vn_offset += written;
         // A mirroring transform turns the faces inside out: wind them back.
         let flip = world.determinant() < 0.0;
         for (face, first_corner, normal) in face_lines {
@@ -314,18 +323,21 @@ pub(crate) fn export_obj(scene: &Scene, mtl_name: &str) -> Result<ObjExport, Mod
                 );
                 current = name;
             }
-            let mut corners: Vec<(usize, usize)> = mesh
+            let mut corners: Vec<(usize, usize, usize)> = mesh
                 .face_vertices(face)
                 .iter()
                 .enumerate()
-                .map(|(i, v)| (v_offset + v.index(), vt_offset + first_corner + i))
+                .map(|(i, v)| {
+                    let vn = if per_corner { normal + i } else { normal };
+                    (v_offset + v.index(), vt_offset + first_corner + i, vn)
+                })
                 .collect();
             if flip {
                 corners.reverse();
             }
             body.push('f');
-            for (v, vt) in corners {
-                let _ = write!(body, " {v}/{vt}/{normal}");
+            for (v, vt, vn) in corners {
+                let _ = write!(body, " {v}/{vt}/{vn}");
             }
             body.push('\n');
         }

@@ -70,6 +70,8 @@ pub struct HalfEdgeMesh {
     pub(crate) face_halfedge: Vec<HalfEdgeId>,
     /// Optional texture coordinate of each half-edge's corner (see `corner_uv.rs`).
     pub(crate) corner_uvs: Option<Vec<[f32; 2]>>,
+    /// Optional shading normal of each half-edge's corner (see `corner_normal.rs`).
+    pub(crate) corner_normals: Option<Vec<[f32; 3]>>,
 }
 
 fn id32(n: usize) -> Result<u32, MeshError> {
@@ -156,6 +158,7 @@ impl HalfEdgeMesh {
             halfedges,
             face_halfedge,
             corner_uvs: None,
+            corner_normals: None,
         };
 
         let mut outgoing = vec![0usize; vertex_count];

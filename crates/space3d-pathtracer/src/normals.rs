@@ -11,10 +11,26 @@ use space3d_mesh::FlatMesh;
 /// spans there) over the faces within `crease_degrees` of the corner's own face. Sharper edges
 /// stay hard; coplanar neighbours always count. Returns three unit normals per triangle (of
 /// `mesh.indices`, in the mesh's space); a degenerate triangle gets zeros. Empty when
-/// `crease_degrees <= 0` (flat shading).
+/// `crease_degrees <= 0` (flat shading). A mesh that carries its own normals
+/// ([`FlatMesh::custom_normals`]) keeps them as they are: the crease angle only decides whether
+/// smooth shading is on.
 pub(crate) fn corner_normals(mesh: &FlatMesh, crease_degrees: f32) -> Vec<[DVec3; 3]> {
     if crease_degrees.is_nan() || crease_degrees <= 0.0 {
         return Vec::new();
+    }
+    if mesh.custom_normals {
+        return mesh
+            .indices
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .map(|t| {
+                t.map(|i| {
+                    let n = mesh.normals[i as usize];
+                    DVec3::new(n[0].into(), n[1].into(), n[2].into())
+                })
+            })
+            .collect();
     }
     let cos_crease = f64::from(crease_degrees).to_radians().cos();
     let point = |i: u32| {
@@ -205,6 +221,7 @@ mod tests {
                 [-bend.cos(), 0.0, bend.sin()],
             ],
             normals: vec![[0.0; 3]; 6],
+            custom_normals: false,
             hull_dirs: vec![[0.0; 3]; 6],
             uvs: vec![[0.0; 2]; 6],
             face_ids: vec![0, 0, 0, 1, 1, 1],
@@ -219,5 +236,32 @@ mod tests {
         assert!((angle - 20.0_f64.to_radians()).abs() < 0.02, "{angle}");
         assert_eq!(smooth[0][0], smooth[1][0]);
         assert!(corner_normals(&flat, 0.0).is_empty());
+    }
+
+    #[test]
+    fn a_mesh_with_its_own_normals_keeps_them_whatever_the_crease_angle() {
+        let mut cube = primitives::cube(2.0).expect("cube");
+        let flat = cube.flat_mesh();
+        let own: Vec<[f32; 3]> = flat
+            .positions
+            .iter()
+            .map(|p| glam::Vec3::from(*p).normalize().to_array())
+            .collect();
+        assert!(cube.set_corner_normals(own.clone()));
+        let smooth = cube.flat_mesh();
+        for crease in [1.0, 30.0, 180.0] {
+            let corners = corner_normals(&smooth, crease);
+            for (tri, n) in smooth.indices.chunks(3).zip(&corners) {
+                for (k, &i) in tri.iter().enumerate() {
+                    let want = glam::Vec3::from(own[i as usize]).as_dvec3();
+                    assert!((n[k] - want).length() < 1e-6, "crease {crease}");
+                }
+            }
+        }
+        // ... and with smoothing off the mesh is shaded flat, as before.
+        assert!(corner_normals(&smooth, 0.0).is_empty());
+        // Without them the cube's edges stay hard.
+        let hard = corner_normals(&flat, 30.0);
+        assert!((hard[0][0] - face_normal(&flat, 0)).length() < 1e-9);
     }
 }

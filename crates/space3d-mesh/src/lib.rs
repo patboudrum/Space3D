@@ -4,6 +4,7 @@
 //! [`MeshError`]), queried through handles ([`VertexId`], [`HalfEdgeId`], [`FaceId`]) and edited by
 //! operators that rebuild it. [`primitives`] provides the base shapes.
 
+mod corner_normal;
 mod corner_uv;
 mod error;
 mod flat;

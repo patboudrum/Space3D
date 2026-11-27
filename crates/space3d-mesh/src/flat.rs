@@ -2,7 +2,7 @@
 
 use glam::{DVec3, Vec3};
 
-use crate::halfedge::{FaceId, HalfEdgeMesh};
+use crate::halfedge::{FaceId, HalfEdgeId, HalfEdgeMesh};
 use crate::uv::triplanar_uv;
 
 /// Triangles ready for the GPU: every corner is emitted separately so each face keeps its own
@@ -11,8 +11,12 @@ use crate::uv::triplanar_uv;
 pub struct FlatMesh {
     /// Corner positions.
     pub positions: Vec<[f32; 3]>,
-    /// Flat normal of the face the corner belongs to.
+    /// Shading normal of the corner: the flat normal of its face, or the mesh's stored one (see
+    /// [`HalfEdgeMesh::set_corner_normals`]) when it has them.
     pub normals: Vec<[f32; 3]>,
+    /// `true` when `normals` are the mesh's own smooth ones rather than the faces' flat ones: a
+    /// renderer must then not smooth them again (the path tracer's crease-angle smoothing).
+    pub custom_normals: bool,
     /// Smooth direction of the underlying mesh vertex (average of its face normals), used to
     /// inflate the silhouette outline without tearing it open at hard edges.
     pub hull_dirs: Vec<[f32; 3]>,
@@ -56,15 +60,16 @@ impl HalfEdgeMesh {
             .collect();
         let mut out = FlatMesh {
             closed: self.is_closed(),
+            custom_normals: self.has_corner_normals(),
             ..FlatMesh::default()
         };
         for f in self.faces() {
             let face_normal = self.face_normal(f);
-            let normal = arr(face_normal);
             let halfedges = self.face_halfedges(f);
+            let normals = self.corner_shading(&halfedges, face_normal);
             let corners: Vec<_> = halfedges.iter().map(|&h| self.origin(h)).collect();
             let base = u32::try_from(out.positions.len()).expect("mesh fits u32 indices");
-            for (&v, &h) in corners.iter().zip(&halfedges) {
+            for ((&v, &h), &normal) in corners.iter().zip(&halfedges).zip(&normals) {
                 out.positions.push(arr(self.position(v)));
                 out.normals.push(normal);
                 out.hull_dirs.push(arr(vertex_dirs[v.index()]));
@@ -79,6 +84,26 @@ impl HalfEdgeMesh {
             }
         }
         out
+    }
+
+    /// The shading normals of the corners of one face: the flat `face_normal` for all, or the
+    /// stored ones. Stored normals that mostly point against the face (a file wound the other way
+    /// round, or a face the importer re-wound) are all turned round, and a zero one is the face's.
+    fn corner_shading(&self, halfedges: &[HalfEdgeId], face_normal: DVec3) -> Vec<[f32; 3]> {
+        let own = face_normal.as_vec3();
+        let Some(stored) = &self.corner_normals else {
+            return vec![own.to_array(); halfedges.len()];
+        };
+        let corners: Vec<Vec3> = halfedges
+            .iter()
+            .map(|h| Vec3::from(stored[h.index()]))
+            .collect();
+        let agreement: f32 = corners.iter().map(|n| n.dot(own)).sum();
+        let side = if agreement < 0.0 { -1.0 } else { 1.0 };
+        corners
+            .iter()
+            .map(|&n| if n == Vec3::ZERO { own } else { n * side }.to_array())
+            .collect()
     }
 
     /// Nearest face hit by the ray `origin + t * dir` (`t > 0`), both sides of a face count.
