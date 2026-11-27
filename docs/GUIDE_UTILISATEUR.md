@@ -15,7 +15,7 @@ Space3D crée des images de science-fiction : on construit une scène (vaisseaux
 ### Linux
 1. Téléchargez `Space3D-<version>-x86_64.AppImage`.
 2. Rendez-le exécutable (clic droit → Propriétés → « Autoriser l'exécution », ou `chmod +x Space3D-*.AppImage`), puis double-clic ou `./Space3D-*.AppImage`.
-3. Il utilise les bibliothèques de votre système (pilote graphique Vulkan, Wayland ou X11). Aucune installation n'est nécessaire ; supprimer le fichier suffit à le retirer.
+3. Il utilise les bibliothèques de votre système (pilote graphique Vulkan, Wayland ou X11). Aucune installation n'est nécessaire ; supprimer le fichier suffit à le retirer. Sous une session **X11**, la bibliothèque `libxkbcommon-x11` doit être présente (paquet `libxkbcommon-x11-0` sous Debian / Ubuntu, `libxkbcommon-x11` sous Fedora) : sans elle l'application s'arrête au démarrage avec le message « Library libxkbcommon-x11.so could not be loaded ».
 
 ### Carte graphique
 Space3D utilise la carte graphique (Vulkan sous Linux ; sous Windows, le pilote graphique de votre machine). Gardez le pilote à jour. Sur une machine sans carte graphique adaptée, l'application peut se rabattre sur un rendu logiciel, beaucoup plus lent. Le rendu final peut aussi être calculé par le processeur (section 6).
@@ -157,6 +157,7 @@ Il faut d'abord avoir lancé un rendu : sans image source, le panneau l'indique.
 | Un objet manque dans le rendu au processeur | Voir la section 6 : planètes, étoiles, brouillard, volumes et nébuleuse ne sont dessinés que par la carte graphique. |
 | Le débruitage n'est pas celui d'OIDN | OIDN n'est pas installée : c'est le filtre intégré qui travaille (comportement normal). |
 | Projet perdu après un arrêt brutal | Au lancement suivant, acceptez **Projet à récupérer**. |
+| Au lancement : « Library libxkbcommon-x11.so could not be loaded » | Installez `libxkbcommon-x11-0` (Debian / Ubuntu) ou `libxkbcommon-x11` (Fedora). |
 | L'AppImage ne démarre pas | Vérifiez le droit d'exécution ; sur une distribution ancienne, la bibliothèque système (glibc) peut être trop vieille. |
 
 ## 11. Limites connues de cette version

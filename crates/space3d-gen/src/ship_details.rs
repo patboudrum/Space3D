@@ -15,8 +15,8 @@ use crate::ship_parts::push_pair_as;
 use crate::surface::Surface;
 
 /// Index of the top face and of the right-hand side face in a hull ring (see `Section::ring`).
-const TOP: usize = 0;
-const SIDE: usize = 6;
+pub(crate) const TOP: usize = 0;
+pub(crate) const SIDE: usize = 6;
 
 /// Twice the vector area of a polygon.
 fn area_vector(points: &[DVec3]) -> DVec3 {
@@ -27,7 +27,7 @@ fn area_vector(points: &[DVec3]) -> DVec3 {
 
 /// A box standing on a quad of the skin: the quad shrunk about its centre by `shrink`, sunk
 /// `sink` below the surface and raised `lift` above it. `None` for a degenerate quad.
-fn plate(
+pub(crate) fn plate(
     corners: [DVec3; 4],
     shrink: f64,
     sink: f64,
@@ -58,7 +58,7 @@ fn plate(
 }
 
 /// The corners of the hull quad between sections `i` and `i + 1`, ring face `j`.
-fn quad(hull: &Hull, i: usize, j: usize) -> [DVec3; 4] {
+pub(crate) fn quad(hull: &Hull, i: usize, j: usize) -> [DVec3; 4] {
     let (a, b) = (hull.sections[i].ring(), hull.sections[i + 1].ring());
     [a[j], a[(j + 1) % 8], b[(j + 1) % 8], b[j]]
 }

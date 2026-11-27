@@ -7,3 +7,5 @@
 /renders/
 # Claude Code local settings
 .claude/settings.local.json
+# Reference images given by the user at the start of the project (copyright unknown): kept local, never pushed.
+/docs/references/*.jpg

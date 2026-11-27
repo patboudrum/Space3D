@@ -75,6 +75,10 @@ const MILITARY: Preset = Preset {
         ("windows", Float(0.15)),
         ("antennas", Int(3)),
         ("lights", Bool(true)),
+        ("modules", Int(0)),
+        ("greebles", Float(0.0)),
+        ("legs", Int(0)),
+        ("pods", Int(0)),
     ],
 };
 
@@ -100,6 +104,10 @@ const CARGO: Preset = Preset {
         ("windows", Float(0.3)),
         ("antennas", Int(2)),
         ("lights", Bool(true)),
+        ("modules", Int(0)),
+        ("greebles", Float(0.0)),
+        ("legs", Int(0)),
+        ("pods", Int(0)),
     ],
 };
 
@@ -125,6 +133,10 @@ const SLEEK: Preset = Preset {
         ("windows", Float(0.85)),
         ("antennas", Int(1)),
         ("lights", Bool(true)),
+        ("modules", Int(0)),
+        ("greebles", Float(0.0)),
+        ("legs", Int(0)),
+        ("pods", Int(0)),
     ],
 };
 
@@ -150,6 +162,10 @@ const ALIEN: Preset = Preset {
         ("windows", Float(0.0)),
         ("antennas", Int(0)),
         ("lights", Bool(false)),
+        ("modules", Int(0)),
+        ("greebles", Float(0.0)),
+        ("legs", Int(0)),
+        ("pods", Int(0)),
     ],
 };
 

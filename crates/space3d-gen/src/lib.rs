@@ -66,6 +66,7 @@ mod scatter;
 mod ship;
 mod ship_details;
 mod ship_hull;
+mod ship_modules;
 mod ship_parts;
 mod station;
 mod station_kinds;

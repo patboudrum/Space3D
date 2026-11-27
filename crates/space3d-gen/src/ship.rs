@@ -12,6 +12,7 @@ use crate::parts::MeshBuilder;
 use crate::rng::GenRng;
 use crate::ship_details::{antennas, nav_lights, panels, windows};
 use crate::ship_hull::{HULLS, Hull, HullParams};
+use crate::ship_modules::{collars, hatches, legs, pods};
 use crate::ship_parts::{WINGS, bridge, engines, wings};
 use crate::surface::Generated;
 
@@ -145,6 +146,38 @@ const SCHEMA: &[ParamDef] = &[
         id: "lights",
         kind: ParamKind::Bool { default: true },
     },
+    ParamDef {
+        id: "modules",
+        kind: ParamKind::Int {
+            min: 0,
+            max: 8,
+            default: 0,
+        },
+    },
+    ParamDef {
+        id: "greebles",
+        kind: ParamKind::Float {
+            min: 0.0,
+            max: 1.0,
+            default: 0.0,
+        },
+    },
+    ParamDef {
+        id: "legs",
+        kind: ParamKind::Int {
+            min: 0,
+            max: 4,
+            default: 0,
+        },
+    },
+    ParamDef {
+        id: "pods",
+        kind: ParamKind::Int {
+            min: 0,
+            max: 2,
+            default: 0,
+        },
+    },
 ];
 
 impl Generator for Ship {
@@ -189,7 +222,11 @@ impl Generator for Ship {
         if p.bool("bridge") {
             bridge(&mut builder, &hull, rng)?;
         }
+        collars(&mut builder, &hull, p.int("modules") as u64, rng)?;
+        pods(&mut builder, &hull, p.int("pods") as u64, rng)?;
+        legs(&mut builder, &hull, p.int("legs") as u64, rng)?;
         panels(&mut builder, &hull, p.float("panels"), rng)?;
+        hatches(&mut builder, &hull, p.float("greebles"), rng)?;
         windows(&mut builder, &hull, p.float("windows"), rng)?;
         antennas(&mut builder, &hull, p.int("antennas") as u64, rng)?;
         if p.bool("lights") {

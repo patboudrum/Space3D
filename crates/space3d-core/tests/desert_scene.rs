@@ -1,4 +1,4 @@
-//! The desert scene (acceptance scene 1): a mega-vessel hanging over a desert under two moons,
+//! The desert scene (acceptance scene 1): a mega-vessel standing on a desert under two moons,
 //! in one undo step, the same everywhere.
 
 use space3d_core::{
@@ -79,7 +79,7 @@ fn it_has_a_vessel_a_ground_two_moons_a_sun_and_a_haze() {
 }
 
 #[test]
-fn the_vessel_is_huge_and_hangs_above_the_sand_in_front_of_the_camera() {
+fn the_vessel_is_huge_and_stands_on_the_sand_in_front_of_the_camera() {
     let (mut scene, mut history) = (Scene::new(), History::default());
     let built = compose_desert(&mut scene, DesertChoice { variation: 0 }, &names(), &[]).unwrap();
     let (group, view) = (built.group, built.view);
@@ -90,7 +90,9 @@ fn the_vessel_is_huge_and_hangs_above_the_sand_in_front_of_the_camera() {
         (hi - lo).max_element() > 500.0,
         "a city block, not a ship: {lo:?} {hi:?}"
     );
-    assert!(lo.y > 20.0, "the keel clears the sand: {lo:?}");
+    // Its landing pads touch the sand (no sinking, no floating) and the hull is well above them.
+    assert!(lo.y.abs() < 0.5, "the feet are on the sand: {lo:?}");
+    assert!(hi.y > 150.0, "a tall hull: {hi:?}");
     // The camera stands on the sand, looks into the scene, and the vessel is ahead of it.
     assert!(view.eye.y > 0.0 && view.eye.y < 50.0, "{:?}", view.eye);
     assert!(view.forward.z < 0.0, "{:?}", view.forward);

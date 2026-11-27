@@ -3576,3 +3576,15 @@ Le MASTER_PROMPT demande de reproduire dans l'appli l'**esprit** de 3 images de 
 ### Conséquences
 - Le vaisseau du désert est le générateur de vaisseau agrandi : une coque lisse à panneaux, **sans mâts de train d'atterrissage, sans greebles denses ni modules** ; le sol est un **plan** (pas de dunes). C'est « l'esprit » en première version, pas la référence.
 - `EasyNames` gagne un champ : tout code qui le construit à la main doit le remplir.
+
+## ADR-0216 — Structure modulaire du vaisseau : colliers, trappes, pieds, nacelles (E10.5b)
+### Contexte
+Les images de référence (retrouvées par l'utilisateur, `docs/references/`) montrent des coques en **modules octogonaux** très détaillés, posées sur de vrais pieds, avec nacelles cylindriques. Le générateur de vaisseau (`space3d-gen`, ADR-0016+) fabriquait une coque lisse lofée avec quelques plaques : la scène 1 (ADR-0215) en était très loin.
+### Décision
+- **4 paramètres facultatifs** du générateur `ship`, tous à zéro par défaut (un vaisseau fait avant reste identique au bit près ; les 4 préréglages les nomment à zéro) : `modules` (0–8 **colliers**, anneaux légèrement plus gros entre les modules), `greebles` (0–1, **trappes et conduits** : chaque quad du dessus et des flancs est découpé en grille, chaque cellule peut porter une plaque de hauteur propre), `legs` (0–4 paires de **pieds** : pylône évasé + patin plat, le point le plus bas du maillage est un patin), `pods` (0–2 rangées de **nacelles** cylindriques sur les flancs).
+- Code : `space3d-gen/src/ship_modules.rs`, bâti sur les sections et quads de la coque (suit toute silhouette) ; `plate` / `quad` de `ship_details.rs` passent `pub(crate)`. **Symétrie gauche/droite exacte** : tout est poussé en paire miroir, le dessus n'est découpé que sur sa moitié droite. Textes FR/EN.
+- La scène du désert pose maintenant le vaisseau **sur ses pieds** (patin le plus bas à y = 0).
+- Les préréglages Easy (`military`, `cargo`, `sleek`, `alien`) **ne changent pas** dans cette phase : leurs vignettes et les 16 modèles de la galerie restent ce qu'ils étaient.
+### Conséquences
+- Ni bande de couleur ni usure différenciée (il faudrait une nouvelle `Surface`, donc des matériaux et des textes), ni tourelles ni tours d'antennes élaborées : à faire.
+- Densité de plaques : un grand vaisseau avec `greebles` = 1 a plusieurs milliers de faces ; non mesuré côté performance du rendu.

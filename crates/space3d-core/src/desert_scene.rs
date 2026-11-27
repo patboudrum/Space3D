@@ -1,5 +1,5 @@
-//! The desert scene (acceptance scene 1): a mega-vessel hanging over an alien desert under two
-//! moons, in a low sun and a dusty haze. Built like the other Easy scenes of
+//! The desert scene (acceptance scene 1): a mega-vessel standing on its legs on an alien desert
+//! under two moons, in a low sun and a dusty haze. Built like the other Easy scenes of
 //! [`easy`](crate::easy): one [`Batch`], so one undo step, and deterministic.
 //!
 //! The ground is an ordinary plane with a sand material, the vessel the `ship` generator at a
@@ -35,8 +35,6 @@ pub struct DesertChoice {
 
 /// Length of the vessel, in world units (a ship is a few tens: this one is a city block).
 const VESSEL_LENGTH: f64 = 1200.0;
-/// Height of its keel above the sand.
-const VESSEL_ALTITUDE: f64 = 90.0;
 /// Half the side of the ground plane (the primitive plane is 4 units wide).
 const GROUND_HALF: f64 = 30_000.0;
 /// How far the sky bodies are.
@@ -48,7 +46,7 @@ const MOONS: [(f64, f64, f64); 2] = [(-32.0, 22.0, 15.0), (27.0, 27.0, 6.0)];
 /// Builds the desert scene for `choice`. `replace` lists the nodes it takes the place of (the
 /// previous Easy scene, the untouched starting cube); they are removed in the same step. The
 /// scene is not changed until the returned command runs. The camera stands on the sand and looks
-/// up at the vessel, which hangs across the view with the moons above it.
+/// up at the vessel, which stands across the view with the moons above it.
 pub fn compose(
     scene: &mut Scene,
     choice: DesertChoice,
@@ -61,12 +59,20 @@ pub fn compose(
     let mut recipe = Recipe::new("ship", mix(seed, 1))
         .and_then(|r| r.with_preset("cargo"))
         .map_err(fail)?;
-    // More sections, panels and masts than the stock cargo, and a rougher outline.
+    // A tall octagonal hull in bolted modules, dense with hatches and vents, with side pods and
+    // four pairs of landing legs: more of everything than the stock cargo, a rougher outline.
     for (id, value) in [
         ("sections", ParamValue::Int(12)),
+        ("beam", ParamValue::Float(0.42)),
+        ("depth", ParamValue::Float(0.9)),
+        ("chamfer", ParamValue::Float(0.4)),
         ("panels", ParamValue::Float(1.0)),
         ("antennas", ParamValue::Int(4)),
-        ("irregularity", ParamValue::Float(0.35)),
+        ("irregularity", ParamValue::Float(0.2)),
+        ("modules", ParamValue::Int(5)),
+        ("greebles", ParamValue::Float(0.9)),
+        ("legs", ParamValue::Int(3)),
+        ("pods", ParamValue::Int(0)),
     ] {
         recipe.params.set(id, value);
     }
@@ -78,16 +84,17 @@ pub fn compose(
         .ok_or_else(|| SceneError::Generation("the vessel has no geometry".into()))?;
     let centre = (lo + hi) * 0.5;
     let scale = VESSEL_LENGTH / (hi - lo).max_element().max(1.0);
-    let half_height = (hi.y - lo.y) * 0.5 * scale;
+    let height = (hi.y - lo.y) * scale;
     // The hull lies across the view, its bow to the right and a little towards us, so that the
     // long flank faces the camera.
     let turn = DQuat::from_rotation_y(1.25);
-    let vessel_at =
-        DVec3::new(0.0, VESSEL_ALTITUDE + half_height, -250.0) - turn * (centre * scale);
+    // It stands on its own landing legs: the lowest point of the mesh (a foot pad) is on the sand.
+    let planted = turn * (centre * scale);
+    let vessel_at = DVec3::new(-planted.x, -lo.y * scale, -250.0 - planted.z);
 
     // Camera: on the sand, a long way off, looking up at the hull.
-    let eye = DVec3::new(-40.0, 14.0, 1300.0);
-    let look_at = DVec3::new(60.0, VESSEL_ALTITUDE + half_height + 150.0, -250.0);
+    let eye = DVec3::new(-40.0, 14.0, 1650.0);
+    let look_at = DVec3::new(60.0, height * 0.7, -250.0);
     let forward = (look_at - eye).normalize();
 
     let group = scene.allocate_id();
@@ -176,7 +183,7 @@ pub fn compose(
 
     batch.push(SetWorld::new(WorldParams {
         seed: mix(seed, 5),
-        star_density: 0.15,
+        star_density: 0.06,
         nebula_amount: 0.25,
         palette: [[0.55, 0.22, 0.10], [0.85, 0.50, 0.25], [0.20, 0.25, 0.45]],
         ..WorldParams::default()
