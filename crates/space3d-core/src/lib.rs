@@ -15,6 +15,7 @@ mod city_scene;
 mod command;
 mod commands;
 mod compositing_command;
+mod desert_scene;
 mod easy;
 mod element_ops;
 mod emission_map;
@@ -60,6 +61,7 @@ pub use commands::{
     AddNode, RemoveNode, RenameNode, ReparentNode, SetMesh, SetModifiers, SetTransform,
 };
 pub use compositing_command::SetCompositing;
+pub use desert_scene::{DesertChoice, compose as compose_desert};
 pub use easy::{
     EasyAmbience, EasyChoice, EasyNames, EasyScene, EasyShip, EasyView, compose as compose_easy,
 };

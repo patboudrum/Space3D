@@ -13,6 +13,7 @@ fn names() -> EasyNames {
         city: "City".into(),
         station: "Station".into(),
         debris: "Debris".into(),
+        ground: "Ground".into(),
         planet: "Planet".into(),
         star: "Star".into(),
         light: "Sun".into(),

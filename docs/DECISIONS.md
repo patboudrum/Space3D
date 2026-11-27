@@ -3564,3 +3564,15 @@ P10.1 / P10.2 produisent l'installeur Windows et l'AppImage dans deux workflows 
 - Publier = bump de version, commit, `git tag vX.Y.Z`, push du tag, relire le brouillon, le publier. Le push est fait par l'utilisateur (CLAUDE.md).
 - Les mentions couvrent les crates Rust ; OIDN (Apache-2.0, embarquée seulement si fournie à la main) et les pilotes GPU du système ne sont pas couverts : à traiter si OIDN est un jour embarquée par la CI.
 - Les actions GitHub sont référencées par version majeure (`@v4`, `@v2`) et non par empreinte de commit.
+
+## ADR-0215 — Scènes d'acceptation : des modèles de scène, pas de nouvelle fonction (E10.5)
+### Contexte
+Le MASTER_PROMPT demande de reproduire dans l'appli l'**esprit** de 3 images de référence : (1) méga-vaisseau sur désert sous deux lunes, (2) vaisseau rétro pictural à traînées orange, (3) mégapole au coucher du soleil avec un vaisseau en vol stationnaire. Les images ne sont **pas dans le dépôt** : on ne peut comparer qu'à leur description. L'appli sait déjà composer une scène en un pas d'annulation (Easy, villes, stations) et appliquer des looks de composition.
+### Décision
+- Une scène d'acceptation est un **modèle de scène** de la galerie (`TEMPLATES`) + un look du compositeur, rien de nouveau dans l'architecture. Une scène sans équivalent est ajoutée comme une famille de plus de `TemplateScene`.
+- **Scène 1** : `TemplateScene::Desert` (`space3d-core/src/desert_scene.rs`, id `desert-megaship`) : un plan de sable (matériau rugueux), un vaisseau `cargo` du générateur à l'échelle d'un quartier (1 200 unités, plus de sections, de panneaux et de mâts), deux lunes, un soleil bas derrière la caméra, un brouillard poussiéreux, un ciel brun. `EasyNames.ground` (champ ajouté). La caméra est au sol et regarde le vaisseau en travers.
+- **Scènes 2 et 3** : modèles existants (`courier` / `yacht` + look *Rétro Berkey* ; `megalopolis` + look *Mégapole au crépuscule*), à vérifier et à ajuster dans les phases suivantes.
+- La vérification est un **rendu réel** dans l'appli (`SPACE3D_DEV_RENDER`) regardé par l'humain ou par moi, doublé de tests de composition (structure, échelle, annulation, déterminisme). Un test ne juge pas la beauté.
+### Conséquences
+- Le vaisseau du désert est le générateur de vaisseau agrandi : une coque lisse à panneaux, **sans mâts de train d'atterrissage, sans greebles denses ni modules** ; le sol est un **plan** (pas de dunes). C'est « l'esprit » en première version, pas la référence.
+- `EasyNames` gagne un champ : tout code qui le construit à la main doit le remplir.

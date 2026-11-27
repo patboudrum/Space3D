@@ -4,6 +4,7 @@
 //! renders of exactly these choices.
 
 use crate::city_scene::{CityChoice, CityStyle};
+use crate::desert_scene::DesertChoice;
 use crate::easy::{EasyAmbience, EasyChoice, EasyShip};
 use crate::station_scene::{StationChoice, StationStyle};
 
@@ -17,6 +18,9 @@ pub enum TemplateScene {
     /// A station or a wreck with a ship beside it: what
     /// [`compose_station`](crate::compose_station) builds.
     Station(StationChoice),
+    /// A mega-vessel over a desert under two moons: what
+    /// [`compose_desert`](crate::compose_desert) builds.
+    Desert(DesertChoice),
 }
 
 /// One ready-made scene.
@@ -58,8 +62,15 @@ const fn station(id: &'static str, style: StationStyle, variation: u64) -> Templ
     }
 }
 
+const fn desert(id: &'static str, variation: u64) -> Template {
+    Template {
+        id,
+        scene: TemplateScene::Desert(DesertChoice { variation }),
+    }
+}
+
 /// Every template, in the order the gallery lists them.
-pub const TEMPLATES: [Template; 16] = [
+pub const TEMPLATES: [Template; 17] = [
     template("patrol", EasyShip::Military, EasyAmbience::BluePlanet, 0),
     template("freighter", EasyShip::Cargo, EasyAmbience::GasGiant, 0),
     template("yacht", EasyShip::Sleek, EasyAmbience::BluePlanet, 1),
@@ -76,6 +87,7 @@ pub const TEMPLATES: [Template; 16] = [
     station("gas-giant-truss", StationStyle::Truss, 0),
     station("nebula-hub", StationStyle::Hub, 0),
     station("derelict", StationStyle::Derelict, 0),
+    desert("desert-megaship", 0),
 ];
 
 /// The template with this id.

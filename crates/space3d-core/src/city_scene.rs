@@ -204,7 +204,7 @@ impl CityStyle {
 
 /// Unit vector toward the point `azimuth` degrees to the right of straight ahead (`-Z`, away
 /// from the camera) and `elevation` degrees up.
-fn toward(azimuth: f64, elevation: f64) -> DVec3 {
+pub(crate) fn toward(azimuth: f64, elevation: f64) -> DVec3 {
     let (az, el) = (azimuth.to_radians(), elevation.to_radians());
     DVec3::new(az.sin() * el.cos(), el.sin(), -az.cos() * el.cos())
 }

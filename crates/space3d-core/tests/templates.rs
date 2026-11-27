@@ -3,8 +3,8 @@
 use std::collections::HashSet;
 
 use space3d_core::{
-    EasyNames, History, Scene, TEMPLATES, TemplateScene, compose_city, compose_easy,
-    compose_station, scene_to_json, template_by_id,
+    EasyNames, History, Scene, TEMPLATES, TemplateScene, compose_city, compose_desert,
+    compose_easy, compose_station, scene_to_json, template_by_id,
 };
 
 fn names() -> EasyNames {
@@ -14,6 +14,7 @@ fn names() -> EasyNames {
         city: "City".into(),
         station: "Station".into(),
         debris: "Debris".into(),
+        ground: "Ground".into(),
         planet: "Planet".into(),
         star: "Star".into(),
         light: "Sun".into(),
@@ -28,6 +29,7 @@ fn built(index: usize) -> String {
         TemplateScene::Ship(choice) => compose_easy(&mut scene, choice, &names(), &[]),
         TemplateScene::City(choice) => compose_city(&mut scene, choice, &names(), &[]),
         TemplateScene::Station(choice) => compose_station(&mut scene, choice, &names(), &[]),
+        TemplateScene::Desert(choice) => compose_desert(&mut scene, choice, &names(), &[]),
     }
     .unwrap();
     history.execute(&mut scene, easy.command).unwrap();

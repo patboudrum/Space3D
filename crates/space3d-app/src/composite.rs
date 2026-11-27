@@ -2,7 +2,7 @@
 //! worker thread) and shows the result in the compositing preview.
 
 use egui::{ColorImage, Context, TextureHandle, TextureOptions};
-use space3d_compositor::{Graph, is_pass_source};
+use space3d_compositor::{Graph, Look, is_pass_source};
 use space3d_ui::{ImageFailure, Shell, Workspace};
 
 use crate::path_render::PathRender;
@@ -205,7 +205,7 @@ impl Composite {
 }
 
 /// Dev hook `SPACE3D_DEV_COMPOSITE=<graph file>` (with `SPACE3D_DEV_RENDER`): once the render is
-/// over, loads that graph file (`1` = the starting graph) and opens the compositing workspace;
+/// over, loads that graph file (`1` = the starting graph, `look:<id>` = a shipped look) and opens the compositing workspace;
 /// the dev screenshot waits for it.
 pub struct DevHook {
     file: Option<std::ffi::OsString>,
@@ -236,9 +236,21 @@ impl DevHook {
             return;
         }
         if file != "1" {
-            let graph = std::fs::read_to_string(file)
-                .map_err(|e| e.to_string())
-                .and_then(|text| Graph::from_json(&text).map_err(|e| e.to_string()));
+            let look = file
+                .to_str()
+                .and_then(|f| f.strip_prefix("look:"))
+                .map(|id| {
+                    Look::ALL
+                        .into_iter()
+                        .find(|l| l.id() == id)
+                        .map(Look::graph)
+                        .ok_or_else(|| format!("unknown look `{id}`"))
+                });
+            let graph = look.unwrap_or_else(|| {
+                std::fs::read_to_string(file)
+                    .map_err(|e| e.to_string())
+                    .and_then(|text| Graph::from_json(&text).map_err(|e| e.to_string()))
+            });
             match graph {
                 Ok(graph) => shell.set_composite_graph(graph),
                 Err(err) => tracing::error!("dev composite graph: {err}"),

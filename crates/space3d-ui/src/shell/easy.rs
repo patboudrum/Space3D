@@ -5,9 +5,9 @@
 
 use egui::{Button, Frame, Margin, ProgressBar, RichText, Ui};
 use space3d_core::{
-    CityChoice, CityStyle, EasyAmbience, EasyChoice, EasyScene, EasyShip, NodeId, NodeKind,
-    PrimitiveKind, SceneError, StationChoice, StationStyle, TemplateScene, compose_city,
-    compose_easy, compose_station,
+    CityChoice, CityStyle, DesertChoice, EasyAmbience, EasyChoice, EasyScene, EasyShip, NodeId,
+    NodeKind, PrimitiveKind, SceneError, StationChoice, StationStyle, TemplateScene, compose_city,
+    compose_desert, compose_easy, compose_station,
 };
 
 use super::Shell;
@@ -39,6 +39,8 @@ pub(super) struct EasyState {
     city: Option<CityStyle>,
     /// The style of the station the last template built; `None` when it is not a station.
     station: Option<StationStyle>,
+    /// Whether the last template built the desert scene.
+    desert: bool,
     variation: u64,
     /// The group of the scene the assistant built, to replace when the choice changes.
     group: Option<NodeId>,
@@ -57,15 +59,24 @@ impl EasyState {
                 self.variation = choice.variation;
                 self.city = None;
                 self.station = None;
+                self.desert = false;
             }
             TemplateScene::City(choice) => {
                 self.city = Some(choice.style);
                 self.station = None;
+                self.desert = false;
                 self.variation = choice.variation;
             }
             TemplateScene::Station(choice) => {
                 self.station = Some(choice.style);
                 self.city = None;
+                self.desert = false;
+                self.variation = choice.variation;
+            }
+            TemplateScene::Desert(choice) => {
+                self.desert = true;
+                self.city = None;
+                self.station = None;
                 self.variation = choice.variation;
             }
         }
@@ -91,6 +102,7 @@ impl Shell {
         self.easy.ship = Some(ship);
         self.easy.city = None;
         self.easy.station = None;
+        self.easy.desert = false;
         self.easy_build();
     }
 
@@ -99,6 +111,7 @@ impl Shell {
         self.easy.ambience = Some(ambience);
         self.easy.city = None;
         self.easy.station = None;
+        self.easy.desert = false;
         self.easy_build();
     }
 
@@ -152,6 +165,12 @@ impl Shell {
     /// Builds the scene of the current picks (a city if a city template was the last choice).
     fn easy_compose(&mut self, replace: &[NodeId]) -> Result<EasyScene, SceneError> {
         let names = strings::easy_names();
+        if self.easy.desert {
+            let choice = DesertChoice {
+                variation: self.easy.variation,
+            };
+            return compose_desert(&mut self.scene, choice, &names, replace);
+        }
         if let Some(style) = self.easy.city {
             let choice = CityChoice {
                 style,

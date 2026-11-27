@@ -14,7 +14,7 @@ cargo build -p space3d-app
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 # The ids are the `template(...)` entries of the catalogue.
-ids=$(grep -oE '(template|city|station)\("[a-z-]*"' crates/space3d-core/src/templates.rs | cut -d'"' -f2)
+ids=$(grep -oE '(template|city|station|desert)\("[a-z-]*"' crates/space3d-core/src/templates.rs | cut -d'"' -f2)
 # Pass ids as arguments to redo only those.
 if [ "$#" -gt 0 ]; then ids="$*"; fi
 for id in $ids; do

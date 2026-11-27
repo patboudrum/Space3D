@@ -70,6 +70,7 @@ pub fn easy_names() -> EasyNames {
         city: super::generator_name("city"),
         station: super::generator_name("station"),
         debris: super::generator_name("debris"),
+        ground: t("easy-ground"),
         planet: t("easy-planet"),
         star: t("easy-star"),
         light: super::light_kind_name(space3d_core::LightKind::Sun),

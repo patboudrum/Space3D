@@ -192,7 +192,7 @@ Phases marquées *(ajoutée)* : détail non précisé dans le prompt initial, à
 - [x] **P10.4** Documentation utilisateur. *(fait : `docs/GUIDE_UTILISATEUR.md`, en français, 12 sections ; reste : version anglaise, captures d'écran, guide embarqué dans l'AppImage / l'installeur, aide dans l'application)*
 
 ## Scènes d'acceptation (reproductibles à la fin)
-- [ ] (1) Méga-vaisseau sur désert avec deux lunes. · [ ] (2) Vaisseau rétro pictural avec traînées orange. · [ ] (3) Mégapole au coucher du soleil avec vaisseau en vol stationnaire.
+- [~] (1) Méga-vaisseau sur désert avec deux lunes. *(première version, E10.5a, ADR-0215 : modèle `desert-megaship` ; reste : dunes, train d'atterrissage, greebles denses, look)* · [ ] (2) Vaisseau rétro pictural avec traînées orange. · [ ] (3) Mégapole au coucher du soleil avec vaisseau en vol stationnaire.
 
 ## Questions ouvertes
 - Titulaire du copyright dans `NOTICE` et statut des images produites (voir ADR-0002).

@@ -41,7 +41,7 @@ Deux règles valent partout :
 
 Les boutons utiles : **Nouvelle variation** (mêmes choix, autre vaisseau, autre ciel) et **Affiner en mode Avancé** (ouvre l'interface complète sur cette scène : chaque objet reste modifiable).
 
-**Modèles de scène** : **Fichier → Nouveau depuis un modèle…** ouvre une galerie de scènes toutes faites (patrouille frontalière, cargo de géante gazeuse, mégapole au crépuscule, roue en orbite, épave à la dérive…). Vos propres objets restent en place ; Annuler retire le modèle. **Enregistrer comme modèle…** garde votre scène dans **Mes modèles** (clic droit pour supprimer).
+**Modèles de scène** : **Fichier → Nouveau depuis un modèle…** ouvre une galerie de scènes toutes faites (patrouille frontalière, cargo de géante gazeuse, mégapole au crépuscule, roue en orbite, épave à la dérive, méga-vaisseau sur le désert…). Vos propres objets restent en place ; Annuler retire le modèle. **Enregistrer comme modèle…** garde votre scène dans **Mes modèles** (clic droit pour supprimer).
 
 ## 4. L'interface
 
