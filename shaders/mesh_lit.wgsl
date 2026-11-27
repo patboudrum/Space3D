@@ -463,24 +463,47 @@ fn fs_main(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f
 
 // Outline: the mesh pushed outwards by a constant number of pixels along the smooth hull
 // direction and slightly away from the camera, drawn flat. On closed meshes only back faces are
-// kept; on open ones (planes) every face is, and the depth push hides the part under the object.
+// kept, and they sit behind the front ones. On open ones (planes) every face is kept and the copy,
+// shifted sideways on screen, would lie in front of the object on the side the shift moves towards
+// (a surface seen obliquely changes depth across the shift): the fragment depth is therefore
+// moved back to where the unshifted surface is at that pixel, which the small push then hides.
 // Either way only what sticks out of the silhouette survives the depth test.
+struct OutlineVs {
+    @builtin(position) pos: vec4<f32>,
+    // The shift applied to this vertex, in framebuffer pixels (y down).
+    @location(0) @interpolate(flat) shift: vec2<f32>,
+}
+
+struct OutlineFs {
+    @location(0) color: vec4<f32>,
+    @builtin(frag_depth) depth: f32,
+}
+
 @vertex
-fn vs_outline(in: VsIn) -> @builtin(position) vec4<f32> {
+fn vs_outline(in: VsIn) -> OutlineVs {
     var clip = g.view_proj * (obj.model * vec4<f32>(in.pos, 1.0));
     let dir = (g.view_proj * vec4<f32>(world_normal(in.hull), 0.0)).xy;
     let len = length(dir);
+    var shift = vec2<f32>(0.0);
     if len > 1e-6 {
-        clip = vec4<f32>(clip.xy + dir / len * g.screen.xy * g.screen.z * clip.w, clip.zw);
+        let unit = dir / len;
+        clip = vec4<f32>(clip.xy + unit * g.screen.xy * g.screen.z * clip.w, clip.zw);
+        shift = vec2<f32>(unit.x, -unit.y) * g.screen.z;
     }
     clip.z = clip.z * 0.9995;
-    return clip;
+    return OutlineVs(clip, shift);
 }
 
 @fragment
-fn fs_outline(@builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
+fn fs_outline(in: OutlineVs, @builtin(front_facing) front: bool) -> OutlineFs {
+    // Derivatives first: they need uniform control flow, so before the discard.
+    let slope = vec2<f32>(dpdx(in.pos.z), dpdy(in.pos.z));
     if front && obj.params.z < 0.5 {
         discard;
     }
-    return vec4<f32>(1.0, 0.62, 0.18, 1.0);
+    var depth = in.pos.z;
+    if obj.params.z >= 0.5 {
+        depth = depth + dot(slope, in.shift);
+    }
+    return OutlineFs(vec4<f32>(1.0, 0.62, 0.18, 1.0), depth);
 }
